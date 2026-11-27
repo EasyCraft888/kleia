@@ -6,13 +6,13 @@
     <title>Kleia — the executive assistant that stays on your machine</title>
     <meta
       name="description"
-      content="Kleia is a desktop executive assistant for your email, tasks, notes, files and web research. The model, the knowledge base and the plugins can all run locally, in sandboxes: nothing leaves your computer unless you choose it."
+      content="Kleia is an open-source desktop executive assistant for your email, tasks, notes, files and web research. Secure by construction, fully configurable, tied to no model provider: nothing leaves your computer unless you choose it."
     />
     <meta name="color-scheme" content="light dark" />
     <meta property="og:title" content="Kleia — the executive assistant that stays on your machine" />
     <meta
       property="og:description"
-      content="Local model, local knowledge base, sandboxed plugins, incognito mode. Nothing leaves your computer unless you choose it, and nothing acts without your rules."
+      content="Open source, local-first, tied to no provider. One security core, sandboxed plugins, data encrypted at rest. Nothing leaves your computer unless you choose it."
     />
     <meta property="og:type" content="website" />
     <link rel="preload" href="fonts/archivo-variable.woff2" as="font" type="font/woff2" crossorigin />
@@ -21,74 +21,127 @@
   <body>
     <a class="skip" href="#main">Skip to content</a>
 
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="i-shield" viewBox="0 0 24 24">
+          <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+          <path d="m9 12 2 2 4-4" />
+        </symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24">
+          <circle cx="12" cy="16" r="1" />
+          <rect x="3" y="10" width="18" height="12" rx="2" />
+          <path d="M7 10V7a5 5 0 0 1 10 0v3" />
+        </symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24">
+          <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" />
+        </symbol>
+        <symbol id="i-shuffle" viewBox="0 0 24 24">
+          <path d="m18 14 4 4-4 4M18 2l4 4-4 4" />
+          <path d="M2 18h1.97a4 4 0 0 0 3.3-1.7l5.46-8.6a4 4 0 0 1 3.3-1.7H22" />
+          <path d="M2 6h1.97a4 4 0 0 1 3.6 2.2M22 18h-6.04a4 4 0 0 1-3.3-1.8l-.36-.45" />
+        </symbol>
+        <symbol id="i-plug" viewBox="0 0 24 24">
+          <path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+        </symbol>
+        <symbol id="i-box" viewBox="0 0 24 24">
+          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+          <path d="m3.3 7 8.7 5 8.7-5M12 22V12" />
+        </symbol>
+        <symbol id="i-terminal" viewBox="0 0 24 24">
+          <path d="m4 17 6-6-6-6M12 19h8" />
+        </symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 6v6l4 2" />
+        </symbol>
+        <symbol id="l-openai" viewBox="0 0 24 24" fill="currentColor"><path d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"></path></symbol>
+        <symbol id="l-openrouter" viewBox="0 0 24 24" fill="currentColor"><path d="M18.654 3.87a5.087 5.087 0 110 10.174L23.7 19.09c.64.641.187 1.737-.72 1.737H8.48a8.479 8.479 0 010-16.958h10.175zM8.479 7.26a5.087 5.087 0 100 10.176 5.087 5.087 0 000-10.175z"></path></symbol>
+        <symbol id="l-lmstudio" viewBox="0 0 24 24" fill="currentColor"><path d="M2.84 2a1.273 1.273 0 100 2.547h14.107a1.273 1.273 0 100-2.547H2.84zM7.935 5.33a1.273 1.273 0 000 2.548H22.04a1.274 1.274 0 000-2.547H7.935zM3.624 9.935c0-.704.57-1.274 1.274-1.274h14.106a1.274 1.274 0 010 2.547H4.898c-.703 0-1.274-.57-1.274-1.273zM1.273 12.188a1.273 1.273 0 100 2.547H15.38a1.274 1.274 0 000-2.547H1.273zM3.624 16.792c0-.704.57-1.274 1.274-1.274h14.106a1.273 1.273 0 110 2.547H4.898c-.703 0-1.274-.57-1.274-1.273zM13.029 18.849a1.273 1.273 0 100 2.547h9.698a1.273 1.273 0 100-2.547h-9.698z" fill-opacity=".3"></path><path d="M2.84 2a1.273 1.273 0 100 2.547h10.287a1.274 1.274 0 000-2.547H2.84zM7.935 5.33a1.273 1.273 0 000 2.548H18.22a1.274 1.274 0 000-2.547H7.935zM3.624 9.935c0-.704.57-1.274 1.274-1.274h10.286a1.273 1.273 0 010 2.547H4.898c-.703 0-1.274-.57-1.274-1.273zM1.273 12.188a1.273 1.273 0 100 2.547H11.56a1.274 1.274 0 000-2.547H1.273zM3.624 16.792c0-.704.57-1.274 1.274-1.274h10.286a1.273 1.273 0 110 2.547H4.898c-.703 0-1.274-.57-1.274-1.273zM13.029 18.849a1.273 1.273 0 100 2.547h5.78a1.273 1.273 0 100-2.547h-5.78z"></path></symbol>
+        <symbol id="l-ollama" viewBox="0 0 24 24" fill="currentColor"><path d="M7.905 1.09c.216.085.411.225.588.41.295.306.544.744.734 1.263.191.522.315 1.1.362 1.68a5.054 5.054 0 012.049-.636l.051-.004c.87-.07 1.73.087 2.48.474.101.053.2.11.297.17.05-.569.172-1.134.36-1.644.19-.52.439-.957.733-1.264a1.67 1.67 0 01.589-.41c.257-.1.53-.118.796-.042.401.114.745.368 1.016.737.248.337.434.769.561 1.287.23.934.27 2.163.115 3.645l.053.04.026.019c.757.576 1.284 1.397 1.563 2.35.435 1.487.216 3.155-.534 4.088l-.018.021.002.003c.417.762.67 1.567.724 2.4l.002.03c.064 1.065-.2 2.137-.814 3.19l-.007.01.01.024c.472 1.157.62 2.322.438 3.486l-.006.039a.651.651 0 01-.747.536.648.648 0 01-.54-.742c.167-1.033.01-2.069-.48-3.123a.643.643 0 01.04-.617l.004-.006c.604-.924.854-1.83.8-2.72-.046-.779-.325-1.544-.8-2.273a.644.644 0 01.18-.886l.009-.006c.243-.159.467-.565.58-1.12a4.229 4.229 0 00-.095-1.974c-.205-.7-.58-1.284-1.105-1.683-.595-.454-1.383-.673-2.38-.61a.653.653 0 01-.632-.371c-.314-.665-.772-1.141-1.343-1.436a3.288 3.288 0 00-1.772-.332c-1.245.099-2.343.801-2.67 1.686a.652.652 0 01-.61.425c-1.067.002-1.893.252-2.497.703-.522.39-.878.935-1.066 1.588a4.07 4.07 0 00-.068 1.886c.112.558.331 1.02.582 1.269l.008.007c.212.207.257.53.109.785-.36.622-.629 1.549-.673 2.44-.05 1.018.186 1.902.719 2.536l.016.019a.643.643 0 01.095.69c-.576 1.236-.753 2.252-.562 3.052a.652.652 0 01-1.269.298c-.243-1.018-.078-2.184.473-3.498l.014-.035-.008-.012a4.339 4.339 0 01-.598-1.309l-.005-.019a5.764 5.764 0 01-.177-1.785c.044-.91.278-1.842.622-2.59l.012-.026-.002-.002c-.293-.418-.51-.953-.63-1.545l-.005-.024a5.352 5.352 0 01.093-2.49c.262-.915.777-1.701 1.536-2.269.06-.045.123-.09.186-.132-.159-1.493-.119-2.73.112-3.67.127-.518.314-.95.562-1.287.27-.368.614-.622 1.015-.737.266-.076.54-.059.797.042zm4.116 9.09c.936 0 1.8.313 2.446.855.63.527 1.005 1.235 1.005 1.94 0 .888-.406 1.58-1.133 2.022-.62.375-1.451.557-2.403.557-1.009 0-1.871-.259-2.493-.734-.617-.47-.963-1.13-.963-1.845 0-.707.398-1.417 1.056-1.946.668-.537 1.55-.849 2.485-.849zm0 .896a3.07 3.07 0 00-1.916.65c-.461.37-.722.835-.722 1.25 0 .428.21.829.61 1.134.455.347 1.124.548 1.943.548.799 0 1.473-.147 1.932-.426.463-.28.7-.686.7-1.257 0-.423-.246-.89-.683-1.256-.484-.405-1.14-.643-1.864-.643zm.662 1.21l.004.004c.12.151.095.37-.056.49l-.292.23v.446a.375.375 0 01-.376.373.375.375 0 01-.376-.373v-.46l-.271-.218a.347.347 0 01-.052-.49.353.353 0 01.494-.051l.215.172.22-.174a.353.353 0 01.49.051zm-5.04-1.919c.478 0 .867.39.867.871a.87.87 0 01-.868.871.87.87 0 01-.867-.87.87.87 0 01.867-.872zm8.706 0c.48 0 .868.39.868.871a.87.87 0 01-.868.871.87.87 0 01-.867-.87.87.87 0 01.867-.872zM7.44 2.3l-.003.002a.659.659 0 00-.285.238l-.005.006c-.138.189-.258.467-.348.832-.17.692-.216 1.631-.124 2.782.43-.128.899-.208 1.404-.237l.01-.001.019-.034c.046-.082.095-.161.148-.239.123-.771.022-1.692-.253-2.444-.134-.364-.297-.65-.453-.813a.628.628 0 00-.107-.09L7.44 2.3zm9.174.04l-.002.001a.628.628 0 00-.107.09c-.156.163-.32.45-.453.814-.29.794-.387 1.776-.23 2.572l.058.097.008.014h.03a5.184 5.184 0 011.466.212c.086-1.124.038-2.043-.128-2.722-.09-.365-.21-.643-.349-.832l-.004-.006a.659.659 0 00-.285-.239h-.004z"></path></symbol>
+        <symbol id="l-notion" viewBox="0 0 24 24" fill="currentColor"><path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z"/></symbol>
+        <symbol id="l-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
+        <symbol id="l-miro" viewBox="0 0 24 24" fill="currentColor"><path d="M17.392 0H13.9L17 4.808 10.444 0H6.949l3.102 6.3L3.494 0H0l3.05 8.131L0 24h3.494L10.05 6.985 6.949 24h3.494L17 5.494 13.899 24h3.493L24 3.672 17.392 0z"/></symbol>
+        <symbol id="l-apple" viewBox="0 0 24 24" fill="currentColor"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
+        <symbol id="l-mcp" viewBox="0 0 24 24" fill="currentColor"><path d="M13.85 0a4.16 4.16 0 0 0-2.95 1.217L1.456 10.66a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l9.442-9.442a2.49 2.49 0 0 1 3.541 0 2.49 2.49 0 0 1 0 3.541L8.59 12.97l-.1.1a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l.1-.098 7.03-7.034a2.49 2.49 0 0 1 3.542 0l.049.05a2.49 2.49 0 0 1 0 3.54l-8.54 8.54a1.96 1.96 0 0 0 0 2.755l1.753 1.753a.835.835 0 0 0 1.18 0 .835.835 0 0 0 0-1.18l-1.753-1.753a.266.266 0 0 1 0-.394l8.54-8.54a4.185 4.185 0 0 0 0-5.9l-.05-.05a4.16 4.16 0 0 0-2.95-1.218c-.2 0-.401.02-.6.048a4.17 4.17 0 0 0-1.17-3.552A4.16 4.16 0 0 0 13.85 0m0 3.333a.84.84 0 0 0-.59.245L6.275 10.56a4.186 4.186 0 0 0 0 5.902 4.186 4.186 0 0 0 5.902 0L19.16 9.48a.835.835 0 0 0 0-1.18.835.835 0 0 0-1.18 0l-6.985 6.984a2.49 2.49 0 0 1-3.54 0 2.49 2.49 0 0 1 0-3.54l6.983-6.985a.835.835 0 0 0 0-1.18.84.84 0 0 0-.59-.245"/></symbol>
+        <symbol id="l-markdown" viewBox="0 0 24 24" fill="currentColor"><path d="M22.27 19.385H1.73A1.73 1.73 0 010 17.655V6.345a1.73 1.73 0 011.73-1.73h20.54A1.73 1.73 0 0124 6.345v11.308a1.73 1.73 0 01-1.73 1.731zM5.769 15.923v-4.5l2.308 2.885 2.307-2.885v4.5h2.308V8.078h-2.308l-2.307 2.885-2.308-2.885H3.46v7.847zM21.232 12h-2.309V8.077h-2.307V12h-2.308l3.461 4.039z"/></symbol>
+        <symbol id="l-attio" viewBox="0 0 69 56" fill="currentColor"><path d="M67.4863 39.0275L61.7897 29.9104C61.7897 29.9104 61.7685 29.8722 61.7558 29.8553L61.3065 29.139C60.4588 27.7784 58.9922 26.9646 57.39 26.9603L48.2135 26.9307L47.5735 27.9564L36.6083 45.5041L36.0022 46.4747L40.5968 53.8159C41.4445 55.1807 42.9111 55.9945 44.526 55.9945H57.3858C58.971 55.9945 60.4715 55.1596 61.3107 53.8202L61.7642 53.0954C61.7642 53.0954 61.7812 53.0742 61.7854 53.0657L67.4905 43.9358C68.4273 42.4438 68.4273 40.5153 67.4905 39.0275H67.4863ZM65.7485 42.8465L60.0434 51.9764C60.0179 52.0188 59.9883 52.0527 59.9628 52.0866C59.7636 52.3112 59.5051 52.3409 59.3906 52.3409C59.2592 52.3409 58.9371 52.3028 58.7294 51.9721L53.0243 42.8423C52.9607 42.7405 52.9056 42.6346 52.8548 42.5201C52.8039 42.4099 52.7657 42.2997 52.7318 42.1853C52.6047 41.7275 52.6047 41.2358 52.7318 40.7781C52.7954 40.5534 52.8929 40.3288 53.0201 40.1253L58.7167 31.0039C58.7167 31.0039 58.7252 30.9912 58.7294 30.9827C58.8651 30.7793 59.0346 30.686 59.1829 30.6564C59.2423 30.6394 59.2932 30.6352 59.3355 30.6267C59.3567 30.6267 59.3779 30.6267 59.3991 30.6267C59.5305 30.6267 59.8569 30.6691 60.0603 30.9997L65.757 40.1169C66.2783 40.9476 66.2783 42.0157 65.757 42.8465H65.7485Z" fill="currentColor"/> <path d="M50.6297 16.967C51.5622 15.4708 51.5622 13.5465 50.6297 12.0587L44.9331 2.94157L44.4584 2.17439C43.6064 0.813806 42.1399 0 40.5292 0H27.6694C26.063 0 24.5964 0.813805 23.7402 2.17863L0.71208 39.033C0.250076 39.7705 0 40.6225 0 41.4871C0 42.3518 0.245837 43.2038 0.707841 43.937L6.88344 53.8256C7.73539 55.1904 9.20194 56 10.8084 56H23.6682C25.2831 56 26.7496 55.1862 27.5973 53.8214L28.0678 53.0754C28.0678 53.0754 28.0678 53.0754 28.0678 53.0669C28.0678 53.0669 28.0763 53.0542 28.0763 53.05L32.6667 45.7088L46.2725 23.9352L50.6213 16.9712L50.6297 16.967ZM49.2861 14.5129C49.2861 14.9833 49.1547 15.4581 48.8877 15.8777L26.33 51.9818C26.1266 52.3082 25.8002 52.3464 25.6688 52.3464C25.5374 52.3464 25.2153 52.3082 25.0076 51.9818L19.3067 42.8477C18.7896 42.0212 18.7896 40.9573 19.3067 40.1223L41.8644 4.02664C42.0678 3.69603 42.3942 3.65789 42.5256 3.65789C42.657 3.65789 42.9834 3.69604 43.191 4.03088L48.8877 13.148C49.1547 13.5677 49.2861 14.0424 49.2861 14.5129V14.5129Z" fill="currentColor"/></symbol>
+        <symbol id="l-granola" viewBox="0 0 32 32" fill="currentColor"><g clip-path="url(#granola-clip0_1453_3284)"> <path d="M15.8258 31.9135C19.1265 31.9135 22.5858 31.1824 23.9792 30.1684C24.869 29.5337 25.3105 29.5958 26.1037 28.8371C26.3245 28.6163 26.421 28.5508 26.4831 28.4887C29.4975 26.0124 31.2427 22.8083 31.2427 18.6523C31.2427 11.8923 26.4521 7.29137 19.599 7.29137C13.5702 7.29137 8.96928 11.1301 8.96928 16.0483C8.96928 20.5216 12.4596 23.7257 17.4399 23.7257C17.7262 23.7257 17.8538 23.567 18.1711 23.567C19.3783 23.567 20.3612 23.2187 20.9958 22.553C21.3131 22.2047 21.9167 21.5046 21.9788 21.4735C22.265 21.2183 22.3271 20.8389 22.3926 20.6803C22.4547 20.5216 22.5823 20.425 22.6479 20.2043C22.71 19.9491 22.6168 19.6318 22.6168 19.349C22.6168 18.842 22.8376 18.335 22.8376 17.859C22.8376 16.5277 21.251 15.193 19.8232 15.193C19.6645 15.193 19.6645 15.0653 19.5679 15.0653C19.4714 15.0653 19.3783 15.1619 19.2817 15.1619C19.1851 15.1619 19.0609 15.0033 18.9333 15.0033C18.8057 15.0033 18.7436 15.1309 18.5539 15.1309C18.1401 15.1309 18.109 15.193 17.7917 15.193C17.6952 15.193 17.5365 15.224 17.4744 15.255C17.3468 15.3171 17.3468 15.4137 17.2192 15.4137C17.0491 15.4137 16.964 15.4459 16.964 15.5103C16.964 15.8586 16.995 15.7965 16.8364 15.7965C16.6662 15.7965 16.5604 15.8069 16.5191 15.8276C16.3914 15.8896 16.488 16.0483 16.3604 16.1449C16.2328 16.2069 16.2018 16.3035 16.1707 16.4932C16.1397 16.6829 15.95 16.7484 15.95 16.9381C15.95 17.0347 15.981 17.0968 15.981 17.1589C15.981 17.3486 15.6016 17.2865 15.6016 17.4762C15.6016 17.6038 15.6982 17.6969 15.6982 17.8245C15.6982 17.9211 15.6361 17.9832 15.6361 18.0797C15.6361 18.1763 15.6982 18.2384 15.6982 18.3005C15.6982 18.4591 15.4775 18.4902 15.4775 18.6178C15.4775 18.7454 15.6051 18.8385 15.6051 18.9351C15.6051 18.9972 15.5085 19.0316 15.5085 19.1248C15.5085 19.2179 15.4775 19.0627 15.6672 19.3455C15.7948 19.5352 15.7948 19.6318 15.6672 19.7904C15.5396 19.9491 15.2878 20.0456 14.9705 20.0456C13.6392 20.0456 13.4805 18.6799 12.7493 18.4591C12.5286 18.397 12.4941 18.3626 12.4941 18.2694C12.4941 18.1763 12.4941 18.2073 12.6217 18.0797C12.7493 17.9521 12.7804 17.859 12.7804 17.7624C12.7804 17.6659 12.7804 17.6348 12.7183 17.5727C12.4631 17.1589 12.3389 16.6519 12.3389 16.0828C12.3389 13.165 15.8913 10.7196 19.2575 10.7196C20.2715 10.7196 20.1129 10.9749 20.7165 10.9749C20.8751 10.9749 20.813 10.9749 21.0338 10.9438C21.6063 10.8473 22.6513 11.0714 23.4756 11.4819C25.7588 12.6235 27.2522 15.3206 27.2522 18.4626C27.2522 23.8257 22.4927 27.7265 16.1466 27.7265C12.6873 27.7265 10.3075 26.647 7.95873 24.0154C7.70351 23.7291 8.08634 24.0775 7.67247 23.3498C7.16547 22.4599 7.22755 23.0324 7.22755 23.0324C7.0689 22.8428 6.78263 22.3013 6.62398 22.1116C6.43429 21.8908 6.17907 21.9219 6.08594 21.7943C5.95833 21.6356 6.14803 21.3494 6.08594 21.1907C6.02386 20.9355 5.48237 20.5561 5.42029 20.3664C5.35821 20.1767 5.13403 18.9696 5.13403 18.7488C5.13403 18.4936 5.32372 18.4626 5.32372 18.3039C5.32372 18.0832 5.03746 18.0177 4.87881 17.7003C4.72015 17.383 4.62358 16.6519 4.62358 15.8586C4.62358 15.4447 4.62358 15.2861 4.75119 14.3342C4.78224 14.0169 5.25819 14.0169 5.25819 13.6685C5.25819 13.5409 5.19611 13.3822 5.19611 13.2891C5.19611 13.1615 5.19611 13.1305 5.22715 13.0339C6.55845 7.45003 12.5252 3.29402 19.1575 3.29402C21.4407 3.29402 23.1859 3.7079 25.883 4.84951C26.7728 5.22889 28.0731 4.56324 28.0731 3.86655C28.1352 3.64582 28.011 3.58029 27.9765 3.45268C27.9455 3.32506 27.8179 3.16641 27.6903 3.13537C27.6282 3.10433 27.5937 3.00776 27.5316 2.91464C27.435 2.75599 27.3419 2.6939 27.0867 2.62837C26.9591 2.59733 26.897 2.56629 26.8315 2.50076C26.7349 2.37315 26.6728 2.31107 26.5452 2.24554C26.4176 2.18346 26.3245 2.24554 26.2589 2.2145C26.1969 2.18346 26.1624 2.11793 26.1003 2.08689C26.0692 2.05585 26.0037 2.05585 25.9106 2.05585C22.71 0.34171 20.6164 0.0864868 17.8262 0.0864868C11.7974 0.0864868 6.40325 2.69046 3.07155 7.22584C2.78528 7.60523 2.94394 8.23984 2.53351 8.62267C1.74025 9.35385 0.757294 13.3512 0.757294 15.8896C0.757294 18.0142 1.26429 20.8389 1.92994 22.3944C3.2302 25.4398 2.66112 24.1706 2.85082 24.4569C3.2302 25.0604 3.54751 25.1225 3.70616 25.3122C3.70616 25.3122 3.80273 25.5019 3.80273 25.6916C3.80273 25.8192 3.80273 25.8503 3.83377 25.9123C3.93034 26.102 4.37181 26.4193 4.49942 26.5469C4.78568 26.8332 5.00642 27.4368 5.48237 27.9127C6.21356 28.6439 7.25859 29.213 10.5903 30.7685C11.7629 31.3065 11.0973 31.0237 11.2249 31.0547C11.5112 31.1513 11.8906 31.1513 12.1147 31.31C12.2423 31.4065 12.0837 31.372 12.432 31.372C12.4941 31.372 12.4941 31.4031 12.5597 31.4341C12.6217 31.4652 12.6873 31.5617 12.7804 31.5617C12.8425 31.5617 12.877 31.4997 12.9701 31.5307C13.0632 31.5617 13.2874 31.7204 13.4771 31.817C13.6357 31.9135 13.6668 31.9135 13.7323 31.848C13.922 31.7204 14.0496 31.879 14.2393 31.879C14.3014 31.879 14.3979 31.848 14.5876 31.848C14.8429 31.848 14.8429 31.9101 15.8258 31.9101" fill="currentColor"/> </g> <defs> <clipPath id="granola-clip0_1453_3284"> <rect width="32" height="32" fill="white"/> </clipPath> </defs></symbol>
+        <symbol id="i-code" viewBox="0 0 24 24">
+          <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />
+        </symbol>
+      </defs>
+    </svg>
+
     <header class="nav">
       <div class="wrap nav__in">
         <a class="wordmark" href="#top" aria-label="Kleia, home">Kleia<span aria-hidden="true">.</span></a>
         <nav aria-label="Sections">
+          <a href="#why">Why Kleia</a>
           <a href="#local">Local</a>
-          <a href="#protected">Protected</a>
           <a href="#control">Control</a>
           <a href="#work">What it does</a>
           <a href="#models">Models</a>
+          <a href="#connect">Integrations</a>
           <a href="#extend">Extend</a>
         </nav>
-        <a class="btn btn--quiet nav__cta" href="#status">Get Kleia</a>
+        <a class="btn btn--primary nav__cta" href="#status">Get Kleia</a>
       </div>
     </header>
 
     <main id="main">
       <!-- Hero ------------------------------------------------------------>
       <section class="hero" id="top">
+        <div class="hero__bg" aria-hidden="true"></div>
         <div class="wrap hero__grid">
           <div class="hero__copy">
-            <p class="eyebrow">Desktop assistant · macOS, Windows, Linux</p>
+            <p class="pill"><span class="pill__dot" aria-hidden="true"></span>Open source · Local-first · No account</p>
             <h1>The executive assistant that <em>stays</em> on your machine.</h1>
             <p class="lede">
               Kleia reads and drafts your email, keeps your tasks and notes, knows your documents
-              and searches the web. The model, the knowledge base and the plugins can all run
-              locally, each in its own sandbox. Nothing leaves your computer unless you choose it,
-              and nothing acts without rules you set.
+              and searches the web. Every action passes one security core, on your computer, with
+              the model you choose. Nothing leaves unless you open the door, and nothing acts
+              without your rules.
             </p>
             <div class="hero__actions">
-              <a class="btn btn--primary" href="#local">See what stays local</a>
-              <a class="btn btn--quiet" href="#status">Get Kleia</a>
+              <a class="btn btn--primary btn--lg" href="#status">Get Kleia</a>
+              <a class="btn btn--quiet btn--lg" href="#why">Why Kleia <span aria-hidden="true">↓</span></a>
             </div>
-            <ul class="hero__facts">
-              <li>Local model, local knowledge base, sandboxed plugins</li>
-              <li>Incognito mode: no history, no journal, no logs</li>
-              <li>No account, no telemetry, no server of ours</li>
-            </ul>
+            <p class="hero__note os">Desktop app for <span><svg class="logo" aria-hidden="true"><use href="#l-apple" /></svg>macOS</span>, <span><img class="logo" src="logos/windows.svg" alt="" width="24" height="24" />Windows</span> and <span><img class="logo" src="logos/linux.svg" alt="" width="24" height="24" />Linux</span></p>
           </div>
 
           <figure class="hero__shot">
-            <div class="dialog" role="img" aria-label="Kleia's validation dialog asking to approve an email before it is sent">
-              <div class="dialog__head">
-                <p class="dialog__title">Send an email to Julien Morel</p>
-                <p class="dialog__by"><span class="chip">Assistant</span> asks for your approval before this action.</p>
-              </div>
-              <p class="dialog__reason"><code>email.send</code> is set to <strong>Ask</strong>.</p>
-              <dl class="draft">
-                <div><dt>From</dt><dd class="draft__ro">claire@northwind.example</dd></div>
-                <div><dt>To</dt><dd><span class="field">julien.morel@atelier-morel.example</span></dd></div>
-                <div><dt>Subject</dt><dd><span class="field">Re: Q4 budget review</span></dd></div>
-                <div>
-                  <dt>Message</dt>
-                  <dd>
-                    <span class="field field--body">Hi Julien,<br />Thursday at 10:00 works for me. I've attached the
-                      revised figures; the travel line is the only one that moved.<br />Claire</span>
-                  </dd>
+            <div class="hero__stage">
+              <p class="float float--a" aria-hidden="true"><span class="dot dot--ok"></span>Local model · sandboxed</p>
+              <p class="float float--b" aria-hidden="true"><code>email.send</code> approved · journaled</p>
+              <div class="dialog" role="img" aria-label="Kleia's validation dialog asking to approve an email before it is sent">
+                <div class="dialog__head">
+                  <p class="dialog__title">Send an email to Julien Morel</p>
+                  <p class="dialog__by"><span class="chip">Assistant</span> asks for your approval before this action.</p>
                 </div>
-              </dl>
-              <div class="dialog__scope">
-                <span class="dialog__label">Scope</span>
-                <span class="seg seg--on">Once</span>
-              </div>
-              <div class="dialog__foot">
-                <span class="kbd">⌘↵ approve · Esc refuse</span>
-                <span class="dialog__btns">
-                  <span class="fakebtn">Refuse</span>
-                  <span class="fakebtn fakebtn--primary">Approve and send</span>
-                </span>
+                <p class="dialog__reason"><code>email.send</code> is set to <strong>Ask</strong>.</p>
+                <dl class="draft">
+                  <div><dt>From</dt><dd class="draft__ro">claire@northwind.example</dd></div>
+                  <div><dt>To</dt><dd><span class="field">julien.morel@atelier-morel.example</span></dd></div>
+                  <div><dt>Subject</dt><dd><span class="field">Re: Q4 budget review</span></dd></div>
+                  <div>
+                    <dt>Message</dt>
+                    <dd>
+                      <span class="field field--body">Hi Julien,<br />Thursday at 10:00 works for me. I've attached the
+                        revised figures; the travel line is the only one that moved.<br />Claire</span>
+                    </dd>
+                  </div>
+                </dl>
+                <div class="dialog__scope">
+                  <span class="dialog__label">Scope</span>
+                  <span class="seg seg--on">Once</span>
+                </div>
+                <div class="dialog__foot">
+                  <span class="kbd">⌘↵ approve · Esc refuse</span>
+                  <span class="dialog__btns">
+                    <span class="fakebtn">Refuse</span>
+                    <span class="fakebtn fakebtn--primary">Approve and send</span>
+                  </span>
+                </div>
               </div>
             </div>
             <figcaption>
@@ -96,6 +149,169 @@
               approval never covers more than one email.
             </figcaption>
           </figure>
+        </div>
+
+        <div class="wrap">
+          <ul class="pillars" aria-label="What sets Kleia apart">
+            <li>
+              <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>
+              <strong>Secure by construction</strong>
+              <span>One security core. No path around it.</span>
+            </li>
+            <li>
+              <svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg>
+              <strong>Encrypted and signed</strong>
+              <span>At rest, in transit, at install.</span>
+            </li>
+            <li>
+              <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>
+              <strong>100% configurable</strong>
+              <span>Every tool, model and folder is a setting.</span>
+            </li>
+            <li>
+              <svg class="icon" aria-hidden="true"><use href="#i-shuffle" /></svg>
+              <strong>No vendor lock-in</strong>
+              <span>Any model, local or remote. Swap anytime.</span>
+            </li>
+            <li>
+              <svg class="icon" aria-hidden="true"><use href="#i-code" /></svg>
+              <strong>Open source</strong>
+              <span>Read it, build it, fork it.</span>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Why Kleia -------------------------------------------------------->
+      <section class="band band--ink why" id="why">
+        <div class="wrap">
+          <header class="why__head">
+            <p class="eyebrow">Why Kleia</p>
+            <h2>Built so you never have to trust it blindly.</h2>
+            <p class="lede">
+              An assistant that touches your mail and your files has to earn it. Kleia does it with
+              architecture, not promises.
+            </p>
+          </header>
+
+          <div class="bento">
+            <article class="tile tile--7 tile--glow">
+              <svg class="icon icon--lg" aria-hidden="true"><use href="#i-shield" /></svg>
+              <h3>One security core. No way around it.</h3>
+              <p>
+                A model never executes anything: it asks. Every request, from the assistant, a
+                plugin or an MCP server, goes through the same checkpoint before it runs on your
+                computer.
+              </p>
+              <ol class="pipe" aria-label="The path of every action">
+                <li>Model asks</li>
+                <li>Your rule</li>
+                <li class="pipe__you">Your approval</li>
+                <li>Runs locally</li>
+                <li>Journal</li>
+              </ol>
+              <ul class="tile__facts">
+                <li>Sandboxed model, plugins and generated interfaces</li>
+                <li>Prompt injection contained: outside content makes every action ask</li>
+                <li>No answer means no</li>
+              </ul>
+            </article>
+
+            <article class="tile tile--5">
+              <svg class="icon icon--lg" aria-hidden="true"><use href="#i-lock" /></svg>
+              <h3>Encrypted at rest and in transit. Signed at install.</h3>
+              <dl class="kv">
+                <div>
+                  <dt>At rest</dt>
+                  <dd>Your notes, tasks, memories and history are encrypted on your disk.</dd>
+                </div>
+                <div>
+                  <dt>Secrets</dt>
+                  <dd>In your system keychain, never in a file. A key written in clear is refused.</dd>
+                </div>
+                <div>
+                  <dt>Mail</dt>
+                  <dd>TLS or STARTTLS, always. There is no plaintext option.</dd>
+                </div>
+                <div>
+                  <dt>Plugins</dt>
+                  <dd>Ed25519 signatures, verified before anything runs. Broken means refused.</dd>
+                </div>
+                <div>
+                  <dt>Lock</dt>
+                  <dd>Passphrase, optional second factor, recovery codes.</dd>
+                </div>
+              </dl>
+            </article>
+
+            <article class="tile tile--5">
+              <svg class="icon icon--lg" aria-hidden="true"><use href="#i-sliders" /></svg>
+              <h3>100% configurable.</h3>
+              <p>
+                Every tool, model, folder and door is a setting: in the app, or in one YAML file
+                Kleia reloads live. An invalid file starts it in safe mode.
+              </p>
+              <pre aria-label="Example of the configuration file"><code><span class="c"># config.yaml</span>
+providers:
+  - id: ollama
+    kind: openai
+    base_url: http://localhost:11434/v1
+    local: true
+permissions:
+  - pattern: <span class="s">"files.*"</span>
+    level: <span class="k">auto</span>
+  - pattern: files.delete
+    level: <span class="k">confirm</span></code></pre>
+            </article>
+
+            <article class="tile tile--7">
+              <svg class="icon icon--lg" aria-hidden="true"><use href="#i-shuffle" /></svg>
+              <h3>No provider owns you.</h3>
+              <p>
+                Kleia depends on no vendor, including us. Bring any model, switch in the middle of
+                a conversation, and leave whenever you like: your data is already yours.
+              </p>
+              <ul class="chips" aria-label="Supported model providers">
+                <li class="chips__ok">Kleia sandbox</li>
+                <li class="chips__ok"><svg class="logo" aria-hidden="true"><use href="#l-ollama" /></svg>Ollama</li>
+                <li class="chips__ok"><svg class="logo" aria-hidden="true"><use href="#l-lmstudio" /></svg>LM Studio</li>
+                <li><img class="logo" src="logos/claude.svg" alt="" width="24" height="24" />Claude</li>
+                <li><svg class="logo" aria-hidden="true"><use href="#l-openai" /></svg>OpenAI</li>
+                <li><svg class="logo" aria-hidden="true"><use href="#l-openrouter" /></svg>OpenRouter</li>
+                <li class="chips__any">+ any OpenAI-compatible endpoint</li>
+              </ul>
+              <ul class="tile__facts">
+                <li>Open standards: <span class="inl"><svg class="logo" aria-hidden="true"><use href="#l-mcp" /></svg>MCP</span>, Agent Skills, <span class="inl"><img class="logo" src="logos/webassembly.svg" alt="" width="24" height="24" />WebAssembly</span>, <span class="inl"><svg class="logo" aria-hidden="true"><use href="#l-markdown" /></svg>Markdown</span></li>
+                <li>Your keys, your bill: no reseller in the middle</li>
+                <li>Tasks and notes are plain files, readable without Kleia</li>
+              </ul>
+            </article>
+
+            <article class="tile tile--6">
+              <svg class="icon icon--lg" aria-hidden="true"><use href="#i-code" /></svg>
+              <h3>Open source. Don't take our word for it.</h3>
+              <p>
+                The security core, the sandboxes and every module are there to read. Audit the
+                code, build the app yourself, fork it if we disappoint you.
+              </p>
+              <p class="tile__link">
+                <a href="https://github.com/EasyCraft888/kleia">Source on GitHub <span aria-hidden="true">→</span></a>
+              </p>
+            </article>
+
+            <article class="tile tile--6">
+              <ul class="zeros" aria-label="What Kleia does not have">
+                <li><b>0</b><span>accounts</span></li>
+                <li><b>0</b><span>telemetry</span></li>
+                <li><b>0</b><span>servers of ours</span></li>
+              </ul>
+              <h3>Works with every door closed.</h3>
+              <p>
+                Local model, local knowledge base, local tools: unplug the network and Kleia keeps
+                working. Going out is always your choice.
+              </p>
+            </article>
+          </div>
         </div>
       </section>
 
@@ -153,11 +369,11 @@
                     </p>
                   </article>
                   <article class="cell">
-                    <p class="tag">Plain files</p>
+                    <p class="tag">Encrypted at rest</p>
                     <h3>Your data</h3>
                     <p>
-                      Tasks, notes, memories and history: Markdown files and a local database,
-                      behind your lock.
+                      Tasks, notes, memories and history: encrypted at rest on your disk, behind
+                      your lock.
                     </p>
                   </article>
                 </div>
@@ -354,6 +570,17 @@
               </li>
             </ol>
 
+            <figure class="shot shot--dialog">
+              <picture>
+                <source srcset="img/validation-dark.webp" media="(prefers-color-scheme: dark)" />
+                <img src="img/validation-light.webp" width="1384" height="1028" alt="Kleia's validation dialog: the assistant asks to delete three files, each listed with a checkbox, with the choices Once, For this session, Refuse and Delete 3 files" loading="lazy" decoding="async" />
+              </picture>
+              <figcaption>
+                The dialog as it is in the app. A deletion lists every file; uncheck the ones to
+                keep, and what you approve is what runs.
+              </figcaption>
+            </figure>
+
             <div class="levels levels--on-tint">
               <article>
                 <p class="level"><span class="dot dot--ok"></span>Automatic</p>
@@ -447,11 +674,58 @@
       </section>
 
       <!-- What it does ---------------------------------------------------->
-      <section class="band" id="work">
-        <div class="wrap split">
-          <header class="split__label">
+      <section class="band work" id="work">
+        <div class="wrap">
+          <header class="sec__head">
             <p class="eyebrow">What it does</p>
             <h2>Ask like you would ask an assistant.</h2>
+            <p class="lede">
+              One conversation, your modules beside it. You see every tool the assistant calls,
+              what it returned and what it cost.
+            </p>
+          </header>
+
+          <figure class="shot shot--window">
+            <div class="window">
+              <div class="window__bar" aria-hidden="true"><i></i><i></i><i></i><span>Kleia</span></div>
+              <picture>
+                <source srcset="img/app-dark.webp" media="(prefers-color-scheme: dark)" />
+                <img src="img/app-light.webp" width="2560" height="1480" alt="The Kleia window: the list of conversations, a conversation where the assistant adds the task Call the notary with a local model, and the Tasks panel listing five tasks with due dates and priorities" loading="lazy" decoding="async" />
+              </picture>
+            </div>
+            <figcaption>
+              A task added by asking, with a local model. The Tasks panel beside the conversation
+              is the same Markdown checklist you can edit by hand.
+            </figcaption>
+          </figure>
+
+          <div class="shots">
+            <figure class="shot shot--window">
+              <div class="window">
+                <picture>
+                <source srcset="img/files-dark.webp" media="(prefers-color-scheme: dark)" />
+                <img src="img/files-light.webp" width="1400" height="1520" alt="A conversation where the assistant reads two files and answers a question about the Q4 budget with a table and the names of its source files" loading="lazy" decoding="async" />
+              </picture>
+              </div>
+              <figcaption>Answers come with the files they were read from.</figcaption>
+            </figure>
+            <figure class="shot shot--window">
+              <div class="window">
+                <picture>
+                <source srcset="img/week-dark.webp" media="(prefers-color-scheme: dark)" />
+                <img src="img/week-light.webp" width="1400" height="1520" alt="A conversation where the assistant adds several tasks, each tool call shown with its arguments, its status and the resulting task" loading="lazy" decoding="async" />
+              </picture>
+              </div>
+              <figcaption>Every tool call is on the page: its arguments, its status, its result.</figcaption>
+            </figure>
+          </div>
+          <p class="shots__note">Screenshots of the current build, with demonstration data.</p>
+        </div>
+
+        <div class="wrap split work__modules">
+          <header class="split__label">
+            <p class="eyebrow">Modules</p>
+            <h2>Twelve modules, one conversation.</h2>
             <p class="aside">
               Each module has its own panel beside the conversation, and what you do there applies
               at once, without the model.
@@ -460,7 +734,7 @@
           <div class="split__body">
             <dl class="index">
               <div>
-                <dt>Email</dt>
+                <dt>Email<span class="dt__logos" role="img" aria-label="Gmail, Outlook, Apple Mail"><img class="logo" src="logos/gmail.svg" alt="" width="24" height="24" /><img class="logo" src="logos/outlook.svg" alt="" width="24" height="24" /><img class="logo" src="logos/apple-mail.svg" alt="" width="24" height="24" /></span></dt>
                 <dd>
                   <p class="ask">“Reply to Julien that Thursday works.”</p>
                   <p>
@@ -481,7 +755,7 @@
                 </dd>
               </div>
               <div>
-                <dt>Tasks</dt>
+                <dt>Tasks<span class="dt__logos" role="img" aria-label="Markdown"><svg class="logo" aria-hidden="true"><use href="#l-markdown" /></svg></span></dt>
                 <dd>
                   <p class="ask">“Add call the notary for November 30th, high priority.”</p>
                   <p>
@@ -491,7 +765,7 @@
                 </dd>
               </div>
               <div>
-                <dt>Notes</dt>
+                <dt>Notes<span class="dt__logos" role="img" aria-label="Markdown"><svg class="logo" aria-hidden="true"><use href="#l-markdown" /></svg></span></dt>
                 <dd>
                   <p class="ask">“What did I write about the garden?”</p>
                   <p>
@@ -559,7 +833,7 @@
                 </dd>
               </div>
               <div>
-                <dt>Web search</dt>
+                <dt>Web search<span class="dt__logos" role="img" aria-label="Brave, SearXNG"><img class="logo" src="logos/brave.svg" alt="" width="24" height="24" /><img class="logo" src="logos/searxng.svg" alt="" width="24" height="24" /></span></dt>
                 <dd>
                   <p class="ask">“Find the opening hours of the prefecture.”</p>
                   <p>
@@ -599,12 +873,12 @@
 
             <div class="models">
               <ul class="providers" aria-label="Supported model providers">
-                <li><span>Kleia sandbox</span><span class="where where--box">Sandboxed</span></li>
-                <li><span>LM Studio</span><span class="where where--local">Local</span></li>
-                <li><span>Ollama</span><span class="where where--local">Local</span></li>
-                <li><span>Claude</span><span class="where">Remote</span></li>
-                <li><span>OpenAI</span><span class="where">Remote</span></li>
-                <li><span>OpenRouter</span><span class="where">Remote</span></li>
+                <li><span class="prov"><svg class="logo logo--icon" aria-hidden="true"><use href="#i-shield" /></svg>Kleia sandbox</span><span class="where where--box">Sandboxed</span></li>
+                <li><span class="prov"><svg class="logo" aria-hidden="true"><use href="#l-lmstudio" /></svg>LM Studio</span><span class="where where--local">Local</span></li>
+                <li><span class="prov"><svg class="logo" aria-hidden="true"><use href="#l-ollama" /></svg>Ollama</span><span class="where where--local">Local</span></li>
+                <li><span class="prov"><img class="logo" src="logos/claude.svg" alt="" width="24" height="24" />Claude</span><span class="where">Remote</span></li>
+                <li><span class="prov"><svg class="logo" aria-hidden="true"><use href="#l-openai" /></svg>OpenAI</span><span class="where">Remote</span></li>
+                <li><span class="prov"><svg class="logo" aria-hidden="true"><use href="#l-openrouter" /></svg>OpenRouter</span><span class="where">Remote</span></li>
               </ul>
               <div class="usage">
                 <p class="usage__label">Under each answer</p>
@@ -694,8 +968,8 @@
                   <tr>
                     <th scope="row">Tasks, notes, memories, history</th>
                     <td>
-                      Your computer, as plain files and a local database you can read, back up and
-                      move, behind your system account and Kleia's lock. In incognito, history is
+                      Your computer, encrypted at rest, in files and a local database you can back
+                      up and move, behind your system account and Kleia's lock. In incognito, history is
                       not kept at all.
                     </td>
                   </tr>
@@ -709,6 +983,236 @@
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Integrations ----------------------------------------------------->
+      <section class="band band--ink connect" id="connect">
+        <div class="wrap">
+          <header class="why__head">
+            <p class="eyebrow">Integrations</p>
+            <h2>Plug in the tools you already work with.</h2>
+            <p class="lede">
+              Kleia speaks the Model Context Protocol, runs sandboxed plugins and drives the
+              programs on your computer. Whatever you plug in goes through the same security
+              core as everything else.
+            </p>
+          </header>
+        </div>
+
+        <div class="marquee" aria-hidden="true">
+          <div class="marquee__row "><span><svg class="logo" aria-hidden="true"><use href="#l-notion" /></svg></span><span><img class="logo" src="logos/linear.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/atlassian.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-github" /></svg></span><span><img class="logo" src="logos/n8n.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/clickup.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/asana.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-miro" /></svg></span><span><img class="logo" src="logos/canva.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/calendly.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-granola" /></svg></span><span><svg class="logo" aria-hidden="true"><use href="#l-attio" /></svg></span><span><img class="logo" src="logos/hubspot.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/slack.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/intercom.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/airtable.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/stripe.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/paypal.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/playwright.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-mcp" /></svg></span><span><svg class="logo" aria-hidden="true"><use href="#l-notion" /></svg></span><span><img class="logo" src="logos/linear.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/atlassian.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-github" /></svg></span><span><img class="logo" src="logos/n8n.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/clickup.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/asana.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-miro" /></svg></span><span><img class="logo" src="logos/canva.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/calendly.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-granola" /></svg></span><span><svg class="logo" aria-hidden="true"><use href="#l-attio" /></svg></span><span><img class="logo" src="logos/hubspot.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/slack.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/intercom.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/airtable.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/stripe.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/paypal.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/playwright.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-mcp" /></svg></span></div>
+          <div class="marquee__row marquee__row--rev"><span><img class="logo" src="logos/claude.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-openai" /></svg></span><span><svg class="logo" aria-hidden="true"><use href="#l-ollama" /></svg></span><span><svg class="logo" aria-hidden="true"><use href="#l-lmstudio" /></svg></span><span><svg class="logo" aria-hidden="true"><use href="#l-openrouter" /></svg></span><span><img class="logo" src="logos/gmail.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/outlook.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/apple-mail.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/git.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/python.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/pandoc.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/bash.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/webassembly.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-markdown" /></svg></span><span><img class="logo" src="logos/brave.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/searxng.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-apple" /></svg></span><span><img class="logo" src="logos/windows.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/linux.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/claude.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-openai" /></svg></span><span><svg class="logo" aria-hidden="true"><use href="#l-ollama" /></svg></span><span><svg class="logo" aria-hidden="true"><use href="#l-lmstudio" /></svg></span><span><svg class="logo" aria-hidden="true"><use href="#l-openrouter" /></svg></span><span><img class="logo" src="logos/gmail.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/outlook.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/apple-mail.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/git.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/python.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/pandoc.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/bash.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/webassembly.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-markdown" /></svg></span><span><img class="logo" src="logos/brave.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/searxng.svg" alt="" width="24" height="24" /></span><span><svg class="logo" aria-hidden="true"><use href="#l-apple" /></svg></span><span><img class="logo" src="logos/windows.svg" alt="" width="24" height="24" /></span><span><img class="logo" src="logos/linux.svg" alt="" width="24" height="24" /></span></div>
+        </div>
+
+        <div class="wrap">
+
+          <div class="bento">
+            <article class="tile tile--5 tile--glow">
+              <svg class="icon icon--lg" aria-hidden="true"><use href="#i-plug" /></svg>
+              <h3>22 services, one click away.</h3>
+              <p>
+                The settings suggest well-known MCP servers, ready to add. Sign in with your
+                account in your browser, or paste a token: it goes straight to your system
+                keychain.
+              </p>
+              <p class="ask">“Open a Linear issue from this email and link the Notion spec.”</p>
+              <ul class="tile__facts">
+                <li>Each server pinned to the exact version Kleia was tested with</li>
+                <li>Any other MCP server plugs in too, local or remote</li>
+                <li>Every MCP tool asks until you say otherwise</li>
+              </ul>
+            </article>
+
+            <figure class="tile tile--7 tile--shot">
+              <figcaption><span class="tag">Settings › MCP servers</span></figcaption>
+              <img src="img/mcp-dark.webp" width="1872" height="1496" loading="lazy" decoding="async"
+                alt="Kleia's MCP servers settings: suggested servers such as Notion, Linear, Atlassian, GitHub, n8n, monday.com and ClickUp, each with an Add button" />
+            </figure>
+
+            <article class="tile tile--12">
+              <div class="tile__row">
+                <h3>The catalogue today.</h3>
+                <p>Remote servers are doors: they are marked as such, and every call asks you first.</p>
+              </div>
+              <ul class="wall" aria-label="MCP servers suggested in the settings">
+                <li style="--c: #9b9a97">
+                  <span class="wall__mark"><svg class="logo" aria-hidden="true"><use href="#l-notion" /></svg></span>
+                  <strong>Notion</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #5E6AD2">
+                  <span class="wall__mark"><img class="logo" src="logos/linear.svg" alt="" width="24" height="24" /></span>
+                  <strong>Linear</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #2684FF">
+                  <span class="wall__mark"><img class="logo" src="logos/atlassian.svg" alt="" width="24" height="24" /></span>
+                  <strong>Atlassian</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #8b949e">
+                  <span class="wall__mark"><svg class="logo" aria-hidden="true"><use href="#l-github" /></svg></span>
+                  <strong>GitHub</strong>
+                  <small>Sign-in or token</small>
+                </li>
+                <li style="--c: #EA4B71">
+                  <span class="wall__mark"><img class="logo" src="logos/n8n.svg" alt="" width="24" height="24" /></span>
+                  <strong>n8n</strong>
+                  <small>Your instance</small>
+                </li>
+                <li style="--c: #FF3D57">
+                  <span class="wall__mark"><b class="wall__mono" aria-hidden="true">m</b></span>
+                  <strong>monday.com</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #7B68EE">
+                  <span class="wall__mark"><img class="logo" src="logos/clickup.svg" alt="" width="24" height="24" /></span>
+                  <strong>ClickUp</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #F06A6A">
+                  <span class="wall__mark"><img class="logo" src="logos/asana.svg" alt="" width="24" height="24" /></span>
+                  <strong>Asana</strong>
+                  <small>Your app</small>
+                </li>
+                <li style="--c: #FFD02F">
+                  <span class="wall__mark"><svg class="logo" aria-hidden="true"><use href="#l-miro" /></svg></span>
+                  <strong>Miro</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #00C4CC">
+                  <span class="wall__mark"><img class="logo" src="logos/canva.svg" alt="" width="24" height="24" /></span>
+                  <strong>Canva</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #006BFF">
+                  <span class="wall__mark"><img class="logo" src="logos/calendly.svg" alt="" width="24" height="24" /></span>
+                  <strong>Calendly</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #9FCB5B">
+                  <span class="wall__mark"><svg class="logo" aria-hidden="true"><use href="#l-granola" /></svg></span>
+                  <strong>Granola</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #9b9a97">
+                  <span class="wall__mark"><svg class="logo" aria-hidden="true"><use href="#l-attio" /></svg></span>
+                  <strong>Attio</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #2FB67C">
+                  <span class="wall__mark"><b class="wall__mono" aria-hidden="true">C</b></span>
+                  <strong>Close</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #FF7A59">
+                  <span class="wall__mark"><img class="logo" src="logos/hubspot.svg" alt="" width="24" height="24" /></span>
+                  <strong>HubSpot</strong>
+                  <small>Local · token</small>
+                </li>
+                <li style="--c: #E01E5A">
+                  <span class="wall__mark"><img class="logo" src="logos/slack.svg" alt="" width="24" height="24" /></span>
+                  <strong>Slack</strong>
+                  <small>Local · token</small>
+                </li>
+                <li style="--c: #1F8DED">
+                  <span class="wall__mark"><img class="logo" src="logos/intercom.svg" alt="" width="24" height="24" /></span>
+                  <strong>Intercom</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #18BFFF">
+                  <span class="wall__mark"><img class="logo" src="logos/airtable.svg" alt="" width="24" height="24" /></span>
+                  <strong>Airtable</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #635BFF">
+                  <span class="wall__mark"><img class="logo" src="logos/stripe.svg" alt="" width="24" height="24" /></span>
+                  <strong>Stripe</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #008CFF">
+                  <span class="wall__mark"><img class="logo" src="logos/paypal.svg" alt="" width="24" height="24" /></span>
+                  <strong>PayPal</strong>
+                  <small>Sign-in</small>
+                </li>
+                <li style="--c: #2EAD33">
+                  <span class="wall__mark"><img class="logo" src="logos/playwright.svg" alt="" width="24" height="24" /></span>
+                  <strong>Playwright</strong>
+                  <small>Local</small>
+                </li>
+                <li style="--c: #ff8a4d">
+                  <span class="wall__mark"><svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg></span>
+                  <strong>Time</strong>
+                  <small>Local</small>
+                </li>
+                <li class="wall__any">
+                  <span class="wall__mark"><svg class="logo" aria-hidden="true"><use href="#l-mcp" /></svg></span>
+                  <strong>Any MCP server</strong>
+                  <small>Local or remote</small>
+                </li>
+              </ul>
+            </article>
+
+            <article class="tile tile--4">
+              <svg class="icon icon--lg" aria-hidden="true"><use href="#i-box" /></svg>
+              <h3>Plugins in a sandbox.</h3>
+              <p>
+                Plugins run as WebAssembly, with no file and no network access of their own. The
+                capabilities and the network domains a plugin wants are listed before you
+                install, from a zip or from the catalogue.
+              </p>
+              <ul class="chips chips--tools" aria-label="Plugin runtime">
+                <li><img class="logo" src="logos/webassembly.svg" alt="" width="24" height="24" />WebAssembly</li>
+                <li>Signed · Ed25519</li>
+              </ul>
+              <ul class="tile__facts">
+                <li>Reviewed, built from the reviewed source and signed</li>
+                <li>A plugin never sets its own permissions</li>
+                <li>Updates are proposed, never forced</li>
+              </ul>
+            </article>
+
+            <article class="tile tile--4">
+              <svg class="icon icon--lg" aria-hidden="true"><use href="#i-terminal" /></svg>
+              <h3>The programs you already use.</h3>
+              <p>
+                Allowlisted profiles for command-line tools such as <code>git</code>,
+                <code>gh</code> and <code>pandoc</code>: Kleia knows which subcommands may run
+                and what each one does. Python runs in a WebAssembly sandbox.
+              </p>
+              <ul class="chips chips--tools" aria-label="Examples of programs">
+                <li><img class="logo" src="logos/git.svg" alt="" width="24" height="24" />git</li>
+                <li><svg class="logo" aria-hidden="true"><use href="#l-github" /></svg>gh</li>
+                <li><img class="logo" src="logos/pandoc.svg" alt="" width="24" height="24" />pandoc</li>
+                <li><img class="logo" src="logos/python.svg" alt="" width="24" height="24" />Python</li>
+                <li><img class="logo" src="logos/bash.svg" alt="" width="24" height="24" />Bash</li>
+              </ul>
+              <ul class="tile__facts">
+                <li>Never a raw shell: anything off the list is refused</li>
+                <li>The approval shows the command exactly as it will run</li>
+                <li>No access to Kleia's keys or secrets</li>
+              </ul>
+            </article>
+
+            <article class="tile tile--4">
+              <ul class="zeros zeros--one" aria-label="Tools available out of the box">
+                <li><b>28</b><span>tools before you add anything</span></li>
+              </ul>
+              <p>
+                Files, tasks, notes, memory, knowledge search and sub-agents ship in the box.
+                Email, web search and the others switch on in the settings.
+              </p>
+              <ul class="chips chips--code" aria-label="Examples of built-in tools">
+                <li><code>files.search</code></li>
+                <li><code>tasks.add</code></li>
+                <li><code>notes.create</code></li>
+                <li><code>memory.save</code></li>
+                <li><code>knowledge.search</code></li>
+                <li><code>email.send</code></li>
+              </ul>
+            </article>
           </div>
         </div>
       </section>
@@ -732,28 +1236,14 @@
                 <p class="cards__rule">A skill gives instructions, never permissions.</p>
               </article>
               <article>
-                <h3>MCP servers</h3>
+                <h3>Sub-agents</h3>
                 <p>
-                  Plug in any Model Context Protocol server, local or remote: your issue tracker, a
-                  database, a browser. Their secrets go to the keychain.
+                  For a broad job, the assistant hands part of the work to a helper that starts
+                  from its task alone. Three ready-made agents, <code>research</code>,
+                  <code>review</code> and <code>summary</code>, or your own: one Markdown file
+                  each.
                 </p>
-                <p class="cards__rule">Every MCP tool asks until you say otherwise.</p>
-              </article>
-              <article>
-                <h3>Sandboxed plugins</h3>
-                <p>
-                  Plugins run as WebAssembly with no file and no network access of their own. The
-                  capabilities and the network domains a plugin wants are listed before you install.
-                </p>
-                <p class="cards__rule">A plugin never sets its own permissions.</p>
-              </article>
-              <article>
-                <h3>Plugin catalogue</h3>
-                <p>
-                  Browse, install and update without restarting. Every plugin is reviewed, built
-                  from the reviewed source and signed; a broken signature is refused.
-                </p>
-                <p class="cards__rule">Updates are proposed, never forced.</p>
+                <p class="cards__rule">A sub-agent only gets the tools it was given.</p>
               </article>
               <article>
                 <h3>Build your own</h3>
@@ -763,15 +1253,6 @@
                   gesture.
                 </p>
                 <p class="cards__rule">Badged “local, not reviewed” wherever it appears.</p>
-              </article>
-              <article>
-                <h3>Command-line tools</h3>
-                <p>
-                  Allowlisted profiles for the tools you already use, such as <code>git</code>,
-                  <code>gh</code> and <code>pandoc</code>, and Python executed in a WebAssembly
-                  sandbox.
-                </p>
-                <p class="cards__rule">Only the commands you allowed can run.</p>
               </article>
             </div>
 
@@ -802,9 +1283,9 @@
           </header>
           <div class="split__body">
             <ul class="systems">
-              <li><h3>macOS</h3><p>Signed and notarised.</p></li>
-              <li><h3>Windows</h3><p>Signed installer.</p></li>
-              <li><h3>Linux</h3><p>AppImage or .deb.</p></li>
+              <li><span class="os__mark"><svg class="logo" aria-hidden="true"><use href="#l-apple" /></svg></span><h3>macOS</h3><p>Signed and notarised.</p></li>
+              <li><span class="os__mark"><img class="logo" src="logos/windows.svg" alt="" width="24" height="24" /></span><h3>Windows</h3><p>Signed installer.</p></li>
+              <li><span class="os__mark"><img class="logo" src="logos/linux.svg" alt="" width="24" height="24" /></span><h3>Linux</h3><p>AppImage or .deb.</p></li>
             </ul>
             <p class="prose">
               Kleia is in active development, and this page describes the complete product. The
@@ -821,7 +1302,7 @@ task build   <span class="c"># compiles the app into bin/</span></code></pre>
               <a class="btn btn--quiet" href="#top">Back to top</a>
             </div>
             <p class="next">
-              <strong>Landing next:</strong> incognito mode, the local lock, the sandboxed model (on
+              <strong>Landing next:</strong> encryption at rest, incognito mode, the local lock, the sandboxed model (on
               macOS first), Auto routing, schedules, the plugin catalogue and signed installers.
             </p>
           </div>
@@ -833,6 +1314,7 @@ task build   <span class="c"># compiles the app into bin/</span></code></pre>
       <div class="wrap foot__in">
         <span class="wordmark">Kleia<span aria-hidden="true">.</span></span>
         <span>The executive assistant that stays on your machine.</span>
+        <a href="https://github.com/EasyCraft888/kleia">GitHub</a>
         <span>The interface is available in English and French.</span>
       </div>
     </footer>

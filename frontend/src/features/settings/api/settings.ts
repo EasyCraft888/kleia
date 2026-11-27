@@ -61,6 +61,8 @@ export const saveSettings = {
   permissions: (rules: PermissionView[]) => SettingsService.SavePermissions(rules),
   folders: (folders: string[]) => SettingsService.SaveFolders(folders),
   notifications: (n: NotificationsView) => SettingsService.SaveNotifications(n),
+  /** The summary of the commands to confirm (ADR 0070). */
+  explainCommands: (on: boolean) => SettingsService.SaveExplainCommands(on),
   incognito: (v: IncognitoView) => SettingsService.SaveIncognito(v),
   contamination: (v: ContaminationView) => SettingsService.SaveContamination(v),
   budget: (b: BudgetView) => SettingsService.SaveBudget(b),

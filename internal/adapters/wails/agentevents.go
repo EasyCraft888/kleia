@@ -23,7 +23,7 @@ func init() {
 // AgentEvent is the serialized form of a loop event.
 type AgentEvent struct {
 	Conversation string         `json:"conversation"`
-	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_resolved, tool_call_finished, subagent_ended, subagent_step, contaminated, tools_unavailable, notice, finished
+	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_explained, approval_resolved, tool_call_finished, subagent_ended, subagent_step, contaminated, tools_unavailable, notice, finished
 	Text         string         `json:"text,omitempty"`
 	ToolCall     *ToolCallEvent `json:"toolCall,omitempty"`
 	Approval     *ApprovalEvent `json:"approval,omitempty"`
@@ -107,6 +107,13 @@ type ApprovalEvent struct {
 	// Details are what the tool resolved for the user to see (the sender
 	// address of an email draft).
 	Details map[string]string `json:"details,omitempty"`
+	// Summary is a model's plain-language summary of the command the
+	// request shows (kind approval_explained, ADR 0070): data written in the
+	// user's language, shown as an aid, never in place of the command.
+	Summary string `json:"summary,omitempty"`
+	// Explaining: a summary is being written; an approval_explained
+	// follows, its summary empty when none could be written.
+	Explaining bool `json:"explaining,omitempty"`
 }
 
 // UsageEvent is the token consumption of a message.
@@ -127,7 +134,11 @@ func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
 	case agent.ApprovalRequested:
 		out.Kind = "approval_requested"
 		a := approvalEvent(e.Request)
+		a.Explaining = e.Explaining
 		out.Approval = &a
+	case agent.ApprovalExplained:
+		out.Kind = "approval_explained"
+		out.Approval = &ApprovalEvent{ID: string(e.ID), Summary: e.Summary}
 	case agent.ApprovalResolved:
 		out.Kind = "approval_resolved"
 		out.Approval = &ApprovalEvent{ID: string(e.ID), Verdict: string(e.Verdict)}

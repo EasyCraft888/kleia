@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
@@ -28,6 +29,18 @@ type ToolCallStarted struct {
 // ApprovalRequested signals that a validation by the user is awaited.
 type ApprovalRequested struct {
 	Request ports.ApprovalRequest
+	// Explaining: a summary of its command is being written, and an
+	// ApprovalExplained follows (ADR 0070).
+	Explaining bool
+}
+
+// ApprovalExplained carries the summary of the command an awaited
+// validation shows (ADR 0070), after an ApprovalRequested that was
+// Explaining and before ApprovalResolved, unless the user answered first.
+// An empty Summary: none could be written.
+type ApprovalExplained struct {
+	ID      ports.ApprovalID
+	Summary string
 }
 
 // ApprovalResolved signals the user's answer (or the lack of one).
@@ -112,6 +125,7 @@ func (TextDelta) isAgentEvent()         {}
 func (ToolCallStarted) isAgentEvent()   {}
 func (ApprovalRequested) isAgentEvent() {}
 func (ApprovalResolved) isAgentEvent()  {}
+func (ApprovalExplained) isAgentEvent() {}
 func (ToolCallFinished) isAgentEvent()  {}
 func (Contaminated) isAgentEvent()      {}
 func (Notice) isAgentEvent()            {}
@@ -129,7 +143,24 @@ type Sink func(conv ports.ConversationID, e Event)
 // Hub broadcasts the events of the loop and of the validations to a Sink
 // (the interface). A nil Hub emits nothing.
 type Hub struct {
-	sink Sink
+	sink      Sink
+	explainer Explainer
+}
+
+// Explainer summarizes the command an approval request shows.
+type Explainer interface {
+	// Explains tells, at once, whether the request gets a summary.
+	Explains(req ports.ApprovalRequest) bool
+	// Explain writes it; false when it could not. It must return once ctx
+	// is cancelled.
+	Explain(ctx context.Context, req ports.ApprovalRequest) (string, bool)
+}
+
+// Explaining makes the validations of the Hub's Approvers carry a summary
+// of their command, written while the user reads the dialog (ADR 0070).
+func (h *Hub) Explaining(e Explainer) *Hub {
+	h.explainer = e
+	return h
 }
 
 // NewHub creates a Hub.
@@ -156,8 +187,14 @@ type relayApprover struct {
 }
 
 func (r *relayApprover) Approve(ctx context.Context, req ports.ApprovalRequest) (ports.Decision, error) {
-	r.hub.emit(req.Conversation, ApprovalRequested{Request: req})
+	explaining := r.hub != nil && r.hub.explainer != nil && r.hub.explainer.Explains(req)
+	r.hub.emit(req.Conversation, ApprovalRequested{Request: req, Explaining: explaining})
+	done := func() {}
+	if explaining {
+		done = r.explain(ctx, req)
+	}
 	d, err := r.inner.Approve(ctx, req)
+	done()
 	verdict := d.Verdict
 	if err != nil || verdict != ports.VerdictApproved {
 		verdict = ports.VerdictRejected
@@ -167,4 +204,27 @@ func (r *relayApprover) Approve(ctx context.Context, req ports.ApprovalRequest) 
 		return d, fmt.Errorf("validation: %w", err)
 	}
 	return d, nil
+}
+
+// explain writes the summary of the request while the user decides, and
+// emits it (empty when none could be written) unless the user answered
+// first. The returned func cancels the
+// summary and waits for it, so ApprovalExplained never follows
+// ApprovalResolved.
+func (r *relayApprover) explain(ctx context.Context, req ports.ApprovalRequest) func() {
+	ctx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		summary, ok := r.hub.explainer.Explain(ctx, req)
+		if !ok {
+			summary = ""
+		}
+		if ctx.Err() == nil {
+			r.hub.emit(req.Conversation, ApprovalExplained{ID: req.ID, Summary: summary})
+		}
+	})
+	return func() {
+		cancel()
+		wg.Wait()
+	}
 }

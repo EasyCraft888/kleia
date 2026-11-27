@@ -12,7 +12,7 @@ import (
 
 // Marshal writes a configuration in the file format.
 func Marshal(s ports.Settings) ([]byte, error) {
-	f := file{Version: Version, DefaultModel: s.DefaultModel, AllowedFolders: s.AllowedFolders, Language: s.Language, TrustedPluginKeys: s.TrustedPluginKeys}
+	f := file{Version: Version, DefaultModel: s.DefaultModel, AllowedFolders: s.AllowedFolders, Language: s.Language, ExplainCommands: s.ExplainCommands, TrustedPluginKeys: s.TrustedPluginKeys}
 	for _, p := range s.Providers {
 		f.Providers = append(f.Providers, providerFile{
 			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: string(p.APIKey), Models: p.Models, Local: p.Local,

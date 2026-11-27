@@ -128,8 +128,11 @@ type SettingsView struct {
 	Budget         BudgetView        `json:"budget"`
 	SubAgents      SubAgentsView     `json:"subAgents"`
 	Language       string            `json:"language"`
-	Incognito      IncognitoView     `json:"incognito"`
-	Contamination  ContaminationView `json:"contamination"`
+	// ExplainCommands: a model summarizes the command of a confirmation
+	// (ADR 0070).
+	ExplainCommands bool              `json:"explainCommands"`
+	Incognito       IncognitoView     `json:"incognito"`
+	Contamination   ContaminationView `json:"contamination"`
 	// SafeMode: the configuration file is invalid; nothing is enabled.
 	SafeMode bool `json:"safeMode"`
 }
@@ -228,15 +231,16 @@ func Mask(secret string) string {
 func (s *SettingsService) Get(ctx context.Context) SettingsView {
 	cur := s.store.Current()
 	v := SettingsView{
-		DefaultModel:   effectiveDefault(cur),
-		AllowedFolders: append([]string{}, cur.AllowedFolders...),
-		Notifications:  NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
-		Language:       cur.Language,
-		Incognito:      IncognitoView(cur.Incognito),
-		Contamination:  contaminationView(cur.Contamination),
-		SubAgents:      s.subAgentsView(cur.SubAgents),
-		SafeMode:       cur.SafeMode,
-		Permissions:    []PermissionView{},
+		DefaultModel:    effectiveDefault(cur),
+		AllowedFolders:  append([]string{}, cur.AllowedFolders...),
+		Notifications:   NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
+		Language:        cur.Language,
+		ExplainCommands: cur.ExplainsCommands(),
+		Incognito:       IncognitoView(cur.Incognito),
+		Contamination:   contaminationView(cur.Contamination),
+		SubAgents:       s.subAgentsView(cur.SubAgents),
+		SafeMode:        cur.SafeMode,
+		Permissions:     []PermissionView{},
 	}
 	for k, on := range cur.Notifications.Sources {
 		v.Notifications.Sources[k] = on
@@ -326,6 +330,14 @@ func (s *SettingsService) SaveNotifications(n NotificationsView) error {
 	for k, on := range n.Sources {
 		settings.Notifications.Sources[k] = on
 	}
+	return s.save(settings)
+}
+
+// SaveExplainCommands turns on or off the summary of the commands to
+// confirm (Settings › General, ADR 0070); it applies to the next request.
+func (s *SettingsService) SaveExplainCommands(on bool) error {
+	settings := s.store.Current()
+	settings.ExplainCommands = &on
 	return s.save(settings)
 }
 

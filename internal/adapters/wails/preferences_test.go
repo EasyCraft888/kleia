@@ -26,3 +26,22 @@ func TestLanguagePreference(t *testing.T) {
 		t.Errorf("unsupported language: %v", err)
 	}
 }
+
+func TestShownLanguage(t *testing.T) {
+	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
+	prefs := wails.NewPreferencesService(store)
+	if got := prefs.ShownLanguage(); got != "en" {
+		t.Fatalf("shown %q before anything, want en", got)
+	}
+	if err := prefs.SetLanguage("fr"); err != nil {
+		t.Fatal(err)
+	}
+	if got := prefs.ShownLanguage(); got != "fr" {
+		t.Fatalf("shown %q, want the override", got)
+	}
+	prefs.SetShownLanguage("en")
+	prefs.SetShownLanguage("de") // ignored
+	if got := prefs.ShownLanguage(); got != "en" {
+		t.Fatalf("shown %q, want what the interface said", got)
+	}
+}

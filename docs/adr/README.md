@@ -71,6 +71,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0067](0067-epub-through-the-toolkit.md) | EPUB through the toolkit | Accepted (amends 0065, 0066 in part) |
 | [0068](0068-email-indexing.md) | Email indexing | Accepted (amends 0064, 0066 in part) |
 | [0069](0069-conversation-settings-and-policy-resolution.md) | Conversation settings and policy resolution | Accepted (amends 0005 in part) |
+| [0070](0070-summary-of-commands-to-confirm.md) | Summary of the commands to confirm | Accepted |
 | [0070](0070-user-configuration-zones.md) | The user's configuration zones | Accepted (amends 0054 in part) |
 | [0071](0071-clipboard-tools.md) | Clipboard tools | Accepted |
 | [0072](0072-locked-duckdb-data-queries.md) | Data queries through a locked DuckDB | Accepted (supplements 0053) |

@@ -58,6 +58,12 @@ Feature: Settings
     And I choose the language "Français"
     Then the language "fr" is stored in the settings
 
+  @E13-27
+  Scenario: turn off the summary of the commands to confirm
+    When I open the section "General"
+    And I turn off "Summarize the commands to confirm"
+    Then the summary of the commands is saved off
+
   Scenario: the settings are translated
     When the settings are shown in "fr"
     Then the navigation lists "Fournisseurs et modèles", "Dossiers autorisés" and "Modules et plugins"

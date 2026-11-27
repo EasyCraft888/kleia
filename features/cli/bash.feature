@@ -80,3 +80,27 @@ Feature: Bash tool
   Scenario: the journal keeps the script, its exit code and the size of its output
     When the model runs the script "echo hello"
     Then the journal keeps the script "echo hello", the exit code "0" and the size of the output
+
+  @E13-27
+  Scenario: the confirmation of a script carries a model's summary, in the interface language
+    Given the summaries' model answers "Supprime le dossier build."
+    And the interface is shown in "fr"
+    When the model runs the script "rm -rf build"
+    Then a confirmation was asked, showing "rm -rf build"
+    And the confirmation carries the summary "Supprime le dossier build."
+    And the summaries' model was asked in French about "rm -rf build", as data and with no tool
+    And "bash" ran with ["--noprofile", "--norc", "-c", "rm -rf build"] in the allowed folder
+
+  @E13-27
+  Scenario: when the summary fails, the confirmation goes on without it
+    Given the summaries' model fails
+    When the model runs the script "ls"
+    Then the confirmation ends up with no summary
+    And "bash" ran with ["--noprofile", "--norc", "-c", "ls"] in the allowed folder
+
+  @E13-27
+  Scenario: the user can turn the summary off
+    Given the user turned off the summary of the commands
+    When the model runs the script "ls"
+    Then the confirmation announces no summary
+    And the summaries' model was never asked

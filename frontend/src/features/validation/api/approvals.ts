@@ -26,6 +26,7 @@ export async function respond(id: string, answer: Answer): Promise<void> {
 
 export type ApprovalEvent =
   | { kind: 'requested'; approval: PendingApproval }
+  | { kind: 'explained'; id: string; summary: string }
   | { kind: 'resolved'; id: string }
 
 /** Validation requests and answers, from the agent stream. */
@@ -36,6 +37,8 @@ export function onApprovalEvent(listener: (event: ApprovalEvent) => void): () =>
         kind: 'requested',
         approval: { ...data.approval, conversation: data.conversation, requestedAt: new Date().toISOString() },
       })
+    } else if (data.kind === 'approval_explained' && data.approval != null) {
+      listener({ kind: 'explained', id: data.approval.id, summary: data.approval.summary ?? '' })
     } else if (data.kind === 'approval_resolved' && data.approval != null) {
       listener({ kind: 'resolved', id: data.approval.id })
     }

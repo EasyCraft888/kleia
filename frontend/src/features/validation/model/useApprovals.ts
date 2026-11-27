@@ -26,6 +26,11 @@ export function useApprovals(): Approvals {
         setQueue((current) =>
           current.some((a) => a.id === event.approval.id) ? current : [...current, event.approval],
         )
+      } else if (event.kind === 'explained') {
+        // The summary of its command (ADR 0070); empty: none could be written.
+        setQueue((current) =>
+          current.map((a) => (a.id === event.id ? { ...a, explaining: false, summary: event.summary } : a)),
+        )
       } else {
         setQueue((current) => current.filter((a) => a.id !== event.id))
       }

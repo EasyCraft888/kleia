@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { changeLanguage, resolveLanguage, systemLanguages } from '@/shared/i18n'
-import { loadLanguagePreference } from '../api/language'
+import { resolveLanguage, systemLanguages } from '@/shared/i18n'
+import { loadLanguagePreference, showLanguage } from '../api/language'
 import { logger } from '@/shared/logging'
 
 /**
@@ -11,9 +11,9 @@ export function useLanguagePreference(): void {
   useEffect(() => {
     let active = true
     loadLanguagePreference()
-      .then((preference) => {
+      .then(async (preference) => {
         if (active) {
-          void changeLanguage(resolveLanguage(preference, systemLanguages()))
+          await showLanguage(resolveLanguage(preference, systemLanguages()))
         }
       })
       .catch((error: unknown) => {

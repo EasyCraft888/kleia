@@ -57,6 +57,7 @@ type cliWorld struct {
 	sandbox       *fakeSandbox
 	journal       *commandtest.Journal
 	timeout       time.Duration // the demo profile's, when a scenario sets it
+	explain       *explainWorld // the summary of the confirmations, when a scenario sets it
 }
 
 // fakeSandbox records the policy of each run and leaves the request as it
@@ -192,13 +193,14 @@ func (w *cliWorld) run(tool string, args json.RawMessage) error {
 		return err
 	}
 	w.approver = &commandtest.Approver{Log: &commandtest.Log{}, Decide: func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
+		w.explain.wait() // the user reads the summary before answering
 		if w.refuse {
 			return ports.Decision{Verdict: ports.VerdictRejected}, nil
 		}
 		return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce}, nil
 	}}
 	w.journal = &commandtest.Journal{Log: &commandtest.Log{}}
-	core, err := command.NewCore(command.Deps{Policy: rules, Approver: w.approver, Journal: w.journal})
+	core, err := command.NewCore(command.Deps{Policy: rules, Approver: w.explain.approver(w.approver), Journal: w.journal})
 	if err != nil {
 		return err
 	}
@@ -383,6 +385,7 @@ func initCLI(sc *godog.ScenarioContext) {
 	}
 	cliSteps(sc, with)
 	duckdbSteps(sc, with)
+	explainSteps(sc, with)
 }
 
 // cliSteps are the steps every CLI feature shares.

@@ -25,14 +25,13 @@ import {
 import { useState, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import {
-  changeLanguage,
   resolveLanguage,
   systemLanguages,
   useTranslation,
   type LanguagePreference,
 } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
-import { saveLanguagePreference } from '../api/language'
+import { saveLanguagePreference, showLanguage } from '../api/language'
 import { saveModuleConfig, saveSettings } from '../api/settings'
 import { useSettings } from '../model/useSettings'
 import { BudgetSection } from './BudgetSection'
@@ -146,7 +145,7 @@ export function SettingsView({
   const onLanguage = (language: LanguagePreference) => {
     void run(async () => {
       await saveLanguagePreference(language)
-      await changeLanguage(resolveLanguage(language, systemLanguages()))
+      await showLanguage(resolveLanguage(language, systemLanguages()))
     })
   }
 
@@ -158,6 +157,10 @@ export function SettingsView({
           <GeneralSection
             language={settings.language === 'en' || settings.language === 'fr' ? settings.language : ''}
             onLanguage={onLanguage}
+            explainCommands={settings.explainCommands}
+            onExplainCommands={(on) => {
+              void run(() => saveSettings.explainCommands(on))
+            }}
             {...(onOpenSetup === undefined ? {} : { onOpenSetup })}
           />
         )

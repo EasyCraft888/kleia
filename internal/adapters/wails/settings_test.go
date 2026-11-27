@@ -280,3 +280,16 @@ func TestSaveIncognito(t *testing.T) {
 		t.Errorf("applied %d, view %+v", len(*applied), svc.Get(context.Background()).Incognito)
 	}
 }
+
+func TestExplainCommandsSwitch(t *testing.T) {
+	svc, store, _, _ := newSettings(t)
+	if !svc.Get(context.Background()).ExplainCommands {
+		t.Fatal("off by default")
+	}
+	if err := svc.SaveExplainCommands(false); err != nil {
+		t.Fatal(err)
+	}
+	if store.Current().ExplainsCommands() || svc.Get(context.Background()).ExplainCommands {
+		t.Fatal("still on")
+	}
+}

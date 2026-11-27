@@ -105,6 +105,18 @@ model why. If several actions wait, the dialog shows them one after the
 other ("1 of 2 pending"). As long as you do not answer, nothing runs; if you
 stop the assistant, the action is refused.
 
+### The summary of a script
+
+When the action is a script or a command, the dialog shows it whole, as it
+will run. While you read it, a model writes a summary of it, in one or two
+sentences, in the language of the interface: "In short: deletes every file
+over 1 GB in Downloads." Kleia uses a local model if you have one, otherwise
+your default model, at its usual cost. The summary only helps you decide.
+A model wrote it, so it can be wrong, and it is the script below it that
+runs. If no summary can be written, the script is shown alone. You can turn
+the summary off in **Settings › General** (see
+[Configuration](configuration.md#summary-of-the-commands-to-confirm)).
+
 ### Editing an email draft
 
 The draft shows the address the email leaves from: it cannot be changed in
