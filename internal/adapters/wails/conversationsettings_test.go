@@ -336,7 +336,7 @@ func constrainedFixture(t *testing.T) *convSettingsFixture {
 	t.Helper()
 	f := newConvSettingsFixture(t)
 	f.userRules = []ports.PermissionRule{
-		{Pattern: "files.*", Level: ports.LevelAuto, Constraints: &ports.Constraints{Folders: []string{"/work"}, Outside: ports.LevelConfirm}},
+		{Pattern: "files.*", Level: ports.LevelAuto, Constraints: &ports.Constraints{Folders: []string{abs("work")}, Outside: ports.LevelConfirm}},
 		{Pattern: "email.send", Level: ports.LevelForbidden},
 	}
 	ctx := context.Background()
@@ -352,7 +352,7 @@ func TestConversationSettingsToolsShowTheConstraints(t *testing.T) {
 	f := constrainedFixture(t)
 	ctx := context.Background()
 	f.svc = withTools(t, f, "files.create", "email.send")
-	work := &wails.ConstraintsView{Folders: []string{"/work"}, Outside: "confirm"}
+	work := &wails.ConstraintsView{Folders: []string{abs("work")}, Outside: "confirm"}
 	for _, id := range []string{"c1", "old"} {
 		got, err := f.svc.Tools(ctx, id)
 		if err != nil || !reflect.DeepEqual(got[0].Constraints, work) || !reflect.DeepEqual(got[0].CeilingConstraints, work) {
@@ -375,7 +375,7 @@ func TestConversationSettingsSetToolLevelKeepsTheConstraints(t *testing.T) {
 	}
 	set, _, _ := f.store.ConversationSettings(ctx, "c1")
 	got := set.Permissions[2]
-	if got.Pattern != "files.create" || got.Level != ports.LevelConfirm || got.Constraints == nil || got.Constraints.Folders[0] != "/work" {
+	if got.Pattern != "files.create" || got.Level != ports.LevelConfirm || got.Constraints == nil || got.Constraints.Folders[0] != abs("work") {
 		t.Fatalf("saved %+v", set.Permissions)
 	}
 	// Forbidden takes none.
@@ -391,7 +391,7 @@ func TestConversationSettingsSetToolLevelKeepsTheConstraints(t *testing.T) {
 		t.Fatal(err)
 	}
 	set, _, _ = f.store.ConversationSettings(ctx, "c1")
-	if c := set.Permissions[2].Constraints; c == nil || c.Folders[0] != "/work" {
+	if c := set.Permissions[2].Constraints; c == nil || c.Folders[0] != abs("work") {
 		t.Fatalf("leaving forbidden: %+v", set.Permissions[2])
 	}
 	// An exact rule whose constraints the user removed keeps none.
@@ -410,8 +410,8 @@ func TestConversationSettingsSetToolLevelKeepsTheConstraints(t *testing.T) {
 		t.Fatal(err)
 	}
 	set, _, _ = f.store.ConversationSettings(ctx, "c1")
-	set.Permissions[0].Constraints.Folders[0] = "/changed"
-	if f.userRules[0].Constraints.Folders[0] != "/work" {
+	set.Permissions[0].Constraints.Folders[0] = abs("changed")
+	if f.userRules[0].Constraints.Folders[0] != abs("work") {
 		t.Fatal("the reset shares the user's constraints")
 	}
 }
@@ -423,17 +423,17 @@ func TestConversationSettingsSetToolConstraints(t *testing.T) {
 	f := constrainedFixture(t)
 	ctx := context.Background()
 	f.svc = withTools(t, f, "files.create", "email.send")
-	narrow := &wails.ConstraintsView{Folders: []string{"/work/docs"}, Outside: "forbidden"}
+	narrow := &wails.ConstraintsView{Folders: []string{abs("work", "docs")}, Outside: "forbidden"}
 	if err := f.svc.SetToolConstraints(ctx, "c1", "files.create", narrow); err != nil {
 		t.Fatal(err)
 	}
 	set, _, _ := f.store.ConversationSettings(ctx, "c1")
-	want := ports.PermissionRule{Pattern: "files.create", Level: ports.LevelAuto, Constraints: &ports.Constraints{Folders: []string{"/work/docs"}, Outside: ports.LevelForbidden}}
+	want := ports.PermissionRule{Pattern: "files.create", Level: ports.LevelAuto, Constraints: &ports.Constraints{Folders: []string{abs("work", "docs")}, Outside: ports.LevelForbidden}}
 	if len(set.Permissions) != 3 || !reflect.DeepEqual(set.Permissions[2], want) {
 		t.Fatalf("saved %+v", set.Permissions)
 	}
 	tools, _ := f.svc.Tools(ctx, "c1")
-	if !reflect.DeepEqual(tools[0].Constraints, narrow) || tools[0].CeilingConstraints.Folders[0] != "/work" {
+	if !reflect.DeepEqual(tools[0].Constraints, narrow) || tools[0].CeilingConstraints.Folders[0] != abs("work") {
 		t.Fatalf("shown %+v", tools[0])
 	}
 	// The exact rule keeps its level; nil removes its constraints.
@@ -535,7 +535,7 @@ func testKinds(tools ...string) wails.ToolKinds {
 func TestConversationSettingsConstraintsOfTheToolsKinds(t *testing.T) {
 	f := newConvSettingsFixture(t)
 	ctx := context.Background()
-	wide := &ports.Constraints{Folders: []string{"/work"}, Recipients: []string{"@acme.com"}, Outside: ports.LevelConfirm}
+	wide := &ports.Constraints{Folders: []string{abs("work")}, Recipients: []string{"@acme.com"}, Outside: ports.LevelConfirm}
 	f.userRules = []ports.PermissionRule{{Pattern: "*", Level: ports.LevelAuto, Constraints: wide}}
 	if err := f.store.SetConversationSettings(ctx, "c1", ports.ConversationSettings{Permissions: ports.ClonePermissions(f.userRules)}); err != nil {
 		t.Fatal(err)
@@ -545,7 +545,7 @@ func TestConversationSettingsConstraintsOfTheToolsKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	folders := &wails.ConstraintsView{Folders: []string{"/work"}, Outside: "confirm"}
+	folders := &wails.ConstraintsView{Folders: []string{abs("work")}, Outside: "confirm"}
 	if !reflect.DeepEqual(got[0].Constraints, folders) || !reflect.DeepEqual(got[0].CeilingConstraints, folders) || !reflect.DeepEqual(got[0].Kinds, []string{"folders"}) {
 		t.Fatalf("files.create: %+v", got[0])
 	}
@@ -556,11 +556,11 @@ func TestConversationSettingsConstraintsOfTheToolsKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	set, _, _ := f.store.ConversationSettings(ctx, "c1")
-	if c := set.Permissions[1].Constraints; c == nil || len(c.Recipients) != 0 || c.Folders[0] != "/work" {
+	if c := set.Permissions[1].Constraints; c == nil || len(c.Recipients) != 0 || c.Folders[0] != abs("work") {
 		t.Fatalf("carried over %+v", set.Permissions[1])
 	}
 	// No registered tool of notes.* declares folders: refused.
-	err = f.svc.SetPermissions(ctx, "c1", []wails.PermissionView{{Pattern: "notes.*", Level: "auto", Constraints: &wails.ConstraintsView{Folders: []string{"/p"}}}})
+	err = f.svc.SetPermissions(ctx, "c1", []wails.PermissionView{{Pattern: "notes.*", Level: "auto", Constraints: &wails.ConstraintsView{Folders: []string{abs("p")}}}})
 	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsInvalidConstraint || c.Params["pattern"] != "notes.*" || c.Params["kind"] != "folders" {
 		t.Fatalf("kind: %v", err)
 	}

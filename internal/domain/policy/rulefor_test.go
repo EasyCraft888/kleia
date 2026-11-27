@@ -10,15 +10,15 @@ import (
 func TestRuleFor(t *testing.T) {
 	rules := []ports.PermissionRule{
 		{Pattern: "*", Level: ports.LevelConfirm},
-		{Pattern: "files.*", Level: ports.LevelAuto, Constraints: &ports.Constraints{Folders: []string{"/p"}}},
+		{Pattern: "files.*", Level: ports.LevelAuto, Constraints: &ports.Constraints{Folders: []string{abs("p")}}},
 		{Pattern: "files.delete", Level: ports.LevelForbidden},
 	}
 	got, ok := policy.RuleFor(rules, "files.create")
-	if !ok || got.Pattern != "files.*" || got.Constraints == nil || got.Constraints.Folders[0] != "/p" {
+	if !ok || got.Pattern != "files.*" || got.Constraints == nil || got.Constraints.Folders[0] != abs("p") {
 		t.Fatalf("files.create: %+v, %v", got, ok)
 	}
-	got.Constraints.Folders[0] = "/changed"
-	if rules[1].Constraints.Folders[0] != "/p" {
+	got.Constraints.Folders[0] = abs("changed")
+	if rules[1].Constraints.Folders[0] != abs("p") {
 		t.Error("the rule returned shares its constraints")
 	}
 	if got, ok := policy.RuleFor(rules, "files.delete"); !ok || got.Pattern != "files.delete" {
