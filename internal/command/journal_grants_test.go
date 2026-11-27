@@ -55,9 +55,9 @@ func TestJournalPermissionRequest(t *testing.T) {
 	write := r.targeted(t, "files.write")
 
 	r.approver.Decide = answering(ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce})
-	r.ask(t, invIn("c"), `{"tool":"files.write","level":"auto","reason":"secret plans","constraints":{"folders":["/home/me/Projects"]}}`)
+	r.ask(t, invIn("c"), `{"tool":"files.write","level":"auto","reason":"secret plans","constraints":{"folders":[`+quote(abs("home", "me", "Projects"))+`]}}`)
 	once := &ports.GrantRecord{Tool: "files.write", Level: ports.LevelAuto, Scope: ports.ScopeOnce,
-		Constraints: &ports.Constraints{Folders: []string{"/home/me/Projects"}, Outside: ports.LevelConfirm}}
+		Constraints: &ports.Constraints{Folders: []string{abs("home", "me", "Projects")}, Outside: ports.LevelConfirm}}
 	entry := r.wantGrant(t, ports.DecisionAuto, once)
 	if entry.Tool != command.PermissionRequestName || !reflect.DeepEqual(entry.Facts,
 		map[string]string{"tool": "files.write", "level": "auto", "status": "granted", "scope": "once"}) {
@@ -69,14 +69,14 @@ func TestJournalPermissionRequest(t *testing.T) {
 		}
 	}
 	// The call it answers is journaled as granted, with the grant.
-	execute(t, write, invIn("c"), `{"path":"/home/me/Projects/a"}`)
+	execute(t, write, invIn("c"), pathArgs(abs("home", "me", "Projects", "a")))
 	r.wantGrant(t, ports.DecisionGranted, once)
 
 	r.approver.Decide = answering(ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeConversation})
 	r.ask(t, invIn("c"), `{"tool":"files.write","level":"auto","reason":"r"}`)
 	r.wantGrant(t, ports.DecisionAuto, &ports.GrantRecord{Tool: "files.write", Level: ports.LevelAuto, Scope: ports.ScopeConversation})
 	// The rule saved in the conversation is the conversation's own: auto.
-	execute(t, write, invIn("c"), `{"path":"/home/me/Other/a"}`)
+	execute(t, write, invIn("c"), pathArgs(abs("home", "me", "Other", "a")))
 	r.wantGrant(t, ports.DecisionAuto, nil)
 
 	r.approver.Decide = answering(ports.Decision{Verdict: ports.VerdictRejected})
@@ -180,7 +180,7 @@ func TestJournalUnknownToolName(t *testing.T) {
 func TestJournalDedicatedGrantBounds(t *testing.T) {
 	perms := &commandtest.Permissions{}
 	p, err := policy.New([]ports.PermissionRule{{Pattern: "files.write", Level: ports.LevelAuto,
-		Constraints: &ports.Constraints{Folders: []string{"/home/me"}, Outside: ports.LevelConfirm}}})
+		Constraints: &ports.Constraints{Folders: []string{abs("home", "me")}, Outside: ports.LevelConfirm}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,11 +189,11 @@ func TestJournalDedicatedGrantBounds(t *testing.T) {
 	write := e.wrap(t, commandtest.Targeted{Handler: e.handler("files.write", command.SideEffect, command.Trusted)})
 	e.approver.Decide = answering(ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeConversation, EvenContaminated: true})
 	for i, decision := range []ports.DecisionKind{ports.DecisionApproved, ports.DecisionGranted} {
-		execute(t, write, tainted("c"), `{"path":"/home/me/a"}`)
+		execute(t, write, tainted("c"), pathArgs(abs("home", "me", "a")))
 		entry := e.lastEntry(t)
 		g := entry.Grant
 		if entry.Decision != decision || g == nil || g.Scope != ports.ScopeConversation || !g.EvenContaminated ||
-			g.Constraints == nil || !reflect.DeepEqual(g.Constraints.Folders, []string{"/home/me"}) {
+			g.Constraints == nil || !reflect.DeepEqual(g.Constraints.Folders, []string{abs("home", "me")}) {
 			t.Fatalf("call %d: decision %q, grant %+v", i, entry.Decision, g)
 		}
 	}

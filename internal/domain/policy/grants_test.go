@@ -119,10 +119,10 @@ func TestDedicatedGrantWithConstraints(t *testing.T) {
 	}
 	// The grant that covers the call, a copy, as the journal records it.
 	g, scope, ok := p.DedicatedGrant("files.write", inside, nil)
-	if !ok || scope != ports.ScopeDefaults || g.Tool != "files.write" || g.Constraints == nil || g.Constraints.Folders[0] != "/home/me/Projects" {
+	if !ok || scope != ports.ScopeDefaults || g.Tool != "files.write" || g.Constraints == nil || g.Constraints.Folders[0] != abs("home", "me", "Projects") {
 		t.Fatalf("grant %+v, scope %q", g, scope)
 	}
-	g.Constraints.Folders[0] = "/"
+	g.Constraints.Folders[0] = abs()
 	if _, ok := p.Dedicated("files.write", inside, nil); !ok {
 		t.Error("the grant returned shares its constraints")
 	}

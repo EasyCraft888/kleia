@@ -43,7 +43,7 @@ func initPermissionJournal(sc *godog.ScenarioContext) {
 			if g == nil || g.Tool != tool || string(g.Level) != level || string(g.Scope) != scope || g.EvenContaminated != (even != "") {
 				return fmt.Errorf("the request records the grant %+v", g)
 			}
-			if folder == "" && g.Constraints != nil || folder != "" && (g.Constraints == nil || !slices.Equal(g.Constraints.Folders, []string{folder})) {
+			if folder == "" && g.Constraints != nil || folder != "" && (g.Constraints == nil || !slices.Equal(g.Constraints.Folders, []string{featurePath(folder)})) {
 				return fmt.Errorf("the grant's constraints are %+v", g.Constraints)
 			}
 			return nil
