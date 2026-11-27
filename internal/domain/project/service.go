@@ -68,6 +68,9 @@ type Deps struct {
 	// Incognito tells whether a new conversation would be held in memory
 	// now (incognito on, History switch on). Optional: nil, never.
 	Incognito func() bool
+	// Knowledge returns the user's current search settings: the scopes a
+	// project may name (E30-4). Optional: nil, none.
+	Knowledge func() ports.KnowledgeSettings
 	Now       func() time.Time       // optional
 	NewID     func() ports.ProjectID // optional
 }

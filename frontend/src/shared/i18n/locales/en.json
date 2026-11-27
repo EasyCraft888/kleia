@@ -107,7 +107,8 @@
       "unknown_account_kind": "The account kind “{{kind}}” does not exist.",
       "account_test_unsupported": "The accounts of the module “{{module}}” cannot be tested.",
       "sign_in_required": "Sign the account “{{id}}” in before saving it.",
-      "invalid_subagents": "Choose between 1 and {{max}} sub-agents at once."
+      "invalid_subagents": "Choose between 1 and {{max}} sub-agents at once.",
+      "scope_set_by_project": "This conversation is in a project: its search scope is set by the project."
     },
     "command": {
       "invalid_arguments": "The tool arguments are invalid.",
@@ -2190,7 +2191,9 @@
       "useDefault": "Use my default ({{name}})",
       "useDefaultUnnamed": "Use my default",
       "missing": "The scope chosen for this conversation was deleted: your default scope applies.",
-      "noScopes": "You have no search scope yet: create one in Settings › Semantic search."
+      "noScopes": "You have no search scope yet: create one in Settings › Semantic search.",
+      "fromProject": "This conversation is in a project: it searches the project’s scope.",
+      "fromProjectMissing": "The scope of this conversation’s project was deleted: your default scope applies."
     },
     "permissions": {
       "description": "What the assistant may do in this conversation. A conversation can only be stricter than your permissions.",
@@ -2340,6 +2343,16 @@
   "projects": {
     "page": {
       "loading": "Loading the project…"
+    },
+    "scope": {
+      "title": "Search scope",
+      "description": "Where the assistant searches when it looks into your documents in the conversations of this project.",
+      "label": "Search scope of the project",
+      "useDefault": "Use my default ({{name}})",
+      "useDefaultUnnamed": "Use my default",
+      "missing": "The scope of this project was deleted: your default scope applies.",
+      "create": "Create a scope for this project",
+      "sources": "The sources of a scope are edited in Settings › Semantic search."
     }
   }
 }

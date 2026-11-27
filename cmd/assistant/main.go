@@ -225,6 +225,9 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("history: %w", err)
 	}
+	// The project a conversation belongs to, looked up live at each use
+	// (ADR 0082): its settings hold the link, kleia.db the projects.
+	projectResolver := project.NewResolver(convs.Settings(), store)
 
 	// Kleia's notes, one Markdown file per note in the data folder: a source
 	// of the semantic search, and the store of the notes module below.
@@ -373,7 +376,7 @@ func run() error {
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
-	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cliDeps, cal, people)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings(), projectResolver), cliDeps, cal, people)
 	if err != nil {
 		return err
 	}
@@ -532,6 +535,8 @@ func run() error {
 		// An incognito conversation is never in a project: none is created
 		// in one while new conversations stay in memory.
 		Incognito: func() bool { st := convs.State(); return st.Active && st.Switches.History },
+		// The search scopes a project may name (E30-4).
+		Knowledge: func() ports.KnowledgeSettings { return config.Current().Knowledge },
 	})
 	if err != nil {
 		return fmt.Errorf("projects: %w", err)
@@ -623,6 +628,8 @@ func run() error {
 			Accounts:   func() []string { return slices.Sorted(maps.Keys(config.Current().Modules[email.ID].Accounts)) },
 			PickFolder: desktop.PickFolder,
 			Kinds:      tools.TargetKinds,
+			// A project conversation shows its project's scope (E30-4).
+			Projects: projectResolver,
 		}),
 	})
 	if err := desktop.Run(); err != nil {

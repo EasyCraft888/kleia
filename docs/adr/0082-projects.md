@@ -264,12 +264,20 @@ then user.
 - A project names a scope (`Project.Scope`, `""` for the default one).
   `knowledge.ConversationScope` reads the call's project first: in a
   project conversation, `scope.ForConversation(k, project.Scope)`;
-  elsewhere the conversation's own choice, as today. A deleted scope falls
-  back to the default, and the project page says so (`scopeMissing`).
+  elsewhere the conversation's own choice, as today
+  (`ConversationScope(knowledge, settings, projects
+  ports.ConversationProjects)`, nil: no projects). A deleted scope falls
+  back to the default, and the project page says so (it compares the
+  project's id with `ConversationSettingsService.Scopes()`).
+- `project.Service.SetScope` checks the id against `Deps.Knowledge func()
+  ports.KnowledgeSettings` (nil: no scope can be named).
 - A project conversation does not choose its scope:
   `ConversationSettingsService.SetScope` refuses it with
-  `settings.scope_set_by_project`; the conversation panel shows the
-  project's, read-only.
+  `settings.scope_set_by_project` (checked on `ConversationSettings.Project`
+  inside the read-modify-write); the conversation panel shows the
+  project's, read-only: `ConversationSettingsDeps.Projects` gives `Get` the
+  project, and `ConversationSettingsView` carries `scopeFromProject`, its
+  `scope` and `scopeMissing` then being the project's.
 - "Create a scope" on the project page calls the existing
   `KnowledgeService.CreateScope(projectName)` then `SetScope`; its sources
   are edited in Settings › Search, where every scope lives

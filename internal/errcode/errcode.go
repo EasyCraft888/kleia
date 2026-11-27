@@ -778,6 +778,12 @@ const (
 	// CommandProjectUnavailable: the project of the conversation could not
 	// be read, the call is refused (ADR 0082).
 	CommandProjectUnavailable Code = "command.project_unavailable"
+
+	// Search scope of a project (E30-4, ADR 0082).
+
+	// SettingsScopeSetByProject: the conversation is in a project, whose
+	// search scope applies; it does not choose its own.
+	SettingsScopeSetByProject Code = "settings.scope_set_by_project"
 )
 
 // Catalogue returns every code, sorted.
@@ -856,6 +862,8 @@ func Catalogue() []Code {
 		// E30-2
 		ProjectNotFound, ProjectNameEmpty, ProjectNameTooLong, ProjectNameTaken, ProjectArchived,
 		ProjectIncognito, ProjectNotEmpty, CommandProjectUnavailable,
+		// E30-4
+		SettingsScopeSetByProject,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

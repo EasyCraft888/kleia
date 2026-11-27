@@ -32,6 +32,10 @@ type ConversationSettingsView struct {
 	// ScopeMissing: the chosen scope no longer exists (deleted since), the
 	// default scope applies instead.
 	ScopeMissing bool `json:"scopeMissing"`
+	// ScopeFromProject: the conversation is in a project, whose scope
+	// applies (E30-4): Scope and ScopeMissing are the project's, and the
+	// conversation does not choose its own.
+	ScopeFromProject bool `json:"scopeFromProject"`
 }
 
 // ConversationSettingsDeps are the dependencies of the service.
@@ -64,6 +68,9 @@ type ConversationSettingsDeps struct {
 	// Kinds are the kinds of constraints each registered tool declares
 	// (ADR 0079); nil: none offered, none checked.
 	Kinds ToolKinds
+	// Projects tells the project a conversation belongs to (ADR 0082);
+	// nil: no projects.
+	Projects ports.ConversationProjects
 }
 
 // ConversationSettingsService lets the user read and change the settings
@@ -90,8 +97,11 @@ func (s *ConversationSettingsService) Get(ctx context.Context, id string) (Conve
 		Permissions: []PermissionView{}, ContaminatedGrants: grantViews(set.ContaminatedGrants),
 		Instructions: set.Instructions, Custom: found, Scope: set.Scope,
 	}
-	if set.Scope != "" && s.d.Knowledge != nil {
-		_, v.ScopeMissing = scope.ForConversation(s.d.Knowledge(), set.Scope)
+	if err := s.projectScope(ctx, ports.ConversationID(id), &v); err != nil {
+		return ConversationSettingsView{}, err
+	}
+	if v.Scope != "" && s.d.Knowledge != nil {
+		_, v.ScopeMissing = scope.ForConversation(s.d.Knowledge(), v.Scope)
 	}
 	for _, r := range set.Permissions {
 		v.Permissions = append(v.Permissions, permissionView(r))
@@ -153,8 +163,9 @@ func (s *ConversationSettingsService) SetInstructions(ctx context.Context, id, t
 
 // SetScope chooses the search scope of the conversation's knowledge search
 // (E26-8): a scope id, or "" for the user's default scope. An id no scope
-// has is refused with knowledge.scope_not_found {id}. The model never
-// reads nor changes this choice.
+// has is refused with knowledge.scope_not_found {id}; a conversation in a
+// project, whose scope applies, with settings.scope_set_by_project
+// (E30-4). The model never reads nor changes this choice.
 func (s *ConversationSettingsService) SetScope(ctx context.Context, id, scopeID string) error {
 	scopeID = strings.TrimSpace(scopeID)
 	if scopeID != "" {
@@ -166,7 +177,30 @@ func (s *ConversationSettingsService) SetScope(ctx context.Context, id, scopeID 
 			return fail(errcode.New(errcode.KnowledgeScopeNotFound, "id", scopeID))
 		}
 	}
-	return s.update(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings) { set.Scope = scopeID })
+	err := s.change(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings, _ bool) error {
+		if set.Project != "" {
+			return errcode.New(errcode.SettingsScopeSetByProject)
+		}
+		set.Scope = scopeID
+		return nil
+	})
+	return fail(err)
+}
+
+// projectScope puts the scope of the conversation's project in v, when it
+// is in one: command.project_unavailable when it cannot be looked up.
+func (s *ConversationSettingsService) projectScope(ctx context.Context, id ports.ConversationID, v *ConversationSettingsView) error {
+	if s.d.Projects == nil {
+		return nil
+	}
+	p, found, err := s.d.Projects.ProjectOf(ctx, id)
+	if err != nil {
+		return fail(errcode.Wrap(errcode.CommandProjectUnavailable, err))
+	}
+	if found {
+		v.Scope, v.ScopeFromProject = p.Scope, true
+	}
+	return nil
 }
 
 // ConversationToolView is one registered tool as the Permissions tab of

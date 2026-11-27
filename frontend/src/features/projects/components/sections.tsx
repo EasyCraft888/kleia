@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import type { Project } from '../api/projects'
+import { ScopeSection } from './sections/ScopeSection'
 
 /** What a section of the project page receives. */
 export interface ProjectSectionProps {
@@ -20,4 +21,4 @@ export interface ProjectSection {
  * The sections of the project page, in their order. Each ticket of E30
  * adds one file components/sections/<Topic>Section.tsx and one entry here.
  */
-export const SECTIONS: readonly ProjectSection[] = []
+export const SECTIONS: readonly ProjectSection[] = [{ id: 'scope', Component: ScopeSection }]

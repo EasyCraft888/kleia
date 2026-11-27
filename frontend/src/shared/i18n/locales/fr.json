@@ -107,7 +107,8 @@
       "unknown_account_kind": "Le type de compte « {{kind}} » n’existe pas.",
       "account_test_unsupported": "Les comptes du module « {{module}} » ne peuvent pas être testés.",
       "sign_in_required": "Connectez le compte « {{id}} » avant de l’enregistrer.",
-      "invalid_subagents": "Choisissez entre 1 et {{max}} sous-agents à la fois."
+      "invalid_subagents": "Choisissez entre 1 et {{max}} sous-agents à la fois.",
+      "scope_set_by_project": "Cette conversation fait partie d’un projet : son périmètre de recherche est fixé par le projet."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides.",
@@ -2190,7 +2191,9 @@
       "useDefault": "Utiliser mon périmètre par défaut ({{name}})",
       "useDefaultUnnamed": "Utiliser mon périmètre par défaut",
       "missing": "Le périmètre choisi pour cette conversation a été supprimé : votre périmètre par défaut s’applique.",
-      "noScopes": "Vous n’avez encore aucun périmètre de recherche : créez-en un dans Réglages › Recherche sémantique."
+      "noScopes": "Vous n’avez encore aucun périmètre de recherche : créez-en un dans Réglages › Recherche sémantique.",
+      "fromProject": "Cette conversation fait partie d’un projet : elle cherche dans le périmètre du projet.",
+      "fromProjectMissing": "Le périmètre du projet de cette conversation a été supprimé : votre périmètre par défaut s’applique."
     },
     "permissions": {
       "description": "Ce que l’assistant peut faire dans cette conversation. Une conversation peut seulement être plus stricte que vos permissions.",
@@ -2340,6 +2343,16 @@
   "projects": {
     "page": {
       "loading": "Chargement du projet…"
+    },
+    "scope": {
+      "title": "Périmètre de recherche",
+      "description": "Là où l’assistant cherche quand il consulte vos documents dans les conversations de ce projet.",
+      "label": "Périmètre de recherche du projet",
+      "useDefault": "Utiliser mon périmètre par défaut ({{name}})",
+      "useDefaultUnnamed": "Utiliser mon périmètre par défaut",
+      "missing": "Le périmètre de ce projet a été supprimé : votre périmètre par défaut s’applique.",
+      "create": "Créer un périmètre pour ce projet",
+      "sources": "Les sources d’un périmètre se modifient dans Réglages › Recherche sémantique."
     }
   }
 }
