@@ -1,0 +1,29 @@
+{
+  "kind": "calendar#events",
+  "summary": "Family",
+  "timeZone": "Europe/Paris",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3461234567890100\"",
+      "id": "birthday01",
+      "status": "confirmed",
+      "summary": "Grandma's birthday",
+      "organizer": {"email": "family0123456789@group.calendar.google.com", "displayName": "Family", "self": true},
+      "start": {"date": "2026-11-28"},
+      "end": {"date": "2026-11-29"},
+      "transparency": "transparent",
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3461234567890101\"",
+      "id": "future01",
+      "status": "confirmed",
+      "summary": "A type from the future",
+      "start": {"dateTime": "2026-11-29T10:00:00Z"},
+      "end": {"dateTime": "2026-11-29T11:00:00Z"},
+      "eventType": "somethingNew"
+    }
+  ]
+}

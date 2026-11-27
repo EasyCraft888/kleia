@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/easycraft/kleia/internal/appscript"
 	"github.com/easycraft/kleia/internal/modules/email"
 )
 
@@ -60,37 +61,24 @@ func helperBridge(t *testing.T, mode string) OSAScript {
 	return OSAScript{path: os.Args[0]}
 }
 
-func TestOSAScriptGivesTheJSONAsOneArgument(t *testing.T) {
-	in := map[string]string{"subject": "\"); do shell script \"id\" -- $(id) `id`", "text": "a b\nc"}
-	cmd, cleanup, err := OSAScript{}.command(context.Background(), AppleSend, in)
-	if err != nil {
-		t.Fatal(err)
+func TestTheScriptsAreTheEmbeddedOnes(t *testing.T) {
+	for _, s := range []Script{AppleAccounts, AppleList, AppleSearch, AppleGet, AppleHeaders, AppleSend} {
+		src, err := Source(s)
+		if err != nil || !bytes.HasPrefix(src, []byte("// Prelude of every Apple Mail script")) {
+			t.Errorf("%s: %v", s, err)
+		}
 	}
-	if cmd.Path != "/usr/bin/osascript" || len(cmd.Args) != 5 || cmd.Args[1] != "-l" || cmd.Args[2] != "JavaScript" {
-		t.Fatalf("command %s %q", cmd.Path, cmd.Args)
+	for _, s := range []Script{OutlookAccounts, OutlookList, OutlookSearch, OutlookGet, OutlookHeaders, OutlookSend} {
+		src, err := Source(s)
+		if err != nil || !bytes.HasPrefix(src, []byte("# Prelude of every classic Outlook script")) {
+			t.Errorf("%s: %v", s, err)
+		}
 	}
-	var back map[string]string
-	if err := json.Unmarshal([]byte(cmd.Args[4]), &back); err != nil || back["subject"] != in["subject"] || back["text"] != in["text"] {
-		t.Errorf("argument %q: %v", cmd.Args[4], err)
-	}
-	src, _ := Source(AppleSend)
-	file, err := os.ReadFile(cmd.Args[3])
-	if err != nil || !bytes.Equal(file, src) {
-		t.Errorf("the script file is not the embedded script: %v", err)
-	}
-	// Windows keeps only a read-only bit, not POSIX modes.
-	if fi, err := os.Stat(cmd.Args[3]); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
-		t.Errorf("the script file: %v, %v", fi, err)
-	}
-	cleanup()
-	if _, err := os.Stat(cmd.Args[3]); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the script file stays: %v", err)
-	}
-	if _, _, err := (OSAScript{}).command(context.Background(), AppleSend, strings.Repeat("x", MaxPayload)); !errors.Is(err, ErrPayloadTooLarge) {
-		t.Errorf("payload: %v", err)
-	}
-	if _, _, err := (OSAScript{}).command(context.Background(), "appleNothing", nil); err == nil {
+	if _, err := Source("appleNothing"); err == nil {
 		t.Error("a script outside the set")
+	}
+	if err := (OSAScript{path: os.Args[0]}).Run(context.Background(), AppleSend, strings.Repeat("x", MaxPayload), nil); !errors.Is(err, ErrPayloadTooLarge) {
+		t.Errorf("payload: %v", err)
 	}
 }
 
@@ -156,25 +144,6 @@ func TestDecode(t *testing.T) {
 	}
 	if err := Decode([]byte(`{"ok": true}`), &out); err != nil {
 		t.Errorf("no data: %v", err)
-	}
-}
-
-func TestOSAErrorReadsOnlyTheNumber(t *testing.T) {
-	if err := osaError([]byte("execution error: Mail got an error: secret subject (-10814)"), errors.New("exit 1")); !errors.Is(err, ErrAppUnavailable) {
-		t.Errorf("-10814: %v", err)
-	}
-	err := osaError([]byte("execution error: secret subject (-2700)"), errors.New("exit 1"))
-	if err == nil || strings.Contains(err.Error(), "secret") || !strings.Contains(err.Error(), "-2700") {
-		t.Errorf("-2700: %v", err)
-	}
-	c := &capped{max: 8, quiet: true}
-	_, _ = c.Write([]byte("0123456789(-1743)"))
-	if c.buf.String() != "9(-1743)" || !c.over {
-		t.Errorf("capped keeps %q", c.buf.String())
-	}
-	loud := &capped{max: 4}
-	if _, err := loud.Write([]byte("12345")); err == nil {
-		t.Error("over the bound")
 	}
 }
 
@@ -255,7 +224,7 @@ func TestDetectFindsClassicOutlookByItsCOMClassOnly(t *testing.T) {
 	if len(asked) != 1 || asked[0] != "/System/Applications/Mail.app" {
 		t.Errorf("looked at %q on macOS", asked)
 	}
-	if comRegistered("Outlook.Application") && runtime.GOOS != "windows" {
+	if appscript.COMRegistered("Outlook.Application") && runtime.GOOS != "windows" {
 		t.Error("a COM class off Windows")
 	}
 }

@@ -428,6 +428,13 @@ vérifiez votre connexion et cliquez sur **Actualiser**. Sans aucun compte
 email, le panneau vous invite à en ajouter un : voir
 [Comptes email](configuration.md#comptes-email).
 
+## Agenda
+
+**Agenda**, dans la barre latérale, ouvre votre agenda dans le panneau
+latéral : les événements des sept prochains jours de toutes les sources
+d’agenda activées, regroupés par jour. Voir
+[Agenda](calendar.md#le-panneau-agenda).
+
 ## Questions de l'assistante
 
 Quand l'assistante a besoin d'une information que vous seul avez, elle la

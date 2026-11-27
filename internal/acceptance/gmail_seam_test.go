@@ -8,8 +8,8 @@ import (
 
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
-	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/oauth"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -64,7 +64,7 @@ type gmailRig struct {
 // withGmail adds the gmail kind to the email module's dependencies, wired
 // as cmd/assistant wires it, on the fakes.
 func withGmail(d email.Deps, rig gmailRig) (email.Deps, error) {
-	p := oauth.Google(oauth.Client{ID: rig.builtinClient, Secret: rig.builtinSecret})
+	p := oauth.Google(oauth.Client{ID: rig.builtinClient, Secret: rig.builtinSecret}, gmail.Scopes...)
 	p.AuthURL, p.TokenURL = rig.authURL, rig.tokenURL
 	if *rig.cache == nil {
 		*rig.cache = oauth.NewCache()
@@ -93,14 +93,14 @@ func withGmail(d email.Deps, rig gmailRig) (email.Deps, error) {
 		d.Connect = map[string]email.ConnectFunc{}
 	}
 	d.Open[email.KindGmail] = func(acc email.Account) (email.Mailbox, error) {
-		src, err := tokens.Source(p, acc, rig.store)
+		src, err := mailSource(tokens, p, acc, rig.store)
 		if err != nil {
 			return nil, err
 		}
 		return gmail.New(acc, src, opts...)
 	}
 	d.OpenSender[email.KindGmail] = func(acc email.Account) (email.Sender, error) {
-		src, err := tokens.Source(p, acc, rig.store)
+		src, err := mailSource(tokens, p, acc, rig.store)
 		if err != nil {
 			return nil, err
 		}
@@ -114,7 +114,7 @@ func withGmail(d email.Deps, rig gmailRig) (email.Deps, error) {
 	// The connection test, as cmd/assistant's checkGmail: a refresh token
 	// replaced during the test is not written back.
 	d.Check[email.KindGmail] = func(ctx context.Context, side string, acc email.Account, typed ports.Secrets) error {
-		src, err := tokens.Source(p, acc, oauth.ReadOnly(typed))
+		src, err := mailSource(tokens, p, acc, oauth.ReadOnly(typed))
 		if err != nil {
 			return err
 		}
@@ -132,6 +132,17 @@ func withGmail(d email.Deps, rig gmailRig) (email.Deps, error) {
 		return s.Check(ctx)
 	}
 	return d, nil
+}
+
+// mailSource is the token source of an OAuth email account, as
+// cmd/assistant's mailTokens builds it: its failures carry the email
+// sentinels.
+func mailSource(tokens *oauth.Cache, p oauth.Provider, acc email.Account, store oauth.Store) (*oauth.Source, error) {
+	if acc.OAuth == nil {
+		return nil, email.ErrInvalidAccount
+	}
+	src, err := tokens.Source(p, oauth.Account{ClientID: acc.OAuth.ClientID, RefreshToken: acc.OAuth.RefreshToken}, store)
+	return src, email.FromOAuth(err)
 }
 
 // Connector is the catalogue's account connector of a module (ADR 0028):

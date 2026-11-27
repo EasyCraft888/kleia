@@ -45,12 +45,12 @@ import (
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
+	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
 	"github.com/easycraft/kleia/internal/modules/email/imap"
 	"github.com/easycraft/kleia/internal/modules/email/mailapp"
-	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/email/outlook"
 	"github.com/easycraft/kleia/internal/modules/email/smtp"
 	"github.com/easycraft/kleia/internal/modules/files"
@@ -69,6 +69,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/websearch/searxng"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
 	"github.com/easycraft/kleia/internal/modules/websearch/webpage"
+	"github.com/easycraft/kleia/internal/oauth"
 	"github.com/easycraft/kleia/internal/plugins/installer"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
@@ -228,7 +229,12 @@ func run() error {
 	notesFiles := notesfs.New(notesfs.Deps{Dir: filepath.Join(dirs.Data, notesfs.FolderName)})
 	// The email module's openers, by account kind: its tools and the
 	// semantic search's feed read the mail through them.
-	mail := mailDeps(config.Current, secrets, oauth.NewCache(), desktop.OpenURL)
+	// One token cache for every module signed in with OAuth (ADR 0080).
+	tokens := oauth.NewCache()
+	mail := mailDeps(config.Current, secrets, tokens, desktop.OpenURL)
+	// The calendar module's factories, its accounts its own (ADR 0080).
+	cal := calendarDeps(config.Current, secrets, tokens, desktop.OpenURL)
+	cal = withCalDAVAndICS(cal, config.Current, secrets, dirs.Protected())
 	// One feed of the mail, for the indexer and for the folders the
 	// settings offer.
 	mailFeed := email.NewFeed(mail)
@@ -359,7 +365,7 @@ func run() error {
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
-	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cliDeps)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cliDeps, cal)
 	if err != nil {
 		return err
 	}
@@ -471,11 +477,16 @@ func run() error {
 	// "Write with help" drafts a new agent of the user's with the default
 	// model, priced and recorded with no conversation (E39-4).
 	settingsService := wails.WithTools(wails.WithTargetKinds(wails.WithFolderPicker(wails.WithAgentDrafter(wails.WithUserAgents(wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
-		Catalog:    modules,
-		testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
-		connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
-		available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
-		programs:   programs,
+		Catalog: modules,
+		testers: map[string]module.AccountTester{
+			email.ID: email.NewAccountTester(mail), calendar.ID: calendar.NewAccountTester(cal),
+		},
+		checkers: map[string]module.AccountChecker{calendar.ID: calendar.NewAccountChecker(cal)},
+		connectors: map[string]module.AccountConnector{
+			email.ID: email.NewAccountConnector(mail), calendar.ID: calendar.NewAccountConnector(cal),
+		},
+		available: map[string]func(string) bool{email.ID: email.KindAvailable(mail), calendar.ID: calendar.KindAvailable(cal)},
+		programs:  programs,
 	}), models), standardAgents), userAgents, offeredTools, subagent.Forbidden()),
 		subagent.NewDrafter(models, tracker, offeredTools)), desktop.PickFolder), tools.TargetKinds),
 		// The tools a dedicated grant of contaminated conversations may
@@ -505,6 +516,9 @@ func run() error {
 		// The email panel reads through the module's use case, outside the
 		// security core; with the module disabled it answers email.no_account.
 		Email: wails.NewEmailService(email.NewInbox(mail)),
+		// Settings › Calendar: the calendar of each connected Gmail or
+		// Outlook account, turned on with a sign-in of its own.
+		Calendar: wails.NewCalendarService(settingsService, cal.Connected, calendar.NewAgenda(cal)),
 		// The preview of a file the user clicks: same folder rules as the
 		// module, outside the agent loop.
 		Files: wails.NewFilesService(filesDeps, convs),
@@ -603,6 +617,7 @@ func visionModule(settings func() ports.Settings, models *catalog.Catalog, ledge
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
 	memories ports.MemoryStore, incognito ports.Incognito, convs memory.Conversations, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
+	cal calendar.Deps,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search, as is the SearXNG address.
@@ -646,6 +661,10 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, err
 	}
+	calendarTools, err := wrapAll(core, calendar.Tools(cal))
+	if err != nil {
+		return nil, err
+	}
 	semantic, err := core.Wrap(knowledgeSearch)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", knowledge.SearchName, err)
@@ -659,6 +678,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 		{Manifest: memory.Manifest(), Commands: remember},
 		{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
 		{Manifest: email.Module{}.Manifest(), Commands: mailTools},
+		{Manifest: calendar.Module{}.Manifest(), Commands: calendarTools},
 	}, programs...)...), nil
 }
 
@@ -736,7 +756,7 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 // (knowledge.Defaults: read-only, its result still taints the conversation),
 // loading a skill (skills.Defaults), delegating to a sub-agent
 // (subagent.Defaults: each of its calls has its own level) and reading mail
-// (email.DefaultRules).
+// (email.DefaultRules) or the calendar (calendar.DefaultRules).
 // The contamination settings say which sources mark a conversation and
 // whether it offers "yes, always, even in contaminated conversations"; the
 // dedicated grants of the user's defaults are the tools trusted even there
@@ -756,6 +776,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	defaults = append(defaults, skills.Defaults()...)
 	defaults = append(defaults, subagent.Defaults()...)
 	defaults = append(defaults, email.DefaultRules...)
+	defaults = append(defaults, calendar.DefaultRules...)
 	defaults = append(defaults, cliDefaults()...)
 	p, err := policy.WithDefaults(rules, defaults...)
 	if err != nil {
@@ -773,6 +794,7 @@ type catalogue struct {
 	*builtin.Catalog
 	testers    map[string]module.AccountTester
 	connectors map[string]module.AccountConnector
+	checkers   map[string]module.AccountChecker
 	available  map[string]func(kind string) bool
 	programs   ports.BinaryLocator
 }
@@ -793,6 +815,14 @@ func (c catalogue) Tester(moduleID string) module.AccountTester {
 
 func (c catalogue) Connector(moduleID string) module.AccountConnector {
 	return c.connectors[moduleID]
+}
+
+// Checker checks a module's accounts when the settings save them.
+func (c catalogue) Checker(moduleID string) module.AccountChecker {
+	if checker, ok := c.checkers[moduleID]; ok {
+		return checker
+	}
+	return nil
 }
 
 // KindAvailable is whether a kind of the module can be used on this
@@ -841,14 +871,14 @@ func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oa
 	}
 	google := googleProvider()
 	d.Open[email.KindGmail] = func(acc email.Account) (email.Mailbox, error) {
-		src, err := tokens.Source(google, acc, secrets)
+		src, err := mailTokens(tokens, google, acc, secrets)
 		if err != nil {
 			return nil, fmt.Errorf("gmail: %w", err)
 		}
 		return gmail.New(acc, src) //nolint:wrapcheck // the port's errors
 	}
 	d.OpenSender[email.KindGmail] = func(acc email.Account) (email.Sender, error) {
-		src, err := tokens.Source(google, acc, secrets)
+		src, err := mailTokens(tokens, google, acc, secrets)
 		if err != nil {
 			return nil, fmt.Errorf("gmail: %w", err)
 		}
@@ -877,7 +907,7 @@ func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oa
 	d.Check[email.KindOutlook] = func(ctx context.Context, side string, acc email.Account, typed ports.Secrets) error {
 		return checkOutlook(ctx, side, acc, tokens, oauth.ReadOnly(typed))
 	}
-	d.Connect[email.KindOutlook] = outlook.Connect(oauth.Microsoft, open)
+	d.Connect[email.KindOutlook] = outlook.Connect(outlookProvider, open)
 	withMailApps(&d, map[string]mailapp.Bridge{
 		email.KindAppleMail:      mailapp.OSAScript{},
 		email.KindOutlookClassic: mailapp.PowerShell{},
@@ -924,13 +954,30 @@ func withMailApp(d *email.Deps, kind string, bridge mailapp.Bridge, detect func(
 	d.Available[kind] = func() bool { return detect()[kind] }
 }
 
+// outlookProvider is the Microsoft identity platform of a tenant, asking
+// for the mail scopes.
+func outlookProvider(tenant string) oauth.Provider { return oauth.Microsoft(tenant, outlook.Scopes...) }
+
+// mailTokens is the token source of an OAuth email account on p, its
+// failures carrying the email sentinels.
+func mailTokens(tokens *oauth.Cache, p oauth.Provider, acc email.Account, store oauth.Store) (*oauth.Source, error) {
+	if acc.OAuth == nil {
+		return nil, fmt.Errorf("%w: not an OAuth account", email.ErrInvalidAccount)
+	}
+	src, err := tokens.Source(p, oauth.Account{ClientID: acc.OAuth.ClientID, RefreshToken: acc.OAuth.RefreshToken}, store)
+	if err != nil {
+		return nil, email.FromOAuth(err) //nolint:wrapcheck // the email sentinels, wrapping oauth's
+	}
+	return src, nil
+}
+
 // outlookTokens is the token source of an outlook account, on the
 // Microsoft identity platform of its tenant.
 func outlookTokens(acc email.Account, tokens *oauth.Cache, store oauth.Store) (*oauth.Source, error) {
 	if acc.OAuth == nil {
 		return nil, fmt.Errorf("outlook: %w: not an OAuth account", email.ErrInvalidAccount)
 	}
-	src, err := tokens.Source(oauth.Microsoft(acc.OAuth.Tenant), acc, store)
+	src, err := mailTokens(tokens, outlookProvider(acc.OAuth.Tenant), acc, store)
 	if err != nil {
 		return nil, fmt.Errorf("outlook: %w", err)
 	}
@@ -986,14 +1033,14 @@ func mcpKleiaClients() mcpclient.KleiaClients {
 // googleProvider is Google's authorization server, with Kleia's own client
 // as the default one.
 func googleProvider() oauth.Provider {
-	return oauth.Google(oauth.Client{ID: googleClientID, Secret: googleClientSecret})
+	return oauth.Google(oauth.Client{ID: googleClientID, Secret: googleClientSecret}, gmail.Scopes...)
 }
 
 // checkGmail is the connection test of a gmail account: its profile on the
 // reading side, the sending scope on the sending side. A refresh token
 // replaced during the test is not written back.
 func checkGmail(ctx context.Context, side string, acc email.Account, tokens *oauth.Cache, store oauth.Store) error {
-	src, err := tokens.Source(googleProvider(), acc, store)
+	src, err := mailTokens(tokens, googleProvider(), acc, store)
 	if err != nil {
 		return fmt.Errorf("gmail: %w", err)
 	}

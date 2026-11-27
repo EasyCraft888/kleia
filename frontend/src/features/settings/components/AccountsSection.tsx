@@ -30,11 +30,21 @@ function address(account: AccountView): string {
  * removed. Removing asks for a confirmation that names the account.
  */
 export function AccountsSection({ module, onChanged, editAccount }: AccountsSectionProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const accounts = module.accounts ?? []
+  // A module may name its accounts section and explain it (the calendar's
+  // "sources"); the others keep "Accounts".
+  const own = `modules.${module.id}.accounts`
+  const tr = t as unknown as (key: string) => string
+  const title = i18n.exists(`${own}.title`) ? tr(`${own}.title`) : t('settings.accounts.title')
+  const hint = i18n.exists(`${own}.hint`) ? tr(`${own}.hint`) : undefined
   const kinds = Object.fromEntries(
     Object.entries(module.accountKinds ?? {}).flatMap(([k, v]) => (v === undefined ? [] : [[k, v]])),
   )
+  // Kinds of the module that a new account may take here: the others are
+  // added elsewhere (Settings › Calendar turns on the calendar of an email
+  // account), or not on this computer.
+  const offered = Object.keys(kinds).some((k) => kinds[k]?.available !== false)
   const opened = accounts.find((a) => a.id === editAccount)
   const state = useAccounts(module.id, onChanged, opened === undefined ? undefined : { mode: 'edit', account: opened })
   const titleId = `accounts-${module.id}`
@@ -43,17 +53,20 @@ export function AccountsSection({ module, onChanged, editAccount }: AccountsSect
     <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t pt-4">
       <div className="flex items-center gap-2">
         <h3 id={titleId} className="text-[15px] font-semibold">
-          {t('settings.accounts.title')}
+          {title}
         </h3>
-        <Button
-          className="ml-auto"
-          onClick={() => {
-            state.setEditor({ mode: 'add' })
-          }}
-        >
-          {t('settings.accounts.add')}
-        </Button>
+        {offered && (
+          <Button
+            className="ml-auto"
+            onClick={() => {
+              state.setEditor({ mode: 'add' })
+            }}
+          >
+            {t('settings.accounts.add')}
+          </Button>
+        )}
       </div>
+      {hint !== undefined && <p className="text-[12px] text-muted-foreground">{hint}</p>}
       {state.failure !== undefined && (
         <p className="text-primary">
           <ErrorMessage error={state.failure} />

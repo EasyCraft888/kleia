@@ -46,6 +46,13 @@ change something.
 - Once sent, a copy of the email is saved in your Sent folder, with its Bcc
   recipients. If that copy fails, the email is still sent and the assistant
   tells you why (see [Copy of sent emails](configuration.md#copy-of-sent-emails)).
+- `calendar.list`, `calendar.search` and `calendar.read` only read your
+  calendars: they run automatically. What they return is external content
+  (an invitation is written by someone else).
+- `calendar.create`, `calendar.update` and `calendar.delete` change your
+  calendar and may notify the attendees: they ask you every time, one
+  change per approval, like `email.send`. A calendar you can only read is
+  refused before the window opens.
 
 ## Approving or refusing
 
@@ -212,6 +219,15 @@ deleted after you approve, the reply is still sent as approved.
 The email sent is the version you approved, checked again by Kleia before
 anything leaves. The assistant is told you edited it, with the version that
 was sent, so it does not go on from its own proposal.
+
+### Changing the calendar
+
+The window says in one sentence what the change does: it adds an event,
+changes or deletes **only this occurrence** of a recurring event, or the
+**whole series**: every occurrence, not only one. Below, it shows the
+event as Kleia read it just before asking, its start and its calendar.
+If the event changes in the meantime (someone moves it), the change is not
+made: the assistant is told to read the event again.
 
 ## What the journal keeps
 

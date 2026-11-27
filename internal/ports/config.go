@@ -558,13 +558,15 @@ const (
 	SourceImportedSkill  TaintSource = "imported_skill"
 	// SourceCLI is what an installed program prints (E13-1, ADR 0053).
 	SourceCLI TaintSource = "cli"
+	// SourceCalendar is what the calendar's events hold (E29-5, ADR 0080).
+	SourceCalendar TaintSource = "calendar"
 )
 
 // TaintSources lists the known taint sources, in the order of the settings.
 func TaintSources() []TaintSource {
 	return []TaintSource{
 		SourceWebSearch, SourceWebPage, SourceMCP, SourcePlugin,
-		SourceEmail, SourceKnowledge, SourceDownloadedFile, SourceImportedSkill,
+		SourceEmail, SourceCalendar, SourceKnowledge, SourceDownloadedFile, SourceImportedSkill,
 		SourceCLI,
 	}
 }

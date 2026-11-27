@@ -1,14 +1,11 @@
 package mailapp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"os"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -56,67 +53,6 @@ func psBridge(t *testing.T, mode string) PowerShell {
 	return PowerShell{path: os.Args[0]}
 }
 
-func TestPowerShellGivesTheJSONOnStdinAndTheScriptAsAFile(t *testing.T) {
-	in := map[string]string{"subject": "'; Invoke-Expression 'calc' ; $(whoami) `id` \"", "text": "a b\nc"}
-	p := PowerShell{path: `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`}
-	cmd, cleanup, err := p.command(context.Background(), OutlookSend, in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{p.path, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"}
-	if len(cmd.Args) != 7 || strings.Join(cmd.Args[:6], "|") != strings.Join(want, "|") || !strings.HasSuffix(cmd.Args[6], ".ps1") {
-		t.Fatalf("command %q", cmd.Args)
-	}
-	for _, a := range cmd.Args {
-		if strings.Contains(a, "Invoke-Expression") || strings.Contains(a, "whoami") {
-			t.Errorf("the payload is an argument: %q", a)
-		}
-	}
-	stdin, err := io.ReadAll(cmd.Stdin)
-	var back map[string]string
-	if err != nil || json.Unmarshal(stdin, &back) != nil || back["subject"] != in["subject"] || back["text"] != in["text"] {
-		t.Errorf("stdin %q: %v", stdin, err)
-	}
-	src, _ := Source(OutlookSend)
-	file, err := os.ReadFile(cmd.Args[6])
-	if err != nil || !bytes.Equal(file, src) {
-		t.Errorf("the script file is not the embedded script: %v", err)
-	}
-	if fi, err := os.Stat(cmd.Args[6]); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
-		t.Errorf("the script file: %v, %v", fi, err)
-	}
-	cleanup()
-	if _, err := os.Stat(cmd.Args[6]); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the script file stays: %v", err)
-	}
-	if _, _, err := p.command(context.Background(), OutlookSend, strings.Repeat("x", MaxPayload)); !errors.Is(err, ErrPayloadTooLarge) {
-		t.Errorf("payload: %v", err)
-	}
-	if _, _, err := p.command(context.Background(), "outlookDelete", nil); err == nil {
-		t.Error("a script outside the set")
-	}
-	if runtime.GOOS != "windows" {
-		if _, _, err := (PowerShell{}).command(context.Background(), OutlookList, nil); !errors.Is(err, ErrAppUnavailable) {
-			t.Errorf("no Windows directory: %v", err)
-		}
-	}
-}
-
-func TestPowerShellIsTheOneOfTheWindowsDirectory(t *testing.T) {
-	const want = `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`
-	for _, root := range []string{`C:\Windows`, `C:\Windows\`, `c:\WINDOWS`} {
-		got, err := powershellPath(root)
-		if err != nil || !strings.EqualFold(got, want) {
-			t.Errorf("%q: %q, %v", root, got, err)
-		}
-	}
-	for _, root := range []string{"", "Windows", `\\server\share\Windows`, `C:\Windows\..\Users\x`, "/usr", `C:\Win"dows`, `C:\Windows` + "\x00", `C:/Windows`} {
-		if got, err := powershellPath(root); !errors.Is(err, ErrAppUnavailable) {
-			t.Errorf("%q accepted: %q", root, got)
-		}
-	}
-}
-
 func TestPowerShellRunsAndReadsTheAnswer(t *testing.T) {
 	var out struct {
 		Account string `json:"account"`
@@ -145,9 +81,6 @@ func TestPowerShellRunsAndReadsTheAnswer(t *testing.T) {
 	}
 	if time.Since(start) > 10*time.Second {
 		t.Errorf("the run was not stopped: %v", time.Since(start))
-	}
-	if err := psError(nil, errors.New("pipe")); err == nil || coded(err) {
-		t.Errorf("no exit code: %v", err)
 	}
 }
 

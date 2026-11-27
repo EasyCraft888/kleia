@@ -131,7 +131,14 @@ never prepared. The preparation is read-only: settings and secrets, plus
 at most one bounded lookup through a module's read port — a reply's
 `email.send` reads the original's headers once, within
 `email.ReplyLookupTimeout` (15 s), to write its threading
-([ADR 0026](../adr/0026-reply-threading.md)). A tool may also restrict its
+([ADR 0026](../adr/0026-reply-threading.md)). The second allowed lookup is
+the calendar's: `calendar.update` and `calendar.delete` read the event
+they apply to (an occurrence, or its series for `apply: series`) and the
+account's calendars, once, within `calendar.LookupTimeout` (15 s), and fix
+its account and version (the etag) in the prepared arguments; the write
+sends that version as If-Match, so an event changed since is
+`calendar.event_changed`, never overwritten
+([ADR 0080](../adr/0080-calendar.md)). A tool may also restrict its
 approvals to "once" (`Spec.OnceOnly`): no "for this session" grant ever
 covers it ([ADR 0021](../adr/0021-tool-preparation.md)).
 
@@ -179,16 +186,20 @@ An account kind maps to its adapters in `email.Deps`, by kind:
 `gmail` does both through the Gmail REST API (`email/gmail`), with no copy
 saved, since Gmail files what it sends. A Gmail account carries
 `email.Account.OAuth` (its client ID and the keychain references of its
-client secret and refresh token): `email/oauth` signs it in in the system
-browser (loopback redirect, PKCE) and hands out its access tokens, cached
-in memory by `cmd/assistant`'s one `oauth.Cache`, renewed with the refresh
-token read from the keychain on every call, a replaced one written back
-([ADR 0027](../adr/0027-oauth-sign-in-for-mail-providers.md)).
+client secret and refresh token): `internal/oauth` signs it in in the
+system browser (loopback redirect, PKCE) and hands out its access tokens,
+cached in memory by `cmd/assistant`'s one `oauth.Cache`, shared by every
+module, renewed with the refresh token read from the keychain on every
+call, a replaced one written back
+([ADR 0027](../adr/0027-oauth-sign-in-for-mail-providers.md)). The package
+belongs to no module ([ADR 0080](../adr/0080-calendar.md)): each module
+passes the scopes it asks (`gmail.Scopes`, `outlook.Scopes`) and maps its
+sentinel errors to its own codes (`email.FromOAuth` for the email ones).
 `outlook` does both through Microsoft Graph v1.0 (`email/outlook`), with no
 copy saved either, since Exchange files what it sends in Sent Items: a
 public client of the user's own Microsoft Entra app (a client ID and a
 tenant, `common` by default, no client secret), signed in by the same
-`email/oauth` on the Microsoft identity platform (`oauth.Microsoft`,
+`internal/oauth` on the Microsoft identity platform (`oauth.Microsoft`,
 loopback redirect to `localhost`), which rotates the refresh token on
 every renewal. Every Graph request asks for immutable ids; a message is
 read as HTML, its text derived with `email.HTMLText`; a reply is given to
@@ -207,7 +218,11 @@ gives the account, and no secret. The adapter reaches the app through a
 `mailapp.Bridge` that runs a closed set of scripts embedded in the binary,
 given their arguments as one JSON document, never as script text:
 `mailapp.OSAScript` runs the JXA scripts with `/usr/bin/osascript`, the
-JSON as one argument of the command line. A kind is the set of its
+JSON as one argument of the command line. The runners themselves are
+shared with the other modules that drive an installed app:
+`internal/appscript` (`appscript.Bridge.Run(ctx, script, in, out)` over
+the scripts of the caller's `embed.FS`, a code as `*appscript.Error`,
+each module mapping the codes to its own sentinels). A kind is the set of its
 scripts on one JSON contract and the form of its message ids.
 `outlook_classic` does the same through classic Outlook on Windows, its
 COM object model driven by PowerShell scripts (`scripts/outlook/*.ps1`):
@@ -222,7 +237,7 @@ with a DASL filter whose values are quoted literals, a reply goes through
 `mailapp.Detect` tells which kinds are available on this computer, from
 the OS and where the app is installed (Mail.app), or its COM class
 registered (`HKCR\Outlook.Application\CLSID`, read with
-`golang.org/x/sys/windows/registry` in the package's only Windows file),
+`golang.org/x/sys/windows/registry` in `appscript`'s only Windows file),
 without asking the app; `cmd/assistant`
 gives it to `email.Deps.Available`, the settings offer only the kinds
 available for a new account (`AccountKindView.Available`), and an account
@@ -236,10 +251,74 @@ and the account removed from the app have their own codes (`email.automation_den
 
 The security core governs the tool calls the model initiates. A module's
 panel is the user's own act: it reads through the module's use case
-(`email.Inbox` for the Emails panel, bound as `wails.EmailService`), outside
+(`email.Inbox` for the Emails panel, bound as `wails.EmailService`;
+`calendar.Agenda` for the Calendar panel, bound as
+`wails.CalendarService.Events`), outside
 the security core — no policy, no journal, no contamination of a
 conversation. The email HTML it shows is rendered sandboxed
-([ADR 0022](../adr/0022-untrusted-email-html.md)).
+([ADR 0022](../adr/0022-untrusted-email-html.md)). The Calendar panel shows
+the next 7 days of every enabled source, its window, clock and zone the
+backend's (`calendar.Deps.Now`, `Deps.Zone`), never the browser's; an
+event's title, location and calendar name come as plain one-line text
+(`calendar.PlainText`, the ADR 0026 rule), without description or
+attendees, and an account that fails is a code beside the others' events.
+
+The calendar module (`internal/modules/calendar`,
+[ADR 0080](../adr/0080-calendar.md)) has the same shape: a module-level
+port, `calendar.Calendar` to read and `calendar.Editor` to write, each
+from its own factory in `calendar.Deps` by account kind. The kinds
+`google` (`calendar/google`, Calendar API v3) and `microsoft`
+(`calendar/graph`, Microsoft Graph) are the calendars of the connected
+Gmail and Outlook accounts, turned on in Settings › Calendar
+(`wails.CalendarService`): each is an account of the calendar module, with
+its own sign-in asking the calendar scopes only and its own refresh
+token; the email account and its token are never written. The candidates
+come from `calendar.Deps.Connected`, built by `cmd/assistant` from the
+email settings (`email.OAuthAccounts`): the calendar module never imports
+the email module. `calendar/ical` parses iCalendar events and expands
+their occurrences locally, for the sources that need it.
+The kinds `apple_calendar` and `outlook_classic` (`calendar/calapp`,
+ADR 0080 § Installed apps) reach the Calendar app of macOS and classic
+Outlook through the same `appscript` runners, with their own closed
+scripts (`calapp.Bridge`, one JSON contract for both apps). Calendar's
+dictionary has no accounts: the account is the app. It gives a recurring
+event as its series, queried with `whose` on the window and expanded by
+the adapter with `rrule-go` in the user's zone; one occurrence alone
+cannot be written there (`calendar.read_only`), the series can. Outlook
+expands with `Items.Restrict` and `IncludeRecurrences`, and writes one
+occurrence as an exception (`GetOccurrence`). `calapp.Wire` fills
+`calendar.Deps` for a kind; `calapp.Detect` gives `Deps.Available`
+without asking the app, and an account of an app not available is
+`calendar.app_unavailable` before any script runs. A refused permission
+and an account removed from the app are `calendar.automation_denied` and
+`calendar.app_account_missing`; `calapptest` fakes both apps for the
+tests.
+
+The kinds a user adds by hand are `caldav` (`calendar/caldav`, on
+go-webdav: HTTPS only, RFC 6764 discovery, writes with If-Match) and `ics`
+(`calendar/ics`: a file or a folder, read-only, checked by `fsguard`
+against the allowed folders at save and on every read, read again on every
+call). The settings check an account at save through
+`module.AccountChecker` (`calendar.Deps.Check`), before anything is
+written.
+
+The calendar tools (`calendar.Tools`: `calendar.list`, `calendar.search`,
+`calendar.read`, `calendar.create`, `calendar.update`, `calendar.delete`)
+and the agenda panel read through one use case, `calendar.Agenda`: it
+fans out over the enabled accounts through `Deps.Open`, checks the stamp
+of a reference (ADR 0019), reads the occurrences of a window (by default
+the start of today to 7 days later in the user's zone, at most 92 days and
+200 events, a cut reported in `Page.Truncated`), applies one
+`calendar.MatchText` whatever the source, and reports an account that
+fails by its code. The clock and the zone are `Deps.Now` and `Deps.Zone`,
+never `time.Local`; the outputs echo the window, `now` and the zone. The
+reads run without approval and their results taint the conversation as
+the source `calendar` (`ports.SourceCalendar`). The writes ask every time
+(`OnceOnly`); a kind without an editor, or a read-only calendar of an
+update or a delete, is refused with `calendar.read_only` before the
+approval. Their approval view (`calendar`) shows the event the
+preparation read, and says plainly when a write applies to the whole
+series. A new source needs no tool change: only its factories.
 
 See [Agent loop](../design/specifications.md#agent-loop)
 and [ADR 0005 – Command model](../adr/0005-command-model.md).

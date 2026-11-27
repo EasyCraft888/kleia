@@ -1,0 +1,12 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('alice%40contoso.test')/calendars('AAMkADcal-default')/events/$entity",
+  "@odata.etag": "W/\"DwAAABYAAABv3l8nE9DLTqiSt0gKF9KqAAAP5FhB\"",
+  "id": "AAMkAGnew-0001",
+  "subject": "Lunch with Bob",
+  "body": {"contentType": "text", "content": ""},
+  "start": {"dateTime": "2026-12-01T12:30:00.0000000", "timeZone": "Europe/Paris"},
+  "end": {"dateTime": "2026-12-01T13:30:00.0000000", "timeZone": "Europe/Paris"},
+  "isAllDay": false,
+  "type": "singleInstance",
+  "showAs": "busy"
+}

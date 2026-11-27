@@ -57,6 +57,36 @@ enregistré avant **Enregistrer**.
   remplace.
 - **Supprimer** supprime le compte et son jeton du trousseau.
 
+## Activer l'agenda
+
+L'agenda d'un compte Gmail est désactivé par défaut : ajouter le compte ne
+donne à Kleia que vos e-mails. Pour que Kleia lise et modifie aussi votre
+Google Agenda :
+
+1. Ouvrez **Réglages › Agenda** (dans les modules des réglages). La page
+   liste vos comptes Gmail et Outlook connectés, chacun avec un
+   interrupteur.
+2. Activez l'interrupteur du compte. Votre navigateur s'ouvre sur la page
+   de Google, déjà sur l'adresse du compte.
+3. Connectez-vous avec **cette** adresse et autorisez l'agenda : Kleia
+   demande seulement à **afficher et modifier les événements de tous vos
+   agendas** et à **voir la liste de vos agendas**. Rien de la messagerie
+   n'est redemandé.
+
+Kleia conserve pour l'agenda un jeton d'actualisation à lui, dans votre
+trousseau : le compte Gmail et son jeton ne sont pas modifiés. Se connecter
+avec un autre compte Google est refusé (« est revenue avec un autre
+compte »), tout comme une connexion qui n'autorise pas l'agenda (« n'a pas
+été autorisé ») ; dans les deux cas rien n'est enregistré et la messagerie
+continue de fonctionner.
+
+Désactiver l'interrupteur efface le jeton de l'agenda de votre trousseau ;
+la messagerie reste. Supprimer le compte Gmail ne désactive pas son
+agenda : désactivez-le d'abord. Si vous ajoutez de nouveau un compte sous
+le même nom pour une autre adresse, son ancien agenda apparaît désactivé,
+« est revenue avec un autre compte » : l'activer connecte la nouvelle
+adresse et remplace l'ancien agenda et son jeton.
+
 ## Quand le compte échoue
 
 - **Le serveur de messagerie de « perso » a refusé les identifiants** : Google

@@ -1,0 +1,20 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('alice%40contoso.test')/events(calendar(id))/$entity",
+  "@odata.etag": "W/\"DwAAABYAAABv3l8nE9DLTqiSt0gKF9KqAAAP5Fg1\"",
+  "id": "AAMkAGseries-weekly",
+  "subject": "Weekly review",
+  "body": {"contentType": "text", "content": "Agenda in the shared notes."},
+  "start": {"dateTime": "2026-11-06T09:00:00.0000000", "timeZone": "UTC"},
+  "end": {"dateTime": "2026-11-06T10:00:00.0000000", "timeZone": "UTC"},
+  "isAllDay": false,
+  "isCancelled": false,
+  "type": "seriesMaster",
+  "showAs": "busy",
+  "originalStartTimeZone": "Romance Standard Time",
+  "location": {"displayName": "Teams"},
+  "organizer": {"emailAddress": {"name": "Alice Durand", "address": "alice@contoso.test"}},
+  "attendees": [{"type": "required", "emailAddress": {"name": "Bob Martin", "address": "bob@contoso.test"}}],
+  "calendar@odata.associationLink": "https://graph.microsoft.com/v1.0/users('alice@contoso.test')/calendars('AAMkADcal-default')/$ref",
+  "calendar@odata.navigationLink": "https://graph.microsoft.com/v1.0/users('alice@contoso.test')/calendars('AAMkADcal-default')",
+  "calendar": {"@odata.id": "https://graph.microsoft.com/v1.0/users('alice@contoso.test')/calendars('AAMkADcal-default')", "id": "AAMkADcal-default"}
+}

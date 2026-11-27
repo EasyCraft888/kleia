@@ -32,7 +32,8 @@ signed in with an account allowed to register applications:
    Microsoft accepts any port for `http://localhost`.
 4. **Add the permissions**: *API permissions › Add a permission ›
    Microsoft Graph › Delegated permissions*: `Mail.Read`, `Mail.Send`,
-   `offline_access` and `User.Read`.
+   `offline_access` and `User.Read`. Add `Calendars.ReadWrite` too if you
+   want to [turn the calendar on](#turn-the-calendar-on) later.
 5. **Copy the Client ID**: the *Overview* page shows the **Application
    (client) ID**: keep it for the next step. Create no client secret and
    no certificate: Kleia does not use them.
@@ -100,6 +101,37 @@ Microsoft Graph cannot search by read state either. When Kleia searches for
 unread messages of an Outlook account, it keeps the unread ones among the
 100 most recent matches, and likewise tells the assistant when there were
 100 or more: older unread messages may exist.
+
+## Turn the calendar on
+
+The calendar of an Outlook account is off by default: adding the account
+gives Kleia your mail only. The calendar signs in with **your own app**,
+the one of the account, so the app needs one more permission first:
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com/),
+   open your app's *API permissions › Add a permission › Microsoft Graph ›
+   Delegated permissions* and add **`Calendars.ReadWrite`**. With a work or
+   school account, your administrator may have to grant consent again.
+2. In Kleia, open **Settings › Calendar** (in the modules of the settings).
+   It lists your connected Gmail and Outlook accounts, each with a switch.
+3. Turn on the switch of the account. Your browser opens on Microsoft's
+   page, already on the address of the account.
+4. Sign in with **that** address and allow **Have full access to your
+   calendars** (`Calendars.ReadWrite`). Nothing of the mail is asked again.
+
+Kleia keeps a refresh token of its own for the calendar, in your keychain:
+the Outlook account and its token are not changed. Without the
+`Calendars.ReadWrite` permission on your app, or if you do not allow it,
+the calendar is refused ("was not allowed"); signing in with another
+Microsoft account is refused too ("came back with another account"). In
+both cases nothing is saved and the mail keeps working.
+
+Turning the switch off deletes the calendar's token from your keychain;
+the mail stays. Removing the Outlook account does not turn its calendar
+off: turn it off first. If you add an account again under the same name
+for another address, its old calendar is shown off, "came back with
+another account": turning it on signs the new address in and replaces the
+old calendar and its token.
 
 ## When the account fails
 

@@ -4,6 +4,7 @@ import {
   Blocks,
   Bot,
   Boxes,
+  CalendarDays,
   Brain,
   CircleDollarSign,
   EyeOff,
@@ -96,6 +97,7 @@ const SECTION_ICONS: Record<Section, LucideIcon> = {
 const MODULE_ICONS: Partial<Record<string, LucideIcon>> = {
   websearch: Globe,
   email: Mail,
+  calendar: CalendarDays,
   memory: Brain,
   knowledge: Search,
 }

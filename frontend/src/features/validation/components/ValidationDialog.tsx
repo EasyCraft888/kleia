@@ -11,6 +11,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 import type { Answer, PendingApproval } from '../api/approvals'
 import { approveLabel, chainLabels, describeAction, filesOf, parseArgs } from '../model/describe'
 import { draftArgs, draftOf, draftProblems, draftTextOf, replyToOf, type DraftText } from '../model/draft'
+import { eventChangeOf } from '../model/event'
+import { CalendarView } from './CalendarView'
 import { CommandView } from './CommandView'
 import { EmailView } from './EmailView'
 import { FilesView } from './FilesView'
@@ -100,6 +102,12 @@ function Request({ approval, position, total, onAnswer }: {
   const problems = draftProblems(view === 'email' ? (approval.schema as unknown) : undefined, emailArgs ?? {}, draft)
   const sender = approval.details?.['from'] ?? (typeof args['account'] === 'string' ? args['account'] : '')
   const replyTo = view === 'email' ? replyToOf(approval.details, i18n.language) : undefined
+  // A calendar write (E29-5): the event it applies to, as read before asking.
+  // A creation shows what the form holds now, not what was prepared.
+  const eventChange =
+    approval.view === 'calendar'
+      ? eventChangeOf(tool, approval.details, i18n.language, { prepared: args, current: formArgs ?? args })
+      : undefined
   const editedArgs = (): unknown => {
     if (view === 'files' && kept.size > 0) {
       const remaining = files.filter((f) => selected.has(f.path))
@@ -232,6 +240,7 @@ function Request({ approval, position, total, onAnswer }: {
             explaining={approval.explaining === true}
           />
         )}
+        {eventChange !== undefined && <CalendarView change={eventChange} />}
         {view === 'generic' &&
           (approval.schema !== undefined && approval.schema !== null ? (
             <div className="max-h-72 overflow-y-auto rounded-md border bg-background px-3">

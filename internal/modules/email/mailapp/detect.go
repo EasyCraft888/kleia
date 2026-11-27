@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"sync"
 
+	"github.com/easycraft/kleia/internal/appscript"
 	"github.com/easycraft/kleia/internal/modules/email"
 )
 
@@ -51,7 +52,7 @@ var (
 // COM class registered (classic Outlook). It is computed once, and never
 // asks the app anything: no Apple event is sent, no COM object created.
 func Detect() map[string]bool {
-	detectOnce.Do(func() { detected = detect(runtime.GOOS, probes{stat: os.Stat, registered: comRegistered}) })
+	detectOnce.Do(func() { detected = detect(runtime.GOOS, probes{stat: os.Stat, registered: appscript.COMRegistered}) })
 	return maps.Clone(detected)
 }
 

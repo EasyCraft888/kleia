@@ -388,6 +388,12 @@ messages are listed. When no account answers, the panel says so; check your
 connection and click **Refresh**. Without any email account, the panel tells
 you to add one: see [Email accounts](configuration.md#email-accounts).
 
+## Calendar
+
+**Calendar**, in the sidebar, opens your agenda in the side panel: the
+events of the next seven days from every calendar source turned on, grouped
+by day. See [Calendar](calendar.md#the-calendar-panel).
+
 ## Questions from the assistant
 
 When the assistant needs information only you have, it asks in the

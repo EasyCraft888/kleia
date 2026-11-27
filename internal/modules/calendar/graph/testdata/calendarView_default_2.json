@@ -1,0 +1,35 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('alice%40contoso.test')/calendars('AAMkADcal-default')/calendarView",
+  "value": [
+    {
+      "@odata.etag": "W/\"DwAAABYAAABv3l8nE9DLTqiSt0gKF9KqAAAP5Fg8\"",
+      "id": "AAMkAGtentative",
+      "subject": "Maybe: conference call",
+      "body": {"contentType": "text", "content": ""},
+      "start": {"dateTime": "2026-12-02T14:00:00.0000000", "timeZone": "UTC"},
+      "end": {"dateTime": "2026-12-02T14:30:00.0000000", "timeZone": "UTC"},
+      "isAllDay": false,
+      "isCancelled": false,
+      "type": "singleInstance",
+      "showAs": "tentative",
+      "location": {"displayName": ""},
+      "organizer": {"emailAddress": {"name": "Carol", "address": "carol@fabrikam.test"}},
+      "attendees": []
+    },
+    {
+      "@odata.etag": "W/\"DwAAABYAAABv3l8nE9DLTqiSt0gKF9KqAAAP5Fg9\"",
+      "id": "AAMkAGelsewhere",
+      "subject": "Working from Lyon",
+      "body": {"contentType": "text", "content": ""},
+      "start": {"dateTime": "2026-12-03T08:00:00.0000000", "timeZone": "UTC"},
+      "end": {"dateTime": "2026-12-03T17:00:00.0000000", "timeZone": "UTC"},
+      "isAllDay": false,
+      "isCancelled": false,
+      "type": "singleInstance",
+      "showAs": "workingElsewhere",
+      "location": {"displayName": "Lyon"},
+      "organizer": {"emailAddress": {"name": "Alice Durand", "address": "alice@contoso.test"}},
+      "attendees": []
+    }
+  ]
+}

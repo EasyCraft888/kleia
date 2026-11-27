@@ -32,8 +32,8 @@
 // Adapters live in sub-packages: email/imap reads a mailbox and saves to its
 // Sent folder over IMAP (ADR 0018, ADR 0024), email/smtp sends over SMTP
 // (ADR 0020), email/gmail reads and sends through the Gmail API and
-// email/outlook through Microsoft Graph, both signed in by email/oauth (ADR
-// 0027), email/mailapp through a mail app installed on the machine, Apple
+// email/outlook through Microsoft Graph, both signed in by internal/oauth
+// (ADR 0027, ADR 0080), whose errors FromOAuth maps to the email ones, email/mailapp through a mail app installed on the machine, Apple
 // Mail on macOS or classic Outlook on Windows, with its automation
 // interface (ADR 0029); email/compose renders
 // every outgoing message. A kind that needs an app says, through

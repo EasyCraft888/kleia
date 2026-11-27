@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/modules/email"
-	"github.com/easycraft/kleia/internal/modules/email/oauth"
+	"github.com/easycraft/kleia/internal/oauth"
 )
 
 // BaseURL is the Gmail API of the signed-in user.
@@ -33,6 +33,15 @@ const BaseURL = "https://gmail.googleapis.com/gmail/v1/users/me"
 // maxResponse bounds the body of one answer of the API: a message in full
 // format holds its text and HTML parts, never its attachments.
 const maxResponse = 16 * email.MaxPartBytes
+
+// Gmail scopes: reading, and sending (ADR 0027).
+const (
+	ScopeRead = "https://www.googleapis.com/auth/gmail.readonly"
+	ScopeSend = "https://www.googleapis.com/auth/gmail.send"
+)
+
+// Scopes are the scopes a Gmail account signs in with.
+var Scopes = []string{ScopeRead, ScopeSend}
 
 // Tokens hands out the account's access tokens (*oauth.Source).
 type Tokens interface {
@@ -82,7 +91,7 @@ func newClient(acc email.Account, tokens Tokens, opts []Option) (*client, error)
 	if tokens == nil {
 		return nil, fmt.Errorf("%w: no token source", email.ErrInvalidAccount)
 	}
-	c := &client{base: BaseURL, http: &http.Client{Timeout: requestTimeout}, tokens: tokens, now: time.Now}
+	c := &client{base: BaseURL, http: &http.Client{Timeout: requestTimeout}, tokens: email.OAuthTokens(tokens), now: time.Now}
 	for _, opt := range opts {
 		opt(c)
 	}

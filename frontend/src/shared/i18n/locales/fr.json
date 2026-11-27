@@ -278,6 +278,29 @@
       "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
       "indexing_unsupported": "Les e-mails de « {{account}} » ne peuvent pas encore être recherchés : seuls les comptes IMAP, Gmail et Outlook sont indexés pour l’instant."
     },
+    "calendar": {
+      "unknown_account": "« {{account}} » n’est ni un compte d’agenda, ni un compte Gmail ou Outlook connecté.",
+      "invalid_account": "Le compte d’agenda « {{account}} » ne peut pas être utilisé : ses réglages ne sont pas valides. Désactivez-le puis réactivez-le, ou ajoutez-le de nouveau.",
+      "no_client": "Cette version de Kleia ne peut pas se connecter à l’agenda de « {{account}} » : elle n’embarque pas de connexion propre pour ce fournisseur.",
+      "account_mismatch": "La connexion à l’agenda de « {{account}} » est revenue avec un autre compte. Connectez-vous avec l’adresse du compte de messagerie.",
+      "scope_missing": "L’agenda de « {{account}} » n’a pas été autorisé. Réactivez-le et autorisez l’agenda ; la messagerie continue de fonctionner.",
+      "account_id_taken": "Un autre compte d’agenda s’appelle déjà « {{account}} ».",
+      "sign_in_denied": "La connexion à l’agenda de « {{account}} » a été refusée.",
+      "sign_in_timeout": "La connexion à l’agenda de « {{account}} » n’a pas abouti à temps. Réessayez.",
+      "auth_failed": "L’agenda de « {{account}} » a refusé les identifiants. Désactivez-le puis réactivez-le pour vous reconnecter.",
+      "unreachable": "L’agenda de « {{account}} » ne répond pas.",
+      "tls": "La connexion sécurisée à l’agenda de « {{account}} » a échoué.",
+      "event_not_found": "Cet événement n’existe plus.",
+      "event_changed": "Cet événement a changé depuis sa lecture : il n’a pas été écrasé.",
+      "read_only": "L’agenda de « {{account}} » ne peut pas être modifié.",
+      "no_account": "Aucun agenda n’est activé. Activez-en un dans Réglages › Agenda.",
+      "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app d’agenda de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Calendrier sous Kleia. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
+      "app_unavailable": "L’app d’agenda de « {{account}} » n’est pas disponible sur cet ordinateur.",
+      "app_account_missing": "L’app d’agenda ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
+      "tls_required": "Le serveur CalDAV de « {{account}} » doit être joint en HTTPS : donnez une adresse qui commence par https://.",
+      "path_not_allowed": "Le fichier ou le dossier .ics de « {{account}} » n’est pas dans un dossier autorisé. Autorisez son dossier dans Réglages › Dossiers autorisés, ou choisissez un autre chemin.",
+      "discovery_failed": "Aucun calendrier CalDAV n’a été trouvé à l’adresse de « {{account}} » sur ce serveur. Donnez l’adresse https:// complète de vos calendriers, telle que votre fournisseur l’indique."
+    },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",
       "not_configured": "Aucun fournisseur de transcription n’est choisi. Choisissez-en un dans Réglages › Transcription.",
@@ -371,7 +394,8 @@
       "notes": "Notes",
       "emails": "Emails",
       "files": "Fichiers",
-      "web": "Recherche web"
+      "web": "Recherche web",
+      "calendar": "Agenda"
     }
   },
   "conversations": {
@@ -621,6 +645,11 @@
         "send": "Envoyer un email à {{to}}",
         "draft": "Rédiger un email à {{to}}"
       },
+      "calendar": {
+        "create": "Ajouter un événement à votre agenda",
+        "update": "Modifier un événement de votre agenda",
+        "delete": "Supprimer un événement de votre agenda"
+      },
       "files": {
         "delete_one": "Supprimer {{count}} fichier ({{size}})",
         "delete_other": "Supprimer {{count}} fichiers ({{size}})",
@@ -665,6 +694,11 @@
       "email": {
         "send": "Approuver et envoyer"
       },
+      "calendar": {
+        "create": "Approuver et ajouter",
+        "update": "Approuver et modifier",
+        "delete": "Approuver et supprimer"
+      },
       "files": {
         "delete_one": "Supprimer {{count}} fichier",
         "delete_other": "Supprimer {{count}} fichiers"
@@ -678,6 +712,21 @@
     "recipientsHint": "Séparez les adresses par une virgule ou un point-virgule.",
     "noRecipient": "L'email n'a aucun destinataire : ajoutez au moins une adresse.",
     "replyTo": "En réponse à {{original}}",
+    "calendar": {
+      "title": "L’événement",
+      "create": "Ceci ajoute « {{title}} » à votre agenda.",
+      "update": "Ceci modifie « {{title}} ».",
+      "updateOccurrence": "Ceci modifie seulement cette occurrence de « {{title}} » ; le reste de la série ne change pas.",
+      "updateSeries": "Ceci modifie toute la série « {{title}} » : chaque occurrence, pas seulement une.",
+      "updateSeriesTime": "Ceci modifie toute la série « {{title}} » : chaque occurrence. La série garde sa première date ; seules son heure et sa durée changent.",
+      "delete": "Ceci supprime « {{title}} ».",
+      "deleteOccurrence": "Ceci supprime seulement cette occurrence de « {{title}} » ; le reste de la série reste.",
+      "deleteSeries": "Ceci supprime toute la série « {{title}} » : chaque occurrence, pas seulement une.",
+      "start": "Début",
+      "calendar": "Agenda",
+      "defaultCalendar": "L’agenda par défaut du compte",
+      "notify": "Les participants peuvent être prévenus depuis votre adresse."
+    },
     "command": {
       "title": "Commande",
       "folder": "Dossier",
@@ -1350,6 +1399,8 @@
         "pluginHint": "Tout résultat d’un outil d’un plugin.",
         "email": "Emails",
         "emailHint": "Les emails que l’assistant liste, cherche ou lit.",
+        "calendar": "Agendas",
+        "calendarHint": "Les événements que l’assistant liste, cherche ou lit, invitations comprises.",
         "knowledge": "Recherche sémantique",
         "knowledgeHint": "Les passages trouvés dans vos documents indexés.",
         "downloaded_file": "Fichiers téléchargés",
@@ -1591,6 +1642,79 @@
     },
     "pandoc": {
       "name": "Conversion de documents (pandoc)"
+    },
+    "calendar": {
+      "name": "Agenda",
+      "kinds": {
+        "google": {
+          "label": "Google Agenda"
+        },
+        "microsoft": {
+          "label": "Agenda Outlook"
+        },
+        "apple_calendar": {
+          "label": "Calendrier (Mac)",
+          "connect": "Se connecter à Calendrier",
+          "permission": "Calendrier va s’ouvrir et macOS va demander si Kleia peut le contrôler",
+          "connected": "Connecté à Calendrier",
+          "signInAgain": "Se reconnecter à Calendrier",
+          "pick": "Agenda à utiliser",
+          "fields": {
+            "address": "Calendrier",
+            "help": {
+              "address": "Rempli à la connexion à Calendrier : tous les agendas de l’app Calendrier de ce Mac."
+            }
+          }
+        },
+        "outlook_classic": {
+          "label": "Agenda Outlook (classique, Windows)",
+          "connect": "Se connecter à Outlook",
+          "permission": "Outlook peut avertir qu’un programme tente d’y accéder : choisissez Autoriser pour que Kleia puisse lire et modifier votre agenda",
+          "connected": "Connecté au compte Outlook {{address}}",
+          "signInAgain": "Se reconnecter à Outlook",
+          "pick": "Compte Outlook à utiliser",
+          "fields": {
+            "address": "Compte Outlook",
+            "appAccount": "Identifiant du compte Outlook",
+            "help": {
+              "address": "Rempli à la connexion à Outlook : l’adresse du compte Outlook choisi."
+            }
+          }
+        },
+        "caldav": {
+          "label": "Serveur CalDAV",
+          "connect": "Se connecter au serveur",
+          "connected": "Agenda par défaut : {{address}}",
+          "signInAgain": "Se reconnecter",
+          "pick": "Agenda par défaut",
+          "fields": {
+            "url": "Adresse du serveur",
+            "username": "Identifiant",
+            "password": "Mot de passe",
+            "calendar": "Agenda par défaut",
+            "help": {
+              "url": "L’adresse https:// du serveur CalDAV (Fastmail, iCloud, Nextcloud…) : l’adresse du serveur suffit, Kleia trouve les agendas.",
+              "calendar": "Choisi à la connexion : là où un nouvel événement est créé quand aucun agenda n’est précisé."
+            }
+          }
+        },
+        "ics": {
+          "label": "Fichier iCalendar (.ics)",
+          "fields": {
+            "path": "Fichier ou dossier",
+            "help": {
+              "path": "Un fichier .ics, ou un dossier dont les fichiers .ics sont lus (pas ses sous-dossiers), dans un dossier autorisé. Lecture seule : Kleia le relit à chaque fois."
+            }
+          }
+        }
+      },
+      "accounts": {
+        "checks": {
+          "read": "Agendas"
+        },
+        "title": "Sources d’agenda",
+        "hint": "Ajoutez un serveur CalDAV (iCloud, Fastmail, Nextcloud…), un fichier ou un dossier .ics, ou l’application d’agenda de cet ordinateur. L’agenda d’un compte Gmail ou Outlook s’active plus bas."
+      }
     }
   },
   "form": {
@@ -1949,5 +2073,36 @@
     "revoke": "Révoquer {{tool}}",
     "pick": "Choisir un outil",
     "add": "Ajouter"
+  },
+  "calendar": {
+    "settings": {
+      "title": "Agendas des comptes connectés",
+      "hint": "Activez l’agenda d’un compte Gmail ou Outlook : Kleia se reconnecte dans le navigateur et ne demande que l’agenda. Le compte de messagerie n’est pas modifié, et désactiver l’agenda laisse la messagerie telle quelle.",
+      "empty": "Aucun compte Gmail ou Outlook n’est connecté. Ajoutez-en un d’abord dans Réglages › E-mails.",
+      "account": "Agenda de {{address}}",
+      "kind": {
+        "google": "Google Agenda",
+        "microsoft": "Agenda Outlook"
+      },
+      "signingIn": "En attente de la connexion dans le navigateur…"
+    },
+    "agenda": {
+      "refresh": "Actualiser",
+      "noSource": "Aucun agenda n’est activé.",
+      "noSourceHint": "Activez l’agenda d’un compte Gmail ou Outlook, ou ajoutez un serveur CalDAV, un fichier .ics ou l’application d’agenda, dans Réglages › Agenda.",
+      "openSettings": "Ouvrir Réglages › Agenda",
+      "allFailed": "Aucun agenda n’a pu être lu.",
+      "someFailed": "Certains agendas n’ont pas pu être lus ; les autres sont affichés.",
+      "accountFailure": "{{account}} : {{error}}",
+      "allDay": "Toute la journée",
+      "time": "{{start}} – {{end}}",
+      "dateTime": "{{date}} à {{time}}",
+      "source": "{{calendar}} · {{account}}",
+      "untitled": "(sans titre)",
+      "today": "Aujourd’hui, {{date}}",
+      "tomorrow": "Demain, {{date}}",
+      "empty": "Rien dans les 7 prochains jours.",
+      "truncated": "Seuls les premiers événements sont affichés : la semaine en compte davantage."
+    }
   }
 }

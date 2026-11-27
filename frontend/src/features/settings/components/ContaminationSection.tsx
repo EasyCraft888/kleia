@@ -14,6 +14,7 @@ const SOURCES = [
   'mcp',
   'plugin',
   'email',
+  'calendar',
   'knowledge',
   'downloaded_file',
   'imported_skill',

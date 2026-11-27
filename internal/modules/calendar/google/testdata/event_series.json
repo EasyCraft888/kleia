@@ -1,0 +1,14 @@
+{
+  "kind": "calendar#event",
+  "etag": "\"3461234567880000\"",
+  "id": "standup123",
+  "status": "confirmed",
+  "summary": "Team stand-up",
+  "description": "Daily sync",
+  "location": "Room 4",
+  "organizer": {"email": "alice@gmail.test", "displayName": "Alice", "self": true},
+  "start": {"dateTime": "2026-11-02T10:00:00+01:00", "timeZone": "Europe/Paris"},
+  "end": {"dateTime": "2026-11-02T10:15:00+01:00", "timeZone": "Europe/Paris"},
+  "recurrence": ["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"],
+  "eventType": "default"
+}

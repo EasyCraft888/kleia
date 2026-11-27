@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/modules/email"
-	"github.com/easycraft/kleia/internal/modules/email/oauth"
+	"github.com/easycraft/kleia/internal/oauth"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -29,7 +29,7 @@ func (s static) Token(context.Context) (oauth.Token, error) { return s.tok, s.er
 
 var acc = email.Account{Address: "alice@gmail.test", OAuth: &email.OAuthAccount{ClientID: "c"}}
 
-var allowed = static{tok: oauth.Token{Access: "tok", Scopes: []string{oauth.ScopeGmailRead, oauth.ScopeGmailSend}}}
+var allowed = static{tok: oauth.Token{Access: "tok", Scopes: []string{ScopeRead, ScopeSend}}}
 
 // api is a fake Gmail API: handle answers, every request is recorded.
 type api struct {
@@ -367,7 +367,7 @@ func TestSendWithoutTheSendScopeSendsNothing(t *testing.T) {
 	a := newAPI(t, func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]any{"id": "x"}) })
 	plain := draft
 	plain.InReplyTo, plain.References = "", nil
-	readOnly := static{tok: oauth.Token{Access: "t", Scopes: []string{oauth.ScopeGmailRead}}}
+	readOnly := static{tok: oauth.Token{Access: "t", Scopes: []string{ScopeRead}}}
 	s, _ := NewSender(acc, readOnly, a.opts()...)
 	if _, err := s.Send(context.Background(), plain); !errors.Is(err, email.ErrSendNotGranted) {
 		t.Errorf("send without gmail.send: %v", err)
@@ -455,7 +455,7 @@ func TestSendChecksTheDraftAndTheScope(t *testing.T) {
 	if err := s.Check(context.Background()); err != nil {
 		t.Errorf("check: %v", err)
 	}
-	readOnly, _ := NewSender(acc, static{tok: oauth.Token{Access: "t", Scopes: []string{oauth.ScopeGmailRead}}})
+	readOnly, _ := NewSender(acc, static{tok: oauth.Token{Access: "t", Scopes: []string{ScopeRead}}})
 	if err := readOnly.Check(context.Background()); !errors.Is(err, email.ErrSendNotGranted) {
 		t.Errorf("check without send: %v", err)
 	}

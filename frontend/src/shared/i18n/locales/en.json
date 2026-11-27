@@ -278,6 +278,29 @@
       "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings.",
       "indexing_unsupported": "The mail of “{{account}}” cannot be searched yet: only IMAP, Gmail and Outlook accounts are indexed for now."
     },
+    "calendar": {
+      "unknown_account": "“{{account}}” is not a calendar account, nor a connected Gmail or Outlook account.",
+      "invalid_account": "The calendar account “{{account}}” cannot be used: its settings are not valid. Turn it off and on again, or add it again.",
+      "no_client": "This version of Kleia cannot sign in to the calendar of “{{account}}”: it carries no sign-in of its own for this provider.",
+      "account_mismatch": "The calendar sign-in of “{{account}}” came back with another account. Sign in with the address of the email account.",
+      "scope_missing": "The calendar of “{{account}}” was not allowed. Turn it on again and allow the calendar; the mail keeps working.",
+      "account_id_taken": "Another calendar account is already named “{{account}}”.",
+      "sign_in_denied": "The calendar sign-in of “{{account}}” was refused.",
+      "sign_in_timeout": "The calendar sign-in of “{{account}}” did not complete in time. Try again.",
+      "auth_failed": "The calendar of “{{account}}” refused the credentials. Turn it off and on again to sign in.",
+      "unreachable": "The calendar of “{{account}}” does not answer.",
+      "tls": "The secure connection to the calendar of “{{account}}” failed.",
+      "event_not_found": "This event no longer exists.",
+      "event_changed": "This event changed since it was read: it was not overwritten.",
+      "read_only": "The calendar of “{{account}}” cannot be changed.",
+      "no_account": "No calendar is turned on. Turn one on in Settings › Calendar.",
+      "automation_denied": "Kleia was not allowed to control the calendar app of “{{account}}”. On a Mac, allow it again in System Settings › Privacy & Security › Automation: turn on Calendar under Kleia. With classic Outlook, choose Allow in Outlook’s warning when Kleia tries again.",
+      "app_unavailable": "The calendar app of “{{account}}” is not available on this computer.",
+      "app_account_missing": "The calendar app no longer holds the account behind “{{account}}”. Connect it again from its settings.",
+      "tls_required": "The CalDAV server of “{{account}}” must be reached over HTTPS: give an address that starts with https://.",
+      "path_not_allowed": "The .ics file or folder of “{{account}}” is not in an allowed folder. Allow its folder in Settings › Allowed folders, or choose another path.",
+      "discovery_failed": "No CalDAV calendar was found at the address of “{{account}}” on that server. Give the full https:// address of your calendars, as your provider shows it."
+    },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",
       "not_configured": "No transcription provider is chosen. Choose one in Settings › Transcription.",
@@ -371,7 +394,8 @@
       "notes": "Notes",
       "emails": "Emails",
       "files": "Files",
-      "web": "Web search"
+      "web": "Web search",
+      "calendar": "Calendar"
     }
   },
   "conversations": {
@@ -621,6 +645,11 @@
         "send": "Send an email to {{to}}",
         "draft": "Draft an email to {{to}}"
       },
+      "calendar": {
+        "create": "Add an event to your calendar",
+        "update": "Change an event of your calendar",
+        "delete": "Delete an event of your calendar"
+      },
       "files": {
         "delete_one": "Delete {{count}} file ({{size}})",
         "delete_other": "Delete {{count}} files ({{size}})",
@@ -665,6 +694,11 @@
       "email": {
         "send": "Approve and send"
       },
+      "calendar": {
+        "create": "Approve and add",
+        "update": "Approve and change",
+        "delete": "Approve and delete"
+      },
       "files": {
         "delete_one": "Delete {{count}} file",
         "delete_other": "Delete {{count}} files"
@@ -678,6 +712,21 @@
     "recipientsHint": "Separate addresses with a comma or a semicolon.",
     "noRecipient": "The email has no recipient: add at least one address.",
     "replyTo": "In reply to {{original}}",
+    "calendar": {
+      "title": "The event",
+      "create": "This adds “{{title}}” to your calendar.",
+      "update": "This changes “{{title}}”.",
+      "updateOccurrence": "This changes only this occurrence of “{{title}}”; the rest of the series stays as it is.",
+      "updateSeries": "This changes the whole series of “{{title}}”: every occurrence, not only one.",
+      "updateSeriesTime": "This changes the whole series of “{{title}}”: every occurrence. The series keeps its first date; only its time of day and its length change.",
+      "delete": "This deletes “{{title}}”.",
+      "deleteOccurrence": "This deletes only this occurrence of “{{title}}”; the rest of the series stays.",
+      "deleteSeries": "This deletes the whole series of “{{title}}”: every occurrence, not only one.",
+      "start": "Starts",
+      "calendar": "Calendar",
+      "defaultCalendar": "The account’s default calendar",
+      "notify": "Attendees may be notified from your address."
+    },
     "command": {
       "title": "Command",
       "folder": "Folder",
@@ -1350,6 +1399,8 @@
         "pluginHint": "Any result of a tool of a plugin.",
         "email": "Emails",
         "emailHint": "The emails the assistant lists, searches or reads.",
+        "calendar": "Calendars",
+        "calendarHint": "The events the assistant lists, searches or reads, invitations included.",
         "knowledge": "Semantic search",
         "knowledgeHint": "The passages found in your indexed documents.",
         "downloaded_file": "Downloaded files",
@@ -1591,6 +1642,79 @@
     },
     "pandoc": {
       "name": "Document conversion (pandoc)"
+    },
+    "calendar": {
+      "name": "Calendar",
+      "kinds": {
+        "google": {
+          "label": "Google Calendar"
+        },
+        "microsoft": {
+          "label": "Outlook calendar"
+        },
+        "apple_calendar": {
+          "label": "Calendar (Mac)",
+          "connect": "Connect to Calendar",
+          "permission": "Calendar will open and macOS will ask whether Kleia may control it",
+          "connected": "Connected to Calendar",
+          "signInAgain": "Connect to Calendar again",
+          "pick": "Calendar to use",
+          "fields": {
+            "address": "Calendar",
+            "help": {
+              "address": "Filled in when you connect to Calendar: every calendar of the Calendar app of this Mac."
+            }
+          }
+        },
+        "outlook_classic": {
+          "label": "Outlook calendar (classic, Windows)",
+          "connect": "Connect to Outlook",
+          "permission": "Outlook may warn that a program is trying to access it: choose Allow so that Kleia can read and change your calendar",
+          "connected": "Connected to the Outlook account {{address}}",
+          "signInAgain": "Connect to Outlook again",
+          "pick": "Outlook account to use",
+          "fields": {
+            "address": "Outlook account",
+            "appAccount": "Outlook account id",
+            "help": {
+              "address": "Filled in when you connect to Outlook: the address of the Outlook account you pick."
+            }
+          }
+        },
+        "caldav": {
+          "label": "CalDAV server",
+          "connect": "Connect to the server",
+          "connected": "Default calendar: {{address}}",
+          "signInAgain": "Connect again",
+          "pick": "Default calendar",
+          "fields": {
+            "url": "Server address",
+            "username": "Username",
+            "password": "Password",
+            "calendar": "Default calendar",
+            "help": {
+              "url": "The https:// address of the CalDAV server (Fastmail, iCloud, Nextcloud…): the server's address is enough, Kleia finds the calendars.",
+              "calendar": "Chosen when you connect: where a new event is created when none is named."
+            }
+          }
+        },
+        "ics": {
+          "label": "iCalendar file (.ics)",
+          "fields": {
+            "path": "File or folder",
+            "help": {
+              "path": "An .ics file, or a folder whose .ics files are read (not its subfolders), in an allowed folder. Read only: Kleia reads it again each time."
+            }
+          }
+        }
+      },
+      "accounts": {
+        "checks": {
+          "read": "Calendars"
+        },
+        "title": "Calendar sources",
+        "hint": "Add a CalDAV server (iCloud, Fastmail, Nextcloud…), an .ics file or folder, or the calendar app of this computer. The calendar of a Gmail or Outlook account is turned on below."
+      }
     }
   },
   "form": {
@@ -1949,5 +2073,36 @@
     "revoke": "Revoke {{tool}}",
     "pick": "Choose a tool",
     "add": "Add"
+  },
+  "calendar": {
+    "settings": {
+      "title": "Calendars of the connected accounts",
+      "hint": "Turn on the calendar of a Gmail or Outlook account: Kleia signs in again in the browser and asks for the calendar only. The email account is not changed, and turning the calendar off leaves the mail as it is.",
+      "empty": "No Gmail or Outlook account is connected. Add one in Settings › Emails first.",
+      "account": "Calendar of {{address}}",
+      "kind": {
+        "google": "Google Calendar",
+        "microsoft": "Outlook calendar"
+      },
+      "signingIn": "Waiting for the sign-in in the browser…"
+    },
+    "agenda": {
+      "refresh": "Refresh",
+      "noSource": "No calendar is turned on.",
+      "noSourceHint": "Turn on the calendar of a Gmail or Outlook account, or add a CalDAV server, an .ics file or the calendar app, in Settings › Calendar.",
+      "openSettings": "Open Settings › Calendar",
+      "allFailed": "No calendar could be read.",
+      "someFailed": "Some calendars could not be read; the others are shown.",
+      "accountFailure": "{{account}}: {{error}}",
+      "allDay": "All day",
+      "time": "{{start}} – {{end}}",
+      "dateTime": "{{date}}, {{time}}",
+      "source": "{{calendar}} · {{account}}",
+      "untitled": "(no title)",
+      "today": "Today, {{date}}",
+      "tomorrow": "Tomorrow, {{date}}",
+      "empty": "Nothing in the next 7 days.",
+      "truncated": "Only the first events are shown: the week holds more."
+    }
   }
 }

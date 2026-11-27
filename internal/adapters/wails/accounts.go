@@ -264,6 +264,20 @@ func (s *SettingsService) saveAccount(ctx context.Context, moduleID, id string, 
 	return s.save(settings)
 }
 
+// checkAccount runs the module's check of an account about to be saved, on its
+// configuration without its secrets.
+func (s *SettingsService) checkAccount(ctx context.Context, moduleID, id, kind string, a typedAccount) error {
+	checker := s.checker(moduleID)
+	if checker == nil {
+		return nil
+	}
+	cfg, err := a.clean()
+	if err != nil {
+		return err
+	}
+	return fail(checker.CheckAccount(ctx, id, kind, cfg))
+}
+
 // newStamp is a fresh account stamp: 8 random bytes, lowercase hex
 // (ADR 0019).
 func newStamp() (string, error) {
@@ -295,6 +309,9 @@ func (s *SettingsService) AddAccount(ctx context.Context, moduleID, id, kind str
 	if err != nil {
 		return err
 	}
+	if err := s.checkAccount(ctx, moduleID, id, kind, a); err != nil {
+		return err
+	}
 	if err := s.connected(ctx, man, id, kind, a, nil); err != nil {
 		return err
 	}
@@ -322,6 +339,9 @@ func (s *SettingsService) UpdateAccount(ctx context.Context, moduleID, id string
 	}
 	a, err := s.readAccount(ctx, man, id, acc.Kind, config, true)
 	if err != nil {
+		return err
+	}
+	if err := s.checkAccount(ctx, moduleID, id, acc.Kind, a); err != nil {
 		return err
 	}
 	if err := s.connected(ctx, man, id, acc.Kind, a, &acc); err != nil {

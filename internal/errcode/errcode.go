@@ -545,6 +545,68 @@ const (
 	// for the semantic search yet (ADR 0068): a mail-app account (Apple
 	// Mail, classic Outlook), or a mailbox that lists no ids or folders.
 	EmailIndexingUnsupported Code = "email.indexing_unsupported"
+	// CalendarUnknownAccount: {account} is not a calendar account, nor a
+	// connected email account whose calendar can be turned on, or its
+	// stamp no longer matches (ADR 0080).
+	CalendarUnknownAccount Code = "calendar.unknown_account"
+	// CalendarInvalidAccount: the configuration of the calendar account
+	// {account} cannot be used.
+	CalendarInvalidAccount Code = "calendar.invalid_account"
+	// CalendarNoClient: this build of Kleia carries no OAuth client of its
+	// own for the provider of the calendar of {account} (ADR 0042).
+	CalendarNoClient Code = "calendar.no_client"
+	// CalendarAccountMismatch: the sign-in of the calendar of {account}
+	// came back with another address than the email account's.
+	CalendarAccountMismatch Code = "calendar.account_mismatch"
+	// CalendarScopeMissing: the sign-in of the calendar of {account} did
+	// not grant the calendar; the mail keeps working.
+	CalendarScopeMissing Code = "calendar.scope_missing"
+	// CalendarAccountIDTaken: another calendar account already holds the
+	// id {account}.
+	CalendarAccountIDTaken Code = "calendar.account_id_taken"
+	// CalendarSignInDenied: the user refused the sign-in of the calendar of
+	// {account}.
+	CalendarSignInDenied Code = "calendar.sign_in_denied"
+	// CalendarSignInTimeout: the sign-in of the calendar of {account} did
+	// not complete in time.
+	CalendarSignInTimeout Code = "calendar.sign_in_timeout"
+	// CalendarAuthFailed: the provider refused the credentials of the
+	// calendar of {account}.
+	CalendarAuthFailed Code = "calendar.auth_failed"
+	// CalendarUnreachable: the calendar of {account} does not answer.
+	CalendarUnreachable Code = "calendar.unreachable"
+	// CalendarTLS: the secure connection to the calendar of {account}
+	// failed.
+	CalendarTLS Code = "calendar.tls"
+	// CalendarEventNotFound: the event no longer exists, or its reference
+	// is unknown.
+	CalendarEventNotFound Code = "calendar.event_not_found"
+	// CalendarEventChanged: the event changed since it was read; it was not
+	// overwritten.
+	CalendarEventChanged Code = "calendar.event_changed"
+	// CalendarReadOnly: the calendar of {account} cannot be written.
+	CalendarReadOnly Code = "calendar.read_only"
+	// CalendarNoAccount: no calendar account is turned on (E29-5).
+	CalendarNoAccount Code = "calendar.no_account"
+	// CalendarAutomationDenied: the system, or classic Outlook, does not
+	// allow Kleia to control the calendar app of {account} (ADR 0080).
+	CalendarAutomationDenied Code = "calendar.automation_denied"
+	// CalendarAppUnavailable: the calendar app of {account} is not
+	// available on this computer.
+	CalendarAppUnavailable Code = "calendar.app_unavailable"
+	// CalendarAppAccountMissing: the calendar app no longer holds the
+	// account behind {account}.
+	CalendarAppAccountMissing Code = "calendar.app_account_missing"
+	// CalendarTLSRequired: the CalDAV server of {account} is not reached
+	// over HTTPS (ADR 0080).
+	CalendarTLSRequired Code = "calendar.tls_required"
+	// CalendarPathNotAllowed: the .ics file or folder of {account} is
+	// outside the allowed folders, or in a protected zone.
+	CalendarPathNotAllowed Code = "calendar.path_not_allowed"
+	// CalendarDiscoveryFailed: no CalDAV calendar was found at the address
+	// of {account}, or only on another host than the one typed: the full
+	// URL of the calendars must be given.
+	CalendarDiscoveryFailed Code = "calendar.discovery_failed"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -666,6 +728,13 @@ func Catalogue() []Code {
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing, EmailIndexingUnsupported,
+		CalendarUnknownAccount, CalendarInvalidAccount, CalendarNoClient,
+		CalendarAccountMismatch, CalendarScopeMissing, CalendarAccountIDTaken,
+		CalendarSignInDenied, CalendarSignInTimeout, CalendarAuthFailed, CalendarUnreachable, CalendarTLS,
+		CalendarEventNotFound, CalendarEventChanged, CalendarReadOnly,
+		CalendarNoAccount,
+		CalendarAutomationDenied, CalendarAppUnavailable, CalendarAppAccountMissing,
+		CalendarTLSRequired, CalendarPathNotAllowed, CalendarDiscoveryFailed,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,
