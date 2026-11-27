@@ -43,7 +43,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/modules/email"
-	"github.com/easycraft/kleia/internal/modules/email/oauth"
+	"github.com/easycraft/kleia/internal/oauth"
 )
 
 // BaseURL is Microsoft Graph for the signed-in user.
@@ -65,6 +65,16 @@ const (
 
 // messageIDRe is the form of a Graph message (or folder) id.
 var messageIDRe = regexp.MustCompile(`^[A-Za-z0-9=_-]{1,512}$`)
+
+// Microsoft Graph's mail scopes (E10-8): reading and sending.
+const (
+	ScopeMailRead = "Mail.Read"
+	ScopeMailSend = "Mail.Send"
+)
+
+// Scopes are the scopes an Outlook account signs in with: a refresh token,
+// the profile, reading and sending.
+var Scopes = []string{oauth.ScopeOfflineAccess, oauth.ScopeUserRead, ScopeMailRead, ScopeMailSend}
 
 // Tokens hands out the account's access tokens (*oauth.Source).
 type Tokens interface {
@@ -110,7 +120,7 @@ func newClient(acc email.Account, tokens Tokens, opts []Option) (*client, error)
 	if tokens == nil {
 		return nil, fmt.Errorf("%w: no token source", email.ErrInvalidAccount)
 	}
-	c := &client{base: BaseURL, http: &http.Client{Timeout: requestTimeout}, tokens: tokens, now: time.Now}
+	c := &client{base: BaseURL, http: &http.Client{Timeout: requestTimeout}, tokens: email.OAuthTokens(tokens), now: time.Now}
 	for _, opt := range opts {
 		opt(c)
 	}

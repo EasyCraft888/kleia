@@ -36,7 +36,9 @@ connecté avec un compte autorisé à inscrire des applications :
    pour `http://localhost`.
 4. **Ajoutez les permissions** : *Autorisations d'API › Ajouter une
    autorisation › Microsoft Graph › Autorisations déléguées* : `Mail.Read`,
-   `Mail.Send`, `offline_access` et `User.Read`.
+   `Mail.Send`, `offline_access` et `User.Read`. Ajoutez aussi
+   `Calendars.ReadWrite` si vous voulez [activer l'agenda](#activer-l-agenda)
+   plus tard.
 5. **Copiez l'ID client** : la page *Vue d'ensemble* affiche l'**ID de
    l'application (client)** : gardez-le pour l'étape suivante. Ne créez ni
    code secret du client ni certificat : Kleia ne les utilise pas.
@@ -108,6 +110,39 @@ Kleia cherche les messages non lus d'un compte Outlook, elle garde les non lus
 parmi les 100 résultats les plus récents, et le signale de même à l'assistante
 quand il y en avait 100 ou plus : des messages non lus plus anciens peuvent
 exister.
+
+## Activer l'agenda
+
+L'agenda d'un compte Outlook est désactivé par défaut : ajouter le compte
+ne donne à Kleia que vos e-mails. L'agenda se connecte avec **votre propre
+application**, celle du compte : elle doit d'abord recevoir une permission
+de plus.
+
+1. Dans le [centre d'administration Microsoft Entra](https://entra.microsoft.com/),
+   ouvrez *Autorisations d'API › Ajouter une autorisation › Microsoft
+   Graph › Autorisations déléguées* de votre application et ajoutez
+   **`Calendars.ReadWrite`**. Avec un compte professionnel ou scolaire,
+   votre administrateur devra peut-être donner à nouveau son consentement.
+2. Dans Kleia, ouvrez **Réglages › Agenda** (dans les modules des
+   réglages). La page liste vos comptes Gmail et Outlook connectés, chacun
+   avec un interrupteur.
+3. Activez l'interrupteur du compte. Votre navigateur s'ouvre sur la page
+   de Microsoft, déjà sur l'adresse du compte.
+4. Connectez-vous avec **cette** adresse et autorisez **Avoir un accès
+   complet à vos calendriers** (`Calendars.ReadWrite`). Rien de la
+   messagerie n'est redemandé.
+
+Kleia conserve pour l'agenda un jeton d'actualisation à lui, dans votre
+trousseau : le compte Outlook et son jeton ne sont pas modifiés. Sans la
+permission `Calendars.ReadWrite` sur votre application, ou si vous ne
+l'autorisez pas, l'agenda est refusé (« n'a pas été autorisé ») ; se
+connecter avec un autre compte Microsoft est refusé aussi (« est revenue
+avec un autre compte »). Dans les deux cas rien n'est enregistré et la
+messagerie continue de fonctionner.
+
+Désactiver l'interrupteur efface le jeton de l'agenda de votre trousseau ;
+la messagerie reste. Supprimer le compte Outlook ne désactive pas son
+agenda : désactivez-le d'abord.
 
 ## Quand le compte échoue
 

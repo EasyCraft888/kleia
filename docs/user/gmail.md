@@ -51,6 +51,30 @@ the form: closing the form discards it. Nothing is saved before **Save**.
   when Google replaces it.
 - **Remove** deletes the account and its token from the keychain.
 
+## Turn the calendar on
+
+The calendar of a Gmail account is off by default: adding the account
+gives Kleia your mail only. To let Kleia read and change your Google
+Calendar too:
+
+1. Open **Settings › Calendar** (in the modules of the settings). It lists
+   your connected Gmail and Outlook accounts, each with a switch.
+2. Turn on the switch of the account. Your browser opens on Google's page,
+   already on the address of the account.
+3. Sign in with **that** address and allow the calendar: Kleia asks only
+   to **view and edit events on all your calendars** and to **see the list
+   of your calendars**. Nothing of the mail is asked again.
+
+Kleia keeps a refresh token of its own for the calendar, in your keychain:
+the Gmail account and its token are not changed. Signing in with another
+Google account is refused ("came back with another account"), and so is a
+sign-in that does not allow the calendar ("was not allowed"); in both
+cases nothing is saved and the mail keeps working.
+
+Turning the switch off deletes the calendar's token from your keychain;
+the mail stays. Removing the Gmail account does not turn its calendar off:
+turn it off first.
+
 ## When the account fails
 
 - **The mail server of "perso" refused the credentials**: Google no longer

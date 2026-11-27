@@ -278,6 +278,20 @@
       "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
       "indexing_unsupported": "Les e-mails de « {{account}} » ne peuvent pas encore être recherchés : seuls les comptes IMAP, Gmail et Outlook sont indexés pour l’instant."
     },
+    "calendar": {
+      "unknown_account": "« {{account}} » n’est ni un compte d’agenda, ni un compte Gmail ou Outlook connecté.",
+      "account_mismatch": "La connexion à l’agenda de « {{account}} » est revenue avec un autre compte. Connectez-vous avec l’adresse du compte de messagerie.",
+      "scope_missing": "L’agenda de « {{account}} » n’a pas été autorisé. Réactivez-le et autorisez l’agenda ; la messagerie continue de fonctionner.",
+      "account_id_taken": "Un autre compte d’agenda s’appelle déjà « {{account}} ».",
+      "sign_in_denied": "La connexion à l’agenda de « {{account}} » a été refusée.",
+      "sign_in_timeout": "La connexion à l’agenda de « {{account}} » n’a pas abouti à temps. Réessayez.",
+      "auth_failed": "L’agenda de « {{account}} » a refusé les identifiants. Désactivez-le puis réactivez-le pour vous reconnecter.",
+      "unreachable": "L’agenda de « {{account}} » ne répond pas.",
+      "tls": "La connexion sécurisée à l’agenda de « {{account}} » a échoué.",
+      "event_not_found": "Cet événement n’existe plus.",
+      "event_changed": "Cet événement a changé depuis sa lecture : il n’a pas été écrasé.",
+      "read_only": "L’agenda de « {{account}} » ne peut pas être modifié."
+    },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",
       "not_configured": "Aucun fournisseur de transcription n’est choisi. Choisissez-en un dans Réglages › Transcription.",
@@ -1591,6 +1605,17 @@
     },
     "pandoc": {
       "name": "Conversion de documents (pandoc)"
+    },
+    "calendar": {
+      "name": "Agenda",
+      "kinds": {
+        "google": {
+          "label": "Google Agenda"
+        },
+        "microsoft": {
+          "label": "Agenda Outlook"
+        }
+      }
     }
   },
   "form": {
@@ -1949,5 +1974,18 @@
     "revoke": "Révoquer {{tool}}",
     "pick": "Choisir un outil",
     "add": "Ajouter"
+  },
+  "calendar": {
+    "settings": {
+      "title": "Agendas des comptes connectés",
+      "hint": "Activez l’agenda d’un compte Gmail ou Outlook : Kleia se reconnecte dans le navigateur et ne demande que l’agenda. Le compte de messagerie n’est pas modifié, et désactiver l’agenda laisse la messagerie telle quelle.",
+      "empty": "Aucun compte Gmail ou Outlook n’est connecté. Ajoutez-en un d’abord dans Réglages › E-mails.",
+      "account": "Agenda de {{address}}",
+      "kind": {
+        "google": "Google Agenda",
+        "microsoft": "Agenda Outlook"
+      },
+      "signingIn": "En attente de la connexion dans le navigateur…"
+    }
   }
 }

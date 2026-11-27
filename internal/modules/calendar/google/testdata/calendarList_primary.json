@@ -1,0 +1,9 @@
+{
+  "kind": "calendar#calendarListEntry",
+  "etag": "\"1732700000000000\"",
+  "id": "alice@gmail.test",
+  "summary": "alice@gmail.test",
+  "timeZone": "Europe/Paris",
+  "accessRole": "owner",
+  "primary": true
+}

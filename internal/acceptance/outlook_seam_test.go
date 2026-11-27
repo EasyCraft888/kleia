@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/easycraft/kleia/internal/modules/email"
-	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/email/outlook"
+	"github.com/easycraft/kleia/internal/oauth"
 )
 
 // E10-8 seam: the only place the steps reach what E10-8 creates — the
@@ -63,7 +63,7 @@ func withOutlook(d email.Deps, rig outlookRig) (email.Deps, error) {
 		return d, errors.New("the Outlook rig is incomplete")
 	}
 	provider := func(tenant string) oauth.Provider {
-		p := oauth.Microsoft(tenant)
+		p := oauth.Microsoft(tenant, outlook.Scopes...)
 		p.AuthURL = rig.loginBase + strings.TrimPrefix(p.AuthURL, oauth.MicrosoftLogin)
 		p.TokenURL = rig.loginBase + strings.TrimPrefix(p.TokenURL, oauth.MicrosoftLogin)
 		return p
@@ -89,14 +89,14 @@ func withOutlook(d email.Deps, rig outlookRig) (email.Deps, error) {
 		d.Connect = map[string]email.ConnectFunc{}
 	}
 	d.Open[email.KindOutlook] = func(acc email.Account) (email.Mailbox, error) {
-		src, err := tokens.Source(provider(acc.OAuth.Tenant), acc, rig.store)
+		src, err := mailSource(tokens, provider(acc.OAuth.Tenant), acc, rig.store)
 		if err != nil {
 			return nil, err
 		}
 		return outlook.New(acc, src, opts...)
 	}
 	d.OpenSender[email.KindOutlook] = func(acc email.Account) (email.Sender, error) {
-		src, err := tokens.Source(provider(acc.OAuth.Tenant), acc, rig.store)
+		src, err := mailSource(tokens, provider(acc.OAuth.Tenant), acc, rig.store)
 		if err != nil {
 			return nil, err
 		}

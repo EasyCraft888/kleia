@@ -1,0 +1,11 @@
+{
+  "kind": "calendar#event",
+  "etag": "\"3461234567899999\"",
+  "id": "new0001",
+  "status": "confirmed",
+  "htmlLink": "https://www.google.com/calendar/event?eid=bmV3MDAwMQ",
+  "summary": "Lunch with Bob",
+  "start": {"dateTime": "2026-12-01T12:30:00+01:00", "timeZone": "Europe/Paris"},
+  "end": {"dateTime": "2026-12-01T13:30:00+01:00", "timeZone": "Europe/Paris"},
+  "attendees": [{"email": "bob@example.test", "responseStatus": "needsAction"}]
+}

@@ -22,8 +22,15 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/ports"
+)
+
+// Scopes of the tests: Gmail's, and Graph's mail scopes.
+const (
+	scopeGmailRead = "https://www.googleapis.com/auth/gmail.readonly"
+	scopeGmailSend = "https://www.googleapis.com/auth/gmail.send"
+	scopeMailRead  = "Mail.Read"
+	scopeMailSend  = "Mail.Send"
 )
 
 // authServer is a token endpoint and a consent page on loopback.
@@ -44,14 +51,14 @@ type authServer struct {
 
 func newAuth(t *testing.T) *authServer {
 	t.Helper()
-	a := &authServer{expires: 3600, scope: ScopeGmailRead + " " + ScopeGmailSend}
+	a := &authServer{expires: 3600, scope: scopeGmailRead + " " + scopeGmailSend}
 	a.Server = httptest.NewServer(http.HandlerFunc(a.serve))
 	t.Cleanup(a.Close)
 	return a
 }
 
 func (a *authServer) provider() Provider {
-	p := Google(Client{})
+	p := Google(Client{}, scopeGmailRead, scopeGmailSend)
 	p.AuthURL, p.TokenURL = a.URL+"/auth", a.URL+"/token"
 	return p
 }
@@ -187,14 +194,14 @@ func TestDeniedTimeoutAndCancellation(t *testing.T) {
 	urls, done := startSignIn(context.Background(), a.provider())
 	u, _ := url.Parse(<-urls)
 	get(t, u.Query().Get("redirect_uri")+"?error=access_denied&state="+url.QueryEscape(u.Query().Get("state")))
-	if err := <-done; !errors.Is(err, email.ErrSignInDenied) {
+	if err := <-done; !errors.Is(err, ErrSignInDenied) {
 		t.Errorf("denied: %v", err)
 	}
 
 	signInTimeout = 50 * time.Millisecond
 	t.Cleanup(func() { signInTimeout = SignInTimeout })
 	_, done = startSignIn(context.Background(), a.provider())
-	if err := <-done; !errors.Is(err, email.ErrSignInTimeout) {
+	if err := <-done; !errors.Is(err, ErrSignInTimeout) {
 		t.Errorf("timeout: %v", err)
 	}
 	signInTimeout = SignInTimeout
@@ -244,12 +251,10 @@ func (s *memStore) Set(_ context.Context, ref ports.SecretRef, v string) error {
 	return nil
 }
 
-var account = email.Account{Address: "a@gmail.test", OAuth: &email.OAuthAccount{
-	ClientID: "client", RefreshToken: "module/email/accounts/a/refreshtoken",
-}}
+var account = Account{ClientID: "client", RefreshToken: "module/email/accounts/a/refreshtoken"}
 
 func newStore() *memStore {
-	return &memStore{values: map[ports.SecretRef]string{account.OAuth.RefreshToken: "rt-0"}}
+	return &memStore{values: map[ports.SecretRef]string{account.RefreshToken: "rt-0"}}
 }
 
 func TestSourceCachesAndRefreshes(t *testing.T) {
@@ -262,7 +267,7 @@ func TestSourceCachesAndRefreshes(t *testing.T) {
 	}
 	for range 3 {
 		tok, err := src.Token(context.Background())
-		if err != nil || tok.Access != "at-1" || !tok.Granted(ScopeGmailSend) {
+		if err != nil || tok.Access != "at-1" || !tok.Granted(scopeGmailSend) {
 			t.Fatalf("token %+v, %v", tok, err)
 		}
 	}
@@ -270,7 +275,7 @@ func TestSourceCachesAndRefreshes(t *testing.T) {
 		t.Errorf("%d refreshes, want one", a.refreshes)
 	}
 	// Another refresh token under the same reference: another entry.
-	store.values[account.OAuth.RefreshToken] = "rt-other"
+	store.values[account.RefreshToken] = "rt-other"
 	if _, err := src.Token(context.Background()); err != nil || a.refreshes != 2 {
 		t.Errorf("a new refresh token reused the access token: %d refreshes, %v", a.refreshes, err)
 	}
@@ -301,7 +306,7 @@ func TestRotatedRefreshTokenIsSaved(t *testing.T) {
 	if _, err := src.Token(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := store.values[account.OAuth.RefreshToken]; got != "rt-1" {
+	if got := store.values[account.RefreshToken]; got != "rt-1" {
 		t.Errorf("keychain holds %q, want the replaced rt-1", got)
 	}
 
@@ -314,10 +319,10 @@ func TestRotatedRefreshTokenIsSaved(t *testing.T) {
 	if _, err := src.Token(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(logs.String(), string(account.OAuth.RefreshToken)) || strings.Contains(logs.String(), "rt-2") {
+	if !strings.Contains(logs.String(), string(account.RefreshToken)) || strings.Contains(logs.String(), "rt-2") {
 		t.Errorf("log %q", logs.String())
 	}
-	if store.values[account.OAuth.RefreshToken] != "rt-1" {
+	if store.values[account.RefreshToken] != "rt-1" {
 		t.Error("the stored token changed")
 	}
 }
@@ -329,10 +334,10 @@ func TestTokenErrors(t *testing.T) {
 		code   string
 		want   error
 	}{
-		{http.StatusBadRequest, "invalid_grant", email.ErrAuthFailed},
-		{http.StatusUnauthorized, "invalid_client", email.ErrAuthFailed},
-		{http.StatusServiceUnavailable, "", email.ErrUnreachable},
-		{http.StatusTooManyRequests, "", email.ErrUnreachable},
+		{http.StatusBadRequest, "invalid_grant", ErrAuthFailed},
+		{http.StatusUnauthorized, "invalid_client", ErrAuthFailed},
+		{http.StatusServiceUnavailable, "", ErrUnreachable},
+		{http.StatusTooManyRequests, "", ErrUnreachable},
 	}
 	for _, c := range cases {
 		a.fail, a.code = c.status, c.code
@@ -341,14 +346,14 @@ func TestTokenErrors(t *testing.T) {
 		if _, err := src.Token(context.Background()); !errors.Is(err, c.want) {
 			t.Errorf("%d %s: %v, want %v", c.status, c.code, err, c.want)
 		}
-		if store.values[account.OAuth.RefreshToken] != "rt-0" {
+		if store.values[account.RefreshToken] != "rt-0" {
 			t.Error("the refresh token was not kept")
 		}
 	}
 	// No refresh token stored.
 	empty := &memStore{values: map[ports.SecretRef]string{}}
 	src, _ := NewCache().Source(a.provider(), account, empty)
-	if _, err := src.Token(context.Background()); !errors.Is(err, email.ErrAuthFailed) {
+	if _, err := src.Token(context.Background()); !errors.Is(err, ErrAuthFailed) {
 		t.Errorf("no refresh token: %v", err)
 	}
 	// A provider that does not answer.
@@ -357,7 +362,7 @@ func TestTokenErrors(t *testing.T) {
 	p.TokenURL = down.URL
 	down.Close()
 	src, _ = NewCache().Source(p, account, newStore())
-	if _, err := src.Token(context.Background()); !errors.Is(err, email.ErrUnreachable) {
+	if _, err := src.Token(context.Background()); !errors.Is(err, ErrUnreachable) {
 		t.Errorf("down: %v", err)
 	}
 	// A certificate that does not verify.
@@ -365,7 +370,7 @@ func TestTokenErrors(t *testing.T) {
 	defer tlsSrv.Close()
 	p.TokenURL = tlsSrv.URL
 	src, _ = NewCache().Source(p, account, newStore())
-	if _, err := src.Token(context.Background()); !errors.Is(err, email.ErrTLS) {
+	if _, err := src.Token(context.Background()); !errors.Is(err, ErrTLS) {
 		t.Errorf("tls: %v", err)
 	}
 	// A cancelled context stays cancelled.
@@ -382,7 +387,7 @@ func TestAKeychainThatFailsIsNotRefusedCredentials(t *testing.T) {
 	store.failGet = true
 	src, _ := NewCache().Source(a.provider(), account, store)
 	_, err := src.Token(context.Background())
-	if err == nil || errors.Is(err, email.ErrAuthFailed) || errors.Is(err, email.ErrUnreachable) {
+	if err == nil || errors.Is(err, ErrAuthFailed) || errors.Is(err, ErrUnreachable) {
 		t.Errorf("failing keychain: %v, want a plain error", err)
 	}
 	if a.refreshes != 0 {
@@ -402,7 +407,7 @@ func TestTokenCallsAreBounded(t *testing.T) {
 	p.TokenURL = slow.URL
 	src, _ := NewCache().Source(p, account, newStore())
 	start := time.Now()
-	if _, err := src.Token(context.Background()); !errors.Is(err, email.ErrUnreachable) {
+	if _, err := src.Token(context.Background()); !errors.Is(err, ErrUnreachable) {
 		t.Errorf("slow refresh: %v", err)
 	}
 	if d := time.Since(start); d > 5*time.Second {
@@ -423,10 +428,10 @@ func TestTokenCallsAreBounded(t *testing.T) {
 
 func TestSourceRefusesANonOAuthAccount(t *testing.T) {
 	c := NewCache()
-	if _, err := c.Source(Google(Client{}), email.Account{}, newStore()); !errors.Is(err, email.ErrInvalidAccount) {
+	if _, err := c.Source(Google(Client{}), Account{}, newStore()); !errors.Is(err, ErrInvalidAccount) {
 		t.Errorf("no OAuth: %v", err)
 	}
-	if _, err := c.Source(Google(Client{}), account, nil); !errors.Is(err, email.ErrInvalidAccount) {
+	if _, err := c.Source(Google(Client{}), account, nil); !errors.Is(err, ErrInvalidAccount) {
 		t.Errorf("no store: %v", err)
 	}
 	ro := ReadOnly(newStore())
@@ -448,10 +453,10 @@ func TestAConnectionTestKeepsTheStoredTokenAndCachesNothingRotated(t *testing.T)
 	if err != nil || tok.Access != "at-1" {
 		t.Fatalf("connection test: %+v, %v", tok, err)
 	}
-	if got := store.values[account.OAuth.RefreshToken]; got != "rt-0" {
+	if got := store.values[account.RefreshToken]; got != "rt-0" {
 		t.Errorf("the keychain holds %q, want the stored rt-0", got)
 	}
-	if _, ok := cache.entries[cacheKey(account.OAuth.RefreshToken, "rt-1")]; ok {
+	if _, ok := cache.entries[cacheKey(account.RefreshToken, "rt-1")]; ok {
 		t.Error("the cache holds an entry for the discarded rotated token")
 	}
 	// The saved account goes on with its stored token, from the cache.
@@ -462,7 +467,7 @@ func TestAConnectionTestKeepsTheStoredTokenAndCachesNothingRotated(t *testing.T)
 }
 
 func TestMicrosoftProvider(t *testing.T) {
-	p := Microsoft("")
+	p := Microsoft("", ScopeOfflineAccess, ScopeUserRead, scopeMailRead, scopeMailSend)
 	if p.AuthURL != "https://login.microsoftonline.com/common/oauth2/v2.0/authorize" ||
 		p.TokenURL != "https://login.microsoftonline.com/common/oauth2/v2.0/token" {
 		t.Errorf("endpoints %s %s", p.AuthURL, p.TokenURL)
@@ -470,7 +475,7 @@ func TestMicrosoftProvider(t *testing.T) {
 	if p.RedirectHost != "localhost" || len(p.AuthParams) != 0 {
 		t.Errorf("redirect %s, params %v", p.RedirectHost, p.AuthParams)
 	}
-	for _, s := range []string{ScopeOfflineAccess, ScopeUserRead, ScopeMailRead, ScopeMailSend} {
+	for _, s := range []string{ScopeOfflineAccess, ScopeUserRead, scopeMailRead, scopeMailSend} {
 		if !strings.Contains(strings.Join(p.Scopes, " "), s) {
 			t.Errorf("no scope %s", s)
 		}
@@ -480,14 +485,14 @@ func TestMicrosoftProvider(t *testing.T) {
 	}
 	short := Token{Scopes: []string{"User.Read", "Mail.Send"}}
 	long := Token{Scopes: []string{GraphResource + "Mail.Read", GraphResource + "Mail.Send"}}
-	if !short.Granted(ScopeMailSend) || !long.Granted(ScopeMailSend) || short.Granted(ScopeMailRead) {
+	if !short.Granted(scopeMailSend) || !long.Granted(scopeMailSend) || short.Granted(scopeMailRead) {
 		t.Error("Granted: short or fully qualified")
 	}
-	if (Token{Scopes: []string{"https://evil.test/Mail.Send"}}).Granted(ScopeMailSend) {
+	if (Token{Scopes: []string{"https://evil.test/Mail.Send"}}).Granted(scopeMailSend) {
 		t.Error("Granted: another resource")
 	}
 	cased := Token{Scopes: []string{"mail.send", "HTTPS://GRAPH.MICROSOFT.COM/MAIL.READ"}}
-	if !cased.Granted(ScopeMailSend) || !cased.Granted(ScopeMailRead) {
+	if !cased.Granted(scopeMailSend) || !cased.Granted(scopeMailRead) {
 		t.Error("Granted: scopes compare case-insensitively")
 	}
 	for _, bad := range []string{".", "..", "-x", ".common", "a/b", "a b", strings.Repeat("a", 65)} {
@@ -508,8 +513,8 @@ func TestMicrosoftProvider(t *testing.T) {
 func TestAnAccountWithoutClientUsesTheProvidersDefault(t *testing.T) {
 	a := newAuth(t)
 	p := a.provider()
-	builtin := email.Account{Address: "a@gmail.test", OAuth: &email.OAuthAccount{RefreshToken: account.OAuth.RefreshToken}}
-	if _, err := NewCache().Source(p, builtin, newStore()); !errors.Is(err, email.ErrInvalidAccount) {
+	builtin := Account{RefreshToken: account.RefreshToken}
+	if _, err := NewCache().Source(p, builtin, newStore()); !errors.Is(err, ErrInvalidAccount) {
 		t.Errorf("no client and no default: %v", err)
 	}
 	p.Default = Client{ID: "kleia", Secret: "kleia-secret"}
@@ -533,5 +538,25 @@ func TestAnAccountWithoutClientUsesTheProvidersDefault(t *testing.T) {
 	}
 	if g := Google(Client{ID: "x"}); g.Default.ID != "x" {
 		t.Errorf("Google's default client %+v", g.Default)
+	}
+}
+
+func TestScopesAreTheCallersAndAParamIsAddedOnACopy(t *testing.T) {
+	g := Google(Client{}, "a", "b")
+	if strings.Join(g.Scopes, " ") != "a b" {
+		t.Errorf("Google's scopes %v", g.Scopes)
+	}
+	hinted := g.WithAuthParam("login_hint", "alice@gmail.test")
+	if hinted.AuthParams["login_hint"] != "alice@gmail.test" || hinted.AuthParams["prompt"] != "consent" {
+		t.Errorf("hinted params %v", hinted.AuthParams)
+	}
+	if _, ok := g.AuthParams["login_hint"]; ok {
+		t.Error("the provider's own params were changed")
+	}
+	if m := Microsoft("", "x"); strings.Join(m.Scopes, " ") != "x" {
+		t.Errorf("Microsoft's scopes %v", m.Scopes)
+	}
+	if m := Microsoft("..", "x"); strings.Join(m.Scopes, " ") != "x" {
+		t.Errorf("an invalid tenant's scopes %v", m.Scopes)
 	}
 }

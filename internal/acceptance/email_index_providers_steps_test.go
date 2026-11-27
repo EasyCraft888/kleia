@@ -35,9 +35,9 @@ import (
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
-	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/email/outlook"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
+	"github.com/easycraft/kleia/internal/oauth"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/embeddertest"
 	"github.com/easycraft/kleia/internal/registry"
@@ -543,7 +543,7 @@ func (w *providerIndexWorld) emailDeps() email.Deps {
 					return nil, err
 				}
 				g := w.gmails[id]
-				return gmail.New(acc, fixedToken{access: g.token, scopes: []string{oauth.ScopeGmailRead}},
+				return gmail.New(acc, fixedToken{access: g.token, scopes: []string{gmail.ScopeRead}},
 					gmail.WithBaseURL(g.base()), gmail.WithHTTPClient(g.srv.Client()))
 			},
 			email.KindOutlook: func(acc email.Account) (email.Mailbox, error) {
@@ -552,7 +552,7 @@ func (w *providerIndexWorld) emailDeps() email.Deps {
 					return nil, err
 				}
 				g := w.graphs[id]
-				return outlook.New(acc, fixedToken{access: g.token, scopes: []string{oauth.ScopeMailRead}},
+				return outlook.New(acc, fixedToken{access: g.token, scopes: []string{outlook.ScopeMailRead}},
 					outlook.WithBaseURL(g.base()), outlook.WithHTTPClient(g.srv.Client()))
 			},
 		},

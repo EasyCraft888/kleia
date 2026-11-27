@@ -16,10 +16,10 @@ import (
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/mailapp"
 	"github.com/easycraft/kleia/internal/modules/email/mailapp/mailapptest"
-	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/memory"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/modules/subagent"
+	"github.com/easycraft/kleia/internal/oauth"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
 )

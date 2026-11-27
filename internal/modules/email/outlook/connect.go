@@ -6,8 +6,8 @@ import (
 	"fmt"
 
 	"github.com/easycraft/kleia/internal/modules/email"
-	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/oauth"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -26,10 +26,10 @@ func Connect(provider func(tenant string) oauth.Provider, open func(string) erro
 		}
 		grant, err := oauth.SignIn(ctx, provider(acc.OAuth.Tenant), acc.OAuth.ClientID, "", open)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the port's errors, wrapped by oauth
+			return nil, email.FromOAuth(err)
 		}
 		tok := oauth.Token{Access: grant.AccessToken, Scopes: grant.Scopes}
-		if !tok.Granted(oauth.ScopeMailRead) {
+		if !tok.Granted(ScopeMailRead) {
 			return nil, fmt.Errorf("%w: the reading of the mail was not granted", email.ErrSignInDenied)
 		}
 		c, err := newClient(acc, granted{tok}, opts)

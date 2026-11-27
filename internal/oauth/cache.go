@@ -13,7 +13,6 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -71,24 +70,32 @@ func (t Token) Granted(scope string) bool {
 	})
 }
 
+// Account is an account as its token source sees it: its own client, a
+// public one (empty: the provider's default), and the keychain reference of
+// its refresh token.
+type Account struct {
+	ClientID     string
+	RefreshToken ports.SecretRef
+}
+
 // Source is the access tokens of one account, from the cache.
 type Source struct {
 	cache *Cache
 	p     Provider
-	acc   *email.OAuthAccount
+	acc   Account
 	store Store
 }
 
-// Source returns the token source of an OAuth account (acc.OAuth set), its
-// refresh token read from store. It does not reach the provider.
-func (c *Cache) Source(p Provider, acc email.Account, store Store) (*Source, error) {
-	if acc.OAuth == nil || !acc.OAuth.RefreshToken.Valid() || (acc.OAuth.ClientID == "" && p.Default.ID == "") {
-		return nil, fmt.Errorf("%w: not an OAuth account", email.ErrInvalidAccount)
+// Source returns the token source of an account, its refresh token read
+// from store. It does not reach the provider.
+func (c *Cache) Source(p Provider, acc Account, store Store) (*Source, error) {
+	if !acc.RefreshToken.Valid() || (acc.ClientID == "" && p.Default.ID == "") {
+		return nil, fmt.Errorf("%w: not an OAuth account", ErrInvalidAccount)
 	}
 	if store == nil {
-		return nil, fmt.Errorf("%w: no secret store", email.ErrInvalidAccount)
+		return nil, fmt.Errorf("%w: no secret store", ErrInvalidAccount)
 	}
-	return &Source{cache: c, p: p, acc: acc.OAuth, store: store}, nil
+	return &Source{cache: c, p: p, acc: acc, store: store}, nil
 }
 
 // Token returns a valid access token: the cached one, else a new one from
@@ -100,7 +107,7 @@ func (c *Cache) Source(p Provider, acc email.Account, store Store) (*Source, err
 func (s *Source) Token(ctx context.Context) (Token, error) {
 	refresh, err := s.store.Get(ctx, s.acc.RefreshToken)
 	if (err == nil && refresh == "") || errors.Is(err, ports.ErrSecretNotFound) {
-		return Token{}, fmt.Errorf("%w: %w", email.ErrAuthFailed, errNoRefreshToken)
+		return Token{}, fmt.Errorf("%w: %w", ErrAuthFailed, errNoRefreshToken)
 	}
 	if err != nil {
 		// A keychain that fails did not refuse the credentials.

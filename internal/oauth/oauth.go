@@ -1,6 +1,7 @@
-// Package oauth signs the email accounts of an OAuth 2.0 provider in, and
-// keeps their access tokens (ADR 0027). It is shared by the adapters of
-// such providers (Gmail, Outlook).
+// Package oauth signs the accounts of an OAuth 2.0 provider in, and keeps
+// their access tokens (ADR 0027). It is shared by the modules whose
+// accounts sign in with such a provider (email, calendar: ADR 0080), each
+// asking its own scopes and mapping the sentinels below to its own codes.
 //
 // The sign-in opens the provider's consent page in the system browser and
 // waits for its redirection on a loopback listener, on a random port, with
@@ -20,17 +21,37 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
 
-	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/ports"
+)
+
+// Errors of a sign-in and of a token source. Each module maps them to its
+// own codes (email.*, calendar.*).
+var (
+	// ErrSignInDenied: the user refused the access.
+	ErrSignInDenied = errors.New("oauth: the sign-in was refused")
+	// ErrSignInTimeout: the sign-in did not complete in time.
+	ErrSignInTimeout = errors.New("oauth: the sign-in did not complete in time")
+	// ErrAuthFailed: the token endpoint refused the grant, or no refresh
+	// token is stored.
+	ErrAuthFailed = errors.New("oauth: authentication failed")
+	// ErrUnreachable: the token endpoint failed or did not answer.
+	ErrUnreachable = errors.New("oauth: the provider is unreachable")
+	// ErrTLS: the token endpoint's certificate does not verify.
+	ErrTLS = errors.New("oauth: secure connection failed")
+	// ErrInvalidAccount: the account has no refresh token, no client, or no
+	// secret store.
+	ErrInvalidAccount = errors.New("oauth: invalid account")
 )
 
 // Provider is an OAuth 2.0 authorization server, as a desktop app reaches
@@ -55,35 +76,27 @@ type Client struct {
 	ID, Secret string
 }
 
-// Gmail scopes: reading, and sending (ADR 0027).
-const (
-	ScopeGmailRead = "https://www.googleapis.com/auth/gmail.readonly"
-	ScopeGmailSend = "https://www.googleapis.com/auth/gmail.send"
-)
-
-// Google is Google's authorization server, asking for Gmail's reading and
-// sending, offline (a refresh token), with the consent page shown every
-// time, so that a new sign-in always hands out a refresh token. builtin is
-// the client of an account that names none (ADR 0041).
-func Google(builtin Client) Provider {
+// Google is Google's authorization server, asking for scopes, offline (a
+// refresh token), with the consent page shown every time, so that a new
+// sign-in always hands out a refresh token. builtin is the client of an
+// account that names none (ADR 0041).
+func Google(builtin Client, scopes ...string) Provider {
 	return Provider{ //nolint:gosec // G101: public endpoints, no credential
 		AuthURL:      "https://accounts.google.com/o/oauth2/v2/auth",
 		TokenURL:     "https://oauth2.googleapis.com/token",
-		Scopes:       []string{ScopeGmailRead, ScopeGmailSend},
+		Scopes:       slices.Clone(scopes),
 		AuthParams:   map[string]string{"access_type": "offline", "prompt": "consent"},
 		RedirectHost: "127.0.0.1",
 		Default:      builtin,
 	}
 }
 
-// Microsoft Graph scopes (E10-8): a refresh token, the profile, reading
-// and sending. A token response may list them short, as asked, or fully
+// Microsoft Graph scopes every module asks (E10-8): a refresh token and
+// the profile. A token response may list scopes short, as asked, or fully
 // qualified, under GraphResource: Token.Granted accepts both.
 const (
 	ScopeOfflineAccess = "offline_access"
 	ScopeUserRead      = "User.Read"
-	ScopeMailRead      = "Mail.Read"
-	ScopeMailSend      = "Mail.Send"
 )
 
 // GraphResource prefixes a fully qualified Microsoft Graph scope.
@@ -103,25 +116,34 @@ var tenantRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$`)
 func ValidTenant(tenant string) bool { return tenantRe.MatchString(tenant) }
 
 // Microsoft is the Microsoft identity platform (v2.0) of a tenant
-// (DefaultTenant when empty), asking for Graph's mail reading and sending
-// and a refresh token, for a public client: no client secret, a loopback
-// redirect to localhost. A tenant of another form gives a provider without
-// endpoints, which every sign-in and refresh fails on: it never becomes a
-// path of its own.
-func Microsoft(tenant string) Provider {
+// (DefaultTenant when empty), asking for scopes, for a public client: no
+// client secret, a loopback redirect to localhost. A tenant of another form
+// gives a provider without endpoints, which every sign-in and refresh fails
+// on: it never becomes a path of its own.
+func Microsoft(tenant string, scopes ...string) Provider {
 	if tenant == "" {
 		tenant = DefaultTenant
 	}
 	base := MicrosoftLogin + "/" + url.PathEscape(tenant) + "/oauth2/v2.0/"
 	if !ValidTenant(tenant) {
-		return Provider{Scopes: []string{ScopeOfflineAccess, ScopeUserRead, ScopeMailRead, ScopeMailSend}, RedirectHost: "localhost"}
+		return Provider{Scopes: slices.Clone(scopes), RedirectHost: "localhost"}
 	}
 	return Provider{
 		AuthURL:      base + "authorize",
 		TokenURL:     base + "token",
-		Scopes:       []string{ScopeOfflineAccess, ScopeUserRead, ScopeMailRead, ScopeMailSend},
+		Scopes:       slices.Clone(scopes),
 		RedirectHost: "localhost",
 	}
+}
+
+// WithAuthParam is the provider with one more parameter on its consent
+// page (login_hint…); p is left unchanged.
+func (p Provider) WithAuthParam(key, value string) Provider {
+	params := make(map[string]string, len(p.AuthParams)+1)
+	maps.Copy(params, p.AuthParams)
+	params[key] = value
+	p.AuthParams = params
+	return p
 }
 
 // Store is the keychain as this package uses it: it reads the refresh
@@ -177,17 +199,17 @@ func tokenError(ctx context.Context, err error) error {
 	var re *oauth2.RetrieveError
 	if errors.As(err, &re) {
 		if re.Response != nil && (re.Response.StatusCode >= http.StatusInternalServerError || re.Response.StatusCode == http.StatusTooManyRequests) {
-			return fmt.Errorf("%w: the token endpoint answered %d", email.ErrUnreachable, re.Response.StatusCode)
+			return fmt.Errorf("%w: the token endpoint answered %d", ErrUnreachable, re.Response.StatusCode)
 		}
-		return fmt.Errorf("%w: the token endpoint refused the grant (%s)", email.ErrAuthFailed, safeCode(re.ErrorCode))
+		return fmt.Errorf("%w: the token endpoint refused the grant (%s)", ErrAuthFailed, safeCode(re.ErrorCode))
 	}
 	if tlsFailure(err) {
-		return fmt.Errorf("%w: %w", email.ErrTLS, err)
+		return fmt.Errorf("%w: %w", ErrTLS, err)
 	}
 	var ne net.Error
 	var ue *url.Error
 	if errors.As(err, &ne) || errors.As(err, &ue) {
-		return fmt.Errorf("%w: %w", email.ErrUnreachable, err)
+		return fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 	return fmt.Errorf("oauth: %w", err)
 }

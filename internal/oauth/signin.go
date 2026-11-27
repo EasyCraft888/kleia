@@ -8,7 +8,6 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/oauthloopback"
 )
 
@@ -58,19 +57,19 @@ func SignIn(ctx context.Context, p Provider, clientID, clientSecret string, open
 	})
 	switch {
 	case errors.Is(err, oauthloopback.ErrTimeout):
-		return Grant{}, email.ErrSignInTimeout
+		return Grant{}, ErrSignInTimeout
 	case err != nil:
 		return Grant{}, err //nolint:wrapcheck // already says what failed
 	}
 	if cb.Error != "" || cb.Code == "" {
-		return Grant{}, fmt.Errorf("%w (%s)", email.ErrSignInDenied, safeCode(cb.Error))
+		return Grant{}, fmt.Errorf("%w (%s)", ErrSignInDenied, safeCode(cb.Error))
 	}
 	tok, err := cfg.Exchange(tokenContext(ctx), cb.Code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		return Grant{}, tokenError(ctx, err)
 	}
 	if tok.RefreshToken == "" {
-		return Grant{}, fmt.Errorf("%w: no refresh token was handed out", email.ErrAuthFailed)
+		return Grant{}, fmt.Errorf("%w: no refresh token was handed out", ErrAuthFailed)
 	}
 	return Grant{RefreshToken: tok.RefreshToken, AccessToken: tok.AccessToken, Expiry: tok.Expiry, Scopes: scopes(tok)}, nil
 }

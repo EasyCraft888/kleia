@@ -69,6 +69,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	mail := initAppleMail(sc)
 	initEmailTools(sc, google, microsoft, mail)
 	initAccounts(sc, google, microsoft, mail)
+	initCalendar(sc)
 	initWebSearch(sc)
 	initWebSearchModule(sc)
 	initWebSearchSearXNG(sc)

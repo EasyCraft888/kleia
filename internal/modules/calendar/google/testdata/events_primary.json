@@ -1,0 +1,51 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p33c9t7rkbn0d80o\"",
+  "summary": "alice@gmail.test",
+  "updated": "2026-11-26T09:12:44.512Z",
+  "timeZone": "Europe/Paris",
+  "accessRole": "owner",
+  "nextPageToken": "page-2",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3461234567890000\"",
+      "id": "standup123_20261127T090000Z",
+      "status": "confirmed",
+      "summary": "Team stand-up",
+      "description": "Daily sync",
+      "location": "Room 4",
+      "creator": {"email": "alice@gmail.test", "self": true},
+      "organizer": {"email": "alice@gmail.test", "displayName": "Alice", "self": true},
+      "start": {"dateTime": "2026-11-27T10:00:00+01:00", "timeZone": "Europe/Paris"},
+      "end": {"dateTime": "2026-11-27T10:15:00+01:00", "timeZone": "Europe/Paris"},
+      "recurringEventId": "standup123",
+      "originalStartTime": {"dateTime": "2026-11-27T10:00:00+01:00", "timeZone": "Europe/Paris"},
+      "attendees": [
+        {"email": "bob@example.test", "displayName": "Bob Martin", "responseStatus": "accepted"},
+        {"email": "alice@gmail.test", "self": true, "responseStatus": "accepted"}
+      ],
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3461234567890001\"",
+      "id": "cancelled1",
+      "status": "cancelled",
+      "start": {"dateTime": "2026-11-27T12:00:00+01:00"},
+      "end": {"dateTime": "2026-11-27T13:00:00+01:00"}
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3461234567890002\"",
+      "id": "dentist456",
+      "status": "confirmed",
+      "summary": "Dentist",
+      "organizer": {"email": "alice@gmail.test", "self": true},
+      "start": {"dateTime": "2026-11-27T16:30:00+01:00", "timeZone": "Europe/Paris"},
+      "end": {"dateTime": "2026-11-27T17:00:00+01:00", "timeZone": "Europe/Paris"},
+      "attendees": [{"email": "alice@gmail.test", "self": true, "responseStatus": "tentative"}],
+      "eventType": "default"
+    }
+  ]
+}

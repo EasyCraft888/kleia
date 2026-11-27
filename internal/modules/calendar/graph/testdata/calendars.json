@@ -1,0 +1,19 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('alice%40contoso.test')/calendars(id,name,canEdit,isDefaultCalendar)",
+  "value": [
+    {
+      "@odata.etag": "W/\"bL2N1S0fGUeBQFqHmJ7V5AAAAAACfg==\"",
+      "id": "AAMkADcal-default",
+      "name": "Calendar",
+      "canEdit": true,
+      "isDefaultCalendar": true
+    },
+    {
+      "@odata.etag": "W/\"bL2N1S0fGUeBQFqHmJ7V5AAAAAACfw==\"",
+      "id": "AAMkADcal-birthdays",
+      "name": "Birthdays",
+      "canEdit": false,
+      "isDefaultCalendar": false
+    }
+  ]
+}

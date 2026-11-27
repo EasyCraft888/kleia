@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/modules/email"
-	"github.com/easycraft/kleia/internal/modules/email/oauth"
 	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/oauth"
 )
 
 // static hands out one token, or fails.
@@ -661,7 +661,7 @@ func TestConnectReadsTheAddressAndRefusesWithoutReading(t *testing.T) {
 		writeJSON(w, 200, profile)
 	})
 	provider := func(tenant string) oauth.Provider {
-		p := oauth.Microsoft(tenant)
+		p := oauth.Microsoft(tenant, Scopes...)
 		p.AuthURL = auth.URL + strings.TrimPrefix(p.AuthURL, oauth.MicrosoftLogin)
 		p.TokenURL = auth.URL + strings.TrimPrefix(p.TokenURL, oauth.MicrosoftLogin)
 		return p

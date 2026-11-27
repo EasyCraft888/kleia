@@ -35,6 +35,10 @@ export function AccountsSection({ module, onChanged, editAccount }: AccountsSect
   const kinds = Object.fromEntries(
     Object.entries(module.accountKinds ?? {}).flatMap(([k, v]) => (v === undefined ? [] : [[k, v]])),
   )
+  // Kinds of the module that a new account may take here: the others are
+  // added elsewhere (Settings › Calendar turns on the calendar of an email
+  // account), or not on this computer.
+  const offered = Object.keys(kinds).some((k) => kinds[k]?.available !== false)
   const opened = accounts.find((a) => a.id === editAccount)
   const state = useAccounts(module.id, onChanged, opened === undefined ? undefined : { mode: 'edit', account: opened })
   const titleId = `accounts-${module.id}`
@@ -45,14 +49,16 @@ export function AccountsSection({ module, onChanged, editAccount }: AccountsSect
         <h3 id={titleId} className="text-[15px] font-semibold">
           {t('settings.accounts.title')}
         </h3>
-        <Button
-          className="ml-auto"
-          onClick={() => {
-            state.setEditor({ mode: 'add' })
-          }}
-        >
-          {t('settings.accounts.add')}
-        </Button>
+        {offered && (
+          <Button
+            className="ml-auto"
+            onClick={() => {
+              state.setEditor({ mode: 'add' })
+            }}
+          >
+            {t('settings.accounts.add')}
+          </Button>
+        )}
       </div>
       {state.failure !== undefined && (
         <p className="text-primary">

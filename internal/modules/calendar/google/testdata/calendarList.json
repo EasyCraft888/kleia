@@ -1,0 +1,38 @@
+{
+  "kind": "calendar#calendarList",
+  "etag": "\"p32g9rpqkbn0d80o\"",
+  "nextSyncToken": "CLD-sync",
+  "items": [
+    {
+      "kind": "calendar#calendarListEntry",
+      "etag": "\"1732700000000000\"",
+      "id": "alice@gmail.test",
+      "summary": "alice@gmail.test",
+      "timeZone": "Europe/Paris",
+      "colorId": "14",
+      "backgroundColor": "#9fe1e7",
+      "foregroundColor": "#000000",
+      "selected": true,
+      "accessRole": "owner",
+      "defaultReminders": [{"method": "popup", "minutes": 10}],
+      "primary": true
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "etag": "\"1732700000000001\"",
+      "id": "family0123456789@group.calendar.google.com",
+      "summary": "Family",
+      "summaryOverride": "Home",
+      "timeZone": "Europe/Paris",
+      "accessRole": "writer"
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "etag": "\"1732700000000002\"",
+      "id": "fr.french#holiday@group.v.calendar.google.com",
+      "summary": "Holidays in France",
+      "timeZone": "Europe/Paris",
+      "accessRole": "reader"
+    }
+  ]
+}

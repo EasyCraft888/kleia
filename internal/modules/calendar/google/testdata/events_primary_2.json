@@ -1,0 +1,19 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p33c9t7rkbn0d80o\"",
+  "summary": "alice@gmail.test",
+  "timeZone": "Europe/Paris",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3461234567890003\"",
+      "id": "ooo789",
+      "status": "confirmed",
+      "summary": "Out of office",
+      "organizer": {"email": "alice@gmail.test", "self": true},
+      "start": {"dateTime": "2026-11-30T09:00:00+01:00", "timeZone": "Europe/Paris"},
+      "end": {"dateTime": "2026-11-30T18:00:00+01:00", "timeZone": "Europe/Paris"},
+      "eventType": "outOfOffice"
+    }
+  ]
+}

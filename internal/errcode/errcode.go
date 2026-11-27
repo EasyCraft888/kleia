@@ -545,6 +545,41 @@ const (
 	// for the semantic search yet (ADR 0068): a mail-app account (Apple
 	// Mail, classic Outlook), or a mailbox that lists no ids or folders.
 	EmailIndexingUnsupported Code = "email.indexing_unsupported"
+	// CalendarUnknownAccount: {account} is not a calendar account, nor a
+	// connected email account whose calendar can be turned on, or its
+	// stamp no longer matches (ADR 0080).
+	CalendarUnknownAccount Code = "calendar.unknown_account"
+	// CalendarAccountMismatch: the sign-in of the calendar of {account}
+	// came back with another address than the email account's.
+	CalendarAccountMismatch Code = "calendar.account_mismatch"
+	// CalendarScopeMissing: the sign-in of the calendar of {account} did
+	// not grant the calendar; the mail keeps working.
+	CalendarScopeMissing Code = "calendar.scope_missing"
+	// CalendarAccountIDTaken: another calendar account already holds the
+	// id {account}.
+	CalendarAccountIDTaken Code = "calendar.account_id_taken"
+	// CalendarSignInDenied: the user refused the sign-in of the calendar of
+	// {account}.
+	CalendarSignInDenied Code = "calendar.sign_in_denied"
+	// CalendarSignInTimeout: the sign-in of the calendar of {account} did
+	// not complete in time.
+	CalendarSignInTimeout Code = "calendar.sign_in_timeout"
+	// CalendarAuthFailed: the provider refused the credentials of the
+	// calendar of {account}.
+	CalendarAuthFailed Code = "calendar.auth_failed"
+	// CalendarUnreachable: the calendar of {account} does not answer.
+	CalendarUnreachable Code = "calendar.unreachable"
+	// CalendarTLS: the secure connection to the calendar of {account}
+	// failed.
+	CalendarTLS Code = "calendar.tls"
+	// CalendarEventNotFound: the event no longer exists, or its reference
+	// is unknown.
+	CalendarEventNotFound Code = "calendar.event_not_found"
+	// CalendarEventChanged: the event changed since it was read; it was not
+	// overwritten.
+	CalendarEventChanged Code = "calendar.event_changed"
+	// CalendarReadOnly: the calendar of {account} cannot be written.
+	CalendarReadOnly Code = "calendar.read_only"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -666,6 +701,9 @@ func Catalogue() []Code {
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing, EmailIndexingUnsupported,
+		CalendarUnknownAccount, CalendarAccountMismatch, CalendarScopeMissing, CalendarAccountIDTaken,
+		CalendarSignInDenied, CalendarSignInTimeout, CalendarAuthFailed, CalendarUnreachable, CalendarTLS,
+		CalendarEventNotFound, CalendarEventChanged, CalendarReadOnly,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,

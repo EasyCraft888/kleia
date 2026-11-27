@@ -179,16 +179,20 @@ An account kind maps to its adapters in `email.Deps`, by kind:
 `gmail` does both through the Gmail REST API (`email/gmail`), with no copy
 saved, since Gmail files what it sends. A Gmail account carries
 `email.Account.OAuth` (its client ID and the keychain references of its
-client secret and refresh token): `email/oauth` signs it in in the system
-browser (loopback redirect, PKCE) and hands out its access tokens, cached
-in memory by `cmd/assistant`'s one `oauth.Cache`, renewed with the refresh
-token read from the keychain on every call, a replaced one written back
-([ADR 0027](../adr/0027-oauth-sign-in-for-mail-providers.md)).
+client secret and refresh token): `internal/oauth` signs it in in the
+system browser (loopback redirect, PKCE) and hands out its access tokens,
+cached in memory by `cmd/assistant`'s one `oauth.Cache`, shared by every
+module, renewed with the refresh token read from the keychain on every
+call, a replaced one written back
+([ADR 0027](../adr/0027-oauth-sign-in-for-mail-providers.md)). The package
+belongs to no module ([ADR 0080](../adr/0080-calendar.md)): each module
+passes the scopes it asks (`gmail.Scopes`, `outlook.Scopes`) and maps its
+sentinel errors to its own codes (`email.FromOAuth` for the email ones).
 `outlook` does both through Microsoft Graph v1.0 (`email/outlook`), with no
 copy saved either, since Exchange files what it sends in Sent Items: a
 public client of the user's own Microsoft Entra app (a client ID and a
 tenant, `common` by default, no client secret), signed in by the same
-`email/oauth` on the Microsoft identity platform (`oauth.Microsoft`,
+`internal/oauth` on the Microsoft identity platform (`oauth.Microsoft`,
 loopback redirect to `localhost`), which rotates the refresh token on
 every renewal. Every Graph request asks for immutable ids; a message is
 read as HTML, its text derived with `email.HTMLText`; a reply is given to
@@ -240,6 +244,21 @@ panel is the user's own act: it reads through the module's use case
 the security core — no policy, no journal, no contamination of a
 conversation. The email HTML it shows is rendered sandboxed
 ([ADR 0022](../adr/0022-untrusted-email-html.md)).
+
+The calendar module (`internal/modules/calendar`,
+[ADR 0080](../adr/0080-calendar.md)) has the same shape: a module-level
+port, `calendar.Calendar` to read and `calendar.Editor` to write, each
+from its own factory in `calendar.Deps` by account kind. The kinds
+`google` (`calendar/google`, Calendar API v3) and `microsoft`
+(`calendar/graph`, Microsoft Graph) are the calendars of the connected
+Gmail and Outlook accounts, turned on in Settings › Calendar
+(`wails.CalendarService`): each is an account of the calendar module, with
+its own sign-in asking the calendar scopes only and its own refresh
+token; the email account and its token are never written. The candidates
+come from `calendar.Deps.Connected`, built by `cmd/assistant` from the
+email settings (`email.OAuthAccounts`): the calendar module never imports
+the email module. `calendar/ical` parses iCalendar events and expands
+their occurrences locally, for the sources that need it.
 
 See [Agent loop](../design/specifications.md#agent-loop)
 and [ADR 0005 – Command model](../adr/0005-command-model.md).

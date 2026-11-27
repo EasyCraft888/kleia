@@ -14,7 +14,6 @@ import (
 
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/compose"
-	"github.com/easycraft/kleia/internal/modules/email/oauth"
 )
 
 // Sender sends from one Outlook account.
@@ -42,7 +41,7 @@ func (s *Sender) Check(ctx context.Context) error {
 	if err != nil {
 		return err //nolint:wrapcheck // the port's errors, wrapped by oauth
 	}
-	if !tok.Granted(oauth.ScopeMailSend) {
+	if !tok.Granted(ScopeMailSend) {
 		return email.ErrSendNotGranted
 	}
 	return nil
@@ -62,7 +61,7 @@ func (s *Sender) Send(ctx context.Context, d email.Draft) (email.Receipt, error)
 	if err != nil {
 		return email.Receipt{}, err //nolint:wrapcheck // the port's errors, wrapped by oauth
 	}
-	if !tok.Granted(oauth.ScopeMailSend) {
+	if !tok.Granted(ScopeMailSend) {
 		return email.Receipt{}, email.ErrSendNotGranted
 	}
 	msg, err := compose.Render(d, s.c.now())

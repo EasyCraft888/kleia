@@ -278,6 +278,20 @@
       "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings.",
       "indexing_unsupported": "The mail of “{{account}}” cannot be searched yet: only IMAP, Gmail and Outlook accounts are indexed for now."
     },
+    "calendar": {
+      "unknown_account": "“{{account}}” is not a calendar account, nor a connected Gmail or Outlook account.",
+      "account_mismatch": "The calendar sign-in of “{{account}}” came back with another account. Sign in with the address of the email account.",
+      "scope_missing": "The calendar of “{{account}}” was not allowed. Turn it on again and allow the calendar; the mail keeps working.",
+      "account_id_taken": "Another calendar account is already named “{{account}}”.",
+      "sign_in_denied": "The calendar sign-in of “{{account}}” was refused.",
+      "sign_in_timeout": "The calendar sign-in of “{{account}}” did not complete in time. Try again.",
+      "auth_failed": "The calendar of “{{account}}” refused the credentials. Turn it off and on again to sign in.",
+      "unreachable": "The calendar of “{{account}}” does not answer.",
+      "tls": "The secure connection to the calendar of “{{account}}” failed.",
+      "event_not_found": "This event no longer exists.",
+      "event_changed": "This event changed since it was read: it was not overwritten.",
+      "read_only": "The calendar of “{{account}}” cannot be changed."
+    },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",
       "not_configured": "No transcription provider is chosen. Choose one in Settings › Transcription.",
@@ -1591,6 +1605,17 @@
     },
     "pandoc": {
       "name": "Document conversion (pandoc)"
+    },
+    "calendar": {
+      "name": "Calendar",
+      "kinds": {
+        "google": {
+          "label": "Google Calendar"
+        },
+        "microsoft": {
+          "label": "Outlook calendar"
+        }
+      }
     }
   },
   "form": {
@@ -1949,5 +1974,18 @@
     "revoke": "Revoke {{tool}}",
     "pick": "Choose a tool",
     "add": "Add"
+  },
+  "calendar": {
+    "settings": {
+      "title": "Calendars of the connected accounts",
+      "hint": "Turn on the calendar of a Gmail or Outlook account: Kleia signs in again in the browser and asks for the calendar only. The email account is not changed, and turning the calendar off leaves the mail as it is.",
+      "empty": "No Gmail or Outlook account is connected. Add one in Settings › Emails first.",
+      "account": "Calendar of {{address}}",
+      "kind": {
+        "google": "Google Calendar",
+        "microsoft": "Outlook calendar"
+      },
+      "signingIn": "Waiting for the sign-in in the browser…"
+    }
   }
 }
