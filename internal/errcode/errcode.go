@@ -232,6 +232,11 @@ const (
 	// {account}, which the settings do not declare (checked when the
 	// settings are saved, ADR 0068).
 	KnowledgeUnknownAccount Code = "knowledge.unknown_account"
+	// KnowledgeContactUnresolved: an email rule on {dimension} names the
+	// contact or group {rule}, which no longer resolves (deleted, its
+	// account off or unreachable): the rule includes nothing, excludes
+	// nothing (ADR 0081).
+	KnowledgeContactUnresolved Code = "knowledge.contact_unresolved"
 	// KnowledgeSourceNotFound: the scope has no such {kind} source of
 	// {ref} to change (it was changed or removed meanwhile).
 	KnowledgeSourceNotFound Code = "knowledge.source_not_found"
@@ -668,6 +673,9 @@ const (
 	// ContactsAccountRequired: several writable contacts accounts are
 	// turned on and the creation names none (E28-5).
 	ContactsAccountRequired Code = "contacts.account_required"
+	// ContactsTruncated: {account} holds more than {max} contacts; the
+	// search indexes the first {max} it reads (ADR 0081, § Limits).
+	ContactsTruncated Code = "contacts.truncated"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -802,12 +810,12 @@ func Catalogue() []Code {
 		ContactsContactNotFound, ContactsContactChanged, ContactsReadOnly,
 		ContactsAutomationDenied, ContactsAppUnavailable, ContactsAppAccountMissing,
 		ContactsTLSRequired, ContactsPathNotAllowed,
-		ContactsNoAccount, ContactsAccountRequired,
+		ContactsNoAccount, ContactsAccountRequired, ContactsTruncated,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,
 		KnowledgeScopeNotFound, KnowledgeUnknownKind, KnowledgeInvalidSourceRef, KnowledgeInvalidRule,
-		KnowledgeInvalidRuleValue, KnowledgeUnknownAccount, KnowledgeSourceNotFound,
+		KnowledgeInvalidRuleValue, KnowledgeUnknownAccount, KnowledgeSourceNotFound, KnowledgeContactUnresolved,
 		KnowledgeEmbedderDimensionsMismatch, KnowledgeEmbedderNoVector, KnowledgeEmbedderConsentRequired,
 		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
 		KnowledgeDocumentTooLarge, KnowledgeDocumentEncrypted, KnowledgeDocumentUnreadable, KnowledgeDocumentNoText,

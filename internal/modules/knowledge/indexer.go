@@ -95,11 +95,18 @@ type AccountProgress struct {
 }
 
 // Failure is an account a feed could not list or read: its code names the
-// account (email.auth_failed {account}…).
+// account (email.auth_failed {account}…). It is also an email rule naming
+// a contact or a group that no longer resolves, in the source of the
+// account: knowledge.contact_unresolved, with Rule and Dimension (ADR
+// 0081); the pass goes on, the rule includes nothing.
 type Failure struct {
 	Kind    string       `json:"kind"`
 	Account string       `json:"account"`
 	Code    errcode.Code `json:"code"`
+	// Rule and Dimension are the reference and the dimension of an email
+	// rule that did not resolve (knowledge.contact_unresolved).
+	Rule      string `json:"rule,omitempty"`
+	Dimension string `json:"dimension,omitempty"`
 }
 
 // Deps are what the indexer needs; the composition root provides them.
@@ -118,9 +125,13 @@ type Deps struct {
 	// notes, the conversations, the memory. They are indexed before the
 	// files, and counted with them.
 	Content []ports.KnowledgeFeed
-	// Feeds are the feeds of other modules (ADR 0068): the mail. They are
-	// indexed after the files, in order, and counted by account.
+	// Feeds are the feeds of other modules (ADR 0068): the mail, the
+	// contacts (ADR 0081). They are indexed after the files, in order, and
+	// counted by account.
 	Feeds []ports.KnowledgeFeed
+	// Contacts resolves the email rules naming a contact or a group, again
+	// at every pass (ADR 0081); nil resolves none.
+	Contacts *ContactRules
 	// Protected are the protected zones of the application.
 	Protected []string
 	// Code maps an embedding failure to its error code.

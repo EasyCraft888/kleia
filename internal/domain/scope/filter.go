@@ -17,7 +17,9 @@ var accounted = []string{ports.KnowledgeEmail, ports.KnowledgeContact, ports.Kno
 // out; a source with none is dropped. The other kinds filter on the
 // metadata of their chunks: the account of their reference, the folders
 // and senders of their rules (an @domain on the sender's domain), the
-// earliest since of their includes. A
+// groups of a contact source, the earliest since of their includes. An
+// email source's rules naming a contact or a group are resolved first
+// (WithContacts): one left unresolved includes nothing, excludes nothing. A
 // scope with no source gives a filter with no clause, which matches
 // nothing.
 func Filter(s ports.KnowledgeScope, indexed []ports.KnowledgeSource) *ports.KnowledgeFilter {
@@ -68,9 +70,13 @@ func clauses(src ports.KnowledgeScopeSource) []ports.KnowledgeClause {
 	for _, r := range src.Exclude {
 		exclude[r.Dimension] = append(exclude[r.Dimension], r.Value)
 	}
-	if src.Kind == ports.KnowledgeEmail {
+	switch src.Kind {
+	case ports.KnowledgeEmail:
 		// INBOX in any case is the chunks' INBOX (Folder).
 		include[ports.RuleFolder], exclude[ports.RuleFolder] = folders(include[ports.RuleFolder]), folders(exclude[ports.RuleFolder])
+	case ports.KnowledgeContact:
+		// The groups of a contact are the folders of its chunks.
+		include[ports.RuleFolder], exclude[ports.RuleFolder] = include[ports.RuleGroup], exclude[ports.RuleGroup]
 	}
 	if v := include[ports.RuleFolder]; len(v) > 0 {
 		c.Meta = append(c.Meta, ports.KnowledgeMatch{Field: ports.KnowledgeFieldFolder, Values: v})
@@ -98,6 +104,9 @@ func clauses(src ports.KnowledgeScopeSource) []ports.KnowledgeClause {
 		}
 	}
 	if len(out) == 0 {
+		if src.Kind == ports.KnowledgeEmail && includesSenders(include) {
+			return nil // its senders are only contacts with no address: nothing matches
+		}
 		out = append(out, c)
 	}
 	return out

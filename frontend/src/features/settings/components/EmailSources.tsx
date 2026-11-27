@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
-import { removeEmailSource, type EmailSource, type KnowledgeScopeView, type KnowledgeView } from '../api/knowledge'
+import { CONTACT_UNRESOLVED, removeEmailSource, type EmailSource, type KnowledgeScopeView, type KnowledgeView } from '../api/knowledge'
 import { attachmentModules, emailDestinations } from '../model/emailSource'
 import { useDocuments } from '../model/useDocuments'
 import { EmailSourceDialog } from './EmailSourceDialog'
@@ -13,20 +13,51 @@ const TOOLKIT = 'kleia_toolkit'
 
 /**
  * The progress of an account in the pass, with the attachments it skipped
- * (E24-6), or its failure (E24-3).
+ * (E24-6), or its failure (E24-3); then the rules of its sources naming a
+ * contact or a group that no longer resolve (E28-6).
  */
-function AccountState({
+export function AccountState({
   view,
   account,
+  kind = 'email',
   onReconnect,
 }: {
   view: KnowledgeView
   account: string
+  kind?: string
+  onReconnect: ((account: string) => void) | undefined
+}) {
+  const unresolved = (view.progress.failures ?? []).filter(
+    (f) => f.kind === kind && f.account === account && f.code === CONTACT_UNRESOLVED,
+  )
+  return (
+    <>
+      <Progress view={view} account={account} kind={kind} onReconnect={onReconnect} />
+      {unresolved.length > 0 && (
+        <p className="text-[12px] text-primary">
+          <ErrorMessage error={{ code: CONTACT_UNRESOLVED, params: { account, count: String(unresolved.length) } }} />
+        </p>
+      )}
+    </>
+  )
+}
+
+function Progress({
+  view,
+  account,
+  kind,
+  onReconnect,
+}: {
+  view: KnowledgeView
+  account: string
+  kind: string
   onReconnect: ((account: string) => void) | undefined
 }) {
   const { t, i18n } = useTranslation()
   const number = (n: number) => new Intl.NumberFormat(i18n.language).format(n)
-  const failure = (view.progress.failures ?? []).find((f) => f.kind === 'email' && f.account === account)
+  const failure = (view.progress.failures ?? []).find(
+    (f) => f.kind === kind && f.account === account && f.code !== CONTACT_UNRESOLVED,
+  )
   if (failure !== undefined) {
     return (
       <div className="flex items-center gap-2 text-[12px] text-primary">
@@ -45,9 +76,18 @@ function AccountState({
       </div>
     )
   }
-  const progress = (view.progress.accounts ?? []).find((p) => p.kind === 'email' && p.account === account)
+  const progress = (view.progress.accounts ?? []).find((p) => p.kind === kind && p.account === account)
   if (progress === undefined) {
     return null
+  }
+  if (kind === 'contact') {
+    return (
+      <span className="text-[12px] text-muted-foreground">
+        {progress.total > 0
+          ? t('settings.knowledge.contacts.progress', { done: number(progress.done), total: number(progress.total) })
+          : t('settings.knowledge.contacts.done', { count: progress.done, formatted: number(progress.done) })}
+      </span>
+    )
   }
   const skipped = progress.skipped ?? 0
   return (

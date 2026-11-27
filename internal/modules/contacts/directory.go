@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/errcode"
 )
 
@@ -354,8 +355,8 @@ func (x *Directory) read(ctx context.Context, acc Account, q Query, groups bool)
 	return ans
 }
 
-// Addresses are the email addresses of the contact ref names, normalized
-// (NormalizeAddress), each once, in the contact's order: what a scope rule
+// Addresses are the valid email addresses of the contact ref names,
+// normalized (NormalizeAddress), each once, in the contact's order: what a scope rule
 // naming a contact stands for (ADR 0081, § Indexing and scope rules).
 func (x *Directory) Addresses(ctx context.Context, ref string) ([]string, error) {
 	l, err := x.Get(ctx, ref)
@@ -384,9 +385,12 @@ func (x *Directory) GroupAddresses(ctx context.Context, ref string) (addresses [
 	return out, listing.Truncated, nil
 }
 
+// addressesOf appends to out the addresses of c not in it yet, normalized:
+// only valid addresses with a local part (scope.ContactAddress), so that a
+// card's "@gmail.com" never stands for a whole domain.
 func addressesOf(out []string, c Contact) []string {
 	for _, e := range c.Emails {
-		if a := NormalizeAddress(e.Address); a != "" && !slices.Contains(out, a) {
+		if a := NormalizeAddress(e.Address); scope.ContactAddress(a) && !slices.Contains(out, a) {
 			out = append(out, a)
 		}
 	}

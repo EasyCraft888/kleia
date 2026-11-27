@@ -27,14 +27,16 @@ type EmailMeta struct {
 // includes folders), its sender is one of the included addresses or
 // domains (when it includes senders), it is dated on or after the earliest
 // since, in UTC; and none of its folders nor its sender is excluded.
-// Exclusion wins over inclusion. A since keeps no mail with no date.
+// Exclusion wins over inclusion. A since keeps no mail with no date. The
+// rules naming a contact or a group are resolved before (WithContacts):
+// one left unresolved keeps no mail from it, excludes nothing.
 func KeepsEmail(src ports.KnowledgeScopeSource, m EmailMeta) bool {
 	sender := strings.ToLower(strings.TrimSpace(m.Sender))
 	in := values(src.Include)
 	ex := values(src.Exclude)
 	switch {
 	case len(in[ports.RuleFolder]) > 0 && !anyIn(m.Folders, in[ports.RuleFolder]),
-		len(in[ports.RuleSender]) > 0 && !senderIn(sender, in[ports.RuleSender]),
+		includesSenders(in) && !senderIn(sender, in[ports.RuleSender]),
 		anyIn(m.Folders, ex[ports.RuleFolder]),
 		senderIn(sender, ex[ports.RuleSender]):
 		return false

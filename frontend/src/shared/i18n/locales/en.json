@@ -248,7 +248,8 @@
       "invalid_attachment_size": "The size limit of email attachments must be a positive whole number of MiB.",
       "unknown_attachment_type": "“{{type}}” is not a format Kleia indexes: give the extensions of the email attachments to index, such as pdf or docx.",
       "unknown_account": "The email account “{{account}}” is not configured: an email source needs an account of the settings.",
-      "source_not_found": "This source of “{{ref}}” has changed meanwhile: open it again."
+      "source_not_found": "This source of “{{ref}}” has changed meanwhile: open it again.",
+      "contact_unresolved": "A contact or a group named by a rule of “{{account}}” no longer exists, or its contacts are off: that rule keeps no email."
     },
     "skills": {
       "not_found": "The skill “{{name}}” no longer exists.",
@@ -322,7 +323,8 @@
       "tls_required": "The CardDAV server of “{{account}}” must be reached over HTTPS: give an address that starts with https://.",
       "path_not_allowed": "The .vcf file or folder of “{{account}}” is not in an allowed folder. Allow its folder in Settings › Allowed folders, or choose another path.",
       "no_account": "No contacts are turned on. Turn them on in Settings › Contacts.",
-      "account_required": "Several contacts accounts can be written: say which one the contact goes to."
+      "account_required": "Several contacts accounts can be written: say which one the contact goes to.",
+      "truncated": "“{{account}}” holds more contacts than Kleia reads at once: only part of them is searched."
     },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",
@@ -1371,7 +1373,43 @@
         "edit": "Edit the emails of {{account}}",
         "remove": "Remove the emails of {{account}}",
         "preset_one": "Last month",
-        "preset_other": "Last {{count}} months"
+        "preset_other": "Last {{count}} months",
+        "contactsInclude": "Contacts and groups to include",
+        "contactsExclude": "Contacts and groups to exclude",
+        "contactsHint": "A contact stands for all of its addresses, a group for those of all its contacts: read again at every indexing pass.",
+        "contactSearch": "Find a contact or a group…",
+        "contactPick": "{{name}} · {{addresses}}",
+        "contactGroupPick": "Group {{name}} · {{account}}",
+        "contactNoAddress": "no address",
+        "contactGone": "Contact or group not found",
+        "contactLoading": "Reading the contact…",
+        "contactUnreadable": "Contact or group (its account can’t be read right now)",
+        "contactRemove": "Remove {{name}}"
+      },
+      "contacts": {
+        "title": "Indexed contacts",
+        "add": "Add contacts",
+        "dialogTitle": "Add contacts",
+        "editTitle": "Edit the contacts of “{{account}}”",
+        "description": "Kleia indexes the contacts of this account: names, organization, emails, phones, addresses and notes. A contact deleted or moved out of the groups is forgotten at the next pass.",
+        "account": "Account",
+        "noAccount": "No contacts account: turn on the contacts of an account in Settings › Contacts.",
+        "loadingGroups": "Reading the groups…",
+        "include": "Groups to include",
+        "exclude": "Groups to leave out",
+        "groupsHint": "None checked to include: every contact.",
+        "everyContact": "Every contact",
+        "without": "without {{groups}}",
+        "save": "Save",
+        "cancel": "Cancel",
+        "leavesTitle": "Send your contacts off this computer?",
+        "leaves": "The content of your indexed contacts is sent to {{host}}.",
+        "confirm": "Send and index",
+        "progress": "{{done}} / {{total}} contacts",
+        "done_one": "{{formatted}} contact",
+        "done_other": "{{formatted}} contacts",
+        "edit": "Edit the contacts of {{account}}",
+        "remove": "Remove the contacts of {{account}}"
       }
     },
     "transcription": {

@@ -96,7 +96,9 @@ type KnowledgeMeta struct {
 	// an event).
 	Account string
 	// Folders are its folders: the mail folders or labels of an email
-	// (several for a Gmail message, ADR 0068), a calendar, a notes folder.
+	// (several for a Gmail message, ADR 0068), a calendar, a notes folder,
+	// the groups of a contact (their references, ADR 0081: a group rule
+	// filters on this field).
 	Folders []string
 	// Sender is the address of an email's sender, lowercase.
 	Sender string

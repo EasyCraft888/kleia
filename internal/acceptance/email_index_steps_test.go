@@ -26,6 +26,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/modules/builtin"
+	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/email"
 	imapadapter "github.com/easycraft/kleia/internal/modules/email/imap"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
@@ -64,6 +65,15 @@ type emailIndexWorld struct {
 	scopes []ports.KnowledgeScope
 	// bodies are the bodies the scenario wrote, by subject.
 	bodies map[string]string
+
+	// people are the contacts of the scenario (E28-6), nil for none: a
+	// feed of the indexer, and the resolver of the email rules naming a
+	// contact or a group.
+	people *peopleWorld
+	// ignored are the taint sources the user's settings ignore; searched
+	// is the last search's result, as the security core marked it.
+	ignored  []ports.TaintSource
+	searched command.Result
 }
 
 // mailAccount is an IMAP account of the scenario and its user on the fake
@@ -725,12 +735,17 @@ func (w *emailIndexWorld) pass(ctx context.Context) error {
 		w.index = idx
 	}
 	if w.ix == nil {
+		feeds := []ports.KnowledgeFeed{email.NewFeed(w.emailDeps())}
+		if w.people != nil {
+			feeds = append(feeds, contacts.NewFeed(w.people.deps()))
+		}
 		w.ix = knowledge.New(knowledge.Deps{
 			Index:    w.index,
 			Embedder: func() (ports.Embedder, error) { return w.embedder, nil },
 			Sources:  func() []scope.FileSource { return scope.FileSources(w.knowledge()) },
 			Scopes:   func() []ports.KnowledgeScope { return w.knowledge().Scopes },
-			Feeds:    []ports.KnowledgeFeed{email.NewFeed(w.emailDeps())},
+			Feeds:    feeds,
+			Contacts: w.people.rules(),
 			Code:     embedder.Code,
 		})
 	}
@@ -748,6 +763,9 @@ func (w *emailIndexWorld) search(ctx context.Context, q string) ([]knowledge.Res
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}
+	if p, err = p.WithContamination(ports.ContaminationSettings{Ignored: w.ignored}); err != nil {
+		return nil, fmt.Errorf("contamination: %w", err)
+	}
 	core, err := command.NewCore(command.Deps{
 		Policy: p, Approver: &commandtest.Approver{Log: &commandtest.Log{}},
 		Journal: &commandtest.Journal{Log: &commandtest.Log{}}, Timeout: agentToolTimeout,
@@ -759,6 +777,7 @@ func (w *emailIndexWorld) search(ctx context.Context, q string) ([]knowledge.Res
 		Index:    w.index,
 		Embedder: func() (ports.Embedder, error) { return w.embedder, nil },
 		Scope:    func(context.Context) (ports.KnowledgeScope, error) { return scope.Active(w.knowledge()), nil },
+		Contacts: w.people.rules(),
 	}))
 	if err != nil {
 		return nil, fmt.Errorf("wrap: %w", err)
@@ -777,6 +796,7 @@ func (w *emailIndexWorld) search(ctx context.Context, q string) ([]knowledge.Res
 	if res.Status != command.StatusSuccess {
 		return nil, fmt.Errorf("knowledge.search: status %s (%s)", res.Status, res.Note)
 	}
+	w.searched = res
 	if len(res.Output.Data) == 0 {
 		return nil, nil // "No passage matches"
 	}

@@ -24,6 +24,9 @@ type listing struct {
 	// otherwise the items are counted by account.
 	own      bool
 	accounts map[string]int // the index of each account in Progress.Accounts
+	// unresolved are the email rules naming a contact or a group that did
+	// not resolve in the pass (ADR 0081).
+	unresolved []Unresolved
 }
 
 // list lists what the sources of f's kind keep, and forgets what the index
@@ -46,11 +49,23 @@ func (ix *Indexer) list(ctx context.Context, f ports.KnowledgeFeed, indexed []po
 			held = append(held, s)
 		}
 	}
+	var unresolved []Unresolved
+	if kind == ports.KnowledgeEmail {
+		// The rules naming a contact or a group, resolved again at every
+		// pass, are sender rules for the feed (ADR 0081).
+		var err error
+		if sources, unresolved, err = ix.deps.Contacts.Refresh(ctx, sources); err != nil {
+			return listing{}, fmt.Errorf("knowledge: resolve the contacts of the email rules: %w", err)
+		}
+	}
 	got, err := f.List(ctx, sources, held)
 	if err != nil {
 		return listing{}, fmt.Errorf("knowledge: list the %s sources: %w", kind, err)
 	}
-	l := listing{feed: f, KnowledgeListing: got, wanted: make(map[string]string, len(got.Items)), indexed: map[string]string{}}
+	l := listing{
+		feed: f, KnowledgeListing: got, wanted: make(map[string]string, len(got.Items)), indexed: map[string]string{},
+		unresolved: unresolved,
+	}
 	for _, it := range got.Items {
 		l.wanted[it.Ref] = fingerprint(it)
 	}
@@ -87,6 +102,12 @@ func (ix *Indexer) feed(ctx context.Context, docs *documentPass, f ports.Knowled
 	}
 	for _, fl := range l.Failures {
 		p.Failures = append(p.Failures, Failure{Kind: f.Kind(), Account: fl.Account, Code: failureCode(fl.Err)})
+	}
+	for _, u := range l.unresolved {
+		p.Failures = append(p.Failures, Failure{
+			Kind: f.Kind(), Account: u.Account, Code: errcode.KnowledgeContactUnresolved,
+			Rule: u.Rule.Value, Dimension: u.Rule.Dimension,
+		})
 	}
 	l.accounts = map[string]int{}
 	for _, it := range l.Items {

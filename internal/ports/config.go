@@ -449,6 +449,15 @@ const (
 	RuleSender = "sender"
 	// RuleSince is a date, YYYY-MM-DD: the content dated that day or later.
 	RuleSince = "since"
+	// RuleGroup is a group of a contact source, by its reference
+	// ("<account>[.<stamp>]:<group id>", ADR 0081).
+	RuleGroup = "group"
+	// RuleContact is a contact, by its reference, on an email source: it
+	// stands for every address of the contact, as sender rules (ADR 0081).
+	RuleContact = "contact"
+	// RuleContactGroup is a group of contacts, by its reference, on an
+	// email source: every address of every contact of the group.
+	RuleContactGroup = "contact_group"
 )
 
 // cloneScopes returns a deep copy of the scopes.

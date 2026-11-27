@@ -188,9 +188,9 @@ nouveau …** pour le reprendre.
   qu'aucun autre périmètre ne contient.
 
 Des fichiers, des dossiers, vos notes, vos conversations passées, votre
-mémoire et des [e-mails](#indexer-des-e-mails) peuvent être ajoutés
-aujourd’hui ; les contacts et les événements viendront avec leurs propres
-modules.
+mémoire, des [e-mails](#indexer-des-e-mails) et des
+[contacts](#indexer-des-contacts) peuvent être ajoutés aujourd’hui ; les
+événements viendront avec leur propre module.
 
 **L'assistante ne modifie jamais un périmètre.** Elle ne voit pas vos
 périmètres, pas même leurs noms : Kleia lui transmet le périmètre par
@@ -231,6 +231,25 @@ sur **Ajouter des e-mails** dans le périmètre. Dans la fenêtre :
   **Les 12 derniers mois** écrivent la date correspondante, qui reste
   ensuite fixe. **Tout le courrier**, ou un champ vide, garde toutes les
   dates.
+- **Contacts et groupes à inclure** et **Contacts et groupes à exclure**
+  (quand les contacts d'un compte sont activés, voir
+  [Contacts](#indexer-des-contacts)) : tapez au moins deux lettres d'un nom,
+  d'une adresse ou d'un nom de groupe, et choisissez le contact ou le groupe dans la liste. Un contact
+  vaut toutes ses adresses, un groupe les adresses de tous ses contacts,
+  comme si vous les aviez tapées comme expéditeurs ; ils s'ajoutent aux
+  expéditeurs ci-dessus. Kleia les relit à chaque passe d'indexation : un
+  contact qui gagne une adresse élargit la règle à la passe suivante. Un
+  contact ou un groupe qui n'existe plus, ou dont les contacts ont été
+  désactivés, ne garde aucun courrier quand il est inclus et n'exclut rien
+  quand il est exclu ; la source le signale (« Un contact ou un groupe
+  nommé par une règle de « work » n’existe plus, ou ses contacts sont
+  désactivés : cette règle ne garde aucun e-mail. »), et la fenêtre
+  l'affiche comme **Contact ou groupe introuvable** : retirez-le, ou
+  choisissez-en un autre. Pendant que la fenêtre lit les noms, une règle
+  affiche **Lecture du contact…** ; quand son compte est illisible pour
+  l'instant (hors ligne, une connexion à renouveler), elle affiche
+  **Contact ou groupe (son compte est illisible pour l’instant)** : la
+  règle existe toujours, gardez-la.
 
 Cliquez sur **Enregistrer** : l'indexation démarre aussitôt. La source
 affiche le compte, ses dossiers et sa date ; son crayon rouvre la même
@@ -303,6 +322,37 @@ la source l'affiche à côté de sa progression (« 1 240 / 8 300 e-mails ·
 dans [Non indexés](#non-indexes). Une pièce jointe ignorée est retentée
 quand vous changez les modules, les consentements ou ces limites, ou après
 un redémarrage.
+
+## Indexer des contacts
+
+Un périmètre peut aussi contenir les contacts d'un compte de contacts (un
+compte Gmail ou Outlook dont les contacts sont activés dans **Réglages ›
+Contacts**, les contacts d'une app de cet ordinateur, un serveur CardDAV ou
+un fichier ou dossier `.vcf`, voir [CardDAV et .vcf](carddav-vcf.md)) : cliquez sur
+**Ajouter des contacts** dans le périmètre. Dans la fenêtre, choisissez le
+**Compte**, puis, si vous le souhaitez, des **Groupes à inclure** (aucun
+coché : tous les contacts) et des **Groupes à laisser de côté**. Cliquez
+sur **Enregistrer** : l'indexation démarre aussitôt.
+
+Chaque contact est indexé comme un passage : ses noms, son organisation,
+son poste, ses e-mails, ses téléphones, ses adresses postales et ses notes
+(ni son anniversaire ni ses pages web). La source affiche le compte et les
+groupes qu'elle garde, et la progression de son compte (« 120 / 340
+contacts ») ; son crayon change les groupes, sa corbeille la retire. À
+chaque passe, Kleia relit les contacts du compte : un nouveau contact est
+indexé, un contact modifié est indexé à nouveau, et celui que vous
+supprimez, ou sortez des groupes, est oublié. Quand le compte est
+injoignable, ce qui en était indexé reste trouvable jusqu'à la passe
+suivante qui l'atteint.
+
+Un passage de contact trouvé par une recherche est un contenu tiers : il
+contamine la conversation au titre de la source **Contacts** de
+[Réglages › Contamination](external-content.md), même si vous avez choisi
+que la recherche sémantique elle-même ne le fasse plus. Ce qui quitte cet
+ordinateur est demandé comme pour les e-mails : avec un moteur de
+recherche ou un stockage sur un autre ordinateur, enregistrer une source
+de contacts nomme où vont les contacts (« Le contenu de vos contacts
+indexés est envoyé à openai. »).
 
 ## Suivre l'indexation
 

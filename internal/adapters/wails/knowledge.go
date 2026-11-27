@@ -17,6 +17,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
@@ -55,6 +56,11 @@ type KnowledgeDeps struct {
 	// Folders lists the folders of an email account, its failures coded
 	// (email.Feed.Folders); nil when there is no email module (tests).
 	Folders func(ctx context.Context, account string) ([]string, error)
+	// Contacts reads the contacts accounts, their groups and their
+	// contacts, for the contact sources and the email rules naming a
+	// contact or a group (ADR 0081); nil when there is no contacts module
+	// (tests).
+	Contacts *contacts.Directory
 }
 
 // KnowledgeService is the "Semantic search" section of the settings: the
@@ -113,13 +119,17 @@ type KnowledgeProviderView struct {
 
 // KnowledgeScopeView is a named scope (ADR 0064) and its sources: files
 // and folders, then the kinds with no reference (the notes, the
-// conversations, the memory), and its email sources (ADR 0068).
+// conversations, the memory), its email sources (ADR 0068) and its
+// contact sources (ADR 0081).
 type KnowledgeScopeView struct {
 	ID      string                     `json:"id"`
 	Name    string                     `json:"name"`
 	Default bool                       `json:"default"`
 	Sources []KnowledgeSourceView      `json:"sources"`
 	Emails  []KnowledgeEmailSourceView `json:"emails"`
+	// Contacts are its contact sources (ADR 0081): the contacts of an
+	// account, with their group rules, in the shape of an email source.
+	Contacts []KnowledgeEmailSourceView `json:"contacts"`
 }
 
 // KnowledgeView is the section.
@@ -155,7 +165,7 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 	for _, sc := range settings.Knowledge.Scopes {
 		v.Scopes = append(v.Scopes, KnowledgeScopeView{
 			ID: sc.ID, Name: sc.Name, Default: sc.ID == settings.Knowledge.DefaultScope, Sources: sourceViews(sc, indexed),
-			Emails: emailViews(sc),
+			Emails: emailViews(sc), Contacts: accountSourceViews(sc, ports.KnowledgeContact),
 		})
 	}
 	for _, p := range settings.Providers {
@@ -236,7 +246,9 @@ func (s *KnowledgeService) CreateScope(name string) (KnowledgeScopeView, error) 
 	if err := s.save(settings); err != nil {
 		return KnowledgeScopeView{}, err
 	}
-	return KnowledgeScopeView{ID: sc.ID, Name: sc.Name, Sources: []KnowledgeSourceView{}, Emails: []KnowledgeEmailSourceView{}}, nil
+	return KnowledgeScopeView{ID: sc.ID, Name: sc.Name, Sources: []KnowledgeSourceView{}, Emails: []KnowledgeEmailSourceView{},
+		Contacts: []KnowledgeEmailSourceView{},
+	}, nil
 }
 
 // RenameScope renames the scope id; its sources do not change.
@@ -301,15 +313,7 @@ func (s *KnowledgeService) AddScopeKind(id, kind string) error {
 // otherwise), with its rules. The same source twice is added once
 // (scope.SameSource: no rules and an empty list of rules are the same).
 func (s *KnowledgeService) AddEmailSource(id string, src ports.KnowledgeScopeSource) error {
-	if src.Kind != ports.KnowledgeEmail {
-		return fail(errcode.New(errcode.KnowledgeInvalidSourceRef, "kind", src.Kind, "ref", src.Ref))
-	}
-	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
-		if !slices.ContainsFunc(sc.Sources, func(o ports.KnowledgeScopeSource) bool { return scope.SameSource(o, src) }) {
-			sc.Sources = append(sc.Sources, src)
-		}
-		return nil
-	})
+	return s.addSource(ports.KnowledgeEmail, id, src)
 }
 
 // RemoveScopeKind removes a kind with no reference from the scope id; the

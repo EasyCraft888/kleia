@@ -340,6 +340,57 @@ func TestIgnoredSourceDoesNotContaminate(t *testing.T) {
 	}
 }
 
+func TestResultSourcesRaiseTheContamination(t *testing.T) {
+	e := newEnv(t, command.Deps{}, "*", "auto")
+	run := func(ignored ...ports.TaintSource) command.Result {
+		p, err := e.core.Policy().WithContamination(ports.ContaminationSettings{Ignored: ignored})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.core.SetPolicy(p)
+		h := e.handler("knowledge.search", command.ReadOnly, command.Untrusted)
+		h.Source = ports.SourceKnowledge
+		h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+			return command.Output{Text: "a contact", Sources: []ports.TaintSource{ports.SourceContacts}}, nil
+		}
+		return execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
+	}
+	if res := run(ports.SourceKnowledge); !res.Contaminates {
+		t.Error("a contact passage does not contaminate once the knowledge source is ignored")
+	}
+	if res := run(ports.SourceKnowledge, ports.SourceContacts); res.Contaminates {
+		t.Error("every source ignored still contaminates")
+	}
+}
+
+func TestResultSourcesMarkATrustedResult(t *testing.T) {
+	e := newEnv(t, command.Deps{}, "*", "auto")
+	run := func(settings ports.ContaminationSettings, sources ...ports.TaintSource) command.Result {
+		p, err := e.core.Policy().WithContamination(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.core.SetPolicy(p)
+		h := e.handler("knowledge.search", command.ReadOnly, command.Trusted)
+		h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+			return command.Output{Text: "a passage", Sources: sources}, nil
+		}
+		return execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
+	}
+	if res := run(ports.ContaminationSettings{}); res.Untrusted || res.Contaminates {
+		t.Errorf("a trusted result without sources is marked: %+v", res)
+	}
+	if res := run(ports.ContaminationSettings{}, ports.SourceContacts); !res.Untrusted || !res.Contaminates {
+		t.Errorf("a trusted result bringing contacts is not marked: untrusted %v, contaminates %v", res.Untrusted, res.Contaminates)
+	}
+	if res := run(ports.ContaminationSettings{Ignored: []ports.TaintSource{ports.SourceContacts}}, ports.SourceContacts); !res.Untrusted || res.Contaminates {
+		t.Errorf("ignored contacts: untrusted %v, contaminates %v, want true, false", res.Untrusted, res.Contaminates)
+	}
+	if res := run(ports.ContaminationSettings{Exceptions: []string{"knowledge.*"}}, ports.SourceContacts); !res.Untrusted || res.Contaminates {
+		t.Errorf("a tool trusted by an exception: untrusted %v, contaminates %v, want true, false", res.Untrusted, res.Contaminates)
+	}
+}
+
 func TestTimeout(t *testing.T) {
 	e := newEnv(t, command.Deps{Timeout: 50 * time.Millisecond}, "*", "auto")
 	h := e.handler("slow.run", command.ReadOnly, command.Trusted)

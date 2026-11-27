@@ -390,6 +390,33 @@ set. `Directory.Addresses` and `Directory.GroupAddresses` turn a contact or
 a group reference into its email addresses, for the scope rules that name
 one.
 
+Contacts reach the semantic search as `contact` sources (E28-6, ADR 0081 §
+Indexing and scope rules). `contacts.Feed` is a `ports.KnowledgeFeed`
+wired among the indexer's feeds in `cmd/assistant`: each pass lists every
+contact of each account a contact source names (one `Directory` read, at
+most `contacts.MaxRead`), keeps those its `group` rules keep
+(`scope.KeepsContact`, on the group references), and hands one item per
+contact, its text `contacts.IndexText` (names, organization, job title,
+emails, phones, addresses, notes), its metadata the account and its group
+references (in `KnowledgeMeta.Folders`, which a `group` rule filters on at
+search time), and a fingerprint of that text and those groups: list and
+diff, no cursor, as for the mail. A search that returns a contact passage
+raises `command.Output.Sources` with `contacts`, so the result taints the
+conversation unless the user ignores both `knowledge` and `contacts`. The
+email rules on `contact` and `contact_group` are resolved by
+`knowledge.ContactRules` over a `knowledge.ContactResolver`, which
+`cmd/assistant` implements over `contacts.Directory` (the knowledge module
+never imports the contacts module): the indexer resolves them again at
+the start of every email listing (`Refresh`) and hands the email feed
+sources whose rules are plain `sender` rules (`scope.WithContacts`); the
+search applies what the last pass resolved (`Scope`). A rule that does
+not resolve stands for a sender no mail has when included, for nothing
+when excluded, and the pass reports it as a `knowledge.Failure` with
+`knowledge.contact_unresolved`. The settings read the contacts accounts,
+groups and contacts through `wails.KnowledgeService` (`ContactAccounts`,
+`ContactGroups`, `ContactLookup`, `ContactLabels`), over the same
+directory.
+
 See [Agent loop](../design/specifications.md#agent-loop)
 and [ADR 0005 – Command model](../adr/0005-command-model.md).
 

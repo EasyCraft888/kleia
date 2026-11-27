@@ -80,7 +80,21 @@ func (s *KnowledgeService) EmailFolders(ctx context.Context, account string) ([]
 // old is knowledge.source_not_found; next is checked as AddEmailSource
 // checks a new one.
 func (s *KnowledgeService) ReplaceEmailSource(id string, old, next ports.KnowledgeScopeSource) error {
-	if old.Kind != ports.KnowledgeEmail || next.Kind != ports.KnowledgeEmail {
+	return s.replaceSource(ports.KnowledgeEmail, id, old, next)
+}
+
+// RemoveEmailSource removes the email source src from the scope id
+// (knowledge.source_not_found when the scope has none such); the next
+// pass, which the save starts at once, forgets its mail unless another
+// source keeps it.
+func (s *KnowledgeService) RemoveEmailSource(id string, src ports.KnowledgeScopeSource) error {
+	return s.removeSource(ports.KnowledgeEmail, id, src)
+}
+
+// replaceSource replaces the source old of the kind in the scope id with
+// next, in place (knowledge.source_not_found when the scope has no old).
+func (s *KnowledgeService) replaceSource(kind, id string, old, next ports.KnowledgeScopeSource) error {
+	if old.Kind != kind || next.Kind != kind {
 		return fail(errcode.New(errcode.KnowledgeInvalidSourceRef, "kind", next.Kind, "ref", next.Ref))
 	}
 	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
@@ -99,14 +113,12 @@ func (s *KnowledgeService) ReplaceEmailSource(id string, old, next ports.Knowled
 	})
 }
 
-// RemoveEmailSource removes the email source src from the scope id
-// (knowledge.source_not_found when the scope has none such); the next
-// pass, which the save starts at once, forgets its mail unless another
-// source keeps it.
-func (s *KnowledgeService) RemoveEmailSource(id string, src ports.KnowledgeScopeSource) error {
+// removeSource removes the source src of the kind from the scope id
+// (knowledge.source_not_found when the scope has none such).
+func (s *KnowledgeService) removeSource(kind, id string, src ports.KnowledgeScopeSource) error {
 	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
 		i := slices.IndexFunc(sc.Sources, func(o ports.KnowledgeScopeSource) bool {
-			return src.Kind == ports.KnowledgeEmail && scope.SameSource(o, src)
+			return src.Kind == kind && scope.SameSource(o, src)
 		})
 		if i < 0 {
 			return errcode.New(errcode.KnowledgeSourceNotFound, "kind", src.Kind, "ref", src.Ref)
@@ -116,11 +128,31 @@ func (s *KnowledgeService) RemoveEmailSource(id string, src ports.KnowledgeScope
 	})
 }
 
+// addSource adds the source src of the kind to the scope id, once
+// (scope.SameSource).
+func (s *KnowledgeService) addSource(kind, id string, src ports.KnowledgeScopeSource) error {
+	if src.Kind != kind {
+		return fail(errcode.New(errcode.KnowledgeInvalidSourceRef, "kind", src.Kind, "ref", src.Ref))
+	}
+	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
+		if !slices.ContainsFunc(sc.Sources, func(o ports.KnowledgeScopeSource) bool { return scope.SameSource(o, src) }) {
+			sc.Sources = append(sc.Sources, src)
+		}
+		return nil
+	})
+}
+
 // emailViews are the email sources of a scope.
 func emailViews(sc ports.KnowledgeScope) []KnowledgeEmailSourceView {
+	return accountSourceViews(sc, ports.KnowledgeEmail)
+}
+
+// accountSourceViews are the sources of a kind whose reference is an
+// account (email, contact) of a scope.
+func accountSourceViews(sc ports.KnowledgeScope, kind string) []KnowledgeEmailSourceView {
 	out := []KnowledgeEmailSourceView{}
 	for _, src := range sc.Sources {
-		if src.Kind == ports.KnowledgeEmail {
+		if src.Kind == kind {
 			out = append(out, KnowledgeEmailSourceView{Account: src.Ref, Include: ruleViews(src.Include), Exclude: ruleViews(src.Exclude)})
 		}
 	}

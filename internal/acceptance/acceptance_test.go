@@ -72,6 +72,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initCalendar(sc)
 	initCalendarTools(sc)
 	initContactsTools(sc)
+	initContactsScope(sc)
 	initCalendarApps(sc)
 	initContactsApps(sc)
 	initWebSearch(sc)

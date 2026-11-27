@@ -25,6 +25,7 @@ type memBook struct {
 	err      error
 	groupErr error
 	block    chan struct{} // Get waits on it when set
+	capped   bool          // List read MaxRead contacts
 	created  []contacts.Draft
 	updated  []contacts.Patch
 }
@@ -40,7 +41,7 @@ func (m *memBook) List(_ context.Context, q contacts.Query) (contacts.Page, erro
 	if m.err != nil {
 		return contacts.Page{}, m.err
 	}
-	return contacts.Select(m.people, q, false), nil
+	return contacts.Select(m.people, q, m.capped), nil
 }
 
 func (m *memBook) Get(_ context.Context, id contacts.ContactID) (contacts.Contact, error) {
@@ -491,7 +492,8 @@ func TestTheLookupIsBounded(t *testing.T) {
 
 func TestDirectoryResolvesAddresses(t *testing.T) {
 	b := work()
-	b.people[0].Emails = append(b.people[0].Emails, contacts.Email{Address: " zoe@example.test "}, contacts.Email{Address: "z2@example.test"})
+	b.people[0].Emails = append(b.people[0].Emails, contacts.Email{Address: " zoe@example.test "}, contacts.Email{Address: "@gmail.com"},
+		contacts.Email{Address: "not an address"}, contacts.Email{Address: "z2@example.test"})
 	b.people = append(b.people, contacts.Contact{ID: "c3", DisplayName: "Yann", Emails: []contacts.Email{{Address: "yann@example.test"}}, Groups: []string{"g1"}})
 	x := contacts.NewDirectory(deps(map[string]*memBook{"work": b}))
 	got, err := x.Addresses(context.Background(), "work."+stamp+":c1")

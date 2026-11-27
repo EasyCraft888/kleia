@@ -15,6 +15,7 @@ import (
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/scope"
+	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
@@ -33,6 +34,9 @@ type knowledgeEngine struct {
 	secrets ports.Secrets // the providers' and the store's keys
 	// settings are the current settings: the active scope of a search.
 	settings func() ports.Settings
+	// contacts resolves the email rules naming a contact or a group, for
+	// the indexer and the search (ADR 0081).
+	contacts *knowledge.ContactRules
 
 	mu   sync.Mutex
 	last knowledgeInputs         // what the last pass was started from
@@ -82,6 +86,7 @@ func (k *knowledgeEngine) rememberDocuments(s ports.Settings) bool {
 
 // knowledgeInputs is what a pass depends on in the settings: the sources,
 // the email sources and the email accounts they read (ADR 0068), the
+// contact sources and the contacts accounts (ADR 0081), the
 // embedder, the provider the embedder runs on (its address, the Kleia
 // toolkit's URL for the toolkit), how many times that provider's key was
 // written to the keychain (a new key keeps the same reference in the
@@ -94,6 +99,8 @@ type knowledgeInputs struct {
 	memory        bool
 	mail          []ports.KnowledgeScopeSource
 	accounts      ports.ModuleConfig
+	people        []ports.KnowledgeScopeSource
+	peopleAccts   ports.ModuleConfig
 	embedder      ports.KnowledgeEmbedder
 	provider      *ports.ProviderConfig
 	key           int
@@ -104,6 +111,7 @@ func (in knowledgeInputs) equal(o knowledgeInputs) bool {
 	// The consent date is not an input: the same choice embeds the same.
 	return reflect.DeepEqual(in.sources, o.sources) && in.notes == o.notes && in.conversations == o.conversations &&
 		in.memory == o.memory && reflect.DeepEqual(in.mail, o.mail) && reflect.DeepEqual(in.accounts, o.accounts) &&
+		reflect.DeepEqual(in.people, o.people) && reflect.DeepEqual(in.peopleAccts, o.peopleAccts) &&
 		in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
 		in.embedder.Dimensions == o.embedder.Dimensions && in.key == o.key &&
 		reflect.DeepEqual(in.provider, o.provider) && in.store == o.store
@@ -115,13 +123,16 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 		sources: scope.FileSources(s.Knowledge), notes: scope.Includes(s.Knowledge, ports.KnowledgeNote),
 		conversations: scope.Includes(s.Knowledge, ports.KnowledgeConversation),
 		memory:        scope.Includes(s.Knowledge, ports.KnowledgeMemory),
-		accounts:      s.Modules[email.ID],
-		embedder:      s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store),
+		accounts:      s.Modules[email.ID], peopleAccts: s.Modules[contacts.ID],
+		embedder: s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store),
 	}
 	for _, sc := range s.Knowledge.Scopes {
 		for _, src := range sc.Sources {
-			if src.Kind == ports.KnowledgeEmail {
+			switch src.Kind {
+			case ports.KnowledgeEmail:
 				in.mail = append(in.mail, src)
+			case ports.KnowledgeContact:
+				in.people = append(in.people, src)
 			}
 		}
 	}
@@ -217,10 +228,12 @@ func (k *knowledgeEngine) written(ref ports.SecretRef) {
 // interval.
 // The documents of the indexed folders are read by documents, the router
 // of document analysis (ADR 0066), within the limits of the settings.
-// feeds are the sources of other modules: the mail (ADR 0068).
+// feeds are the sources of other modules: the mail (ADR 0068), the
+// contacts (ADR 0081); people resolves the email rules naming a contact or
+// a group.
 func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
 	notes ports.NoteStore, conversations ports.ConversationStore, memories ports.MemoryStore, documents ports.TextExtractor,
-	emit func(string, any), feeds ...ports.KnowledgeFeed,
+	emit func(string, any), people *knowledge.ContactRules, feeds ...ports.KnowledgeFeed,
 ) (*knowledgeEngine, error) {
 	local, err := sqlite.OpenKnowledge(ctx, dirs.Knowledge, nil)
 	if err != nil {
@@ -237,6 +250,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		Sources:   func() []scope.FileSource { return scope.FileSources(settings().Knowledge) },
 		Scopes:    func() []ports.KnowledgeScope { return settings().Knowledge.Scopes },
 		Feeds:     feeds,
+		Contacts:  people,
 		Protected: dirs.Protected(),
 		Code:      knowledgeCode,
 		Changed:   func(p knowledge.Progress) { emit(wails.KnowledgeProgressEvent, p) },
@@ -254,7 +268,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 	})
 	engine := &knowledgeEngine{
 		local: local, index: index, client: qdrantClient(), indexer: indexer, current: current, secrets: secrets,
-		settings: settings,
+		settings: settings, contacts: people,
 	}
 	engine.remember(settings())
 	engine.rememberDocuments(settings())
@@ -263,10 +277,10 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 
 // service is the "Semantic search" section of the settings; keychain is
 // where the store's key is written, folders lists an email account's
-// folders.
+// folders, people reads the contacts accounts, groups and contacts.
 func (k *knowledgeEngine) service(
 	store wails.SettingsStore, keychain wails.SecretStore, pick func() ([]string, error),
-	folders func(ctx context.Context, account string) ([]string, error),
+	folders func(ctx context.Context, account string) ([]string, error), people *contacts.Directory,
 ) *wails.KnowledgeService {
 	return wails.NewKnowledgeService(wails.KnowledgeDeps{
 		Store:    store,
@@ -281,6 +295,7 @@ func (k *knowledgeEngine) service(
 		Secrets:    keychain,
 		CheckStore: k.checkStore,
 		Folders:    folders,
+		Contacts:   people,
 	})
 }
 
@@ -308,7 +323,8 @@ func (k *knowledgeEngine) memories(store ports.MemoryStore) ports.MemoryStore {
 func (k *knowledgeEngine) search(conversations ports.ConversationSettingsStore) command.Handler {
 	return knowledge.NewSearch(knowledge.SearchDeps{
 		Index: k.index, Embedder: k.current,
-		Scope: knowledge.ConversationScope(func() ports.KnowledgeSettings { return k.settings().Knowledge }, conversations),
+		Scope:    knowledge.ConversationScope(func() ports.KnowledgeSettings { return k.settings().Knowledge }, conversations),
+		Contacts: k.contacts,
 	})
 }
 

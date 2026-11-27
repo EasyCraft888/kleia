@@ -27,7 +27,14 @@ describe('monthsBefore', () => {
     expect(monthsBefore(new Date(2026, 1, 15), 3)).toBe('2025-11-15')
   })
   it('starts a new draft 12 months ago', () => {
-    expect(newDraft(today)).toEqual({ account: '', folders: [], include: '', exclude: '', since: '2025-11-26' })
+    expect(newDraft(today)).toEqual({
+      account: '',
+      folders: [],
+      include: '',
+      exclude: '',
+      since: '2025-11-26',
+      people: { include: [], exclude: [] },
+    })
   })
 })
 
@@ -45,7 +52,14 @@ describe('a draft and its source', () => {
     expect(senders(' a@b.c, @d.e\nf@g.h; ')).toEqual(['a@b.c', '@d.e', 'f@g.h'])
   })
   it('saves exactly the rules chosen, and reads them back', () => {
-    const draft = { account: 'work', folders: ['INBOX'], include: 'boss@work.example', exclude: '@news.example', since: '2026-05-26' }
+    const draft = {
+      account: 'work',
+      folders: ['INBOX'],
+      include: 'boss@work.example',
+      exclude: '@news.example',
+      since: '2026-05-26',
+      people: { include: [], exclude: [] },
+    }
     const source = sourceOf(draft)
     expect(source).toEqual({
       account: 'work',
@@ -60,6 +74,16 @@ describe('a draft and its source', () => {
     expect(sourceOf(draftOf(source))).toEqual(source)
     expect(sourceOf({ ...draft, since: '', include: '', exclude: '' }).include).toEqual([{ dimension: 'folder', value: 'INBOX' }])
     expect(draftOf({ account: 'work', include: [], exclude: [] }).since).toBe('')
+  })
+  it('saves the contacts and groups named, and reads them back', () => {
+    const source = {
+      account: 'work',
+      include: [{ dimension: 'contact', value: 'people.s:ana' }],
+      exclude: [{ dimension: 'contact_group', value: 'people.s:family' }],
+    }
+    const draft = draftOf(source)
+    expect(draft.people).toEqual({ include: source.include, exclude: source.exclude })
+    expect(sourceOf(draft)).toEqual(source)
   })
   it('keeps the rules the dialog does not show, and the since values while the date is unchanged', () => {
     const source = {
@@ -91,7 +115,7 @@ describe('a draft and its source', () => {
     expect(sourceOf({ ...draft, since: '' }).include.filter((r) => r.dimension === 'since')).toEqual([])
   })
   it('lists the senders the backend would refuse', () => {
-    expect(invalidSenders({ account: 'w', folders: [], include: 'ok@a.b, bad@', exclude: 'worse' , since: '' })).toEqual(['bad@', 'worse'])
+    expect(invalidSenders({ account: 'w', folders: [], include: 'ok@a.b, bad@', exclude: 'worse' , since: '', people: { include: [], exclude: [] } })).toEqual(['bad@', 'worse'])
   })
 })
 
@@ -150,7 +174,7 @@ describe('where the emails go', () => {
     expect(hasEmailSources(view({}))).toBe(false)
     expect(hasEmailSources(view({ scopes: null }))).toBe(false)
     expect(
-      hasEmailSources(view({ scopes: [{ id: 'd', name: 'D', default: true, sources: [], emails: [{ account: 'w', include: [], exclude: [] }] }] })),
+      hasEmailSources(view({ scopes: [{ id: 'd', name: 'D', default: true, sources: [], emails: [{ account: 'w', include: [], exclude: [] }], contacts: [] }] })),
     ).toBe(true)
   })
 })
