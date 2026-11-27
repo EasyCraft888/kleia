@@ -53,6 +53,11 @@ var (
 	ErrAppUnavailable = errors.New("calendar: the calendar app is not available")
 	// ErrAppAccountMissing: the calendar app no longer holds the account.
 	ErrAppAccountMissing = errors.New("calendar: the calendar app no longer holds the account")
+	// ErrTLSRequired: a CalDAV URL, or a redirection, that is not HTTPS.
+	ErrTLSRequired = errors.New("calendar: the server must be reached over HTTPS")
+	// ErrPathNotAllowed: an .ics path outside the allowed folders, or in a
+	// protected zone.
+	ErrPathNotAllowed = errors.New("calendar: the path is not in an allowed folder")
 )
 
 // Errors of the use cases and the tools (E29-5).
@@ -113,6 +118,8 @@ func ErrorCode(account string, err error) *errcode.Error {
 		{ErrAutomationDenied, errcode.CalendarAutomationDenied, true},
 		{ErrAppUnavailable, errcode.CalendarAppUnavailable, true},
 		{ErrAppAccountMissing, errcode.CalendarAppAccountMissing, true},
+		{ErrTLSRequired, errcode.CalendarTLSRequired, true},
+		{ErrPathNotAllowed, errcode.CalendarPathNotAllowed, true},
 	} {
 		if !errors.Is(err, m.err) {
 			continue

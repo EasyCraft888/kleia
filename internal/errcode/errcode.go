@@ -591,6 +591,12 @@ const (
 	// CalendarAppAccountMissing: the calendar app no longer holds the
 	// account behind {account}.
 	CalendarAppAccountMissing Code = "calendar.app_account_missing"
+	// CalendarTLSRequired: the CalDAV server of {account} is not reached
+	// over HTTPS (ADR 0080).
+	CalendarTLSRequired Code = "calendar.tls_required"
+	// CalendarPathNotAllowed: the .ics file or folder of {account} is
+	// outside the allowed folders, or in a protected zone.
+	CalendarPathNotAllowed Code = "calendar.path_not_allowed"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -717,6 +723,7 @@ func Catalogue() []Code {
 		CalendarEventNotFound, CalendarEventChanged, CalendarReadOnly,
 		CalendarNoAccount,
 		CalendarAutomationDenied, CalendarAppUnavailable, CalendarAppAccountMissing,
+		CalendarTLSRequired, CalendarPathNotAllowed,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,

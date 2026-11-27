@@ -56,7 +56,7 @@ func TestAccountsDecodeTheOAuthKinds(t *testing.T) {
 	if a := accs[1]; a.OAuth.ClientID != "app" || a.OAuth.Tenant != "contoso.test" {
 		t.Errorf("microsoft %+v", a.OAuth)
 	}
-	if _, err := calendar.DecodeAccount("x", "", "caldav", nil); !errors.Is(err, calendar.ErrInvalidAccount) {
+	if _, err := calendar.DecodeAccount("x", "", "webcal", nil); !errors.Is(err, calendar.ErrInvalidAccount) {
 		t.Errorf("unknown kind: %v", err)
 	}
 	if _, err := calendar.DecodeAccount("x", "", calendar.KindGoogle, json.RawMessage(`[`)); !errors.Is(err, calendar.ErrInvalidAccount) {

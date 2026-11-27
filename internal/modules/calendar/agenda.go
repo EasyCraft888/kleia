@@ -232,13 +232,7 @@ func (a *Agenda) open(acc Account) (Calendar, error) {
 
 // editor opens the writing side of an account: a kind without one is
 // read-only.
-func (a *Agenda) editor(acc Account) (Editor, error) {
-	open := a.d.OpenEditor[acc.Kind]
-	if open == nil {
-		return nil, fmt.Errorf("%w: the kind %s", ErrReadOnly, acc.Kind)
-	}
-	return open(acc)
-}
+func (a *Agenda) editor(acc Account) (Editor, error) { return a.d.Editor(acc) }
 
 // writable tells whether the kind of acc has a writing side, without
 // opening it: what a write checks before its approval.

@@ -54,6 +54,7 @@ type calendarWorld struct {
 	err    error                       // what turning the calendar on or off was refused with
 	views  []wails.CalendarAccountView // Settings › Calendar as last opened
 	events []calendar.Event            // the events Kleia listed
+	dav    davState                    // CalDAV and .ics (E29-4)
 }
 
 // calendarSeam wires the calendar module as cmd/assistant's calendarDeps
@@ -142,7 +143,7 @@ func (w *calendarWorld) start() error {
 		return fmt.Errorf("load config.yaml: %w", err)
 	}
 	w.tokens = oauth.NewCache()
-	w.deps = w.calendarSeam()
+	w.deps = w.withDAV(w.calendarSeam())
 	w.settings = wails.NewSettingsService(w.store, w.keychain, nil, calendarCatalog{w})
 	w.service = wails.NewCalendarService(w.settings, w.deps.Connected)
 	return nil
@@ -243,7 +244,11 @@ func initCalendar(sc *godog.ScenarioContext) {
 		w = &calendarWorld{dir: dir, keychain: &accountKeychain{values: map[ports.SecretRef]string{}}}
 		return ctx, err
 	})
+	initCalendarDAV(sc, func() *calendarWorld { return w })
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		if w.dav.server != nil {
+			w.dav.server.Close()
+		}
 		w.fake.close()
 		_ = os.RemoveAll(w.dir)
 		return ctx, nil

@@ -234,6 +234,7 @@ func run() error {
 	mail := mailDeps(config.Current, secrets, tokens, desktop.OpenURL)
 	// The calendar module's factories, its accounts its own (ADR 0080).
 	cal := calendarDeps(config.Current, secrets, tokens, desktop.OpenURL)
+	cal = withCalDAVAndICS(cal, config.Current, secrets, dirs.Protected())
 	// One feed of the mail, for the indexer and for the folders the
 	// settings offer.
 	mailFeed := email.NewFeed(mail)
@@ -477,7 +478,10 @@ func run() error {
 	// model, priced and recorded with no conversation (E39-4).
 	settingsService := wails.WithTools(wails.WithTargetKinds(wails.WithFolderPicker(wails.WithAgentDrafter(wails.WithUserAgents(wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
 		Catalog: modules,
-		testers: map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
+		testers: map[string]module.AccountTester{
+			email.ID: email.NewAccountTester(mail), calendar.ID: calendar.NewAccountTester(cal),
+		},
+		checkers: map[string]module.AccountChecker{calendar.ID: calendar.NewAccountChecker(cal)},
 		connectors: map[string]module.AccountConnector{
 			email.ID: email.NewAccountConnector(mail), calendar.ID: calendar.NewAccountConnector(cal),
 		},
@@ -790,6 +794,7 @@ type catalogue struct {
 	*builtin.Catalog
 	testers    map[string]module.AccountTester
 	connectors map[string]module.AccountConnector
+	checkers   map[string]module.AccountChecker
 	available  map[string]func(kind string) bool
 	programs   ports.BinaryLocator
 }
@@ -810,6 +815,14 @@ func (c catalogue) Tester(moduleID string) module.AccountTester {
 
 func (c catalogue) Connector(moduleID string) module.AccountConnector {
 	return c.connectors[moduleID]
+}
+
+// Checker checks a module's accounts when the settings save them.
+func (c catalogue) Checker(moduleID string) module.AccountChecker {
+	if checker, ok := c.checkers[moduleID]; ok {
+		return checker
+	}
+	return nil
 }
 
 // KindAvailable is whether a kind of the module can be used on this

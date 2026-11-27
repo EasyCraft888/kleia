@@ -231,6 +231,15 @@ type AccountConnector interface {
 	ConnectAccount(ctx context.Context, accountID, kind string, config json.RawMessage, secrets ports.Secrets) ([]Identity, error)
 }
 
+// AccountChecker checks an account as typed when the settings save it,
+// after its schema and before anything is written: what a schema cannot
+// say (an https URL, a path in the allowed folders). It stores nothing and
+// reaches no server; a refusal is the module's error code. config holds no
+// secret.
+type AccountChecker interface {
+	CheckAccount(ctx context.Context, accountID, kind string, config json.RawMessage) error
+}
+
 // Presentation hints of an account kind's connect step (ADR 0028).
 const (
 	WidgetConnect = "connect" // the field the connection fills in, where the step is placed

@@ -79,6 +79,22 @@ type ConnectorCatalog interface {
 	Connector(moduleID string) module.AccountConnector
 }
 
+// CheckerCatalog is a ModuleCatalog whose modules may check their
+// accounts when they are saved.
+type CheckerCatalog interface {
+	// Checker checks the module's accounts at save; nil when they have no
+	// check.
+	Checker(moduleID string) module.AccountChecker
+}
+
+func (s *SettingsService) checker(moduleID string) module.AccountChecker {
+	c, ok := s.modules.(CheckerCatalog)
+	if !ok {
+		return nil
+	}
+	return c.Checker(moduleID)
+}
+
 func (s *SettingsService) manifests() []module.Manifest {
 	if s.modules == nil {
 		return nil

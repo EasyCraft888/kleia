@@ -371,6 +371,7 @@ var reasons = []error{
 	ErrNoAccount, ErrInvalidAccount, ErrScopeMissing, ErrAuthFailed, ErrUnreachable, ErrTLS,
 	ErrEventNotFound, ErrEventChanged, ErrReadOnly, ErrInvalidEvent,
 	ErrAutomationDenied, ErrAppUnavailable, ErrAppAccountMissing,
+	ErrTLSRequired, ErrPathNotAllowed,
 	context.DeadlineExceeded, context.Canceled,
 }
 

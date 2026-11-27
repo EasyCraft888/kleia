@@ -294,7 +294,9 @@
       "no_account": "Aucun agenda n’est activé. Activez-en un dans Réglages › Agenda.",
       "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app d’agenda de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Calendrier sous Kleia. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
       "app_unavailable": "L’app d’agenda de « {{account}} » n’est pas disponible sur cet ordinateur.",
-      "app_account_missing": "L’app d’agenda ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
+      "app_account_missing": "L’app d’agenda ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
+      "tls_required": "Le serveur CalDAV de « {{account}} » doit être joint en HTTPS : donnez une adresse qui commence par https://.",
+      "path_not_allowed": "Le fichier ou le dossier .ics de « {{account}} » n’est pas dans un dossier autorisé. Autorisez son dossier dans Réglages › Dossiers autorisés, ou choisissez un autre chemin."
     },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",
@@ -1673,6 +1675,37 @@
               "address": "Rempli à la connexion à Outlook : l’adresse du compte Outlook choisi."
             }
           }
+        },
+        "caldav": {
+          "label": "Serveur CalDAV",
+          "connect": "Se connecter au serveur",
+          "connected": "Agenda par défaut : {{address}}",
+          "signInAgain": "Se reconnecter",
+          "pick": "Agenda par défaut",
+          "fields": {
+            "url": "Adresse du serveur",
+            "username": "Identifiant",
+            "password": "Mot de passe",
+            "calendar": "Agenda par défaut",
+            "help": {
+              "url": "L’adresse https:// du serveur CalDAV (Fastmail, iCloud, Nextcloud…) : l’adresse du serveur suffit, Kleia trouve les agendas.",
+              "calendar": "Choisi à la connexion : là où un nouvel événement est créé quand aucun agenda n’est précisé."
+            }
+          }
+        },
+        "ics": {
+          "label": "Fichier iCalendar (.ics)",
+          "fields": {
+            "path": "Fichier ou dossier",
+            "help": {
+              "path": "Un fichier .ics, ou un dossier dont les fichiers .ics sont lus (pas ses sous-dossiers), dans un dossier autorisé. Lecture seule : Kleia le relit à chaque fois."
+            }
+          }
+        }
+      },
+      "accounts": {
+        "checks": {
+          "read": "Agendas"
         }
       }
     }

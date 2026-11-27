@@ -294,7 +294,9 @@
       "no_account": "No calendar is turned on. Turn one on in Settings › Calendar.",
       "automation_denied": "Kleia was not allowed to control the calendar app of “{{account}}”. On a Mac, allow it again in System Settings › Privacy & Security › Automation: turn on Calendar under Kleia. With classic Outlook, choose Allow in Outlook’s warning when Kleia tries again.",
       "app_unavailable": "The calendar app of “{{account}}” is not available on this computer.",
-      "app_account_missing": "The calendar app no longer holds the account behind “{{account}}”. Connect it again from its settings."
+      "app_account_missing": "The calendar app no longer holds the account behind “{{account}}”. Connect it again from its settings.",
+      "tls_required": "The CalDAV server of “{{account}}” must be reached over HTTPS: give an address that starts with https://.",
+      "path_not_allowed": "The .ics file or folder of “{{account}}” is not in an allowed folder. Allow its folder in Settings › Allowed folders, or choose another path."
     },
     "transcription": {
       "unavailable": "The transcription isn’t available right now.",
@@ -1673,6 +1675,37 @@
               "address": "Filled in when you connect to Outlook: the address of the Outlook account you pick."
             }
           }
+        },
+        "caldav": {
+          "label": "CalDAV server",
+          "connect": "Connect to the server",
+          "connected": "Default calendar: {{address}}",
+          "signInAgain": "Connect again",
+          "pick": "Default calendar",
+          "fields": {
+            "url": "Server address",
+            "username": "Username",
+            "password": "Password",
+            "calendar": "Default calendar",
+            "help": {
+              "url": "The https:// address of the CalDAV server (Fastmail, iCloud, Nextcloud…): the server's address is enough, Kleia finds the calendars.",
+              "calendar": "Chosen when you connect: where a new event is created when none is named."
+            }
+          }
+        },
+        "ics": {
+          "label": "iCalendar file (.ics)",
+          "fields": {
+            "path": "File or folder",
+            "help": {
+              "path": "An .ics file, or a folder whose .ics files are read (not its subfolders), in an allowed folder. Read only: Kleia reads it again each time."
+            }
+          }
+        }
+      },
+      "accounts": {
+        "checks": {
+          "read": "Calendars"
         }
       }
     }

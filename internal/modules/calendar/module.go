@@ -69,11 +69,12 @@ const microsoftUISchema = `{
 // Kinds are the account kinds of the module: their schema and the hints
 // of their form. A new source adds its own here.
 var kinds = map[string]struct{ schema, ui string }{
-	KindGoogle:    {googleSchema, googleUISchema},
-	KindMicrosoft: {microsoftSchema, microsoftUISchema},
-
+	KindGoogle:         {googleSchema, googleUISchema},
+	KindMicrosoft:      {microsoftSchema, microsoftUISchema},
 	KindAppleCalendar:  {appleCalendarSchema, appleCalendarUISchema},
 	KindOutlookClassic: {outlookClassicSchema, outlookClassicUISchema},
+	KindCalDAV:         {calDAVSchema, calDAVUISchema},
+	KindICS:            {icsSchema, ""},
 }
 
 // oauthKinds are the kinds turned on from a connected email account.

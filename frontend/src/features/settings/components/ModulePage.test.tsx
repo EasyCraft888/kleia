@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import en from '@/shared/i18n/locales/en.json'
 import { renderInLocale } from '@/shared/i18n/testing'
@@ -50,5 +51,39 @@ describe('ModulePage of a module whose kinds are added elsewhere (E29-2)', () =>
   it('offers a new account when a kind is available', () => {
     page({ id: 'calendar', accountKinds: { google: kind, ics: { ...kind, available: true } } })
     expect(screen.getByRole('button', { name: en.settings.accounts.add })).toBeInTheDocument()
+  })
+})
+
+describe('ModulePage of the calendar module with the kinds a user adds (E29-4)', () => {
+  const caldav = {
+    schema: {
+      type: 'object',
+      required: ['url', 'username', 'calendar'],
+      properties: {
+        url: { type: 'string', format: 'uri' },
+        username: { type: 'string' },
+        password: { type: 'string', format: 'password' },
+        calendar: { type: 'string' },
+      },
+    },
+    uiSchema: { 'ui:order': ['url', 'username', 'password', 'calendar'], calendar: { 'ui:widget': 'connect' } },
+    available: true,
+  }
+
+  it('adds a CalDAV account from the generated form, its default calendar chosen by the connect step', async () => {
+    page({
+      id: 'calendar',
+      accountKinds: {
+        google: { schema: { type: 'object', properties: {} }, available: false },
+        caldav,
+        ics: { schema: { type: 'object', required: ['path'], properties: { path: { type: 'string' } } }, available: true },
+      },
+    })
+    await userEvent.click(screen.getByRole('button', { name: en.settings.accounts.add }))
+    const dialog = screen.getByRole('dialog')
+    const kinds = en.modules.calendar.kinds
+    expect(within(dialog).getAllByText(kinds.caldav.label).length).toBeGreaterThan(0)
+    expect(within(dialog).getByLabelText(new RegExp(kinds.caldav.fields.url))).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: kinds.caldav.connect })).toBeInTheDocument()
   })
 })

@@ -81,6 +81,10 @@ type Deps struct {
 	// neither itself.
 	Now  func() time.Time
 	Zone func() *time.Location
+	// Check checks an account as typed, when the settings save it, by
+	// kind: a kind absent has no check. It reaches no server (an https
+	// URL, a path in the allowed folders).
+	Check map[string]func(ctx context.Context, r ConnectRequest) error
 }
 
 // KindAvailable is the availability of the kinds of d: whether the

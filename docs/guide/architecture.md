@@ -287,6 +287,14 @@ and an account removed from the app are `calendar.automation_denied` and
 `calendar.app_account_missing`; `calapptest` fakes both apps for the
 tests.
 
+The kinds a user adds by hand are `caldav` (`calendar/caldav`, on
+go-webdav: HTTPS only, RFC 6764 discovery, writes with If-Match) and `ics`
+(`calendar/ics`: a file or a folder, read-only, checked by `fsguard`
+against the allowed folders at save and on every read, read again on every
+call). The settings check an account at save through
+`module.AccountChecker` (`calendar.Deps.Check`), before anything is
+written.
+
 The calendar tools (`calendar.Tools`: `calendar.list`, `calendar.search`,
 `calendar.read`, `calendar.create`, `calendar.update`, `calendar.delete`)
 and the agenda panel read through one use case, `calendar.Agenda`: it
