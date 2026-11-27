@@ -44,6 +44,8 @@ func TestNewAgentEvent(t *testing.T) {
 			`{"conversation":"c","kind":"subagent_step","step":{"callId":"d1","name":"minutes","tool":"notes.read"}}`},
 		{agent.SubAgentStep{CallID: "d1", Name: "minutes"},
 			`{"conversation":"c","kind":"subagent_step","step":{"callId":"d1","name":"minutes"}}`},
+		{agent.ApprovalRequested{Request: ports.ApprovalRequest{ID: "a2", Tool: "bash.run"}, Explaining: true}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a2","tool":"bash.run","explaining":true}}`},
+		{agent.ApprovalExplained{ID: "a1", Summary: "Lists the files."}, `{"conversation":"c","kind":"approval_explained","approval":{"id":"a1","summary":"Lists the files."}}`},
 		{agent.ApprovalResolved{ID: "a1", Verdict: ports.VerdictRejected}, `{"conversation":"c","kind":"approval_resolved","approval":{"id":"a1","verdict":"rejected"}}`},
 		{agent.ToolCallFinished{CallID: "1", Name: "files.read", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Duration: 1500 * time.Millisecond, Result: "content"},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"1","name":"files.read","status":"success","decision":"auto","durationMs":1500,"result":"content"}}`},

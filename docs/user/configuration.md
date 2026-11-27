@@ -368,7 +368,8 @@ permissions change; every change is saved to the file and applies at once,
 except a loosened permission, which applies to new conversations only (see
 [Conversation settings](conversation.md#permissions)).
 
-- **General**: the interface language (system, English, French), and
+- **General**: the interface language (system, English, French), the
+  summary of the commands to confirm, and
   **Open the setup wizard** (see [Setup wizard](setup-wizard.md)).
 - **Providers and models**: the default model, and one card per provider
   (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama). An API key is saved to the
@@ -418,6 +419,17 @@ system; to choose another one, set it in the file:
 
 ```yaml
 language: fr   # or en; remove the line to follow the system
+```
+
+## Summary of the commands to confirm
+
+Before you approve a script, a model sums up what it does (see
+[Validating actions](validation.md#the-summary-of-a-script)). The summary is
+on by default. To turn it off, use the switch in **Settings › General**, or
+set it in the file:
+
+```yaml
+explain_commands: false   # remove the line to turn it back on
 ```
 
 ## Attachment limits

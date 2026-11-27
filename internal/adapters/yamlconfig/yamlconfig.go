@@ -356,6 +356,7 @@ type file struct {
 	Budget            *budgetFile           `yaml:"budget,omitempty"`
 	Pricing           []priceFile           `yaml:"pricing,omitempty"`
 	Language          string                `yaml:"language,omitempty"`
+	ExplainCommands   *bool                 `yaml:"explain_commands,omitempty"`
 	MCP               *mcpFile              `yaml:"mcp,omitempty"`
 	Attachments       *attachmentsFile      `yaml:"attachments,omitempty"`
 	Knowledge         *knowledgeFile        `yaml:"knowledge,omitempty"`
@@ -562,6 +563,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	out.Incognito = f.Incognito.incognito()
 	out.Contamination = f.Contamination.settings(add)
 	out.SubAgents = f.SubAgents.settings(add)
+	out.ExplainCommands = f.ExplainCommands
 	switch f.Language {
 	case "", "en", "fr":
 		out.Language = f.Language

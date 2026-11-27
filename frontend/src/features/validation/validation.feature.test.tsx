@@ -625,4 +625,59 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       expect(screen.getByText(sourceText('validation.command.network')).nextElementSibling).toHaveTextContent(network)
     })
   })
+
+  const pendingScript = (script: string, over: Partial<PendingApproval> = {}) => {
+    show([
+      approval({
+        tool: 'bash.run',
+        view: 'command',
+        args: { script },
+        chain: ['agent:agent'],
+        scopes: ['once'],
+        details: { command: script, folder: '/Users/me/work', sandbox: 'sandbox-exec', network: 'off' },
+        ...over,
+      }),
+    ])
+  }
+  const summaryRegion = () => screen.getByRole('region', { name: sourceText('validation.command.summary') })
+
+  Scenario("a model's summary of the script is shown above it, with a warning", ({ Given, Then, And }) => {
+    Given('a pending script {string} summarized as {string}', (_ctx, script: string, summary: string) => {
+      pendingScript(script, { summary })
+    })
+    Then('the summary reads {string}', (_ctx, summary: string) => {
+      expect(within(summaryRegion()).getByText(summary)).toBeInTheDocument()
+    })
+    And('the summary warns that a model wrote it and that the script below is what runs', () => {
+      expect(within(summaryRegion()).getByText(sourceText('validation.command.summaryDisclaimer'))).toBeInTheDocument()
+    })
+    And('the command line reads {string}', (_ctx, command: string) => {
+      const section = screen.getByRole('region', { name: sourceText('validation.command.title') })
+      expect(within(section).getByText(command)).toBeInTheDocument()
+    })
+  })
+
+  Scenario('while the summary is being written, the dialog says so and can be answered', ({ Given, Then, And }) => {
+    Given('a pending script {string} whose summary is being written', (_ctx, script: string) => {
+      pendingScript(script, { explaining: true })
+    })
+    Then('the summary says it is being written', () => {
+      expect(within(summaryRegion()).getByRole('status')).toHaveTextContent(sourceText('validation.command.summaryLoading'))
+    })
+    And('{string} is enabled', (_ctx, name: string) => {
+      expect(screen.getByRole('button', { name })).toBeEnabled()
+    })
+  })
+
+  Scenario('without a summary, the script is shown alone', ({ Given, Then }) => {
+    Given(
+      'a pending script {string} sandboxed by {string} with the network {string}',
+      (_ctx, script: string) => {
+        pendingScript(script)
+      },
+    )
+    Then('no summary is shown', () => {
+      expect(screen.queryByRole('region', { name: sourceText('validation.command.summary') })).toBeNull()
+    })
+  })
 })

@@ -619,6 +619,9 @@
         "create": "Créer le fichier {{path}}",
         "move": "Déplacer {{from}} vers {{to}}",
         "write": "Écrire le fichier {{path}}"
+      },
+      "bash": {
+        "run": "Exécuter un script"
       }
     },
     "agent": "Assistant",
@@ -682,7 +685,10 @@
         "on": "Autorisé",
         "off": "Coupé"
       },
-      "noSandbox": "Aucun : le script s’exécute avec tous vos droits"
+      "noSandbox": "Aucun : le script s’exécute avec tous vos droits",
+      "summary": "En bref",
+      "summaryLoading": "Résumé du script en cours…",
+      "summaryDisclaimer": "Écrit par un modèle, il peut se tromper : c’est le script ci-dessous qui s’exécute."
     }
   },
   "notifications": {
@@ -752,7 +758,9 @@
       "language": "Langue de l'interface",
       "system": "Langue du système",
       "en": "English",
-      "fr": "Français"
+      "fr": "Français",
+      "explainCommands": "Résumer les commandes à confirmer",
+      "explainCommandsHint": "Avant que vous approuviez un script, un modèle résume en une ou deux phrases ce qu’il fait. Un modèle local est utilisé en priorité ; sinon le modèle par défaut, à son coût habituel."
     },
     "providers": {
       "keychain": "Les clés sont stockées dans le trousseau du système, jamais dans la configuration.",

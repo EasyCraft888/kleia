@@ -43,6 +43,8 @@ func (r *recorder) kinds() []string {
 			out = append(out, "call:"+e.Call.Name)
 		case agent.ApprovalRequested:
 			out = append(out, "approval:"+e.Request.Tool)
+		case agent.ApprovalExplained:
+			out = append(out, "explained:"+e.Summary)
 		case agent.ApprovalResolved:
 			out = append(out, "resolved:"+string(e.Verdict))
 		case agent.ToolCallFinished:

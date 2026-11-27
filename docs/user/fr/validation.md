@@ -103,6 +103,19 @@ la fenêtre les présente l'une après l'autre (« 1 sur 2 en attente »). Tant 
 vous ne répondez pas, rien ne s'exécute ; si vous arrêtez l'assistante,
 l'action est refusée.
 
+### Le résumé d'un script
+
+Quand l'action est un script ou une commande, la fenêtre l'affiche en entier,
+tel qu'il s'exécutera. Pendant que vous le lisez, un modèle en écrit un résumé
+en une ou deux phrases, dans la langue de l'interface : « En bref : supprime
+tous les fichiers de plus de 1 Go dans Téléchargements. » Kleia utilise un
+modèle local si vous en avez un, sinon votre modèle par défaut, à son coût
+habituel. Le résumé ne fait que vous aider à décider. Un modèle l'a écrit,
+il peut donc se tromper, et c'est le script affiché en dessous qui
+s'exécute. Si aucun résumé ne peut être écrit, le script s'affiche seul. Vous
+pouvez désactiver le résumé dans **Réglages › Général** (voir
+[Configuration](configuration.md#resume-des-commandes-a-confirmer)).
+
 ### Modifier un brouillon d'email
 
 Le brouillon indique l'adresse depuis laquelle l'email part : elle ne peut pas

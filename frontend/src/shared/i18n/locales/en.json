@@ -619,6 +619,9 @@
         "create": "Create the file {{path}}",
         "move": "Move {{from}} to {{to}}",
         "write": "Write the file {{path}}"
+      },
+      "bash": {
+        "run": "Run a script"
       }
     },
     "agent": "Assistant",
@@ -682,7 +685,10 @@
         "on": "Allowed",
         "off": "Cut off"
       },
-      "noSandbox": "None: the script runs with all your rights"
+      "noSandbox": "None: the script runs with all your rights",
+      "summary": "In short",
+      "summaryLoading": "Summarizing the script…",
+      "summaryDisclaimer": "Written by a model, it may be wrong: what runs is the script below."
     }
   },
   "notifications": {
@@ -752,7 +758,9 @@
       "language": "Interface language",
       "system": "System language",
       "en": "English",
-      "fr": "Français"
+      "fr": "Français",
+      "explainCommands": "Summarize the commands to confirm",
+      "explainCommandsHint": "Before you approve a script, a model sums up in one or two sentences what it does. A local model is used first; otherwise the default model, at its usual cost."
     },
     "providers": {
       "keychain": "Keys are stored in the system keychain, never in the configuration.",

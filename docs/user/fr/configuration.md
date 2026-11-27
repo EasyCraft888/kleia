@@ -393,7 +393,8 @@ immédiatement, sauf une permission assouplie, qui ne vaut que pour les
 nouvelles conversations (voir
 [Réglages de la conversation](conversation.md#permissions)).
 
-- **Général** : la langue de l'interface (système, anglais, français), et
+- **Général** : la langue de l'interface (système, anglais, français), le
+  résumé des commandes à confirmer, et
   **Ouvrir l'assistant de configuration** (voir
   [Assistant de configuration](setup-wizard.md)).
 - **Fournisseurs et modèles** : le modèle par défaut, et une carte par
@@ -451,6 +452,17 @@ système ; pour en choisir une autre, indiquez-la dans le fichier :
 
 ```yaml
 language: fr   # ou en ; supprimez la ligne pour suivre le système
+```
+
+## Résumé des commandes à confirmer
+
+Avant que vous approuviez un script, un modèle résume ce qu'il fait (voir
+[Valider les actions](validation.md#le-resume-d-un-script)). Le résumé est
+activé par défaut. Pour le désactiver, utilisez l'interrupteur de
+**Réglages › Général**, ou indiquez-le dans le fichier :
+
+```yaml
+explain_commands: false   # supprimez la ligne pour le réactiver
 ```
 
 ## Limites des pièces jointes

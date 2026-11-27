@@ -37,6 +37,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/cost"
+	"github.com/easycraft/kleia/internal/domain/explain"
 	"github.com/easycraft/kleia/internal/domain/history"
 	"github.com/easycraft/kleia/internal/domain/incognito"
 	"github.com/easycraft/kleia/internal/domain/policy"
@@ -253,13 +254,17 @@ func run() error {
 	if err := attachments.Sweep(ctx, time.Now(), attachment.SweepGrace); err != nil {
 		log.Printf("attachments sweep: %v", err)
 	}
+	preferences := wails.NewPreferencesService(config)
+	// A model summarizes the command of a confirmation while the user reads
+	// it (ADR 0070); the switch is in Settings › General.
+	explainer := explain.New(models, tracker, func() bool { return config.Current().ExplainsCommands() }, preferences.ShownLanguage)
 	core, err := command.NewCore(command.Deps{
 		Incognito: incog,
 		Policy:    rules,
 		// Each conversation's own rules, which can only restrict the user's
 		// (ADR 0069): the core reads them itself, on each call.
 		Permissions: convs.Permissions(),
-		Approver:    agent.NewHub(desktop.AgentSink()).Approver(approvals),
+		Approver:    agent.NewHub(desktop.AgentSink()).Explaining(explainer).Approver(approvals),
 		Journal:     journal,
 	})
 	if err != nil {
@@ -444,7 +449,7 @@ func run() error {
 	// user's rules offer, outside any conversation.
 	offeredTools := func() []ports.ToolSpec { return tools.Tools(ctx, "") }
 	desktop.Bind(wails.Services{
-		Preferences: wails.NewPreferencesService(config),
+		Preferences: preferences,
 		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
 			func(ctx context.Context, id ports.ConversationID) error {
 				// A running request would save the conversation again.

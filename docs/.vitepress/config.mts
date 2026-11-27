@@ -157,6 +157,7 @@ export default withMermaid(
               { text: '0067 – EPUB through the toolkit', link: '/adr/0067-epub-through-the-toolkit' },
               { text: '0068 – Email indexing', link: '/adr/0068-email-indexing' },
               { text: '0069 – Conversation settings and policy resolution', link: '/adr/0069-conversation-settings-and-policy-resolution' },
+              { text: '0070 – Summary of the commands to confirm', link: '/adr/0070-summary-of-commands-to-confirm' },
             ],
           },
         ],

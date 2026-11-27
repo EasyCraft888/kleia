@@ -38,6 +38,7 @@ const backend = vi.hoisted(() => {
       },
       SaveFolders: record('folders'),
       SaveNotifications: record('notifications'),
+      SaveExplainCommands: record('explainCommands'),
       SaveBudget: record('budget'),
       SaveSubAgents: (view: { maxParallel: number }) => {
         if (state.refuseSubAgents !== 0 && view.maxParallel === state.refuseSubAgents) {
@@ -68,7 +69,11 @@ const backend = vi.hoisted(() => {
           : Promise.reject(new Error('settings.invalid_config', { cause: state.moduleError })),
     },
     models: { List: () => Promise.resolve([]) },
-    preferences: { Language: () => new Promise(() => undefined), SetLanguage: record('language') },
+    preferences: {
+      Language: () => new Promise(() => undefined),
+      SetLanguage: record('language'),
+      SetShownLanguage: record('shownLanguage'),
+    },
   }
 })
 
@@ -138,6 +143,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
           budget: { monthlyLimit: 0, currency: 'EUR' },
           subAgents: { maxParallel: 3 },
           language: '',
+          explainCommands: true,
           safeMode: false,
         }
       },
@@ -281,6 +287,21 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     Then('the language {string} is stored in the settings', async (_ctx, lang: string) => {
       await waitFor(() => {
         expect(saved('language')).toEqual([lang])
+        expect(saved('shownLanguage')).toEqual([lang])
+      })
+    })
+  })
+
+  Scenario('turn off the summary of the commands to confirm', ({ When, And, Then }) => {
+    When('I open the section {string}', openSection)
+    And('I turn off {string}', async (_ctx, name: string) => {
+      const toggle = screen.getByRole('switch', { name })
+      expect(toggle).toBeChecked()
+      await userEvent.click(toggle)
+    })
+    Then('the summary of the commands is saved off', async () => {
+      await waitFor(() => {
+        expect(saved('explainCommands')).toEqual([false])
       })
     })
   })

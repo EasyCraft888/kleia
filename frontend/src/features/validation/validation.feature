@@ -178,3 +178,21 @@ Feature: Validation dialog
     Then the command line reads 'ls -la; rm -rf build'
     And the sandbox reads "sandbox-exec"
     And the network reads "Cut off"
+
+  @E13-27
+  Scenario: a model's summary of the script is shown above it, with a warning
+    Given a pending script "find ~/Downloads -size +1G -delete" summarized as "Deletes every file over 1 GB in Downloads."
+    Then the summary reads "Deletes every file over 1 GB in Downloads."
+    And the summary warns that a model wrote it and that the script below is what runs
+    And the command line reads 'find ~/Downloads -size +1G -delete'
+
+  @E13-27
+  Scenario: while the summary is being written, the dialog says so and can be answered
+    Given a pending script "ls -la" whose summary is being written
+    Then the summary says it is being written
+    And "Approve" is enabled
+
+  @E13-27
+  Scenario: without a summary, the script is shown alone
+    Given a pending script "ls -la" sandboxed by "sandbox-exec" with the network "off"
+    Then no summary is shown

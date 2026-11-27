@@ -181,7 +181,13 @@ function Request({ approval, position, total, onAnswer }: {
             }}
           />
         )}
-        {view === 'command' && <CommandView details={approval.details ?? {}} />}
+        {view === 'command' && (
+          <CommandView
+            details={approval.details ?? {}}
+            summary={approval.summary ?? ''}
+            explaining={approval.explaining === true}
+          />
+        )}
         {view === 'generic' &&
           (approval.schema !== undefined && approval.schema !== null ? (
             <div className="max-h-72 overflow-y-auto rounded-md border bg-background px-3">
