@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/easycraft/kleia/internal/domain/policy"
@@ -34,10 +36,16 @@ var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
 //  4. forbidden: immediate refusal;
 //  5. preparation: a handler that implements Preparer completes its
 //     arguments, which are revalidated (ADR 0021);
+//     5b. constraints: a handler that implements Targeter tells what the call
+//     touches, and the level is resolved again on it: a call outside the
+//     constraints of its rule gets their Outside level, a refusal when it
+//     is forbidden (ADR 0079);
 //  6. confirm: call to the Approver, edited arguments revalidated,
-//     fixed arguments unchanged (Spec.Fixed, ADR 0023);
+//     fixed arguments unchanged (Spec.Fixed, ADR 0023), their targets
+//     checked again: edited outside a forbidden outside, nothing runs;
 //  7. handler execution, with a maximum delay and the cancellation passed on;
-//  8. journal, whatever the outcome;
+//  8. journal, whatever the outcome, with the grant the call ran on
+//     (decision granted) or the one the user saved from its dialog;
 //  9. marking of the untrusted result, by the Command; the handler can only
 //     raise it (Output.External).
 //
@@ -80,6 +88,27 @@ type execution struct {
 	decision ports.DecisionKind
 	ran      bool // the handler was called
 	edited   bool // the user changed the arguments before approving
+	// touched is what the prepared call touches (Targeter); nil: not known.
+	touched *ports.Targets
+	// grant is the grant the call ran on, or the one the user saved from
+	// its dialog, for the journal (ADR 0079).
+	grant *ports.GrantRecord
+	// saved is the last grant the handler saved (the core's own
+	// permissions.request, through noteGrant), whatever the outcome: a
+	// grant that is live is journaled, even when the call then fails or
+	// times out.
+	saved atomic.Pointer[ports.GrantRecord]
+}
+
+// grantSinkKey carries the execution's saved grant to the handler: only
+// this package can set or read it, so no other tool journals a grant.
+type grantSinkKey struct{}
+
+// noteGrant tells the journal the handler saved g (ADR 0079).
+func noteGrant(ctx context.Context, g *ports.GrantRecord) {
+	if sink, ok := ctx.Value(grantSinkKey{}).(*atomic.Pointer[ports.GrantRecord]); ok {
+		sink.Store(g)
+	}
 }
 
 func (e *execution) steps(ctx context.Context) (Result, error) {
@@ -104,27 +133,28 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		}, nil
 	}
 	e.policy = p
-	resolution := p.Resolve(policy.Call{
-		Tool:         c.spec.Name,
-		SideEffect:   c.effects.Impact == SideEffect,
-		Contaminated: e.inv.Contaminated,
-		OnceOnly:     c.spec.OnceOnly,
-	})
-
-	switch resolution.Level {
-	case ports.LevelForbidden:
+	resolution := e.resolve(nil)
+	if res := e.refused(resolution); res != nil {
 		// 4. Forbidden.
-		e.decision = ports.DecisionForbidden
-		return Result{Status: StatusForbidden, Note: "tool forbidden by the user's configuration"}, nil
-	case ports.LevelConfirm, ports.LevelAuto:
-	default:
-		e.decision = ports.DecisionForbidden
-		return Result{Status: StatusForbidden, Note: "unknown approval level"}, nil
+		return *res, nil
 	}
 
 	// 5. Preparation, on both the confirm and the auto path.
 	if res := e.prepare(ctx); res != nil {
 		return *res, nil
+	}
+
+	// 5b. Constraints, on what the prepared call touches.
+	if e.cmd.targets != nil {
+		targets, res := e.targets(ctx, e.args)
+		if res != nil {
+			return *res, nil
+		}
+		e.touched = targets
+		resolution = e.resolve(targets)
+		if res := e.refused(resolution); res != nil {
+			return *res, nil
+		}
 	}
 
 	if resolution.Level == ports.LevelConfirm {
@@ -138,6 +168,52 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 
 	// 7. Execution.
 	return e.run(ctx)
+}
+
+// resolve is the level of the call under the conversation's policy, for
+// targets (nil: not known yet).
+func (e *execution) resolve(targets *ports.Targets) policy.Resolution {
+	c := e.cmd
+	return e.policy.Resolve(policy.Call{
+		Tool:         c.spec.Name,
+		SideEffect:   c.effects.Impact == SideEffect,
+		Contaminated: e.inv.Contaminated,
+		OnceOnly:     c.spec.OnceOnly,
+		Targets:      targets,
+	})
+}
+
+// refused is the refusal of a forbidden call, nil for a call that may go
+// on.
+func (e *execution) refused(resolution policy.Resolution) *Result {
+	switch resolution.Level {
+	case ports.LevelConfirm, ports.LevelAuto:
+		return nil
+	case ports.LevelForbidden:
+		e.decision = ports.DecisionForbidden
+		if resolution.Reason == ports.ReasonConstraint {
+			return &Result{Status: StatusForbidden, Note: "outside the folders, accounts or recipients the user's configuration allows for this tool"}
+		}
+		return &Result{Status: StatusForbidden, Note: "tool forbidden by the user's configuration"}
+	default:
+		e.decision = ports.DecisionForbidden
+		return &Result{Status: StatusForbidden, Note: "unknown approval level"}
+	}
+}
+
+// targets asks the Targeter what the call with args touches. A non-nil
+// result stops the call: the handler refused the arguments, or panicked.
+func (e *execution) targets(ctx context.Context, args json.RawMessage) (t *ports.Targets, res *Result) {
+	defer func() {
+		if p := recover(); p != nil {
+			t, res = nil, &Result{Status: StatusFailed, Note: fmt.Sprintf("panic while reading the call's targets: %v", p)}
+		}
+	}()
+	got, err := e.cmd.targets.Targets(context.WithValue(ctx, invocationKey{}, e.inv), args)
+	if err != nil {
+		return nil, &Result{Status: StatusInvalidArgs, Note: err.Error(), Error: coded(err)}
+	}
+	return &got, nil
 }
 
 // prepare lets a Preparer complete the arguments before the approval. A
@@ -173,24 +249,25 @@ func (e *execution) prepare(ctx context.Context) (res *Result) {
 }
 
 // confirm asks for the user's decision. A non-nil result stops the call
-// (refusal, invalid edited arguments, cancellation).
+// (refusal, invalid edited arguments, cancellation, a grant not saved).
 func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (*Result, error) {
 	c := e.cmd
-	// A session grant covers both reasons of a confirmation. In a
-	// contaminated conversation it applies only if the user allows it, and
-	// only grants given while contaminated count: those of the sound
-	// conversation were revoked by the contamination (ADR 0048).
-	grantable := !c.spec.OnceOnly &&
-		(resolution.Reason == ports.ReasonPolicy || resolution.Reason == ports.ReasonContaminated) &&
-		(!e.inv.Contaminated || e.policy.SessionWhenContaminated())
-	key := grantKey{conversation: e.inv.Conversation, tool: c.spec.Name, contaminated: e.inv.Contaminated}
-	if e.inv.Contaminated {
-		c.core.grants.revoke(e.inv.Conversation)
+	core := c.core
+	contaminated := e.inv.Contaminated
+	key := grantKey{conversation: e.inv.Conversation, tool: c.spec.Name, contaminated: contaminated}
+	if contaminated {
+		// The approvals of the clean conversation never cross (ADR 0079).
+		core.grants.revoke(e.inv.Conversation)
 	}
-	if grantable && c.core.grants.has(key) {
-		e.decision = ports.DecisionApproved
-		return nil, nil
+	// No grant of any kind applies to a once-only tool.
+	grantable := !c.spec.OnceOnly
+	if grantable {
+		if g := e.granted(ctx, key); g != nil {
+			e.decision, e.grant = ports.DecisionGranted, g
+			return nil, nil
+		}
 	}
+	scopes, bounds := e.offered(resolution)
 
 	decision, err := c.core.approver.Approve(ctx, ports.ApprovalRequest{
 		ID:           newApprovalID(),
@@ -199,7 +276,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		View:         c.spec.View,
 		Chain:        e.inv.Chain,
 		Reason:       resolution.Reason,
-		Scopes:       resolution.Scopes,
+		Scopes:       scopes,
 		Contaminated: resolution.Contaminated,
 		Conversation: e.inv.Conversation,
 		CallID:       e.inv.CallID,
@@ -235,12 +312,95 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		if fixed != "" {
 			return stop(StatusInvalidArgs, "arguments edited by the user: "+fixed+" cannot be changed")
 		}
+		if res := e.editedOutside(ctx, edited, changed); res != nil {
+			return res, nil
+		}
 		e.args, e.edited = edited, changed
 	}
-	if grantable && decision.Scope == ports.ScopeSession {
-		c.core.grants.add(key)
+	if !grantable || !slices.Contains(scopes, decision.Scope) {
+		return nil, nil
+	}
+	switch {
+	case !contaminated && decision.Scope == ports.ScopeSession:
+		core.grants.add(key)
+		e.grant = &ports.GrantRecord{Tool: c.spec.Name, Level: ports.LevelAuto, Scope: ports.ScopeSession}
+	case contaminated && decision.EvenContaminated && (decision.Scope == ports.ScopeConversation || decision.Scope == ports.ScopeDefaults):
+		// "Yes, always, even in contaminated conversations": the call
+		// never runs on a grant that was not saved (ADR 0079).
+		if err := core.saved.GrantContaminated(ctx, e.inv.Conversation, ports.Grant{Tool: c.spec.Name, Constraints: bounds}, decision.Scope); err != nil {
+			return &Result{Status: StatusFailed, Note: "the permission could not be saved: the call is not run",
+				Error: errcode.Wrap(errcode.CommandGrantUnsaved, err)}, nil
+		}
+		e.grant = &ports.GrantRecord{Tool: c.spec.Name, Level: ports.LevelAuto, Scope: decision.Scope, EvenContaminated: true, Constraints: bounds.Clone()}
 	}
 	return nil, nil
+}
+
+// editedOutside checks the targets of the arguments the user edited: the
+// user approved them, so only a refusal counts (a path edited outside the
+// folders of a rule whose outside is forbidden). A non-nil result stops the
+// call, journaled as forbidden.
+func (e *execution) editedOutside(ctx context.Context, edited json.RawMessage, changed bool) *Result {
+	if e.cmd.targets == nil || !changed {
+		return nil
+	}
+	targets, res := e.targets(ctx, edited)
+	if res != nil {
+		res.Note = "arguments edited by the user: " + res.Note
+		return res
+	}
+	if e.resolve(targets).Level == ports.LevelForbidden {
+		e.decision = ports.DecisionForbidden
+		return &Result{Status: StatusForbidden, Note: "arguments edited by the user: outside the folders, accounts or recipients the user's configuration allows for this tool"}
+	}
+	return nil
+}
+
+// granted is the grant that answers the call without asking, nil for none:
+// a dedicated grant of contaminated conversations, held by the conversation
+// or the user's defaults, in every conversation, inside its constraints; a
+// permissions.request answered "once", for this call only; a "for this
+// session" approval, in a clean conversation only (ADR 0079).
+func (e *execution) granted(ctx context.Context, key grantKey) *ports.GrantRecord {
+	core := e.cmd.core
+	tool := e.cmd.spec.Name
+	if g, scope, ok := core.dedicated(ctx, e.inv.Conversation, tool, e.touched, e.policy); ok {
+		return &ports.GrantRecord{Tool: tool, Level: ports.LevelAuto, Scope: scope, EvenContaminated: true, Constraints: g.Constraints}
+	}
+	// Inside the constraints the "once" was granted under.
+	if o, ok := core.grants.takeOnce(key, func(cons *ports.Constraints) bool { return policy.Covers(cons, e.touched) }); ok {
+		return &ports.GrantRecord{Tool: tool, Level: o.level, Scope: ports.ScopeOnce, Constraints: o.constraints.Clone()}
+	}
+	if !key.contaminated && core.grants.has(key) {
+		return &ports.GrantRecord{Tool: tool, Level: ports.LevelAuto, Scope: ports.ScopeSession}
+	}
+	return nil
+}
+
+// offered are the scopes of the resolution the core can honour, and the
+// constraints a dedicated grant saved from this dialog carries: those of
+// the rules that give the tool its level (policy.GrantBounds), so the grant
+// stays bounded as they are (ADR 0079). It is saved through Deps.Grants, in
+// the conversation's settings only for a call that has a conversation, in
+// the user's defaults never for an incognito conversation (ADR 0036). A
+// call outside its rules' constraints, or rules with nothing in common, is
+// offered "yes, this time" only: an "always" there would widen them.
+func (e *execution) offered(resolution policy.Resolution) ([]ports.Scope, *ports.Constraints) {
+	core := e.cmd.core
+	saved := core.saved != nil
+	bounds, bounded := e.policy.GrantBounds(e.cmd.spec.Name)
+	always := resolution.Reason != ports.ReasonConstraint && bounded
+	scopes := slices.DeleteFunc(slices.Clone(resolution.Scopes), func(s ports.Scope) bool {
+		switch s {
+		case ports.ScopeConversation:
+			return !saved || !always || e.inv.Conversation == ""
+		case ports.ScopeDefaults:
+			return !always || !core.defaultsOffered(e.inv.Conversation)
+		default:
+			return false
+		}
+	})
+	return scopes, bounds
 }
 
 type runResult struct {
@@ -256,7 +416,7 @@ func (e *execution) run(ctx context.Context) (Result, error) {
 	if e.cmd.spec.Timeout > 0 {
 		limit = e.cmd.spec.Timeout
 	}
-	runCtx, cancel := context.WithTimeout(context.WithValue(ctx, invocationKey{}, e.inv), limit)
+	runCtx, cancel := context.WithTimeout(context.WithValue(context.WithValue(ctx, invocationKey{}, e.inv), grantSinkKey{}, &e.saved), limit)
 	defer cancel()
 
 	done := make(chan runResult, 1)
@@ -336,6 +496,11 @@ func (e *execution) record(ctx context.Context, res Result) error {
 		entry.Warnings = warnings(res.Output.Warnings)
 		entry.Facts = res.Output.Journal
 	}
+	if e.grant == nil {
+		// What a permission request saved, whatever its outcome.
+		e.grant = e.saved.Load()
+	}
+	entry.Grant = e.grant
 	if e.cmd.core.debug {
 		detail, err := json.Marshal(struct {
 			Args   json.RawMessage `json:"args"`

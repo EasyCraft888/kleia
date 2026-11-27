@@ -347,6 +347,19 @@ func (s dialogSaver) SaveFile(_ context.Context, name string) (string, error) {
 	return path, nil
 }
 
+// PickFolder opens the native picker of one folder: a folder constraint
+// of a permission rule (ADR 0079). It returns "" when the user cancels.
+func (d *Desktop) PickFolder() (string, error) {
+	path, err := d.app.Dialog.OpenFile().
+		CanChooseFiles(false).CanChooseDirectories(true).CanCreateDirectories(true).
+		AttachToWindow(d.window).
+		PromptForSingleSelection()
+	if err != nil {
+		return "", fmt.Errorf("folder picker: %w", err)
+	}
+	return path, nil
+}
+
 // PickFilesAndFolders opens the native picker of files and folders, several
 // at once; nothing when the user cancels.
 func (d *Desktop) PickFilesAndFolders() ([]string, error) {

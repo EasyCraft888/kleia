@@ -2,9 +2,10 @@
 Feature: Contamination settings
   A conversation is tainted almost at once: a web search, an MCP tool, an
   email read. The user chooses which sources taint, which tools are
-  exceptions, and whether a tainted conversation still offers to approve a
-  tool "for the session" (ADR 0048). Untrusted content stays external for the
-  model whatever the settings: they only spare the conversation the mark.
+  exceptions, and whether a tainted conversation offers to approve a tool
+  "always, even in contaminated conversations" (ADR 0048, ADR 0079): it never
+  offers "for the session". Untrusted content stays external for the model
+  whatever the settings: they only spare the conversation the mark.
 
   Background:
     Given a rule "notes.*" at level "confirm"
@@ -12,33 +13,33 @@ Feature: Contamination settings
     And a side-effect tool "notes.create"
     And a side-effect tool "files.write"
 
-  @E2-9
-  Scenario: in a tainted conversation, an approval for the session holds
+  @E2-9 @E27-5
+  Scenario: in a tainted conversation, "for the session" is not offered and never holds
     Given the conversation is already tainted
     And the user approves for the session
     When the model calls the tool "notes.create"
-    Then the validation offers the scopes "once" and "session"
+    Then the validation offers the scopes "once", "conversation" and "defaults"
     And the validation warns that the conversation is tainted
     When the model calls the tool "notes.create"
-    Then 1 validations have been requested
+    Then 2 validations have been requested
 
-  @E2-9
-  Scenario: an approval for the session also covers a tool escalated by the taint
+  @E2-9 @E27-5
+  Scenario: "always, even in contaminated conversations" also covers a tool escalated by the taint
     Given the conversation is already tainted
-    And the user approves for the session
+    And the user approves, always, even in contaminated conversations, for this conversation
     When the model calls the tool "files.write"
     Then a validation is requested because of the taint
     When the model calls the tool "files.write"
     Then 1 validations have been requested
 
-  @E2-9
-  Scenario: the approvals of the sound conversation are revoked by the taint, then can be given again
+  @E2-9 @E27-5
+  Scenario: the approvals of the sound conversation are revoked by the taint
     Given the user approves for the session
     And the model has already called "notes.create" once
     When the conversation is already tainted
     And the model calls the tool "notes.create"
     And the model calls the tool "notes.create"
-    Then 2 validations have been requested
+    Then 3 validations have been requested
 
   @E2-9
   Scenario: with the strict rule, a tainted conversation offers only "once"

@@ -19,6 +19,7 @@ func TestResolveContamination(t *testing.T) {
 		t.Fatal(err)
 	}
 	both := []ports.Scope{ports.ScopeOnce, ports.ScopeSession}
+	always := []ports.Scope{ports.ScopeOnce, ports.ScopeConversation, ports.ScopeDefaults}
 	cases := []struct {
 		name   string
 		call   policy.Call
@@ -27,11 +28,11 @@ func TestResolveContamination(t *testing.T) {
 		scopes []ports.Scope
 	}{
 		{"automatic, sound session", policy.Call{Tool: "files.write", SideEffect: true}, ports.LevelAuto, "", nil},
-		{"contaminated + side effect: auto becomes confirm", policy.Call{Tool: "files.write", SideEffect: true, Contaminated: true}, ports.LevelConfirm, ports.ReasonContaminated, both},
+		{"contaminated + side effect: auto becomes confirm", policy.Call{Tool: "files.write", SideEffect: true, Contaminated: true}, ports.LevelConfirm, ports.ReasonContaminated, always},
 		{"contaminated + read-only: stays auto", policy.Call{Tool: "files.read", Contaminated: true}, ports.LevelAuto, "", nil},
 		{"confirm, sound session: two scopes", policy.Call{Tool: "files.delete", SideEffect: true}, ports.LevelConfirm, ports.ReasonPolicy, both},
-		{"confirm, contaminated: session still offered", policy.Call{Tool: "files.delete", SideEffect: true, Contaminated: true}, ports.LevelConfirm, ports.ReasonPolicy, both},
-		{"no rule, contaminated: session still offered", policy.Call{Tool: "notes.read", Contaminated: true}, ports.LevelConfirm, ports.ReasonPolicy, both},
+		{"confirm, contaminated: always instead of the session", policy.Call{Tool: "files.delete", SideEffect: true, Contaminated: true}, ports.LevelConfirm, ports.ReasonPolicy, always},
+		{"no rule, contaminated: always instead of the session", policy.Call{Tool: "notes.read", Contaminated: true}, ports.LevelConfirm, ports.ReasonPolicy, always},
 		{"forbidden, contaminated: stays forbidden", policy.Call{Tool: "email.send", SideEffect: true, Contaminated: true}, ports.LevelForbidden, "", nil},
 		{"forbidden, sound session", policy.Call{Tool: "email.send", SideEffect: true}, ports.LevelForbidden, "", nil},
 	}

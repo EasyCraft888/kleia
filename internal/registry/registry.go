@@ -113,6 +113,32 @@ func (r *Registry) Names() []string {
 	return names
 }
 
+// TargetKinds returns, for every registered tool, forbidden ones included,
+// the kinds of constraints its calls can be bounded by (ADR 0079): a tool
+// that declares none has an empty list.
+func (r *Registry) TargetKinds() map[string][]string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make(map[string][]string, len(r.commands))
+	for name, cmd := range r.commands {
+		kinds := []string{}
+		for _, k := range cmd.TargetKinds() {
+			kinds = append(kinds, string(k))
+		}
+		out[name] = kinds
+	}
+	return out
+}
+
+// Lookup returns the registered tool named name, exactly, forbidden or not
+// (permissions.request, ADR 0079).
+func (r *Registry) Lookup(name string) (*command.Command, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	cmd, ok := r.commands[name]
+	return cmd, ok
+}
+
 // Execute runs a tool call from the model through its Command. An unknown
 // tool gives an unknown_tool result, returned to the model; a forbidden tool
 // is refused by its Command, even if it was never offered.

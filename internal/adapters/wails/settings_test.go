@@ -3,9 +3,12 @@ package wails_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
@@ -291,5 +294,177 @@ func TestExplainCommandsSwitch(t *testing.T) {
 	}
 	if store.Current().ExplainsCommands() || svc.Get(context.Background()).ExplainCommands {
 		t.Fatal("still on")
+	}
+}
+
+// TestPermissionsKeepTheirConstraints: a rule's constraints are saved, "~"
+// expanded, shown back, and invalid ones refused with their code (ADR 0079).
+func TestPermissionsKeepTheirConstraints(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home folder:", err)
+	}
+	svc, store, _, _ := newSettings(t)
+	rule := wails.PermissionView{Pattern: "files.*", Level: "auto", Constraints: &wails.ConstraintsView{Folders: []string{"~/Projects"}, Outside: "forbidden"}}
+	if err := svc.SavePermissions([]wails.PermissionView{rule}); err != nil {
+		t.Fatal(err)
+	}
+	c := store.Current().Permissions[0].Constraints
+	if c == nil || c.Folders[0] != filepath.Join(home, "Projects") || c.Outside != ports.LevelForbidden {
+		t.Fatalf("saved %+v", c)
+	}
+	if got := svc.Get(context.Background()).Permissions[0].Constraints; got == nil || got.Folders[0] != filepath.Join(home, "Projects") || got.Outside != "forbidden" {
+		t.Fatalf("view %+v", got)
+	}
+	// Set to Forbidden, the rule loses its constraints instead of being
+	// refused.
+	rule.Level = "forbidden"
+	if err := svc.SavePermissions([]wails.PermissionView{rule}); err != nil {
+		t.Fatalf("a constrained rule set to forbidden: %v", err)
+	}
+	if got := store.Current().Permissions[0]; got.Level != ports.LevelForbidden || got.Constraints != nil {
+		t.Fatalf("saved %+v", got)
+	}
+	bad := wails.PermissionView{Pattern: "files.*", Level: "auto", Constraints: &wails.ConstraintsView{Folders: []string{"rel"}}}
+	err = svc.SavePermissions([]wails.PermissionView{bad})
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsInvalidConstraint || coded.Params["pattern"] != "files.*" || coded.Params["kind"] != "folders" {
+		t.Fatalf("invalid constraints: %v", err)
+	}
+}
+
+func TestSettingsPickFolder(t *testing.T) {
+	svc, _, _, _ := newSettings(t)
+	if got, err := svc.PickFolder(); got != "" || err != nil {
+		t.Fatalf("no picker: %q, %v", got, err)
+	}
+	wails.WithFolderPicker(svc, func() (string, error) { return "/picked", nil })
+	if got, err := svc.PickFolder(); got != "/picked" || err != nil {
+		t.Fatalf("picked %q, %v", got, err)
+	}
+	wails.WithFolderPicker(svc, func() (string, error) { return "", errors.New("dialog") })
+	if _, err := svc.PickFolder(); err == nil {
+		t.Fatal("picker failure: no error")
+	}
+}
+
+// TestPermissionsKinds: a rule shows the kinds the registered tools of its
+// pattern declare, and a kind none of them declares is refused at save.
+func TestPermissionsKinds(t *testing.T) {
+	svc, _, _, _ := newSettings(t)
+	wails.WithTargetKinds(svc, func() map[string][]string {
+		return map[string][]string{"files.create": {"folders"}, "email.send": {"accounts", "recipients"}, "email.list": {"accounts"}, "notes.read": {}}
+	})
+	rules := []wails.PermissionView{
+		{Pattern: "files.*", Level: "auto"}, {Pattern: "email.*", Level: "confirm"},
+		{Pattern: "notes.*", Level: "auto"}, {Pattern: "*", Level: "confirm"},
+	}
+	if err := svc.SavePermissions(rules); err != nil {
+		t.Fatal(err)
+	}
+	got := svc.Get(context.Background()).Permissions
+	want := []struct {
+		kinds   []string
+		partial bool
+	}{{[]string{"folders"}, false}, {[]string{"accounts", "recipients"}, true}, {nil, false}, {[]string{"folders", "accounts", "recipients"}, true}}
+	for i, w := range want {
+		if !slices.Equal(got[i].Kinds, w.kinds) || got[i].PartialKinds != w.partial {
+			t.Errorf("%s: %v %v", got[i].Pattern, got[i].Kinds, got[i].PartialKinds)
+		}
+	}
+	rules[0].Constraints = &wails.ConstraintsView{Accounts: []string{"work"}}
+	err := svc.SavePermissions(rules)
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsInvalidConstraint || c.Params["pattern"] != "files.*" || c.Params["kind"] != "accounts" {
+		t.Fatalf("kind: %v", err)
+	}
+}
+
+// The dedicated grants of contaminated conversations (ADR 0079): listed
+// apart from the rules with the tools they may name, saved and applied.
+func TestSaveContaminatedGrants(t *testing.T) {
+	svc, store, _, applied := newSettings(t)
+	if v := svc.Get(context.Background()); len(v.ContaminatedGrants) != 0 || v.Tools == nil || len(v.Tools) != 0 {
+		t.Fatalf("default view %+v %+v", v.ContaminatedGrants, v.Tools)
+	}
+	svc = wails.WithTools(svc, func() []string { return []string{"email.send", "files.write"} })
+	if err := svc.SaveContaminatedGrants([]wails.GrantView{{Tool: "email.send", Recipients: []string{"@work.test"}}}); err != nil {
+		t.Fatal(err)
+	}
+	cur := store.Current().ContaminatedGrants
+	if len(cur) != 1 || cur[0].Tool != "email.send" || cur[0].Constraints == nil || cur[0].Constraints.Recipients[0] != "@work.test" || len(*applied) != 1 {
+		t.Fatalf("saved %+v, applied %d", cur, len(*applied))
+	}
+	v := svc.Get(context.Background())
+	if len(v.ContaminatedGrants) != 1 || v.ContaminatedGrants[0].Recipients[0] != "@work.test" || !slices.Equal(v.Tools, []string{"email.send", "files.write"}) {
+		t.Fatalf("view %+v %+v", v.ContaminatedGrants, v.Tools)
+	}
+	err := svc.SaveContaminatedGrants([]wails.GrantView{{Tool: "email.send"}, {Tool: "email.send"}})
+	if err == nil || !strings.Contains(err.Error(), "settings.invalid_grant") || len(*applied) != 1 {
+		t.Fatalf("twice: %v", err)
+	}
+}
+
+// pendingStore is a configuration with an external change awaiting
+// approval.
+type pendingStore struct {
+	s       ports.Settings
+	pending bool
+}
+
+func (p *pendingStore) Current() ports.Settings { return p.s.Clone() }
+func (p *pendingStore) Save(s ports.Settings) error {
+	p.s = s.Clone()
+	return nil
+}
+func (p *pendingStore) Pending() (ports.ConfigChange, bool) { return ports.ConfigChange{}, p.pending }
+
+// A grant saved from a dialog to the user's defaults (ADR 0079): applied at
+// once, serialised with the other saves so none is lost, refused while an
+// external change waits for approval.
+func TestSaveDefaultGrant(t *testing.T) {
+	store := &pendingStore{}
+	var mu sync.Mutex
+	var last ports.Settings
+	svc := wails.NewSettingsService(store, memSecrets{}, func(s ports.Settings) { mu.Lock(); last = s; mu.Unlock() }, nil)
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := wails.SaveDefaultGrant(svc, ports.Grant{Tool: fmt.Sprintf("notes.t%d", i)}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := len(store.s.ContaminatedGrants); n != 20 || len(last.ContaminatedGrants) != 20 {
+		t.Fatalf("%d grants saved, %d applied", n, len(last.ContaminatedGrants))
+	}
+	store.pending = true
+	err := wails.SaveDefaultGrant(svc, ports.Grant{Tool: "files.write"})
+	if code(err) != errcode.SettingsChangePending || len(store.s.ContaminatedGrants) != 20 {
+		t.Fatalf("pending: %v", err)
+	}
+	store.pending = false
+	if err := wails.SaveDefaultGrant(svc, ports.Grant{Tool: "files.*"}); code(err) != errcode.SettingsInvalidGrant {
+		t.Fatalf("a pattern: %v", err)
+	}
+}
+
+// A tool a dedicated grant may not name is refused when added; one already
+// held is kept so the others can be revoked.
+func TestSaveContaminatedGrantsRefusesUngrantableTools(t *testing.T) {
+	svc, store, _, _ := newSettings(t)
+	svc = wails.WithTools(svc, func() []string { return []string{"files.write"} })
+	err := svc.SaveContaminatedGrants([]wails.GrantView{{Tool: "mail.send"}})
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsInvalidGrant || c.Params["tool"] != "mail.send" {
+		t.Fatalf("%v", err)
+	}
+	s := store.Current()
+	s.ContaminatedGrants = []ports.Grant{{Tool: "mail.send"}, {Tool: "files.write"}}
+	if err := store.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SaveContaminatedGrants([]wails.GrantView{{Tool: "mail.send"}}); err != nil {
+		t.Fatalf("revoking files.write: %v", err)
 	}
 }

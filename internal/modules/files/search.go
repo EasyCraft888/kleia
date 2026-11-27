@@ -117,6 +117,7 @@ func (s *Search) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	}
 	w := &walker{ctx: ctx, guard: g, q: q, deps: s.deps, seen: map[string]bool{}}
 	for _, root := range roots {
+		w.root = root
 		if err := filepath.WalkDir(root, w.visit); err != nil && !errors.Is(err, errLimit) {
 			return command.Output{}, fmt.Errorf("files.search: %w", err)
 		}
@@ -153,10 +154,13 @@ func (s *Search) roots(g *fsguard.Guard, folder string) ([]string, error) {
 var errLimit = errors.New("limit reached")
 
 // walker visits the folders. It never follows a symbolic link to a folder;
-// a link to a file is kept only when its target passes the guard.
+// a link to a file is kept only when its target passes the guard and lies
+// in the root being walked: a search returns content under its folders
+// only, the ones its call was checked against (ADR 0079).
 type walker struct {
 	ctx      context.Context
 	guard    *fsguard.Guard
+	root     string // the resolved root being walked
 	q        query
 	deps     Deps
 	seen     map[string]bool
@@ -177,7 +181,7 @@ func (w *walker) visit(path string, d fs.DirEntry, err error) error {
 		return nil
 	}
 	resolved, cerr := w.guard.Check(path, fsguard.Read)
-	if cerr != nil {
+	if cerr != nil || !within(resolved, w.root) {
 		if d.IsDir() {
 			return fs.SkipDir
 		}

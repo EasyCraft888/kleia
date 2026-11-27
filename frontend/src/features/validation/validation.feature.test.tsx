@@ -26,14 +26,14 @@ function approval(over: Partial<PendingApproval> = {}): PendingApproval {
 
 const emailToJulien = approval()
 
-/** A side-effect tool escalated by the taint: both scopes offered (ADR 0048). */
+/** A side-effect tool escalated by the taint: "this time" or "always" (ADR 0079). */
 function taintedWrite(tool: string): PendingApproval {
   return approval({
     tool,
     args: { path: '/tmp/a' },
     reason: 'contaminated',
     contaminated: true,
-    scopes: ['once', 'session'],
+    scopes: ['once', 'conversation', 'defaults'],
     chain: ['agent:agent'],
   })
 }
@@ -225,34 +225,6 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       expect(answers).toEqual([{ id: 'a1', answer: { verdict } }])
     })
   })
-
-  Scenario(
-    'in a tainted conversation, approving for the session takes a warning and a second click',
-    ({ Given, Then, When, And }) => {
-      Given('a pending validation of {string} in a tainted conversation', (_ctx, tool: string) => {
-        show([taintedWrite(tool)])
-      })
-      Then('the reason says the conversation contains external content', () => {
-        expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/contains external content/)
-      })
-      When('I choose {string} and click {string}', async (_ctx, scope: string, button: string) => {
-        await userEvent.click(screen.getByRole('radio', { name: scope }))
-        await userEvent.click(screen.getByRole('button', { name: button }))
-      })
-      Then('a warning says the tool will run without asking for the rest of the tainted session', () => {
-        expect(screen.getByRole('status')).toHaveTextContent(/without asking for the rest of this tainted session/)
-      })
-      And('no answer has been sent yet', () => {
-        expect(answers).toEqual([])
-      })
-      When('I click {string}', async (_ctx, button: string) => {
-        await userEvent.click(screen.getByRole('button', { name: button }))
-      })
-      Then('the validation is answered {string} for the scope {string}', (_ctx, verdict: string, scope: string) => {
-        expect(answers).toEqual([{ id: 'a1', answer: { verdict, scope } }])
-      })
-    },
-  )
 
   Scenario('in a tainted conversation, approving once needs no second click', ({ Given, When, Then }) => {
     Given('a pending validation of {string} in a tainted conversation', (_ctx, tool: string) => {
@@ -678,6 +650,19 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     )
     Then('no summary is shown', () => {
       expect(screen.queryByRole('region', { name: sourceText('validation.command.summary') })).toBeNull()
+    })
+  })
+
+  Scenario('an action outside the constraints of its rule says so', ({ Given, Then, And }) => {
+    Given('a pending validation of {string} outside the constraints of its rule', (_ctx, tool: string) => {
+      show([approval({ tool, args: { path: '/tmp/a.txt' }, reason: 'constraint', chain: ['agent:agent'] })])
+    })
+    Then('the reason says the action is outside what the permissions set for {string}', (_ctx, tool: string) => {
+      const reason = sourceText('validation.reason.constraint').replace(/<[^>]+>/g, '').replace('{{tool}}', tool)
+      expect(screen.getByRole('dialog')).toHaveAccessibleDescription(new RegExp(reason))
+    })
+    And('{string} can be chosen', (_ctx, name: string) => {
+      expect(screen.getByRole('radio', { name })).toBeEnabled()
     })
   })
 })

@@ -279,6 +279,22 @@ func TestSearchKeepsALinkToAnAllowedFile(t *testing.T) {
 	}
 }
 
+// TestSearchSkipsALinkOutOfTheFolderSearched: a link to a file of another
+// allowed folder is not returned by a search of its own folder (ADR 0079:
+// the call was checked against that folder only).
+func TestSearchSkipsALinkOutOfTheFolderSearched(t *testing.T) {
+	f := newFixture(t)
+	target := f.write(t, "private/secret.txt", "x")
+	f.write(t, "projects/notes.txt", "x")
+	if err := os.Symlink(target, filepath.Join(f.root, "projects", "link.txt")); err != nil {
+		t.Skip("no symbolic links:", err)
+	}
+	_, out := f.search(t, `{"name":"*.txt","folder":"projects"}`)
+	if len(out) != 1 || out[0].Name != "notes.txt" {
+		t.Errorf("%+v", out)
+	}
+}
+
 func TestSearchStopsWhenCancelled(t *testing.T) {
 	f := newFixture(t)
 	f.write(t, "a.txt", "x")

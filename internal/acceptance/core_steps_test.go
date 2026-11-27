@@ -41,6 +41,22 @@ type coreWorld struct {
 	// sets them (E26-3).
 	defaults    []ports.PermissionRule
 	permissions ports.ConversationPermissions
+	// grants saves the permissions granted to a conversation, requests
+	// registers the core tool permissions.request (E27-4); unset unless a
+	// scenario needs them.
+	grants   ports.PermissionGrants
+	requests bool
+	// contaminatedGrants are the dedicated grants of the user's defaults
+	// (ADR 0079), in their policy as corePolicy puts them; ownGrants holds
+	// those of the conversation "conversation" when no scenario wires the
+	// conversations' rules.
+	contaminatedGrants []ports.Grant
+	ownGrants          *commandtest.Permissions
+	// isIncognito tells the incognito conversations (ADR 0036); nil: none.
+	isIncognito func(ports.ConversationID) bool
+	// targeted are the tools that tell what their calls touch
+	// (commandtest.Targeted: "path" as a folder), by name.
+	targeted map[string]bool
 	// conv is the conversation of the model's calls; "" for "conversation".
 	conv ports.ConversationID
 
@@ -77,20 +93,46 @@ func (w *coreWorld) build() error {
 		return w.buildErr
 	}
 	w.buildErr = func() error {
+		// As the composition root: the grants of the dialogs are saved, the
+		// user's defaults applied at once (ADR 0079).
+		if w.grants == nil {
+			if w.permissions == nil {
+				w.ownGrants = &commandtest.Permissions{}
+				w.permissions = w.ownGrants
+			}
+			perms, _ := w.permissions.(*commandtest.Permissions)
+			if perms == nil {
+				perms = &commandtest.Permissions{}
+			}
+			w.grants = &commandtest.Grants{Perms: perms, OnDefaults: func(g []ports.Grant) { _ = w.applyDefaults(g) }}
+		}
 		p, err := w.policy()
 		if err != nil {
 			return err
 		}
 		c, err := command.NewCore(command.Deps{Policy: p, Approver: w.approver, Journal: w.journal, Incognito: w.incognito,
-			Permissions: w.permissions, Timeout: testTimeout})
+			Permissions: w.permissions, Grants: w.grants, IsIncognito: w.isIncognito, Timeout: testTimeout})
 		if err != nil {
 			return fmt.Errorf("core: %w", err)
 		}
 		w.core, w.registry = c, registry.New()
 		for _, name := range w.order {
-			cmd, err := c.Wrap(w.handlers[name])
+			var h command.Handler = w.handlers[name]
+			if w.targeted[name] {
+				h = commandtest.Targeted{Handler: w.handlers[name]}
+			}
+			cmd, err := c.Wrap(h)
 			if err != nil {
 				return fmt.Errorf("tool %s: %w", name, err)
+			}
+			if err := w.registry.Register(cmd); err != nil {
+				return fmt.Errorf("registry: %w", err)
+			}
+		}
+		if w.requests {
+			cmd, err := c.Wrap(c.PermissionRequest(w.registry.Lookup))
+			if err != nil {
+				return fmt.Errorf("permissions.request: %w", err)
 			}
 			if err := w.registry.Register(cmd); err != nil {
 				return fmt.Errorf("registry: %w", err)
@@ -111,7 +153,22 @@ func (w *coreWorld) policy() (*policy.Policy, error) {
 	if p, err = p.WithContamination(w.contamination); err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}
-	return p, nil
+	return p.WithGrants(w.contaminatedGrants), nil
+}
+
+// applyDefaults saves the dedicated grants of the user's defaults and
+// applies them, as a save of the settings does (corePolicy, SetPolicy).
+func (w *coreWorld) applyDefaults(grants []ports.Grant) error {
+	w.contaminatedGrants = ports.CloneGrants(grants)
+	if w.core == nil {
+		return nil
+	}
+	p, err := w.policy()
+	if err != nil {
+		return err
+	}
+	w.core.SetPolicy(p)
+	return nil
 }
 
 func (w *coreWorld) handler(name string) (*commandtest.Handler, error) {
@@ -162,6 +219,7 @@ var statuses = map[string]command.Status{
 var decisions = map[string]ports.DecisionKind{
 	"auto":      ports.DecisionAuto,
 	"approved":  ports.DecisionApproved,
+	"granted":   ports.DecisionGranted,
 	"rejected":  ports.DecisionRejected,
 	"forbidden": ports.DecisionForbidden,
 	"none":      ports.DecisionNone,
@@ -176,13 +234,16 @@ var outcomes = map[string]ports.Outcome{
 }
 
 var scopes = map[string]ports.Scope{
-	"once":    ports.ScopeOnce,
-	"session": ports.ScopeSession,
+	"once":         ports.ScopeOnce,
+	"session":      ports.ScopeSession,
+	"conversation": ports.ScopeConversation,
+	"defaults":     ports.ScopeDefaults,
 }
 
 var reasons = map[string]ports.ApprovalReason{
 	"the configuration": ports.ReasonPolicy,
 	"the taint":         ports.ReasonContaminated,
+	"the constraints":   ports.ReasonConstraint,
 }
 
 func lookup[V any](m map[string]V, kind, word string) (V, error) {
@@ -384,7 +445,7 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^a validation is requested because of (the configuration|the taint)$`, func(word string) error {
+	step(sc, `^a validation is requested because of (the configuration|the taint|the constraints)$`, func(word string) error {
 		req, err := lastApproval()
 		if err != nil {
 			return err
@@ -401,8 +462,8 @@ func initCore(sc *godog.ScenarioContext) {
 	step(sc, `^the validation offers only the scope "([^"]+)"$`, func(word string) error {
 		return expectScopes([]string{word})
 	})
-	step(sc, `^the validation offers the scopes "([^"]+)" and "([^"]+)"$`, func(a, b string) error {
-		return expectScopes([]string{a, b})
+	step(sc, `^the validation offers the scopes ((?:"[^"]+"(?:, | and )?)+)$`, func(list string) error {
+		return expectScopes(quotedWords(list))
 	})
 	step(sc, `^the result (is|is not) marked untrusted$`, func(is string) error {
 		if want := is == "is"; world.result.Untrusted != want {
@@ -439,6 +500,24 @@ func initCore(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+}
+
+// quotedWords are the double-quoted words of a list ("a", "b" and "c").
+func quotedWords(list string) []string {
+	var out []string
+	for _, m := range quoted.FindAllStringSubmatch(list, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+// asScopes are the scopes named by words.
+func asScopes(words []string) []ports.Scope {
+	out := make([]ports.Scope, 0, len(words))
+	for _, w := range words {
+		out = append(out, ports.Scope(w))
+	}
+	return out
 }
 
 func lastApproval() (ports.ApprovalRequest, error) {

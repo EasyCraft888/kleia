@@ -1,15 +1,25 @@
 import { Events } from '@wailsio/runtime'
 import type {
+  ConstraintsView,
   ConversationAttachment,
   ConversationFile,
   ConversationScopeView,
   ConversationSettingsView,
   ConversationToolView,
+  GrantView,
 } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import * as SettingsService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationsettingsservice'
 import * as FilesService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/filesservice'
 
-export type { ConversationAttachment, ConversationFile, ConversationScopeView, ConversationSettingsView, ConversationToolView }
+export type {
+  ConstraintsView,
+  ConversationAttachment,
+  ConversationFile,
+  ConversationScopeView,
+  ConversationSettingsView,
+  ConversationToolView,
+  GrantView,
+}
 
 /** The settings of one conversation (instructions, scope; E26-2). */
 export async function conversationSettings(id: string): Promise<ConversationSettingsView> {
@@ -27,6 +37,32 @@ export async function conversationTools(id: string): Promise<ConversationToolVie
  */
 export async function setToolLevel(id: string, tool: string, level: string): Promise<void> {
   await SettingsService.SetToolLevel(id, tool, level)
+}
+
+/**
+ * Gives one tool constraints in the conversation (ADR 0079); null removes
+ * them. Invalid ones reject with settings.invalid_constraint.
+ */
+export async function setToolConstraints(id: string, tool: string, constraints: ConstraintsView | null): Promise<void> {
+  await SettingsService.SetToolConstraints(id, tool, constraints)
+}
+
+/** The configured email accounts, for an account constraint. */
+export async function emailAccounts(): Promise<string[]> {
+  return (await SettingsService.Accounts()) ?? []
+}
+
+/** Opens the native folder picker, for a folder constraint: "" when cancelled. */
+export async function pickFolder(): Promise<string> {
+  return SettingsService.PickFolder()
+}
+
+/**
+ * Replaces the dedicated permissions the conversation holds (ADR 0079): the
+ * tools that run without asking in it, even once contaminated.
+ */
+export async function setContaminatedGrants(id: string, grants: GrantView[]): Promise<void> {
+  await SettingsService.SetContaminatedGrants(id, grants)
 }
 
 /** Replaces the conversation's rules by the user's current ones. */

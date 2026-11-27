@@ -158,6 +158,7 @@ export default withMermaid(
               { text: '0068 – Email indexing', link: '/adr/0068-email-indexing' },
               { text: '0069 – Conversation settings and policy resolution', link: '/adr/0069-conversation-settings-and-policy-resolution' },
               { text: '0070 – Summary of the commands to confirm', link: '/adr/0070-summary-of-commands-to-confirm' },
+              { text: '0079 – Permission constraints and requests', link: '/adr/0079-permission-constraints-and-requests' },
             ],
           },
         ],

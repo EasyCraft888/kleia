@@ -67,8 +67,48 @@ You can stop Kleia at any time, even in the middle of a series of actions.
 Levels are set tool by tool (`files.delete`) or by family (`files.*`,
 `email.*`). See [Configuration](configuration.md#validation-rules).
 
+A rule can also bound what its tool touches (folders, email accounts,
+recipients): an action outside these constraints asks you, or is refused.
+See [Constraints](configuration.md#constraints).
+
 A conversation can be made stricter than these levels, never looser: see
-[Conversation settings](conversation.md#permissions).
+[Conversation settings](conversation.md#permissions). Its rules can narrow
+your constraints (fewer folders), never widen them: an action outside your
+own constraints still asks, or is refused, whatever the conversation says.
+
+## When the assistant asks for a permission
+
+The assistant never changes a level. When a task needs one, it may ask you
+for it with the tool `permissions.request`: it names the tool, the level it
+wants ("Run without asking" or "Ask before each call"), optional bounds (the
+folders, the email accounts or the recipients it would touch) and its
+reason. The dialog shows all of it; the reason is set apart as the
+assistant's own words, not Kleia's advice.
+
+- **Once**: only the next call of that tool, in this conversation and
+  inside the bounds asked for, runs at the level asked for. A call outside
+  them asks as usual and keeps the grant; the one after follows your levels
+  again.
+- **For this conversation**: the rule is saved in the conversation's
+  settings, with its bounds: a call outside them still asks. You see it in
+  the conversation's Permissions tab. Your own
+  levels and the other conversations do not change.
+- **Refuse**: nothing changes, and the optional note tells the assistant why.
+
+A conversation can never be looser than your own levels: when the assistant
+asks for more than they allow (a tool you set to "Ask", to run without
+asking), "For this conversation" is disabled and says why; you can still
+grant it once, or change your levels in the settings. Some requests are
+answered without a dialog: a tool you forbid stays forbidden, an email to
+send always asks, one by one, and a tool that already has the level asked
+for needs nothing more. You can forbid `permissions.request` itself like any
+tool.
+
+In a conversation with external content, the request offers "Yes, this
+time" and "Yes, always, even in contaminated conversations" instead (see
+below): "always" saves the rule in the conversation, as "For this
+conversation" does, and trusts the tool even when the conversation is
+contaminated.
 
 ## The validation dialog
 
@@ -77,24 +117,66 @@ When an action waits for you, a dialog opens over the window:
 - **the action in plain words** ("Send an email to Julien Morel", "Delete 5
   files (1.8 GB)", "Move draft.md to archive/draft.md"), then who asks for
   it: the assistant, or a plugin it called;
-- **why you are asked**: the tool is set to "Ask" in your settings, or the
-  conversation contains external content;
+- **why you are asked**: the tool is set to "Ask" in your settings, the
+  action is outside the folders, accounts or recipients its rule allows, or
+  the conversation contains external content;
 - **what will be done**: an email draft you can edit, the list of files,
   where you uncheck those to keep, or, for other actions, a form with the
   action's details that you can correct before approving;
 - **the scope**: "Once", or "For this session" to stop asking for this tool
   in this conversation. Some actions (sending an email) are always "Once".
-  In a conversation with external content, choosing "For this session" shows
-  a warning, and the button becomes "Approve for this session anyway": a
-  second click confirms. When a conversation receives external content, the
-  "For this session" approvals given before are cancelled. To keep only
-  "Once" there, see [External content](external-content.md#choosing-what-counts-as-external-content).
+  A conversation with external content has its own choices: see below.
 
 Click the precise action button (for example "Approve and send") or press
 ⌘↵ to approve. "Refuse", the cross or Esc refuse; the optional note tells the
 model why. If several actions wait, the dialog shows them one after the
 other ("1 of 2 pending"). As long as you do not answer, nothing runs; if you
 stop the assistant, the action is refused.
+
+### In a conversation with external content
+
+When the conversation contains external content, every dialog (an action to
+approve, or a permission the assistant asks for) shows a warning and offers
+exactly:
+
+- **Yes, this time**: this action only;
+- **Yes, always, even in contaminated conversations**: the tool then runs
+  without asking, even in a conversation with external content. The dialog
+  asks where to save it: **This conversation**, or **My defaults (every
+  conversation)**;
+- **Refuse**.
+
+This dedicated permission is apart from your levels: saying "For this
+session", or setting a tool to "Automatic", in a conversation without
+external content never covers one that has some. Once a conversation
+receives external content, the "For this session" approvals given before no
+longer apply, an action set to "Automatic" that changes something asks, and
+so does a rule the assistant was granted with `permissions.request`.
+
+A dedicated permission then answers the actions that would ask you, in
+conversations with or without external content:
+
+- one saved in your defaults covers every conversation, except one whose
+  own permissions made that tool stricter than yours: its restriction wins.
+  One saved in a conversation covers that conversation;
+- only "Forbidden" overrides it: setting the tool to "Ask" leaves the
+  dedicated permission in place; revoke it in the lists below. A tool that
+  asks every time (sending an email) keeps asking: its dialog offers "Yes,
+  this time" only;
+- a permission bounded to folders, accounts or recipients covers only the
+  actions inside them. "Always" keeps the bounds of the rules that set the
+  tool's level; for an action outside them, the dialog offers "Yes, this
+  time" only;
+- a permission asked at "Ask before each call" keeps its usual choices
+  ("Once", "For this conversation"): it never becomes "always";
+- an incognito conversation never offers "My defaults": its permissions
+  stay in its memory.
+
+You see them, add them and revoke them in **Settings › Permissions** and in
+the conversation's **Permissions** tab, under **Even when contaminated**
+(see [Conversation settings](conversation.md#permissions)). To never offer
+"Yes, always" in these dialogs, see [External content](external-content.md#choosing-what-counts-as-external-content):
+the dedicated permissions you set in the settings still apply.
 
 ### The summary of a script
 
@@ -130,3 +212,31 @@ deleted after you approve, the reply is still sent as approved.
 The email sent is the version you approved, checked again by Kleia before
 anything leaves. The assistant is told you edited it, with the version that
 was sent, so it does not go on from its own proposal.
+
+## What the journal keeps
+
+Kleia's audit journal records every action, whatever its outcome, so that
+what was asked and granted can be checked afterwards. It keeps metadata
+only: the tool, who asked for it, your decision and the outcome, never the
+content of the action. For permissions, it also keeps:
+
+- **each request** of the assistant: the tool (unless no tool has that
+  name) and the level it asked for, your answer (granted, refused, or answered without a dialog: already
+  allowed, forbidden, unknown tool, asks every time) and, when granted, its
+  scope: once, this conversation, or your defaults. The reason the
+  assistant gave is not kept;
+- **each permission saved from a dialog**: a rule granted for this
+  conversation, a one-shot grant, a "For this session" approval or a "Yes,
+  always, even in contaminated conversations": the tool, the level it
+  gives, where it holds, its bounds (folders, accounts, recipients) and
+  whether it holds even when the conversation is contaminated;
+- **each action that ran without asking because of a one-shot grant, a
+  "For this session" approval or a "Yes, always, even in contaminated
+  conversations"**: its decision is "granted" (rather than "approved" by
+  you in a dialog), with the permission's scope, so you can tell which one
+  let it run. A rule granted for this conversation is journaled once, with
+  the request; it then becomes one of the conversation's rules, and the
+  actions it lets run show as "automatic", like any rule's.
+
+In incognito, with the **Audit log** switch in effect, none of this is
+recorded, like every other action (see [Incognito](incognito.md)).

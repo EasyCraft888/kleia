@@ -28,9 +28,13 @@ type Settings struct {
 	// trusts for every plugin. Comparison is by decoded key bytes (ADR 0035).
 	TrustedPluginKeys []string
 	Permissions       []PermissionRule
-	AllowedFolders    []string
-	Notifications     NotificationSettings
-	Budget            *BudgetConfig
+	// ContaminatedGrants are the tools the user trusts even in a
+	// contaminated conversation (ADR 0079): a call of one that resolves to
+	// confirm runs without asking, in every conversation.
+	ContaminatedGrants []Grant
+	AllowedFolders     []string
+	Notifications      NotificationSettings
+	Budget             *BudgetConfig
 	// Pricing is the model price grid, editable by
 	// the user: prices change.
 	Pricing []PriceRule
@@ -114,7 +118,11 @@ func (s Settings) Clone() Settings {
 		out.Plugins[k] = p
 	}
 	out.TrustedPluginKeys = append([]string(nil), s.TrustedPluginKeys...)
-	out.Permissions = append([]PermissionRule(nil), s.Permissions...)
+	out.Permissions = nil
+	if len(s.Permissions) > 0 {
+		out.Permissions = ClonePermissions(s.Permissions)
+	}
+	out.ContaminatedGrants = CloneGrants(s.ContaminatedGrants)
 	out.AllowedFolders = append([]string(nil), s.AllowedFolders...)
 	out.Notifications.Sources = make(map[string]bool, len(s.Notifications.Sources))
 	for k, v := range s.Notifications.Sources {
@@ -203,10 +211,95 @@ const (
 )
 
 // PermissionRule maps a tool (files.delete) or a pattern (files.*, *) to
-// a validation level.
+// a validation level. Constraints, when set, bound what the tool may touch
+// at that level (ADR 0079).
 type PermissionRule struct {
-	Pattern string
-	Level   PermissionLevel
+	Pattern     string
+	Level       PermissionLevel
+	Constraints *Constraints // nil: none
+}
+
+// Constraints bound what a tool may touch at its rule's level (ADR 0079).
+// A kind with no entry does not constrain; a kind the tool does not declare
+// (command.Targeter) does not apply to it.
+type Constraints struct {
+	// Folders are absolute roots: every path of a files tool's call is one
+	// of them or lies inside one, path element by path element.
+	Folders []string
+	// Accounts are the ids of the email accounts an email tool may use.
+	Accounts []string
+	// Recipients are the addresses email.send may write to: an exact
+	// address, or "@domain" for every address of that domain (not its
+	// subdomains); case-insensitive.
+	Recipients []string
+	// Outside is the level of a call outside the constraints: confirm
+	// (the default) or forbidden.
+	Outside PermissionLevel
+}
+
+// Clone returns a copy that shares no slice with c; nil stays nil.
+func (c *Constraints) Clone() *Constraints {
+	if c == nil {
+		return nil
+	}
+	out := *c
+	out.Folders = slices.Clone(c.Folders)
+	out.Accounts = slices.Clone(c.Accounts)
+	out.Recipients = slices.Clone(c.Recipients)
+	return &out
+}
+
+// ClonePermissions returns a copy of rules that shares nothing with them,
+// constraints included; nil stays nil.
+func ClonePermissions(rules []PermissionRule) []PermissionRule {
+	if rules == nil {
+		return nil
+	}
+	out := make([]PermissionRule, len(rules))
+	for i, r := range rules {
+		r.Constraints = r.Constraints.Clone()
+		out[i] = r
+	}
+	return out
+}
+
+// Grant is the dedicated permission of a tool in contaminated
+// conversations (ADR 0079): not a rule, it skips the question of a call
+// that resolves to confirm. It never applies to a forbidden tool nor to a
+// once-only one.
+type Grant struct {
+	// Tool is an exact tool name, never a pattern.
+	Tool string
+	// Constraints bound the calls it covers; nil: every call of the tool.
+	Constraints *Constraints
+}
+
+// CloneGrants returns a copy of grants that shares nothing with them.
+func CloneGrants(grants []Grant) []Grant {
+	if grants == nil {
+		return nil
+	}
+	out := make([]Grant, len(grants))
+	for i, g := range grants {
+		g.Constraints = g.Constraints.Clone()
+		out[i] = g
+	}
+	return out
+}
+
+// Targets are what one tool call touches, as its handler tells it from the
+// prepared arguments (command.Targeter, ADR 0079). A nil kind is one the
+// tool does not declare: no constraint of that kind applies to it. A kind
+// declared but empty touches nothing of that kind.
+type Targets struct {
+	// Folders are the paths the call reads or writes, resolved absolute
+	// and cleaned the way the handler resolves them.
+	Folders []string
+	// Accounts are the ids of the email accounts the call uses, the
+	// default one resolved.
+	Accounts []string
+	// Recipients are every to, cc and bcc address of an email to send.
+	Recipients []string
 }
 
 // NotificationSettings configures notifications.

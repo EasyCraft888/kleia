@@ -9,6 +9,7 @@ import type {
   BudgetView,
   ConnectView,
   ContaminationView,
+  GrantView,
   IdentityView,
   IncognitoView,
   ModuleView,
@@ -32,6 +33,7 @@ export type {
   BudgetView,
   ConnectView,
   ContaminationView,
+  GrantView,
   IdentityView,
   IncognitoView,
   ModelEntry,
@@ -48,6 +50,11 @@ export async function loadSettings(): Promise<SettingsView> {
   return SettingsService.Get()
 }
 
+/** Opens the native folder picker, for a folder constraint: "" when cancelled. */
+export async function pickFolder(): Promise<string> {
+  return SettingsService.PickFolder()
+}
+
 export async function listModels(): Promise<ModelEntry[]> {
   return (await ModelService.List()) ?? []
 }
@@ -59,6 +66,8 @@ export async function providerModels(id: string): Promise<string[]> {
 
 export const saveSettings = {
   permissions: (rules: PermissionView[]) => SettingsService.SavePermissions(rules),
+  /** The dedicated permissions of contaminated conversations (ADR 0079). */
+  contaminatedGrants: (grants: GrantView[]) => SettingsService.SaveContaminatedGrants(grants),
   folders: (folders: string[]) => SettingsService.SaveFolders(folders),
   notifications: (n: NotificationsView) => SettingsService.SaveNotifications(n),
   /** The summary of the commands to confirm (ADR 0070). */

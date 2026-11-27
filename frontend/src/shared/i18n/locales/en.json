@@ -78,6 +78,15 @@
       "invalid": "The settings are invalid and were not saved.",
       "unsupported_language": "The language “{{language}}” is not available.",
       "invalid_pattern": "The pattern “{{pattern}}” is invalid.",
+      "invalid_grant": "The constraints of the dedicated permission of “{{tool}}” are invalid, or it is given twice.",
+      "change_pending": "A change of the configuration file made outside Kleia waits for your approval: approve or reject it first.",
+      "invalid_constraint": "The constraints of the rule “{{pattern}}” are invalid.",
+      "invalid_constraint§folders": "The rule “{{pattern}}” has an invalid folder: give absolute folders (or ~/…).",
+      "invalid_constraint§accounts": "The rule “{{pattern}}” has an invalid account: give account ids.",
+      "invalid_constraint§recipients": "The rule “{{pattern}}” has an invalid recipient: give addresses or @domain.",
+      "invalid_constraint§outside": "The rule “{{pattern}}” has an invalid level outside its constraints: Ask or Forbidden.",
+      "invalid_constraint§level": "The rule “{{pattern}}” is forbidden: a forbidden rule takes no constraints.",
+      "invalid_constraint§empty": "The rule “{{pattern}}” has constraints that bound nothing: give at least one folder, account or recipient.",
       "above_ceiling": "The rule “{{pattern}}” would make “{{tool}}” looser than your permissions: a conversation can only restrict them.",
       "invalid_budget": "The budget must be a positive amount.",
       "invalid_folder": "A folder path is empty.",
@@ -102,7 +111,8 @@
     },
     "command": {
       "invalid_arguments": "The tool arguments are invalid.",
-      "conversation_settings_unavailable": "The conversation’s settings could not be read: the tool was refused."
+      "conversation_settings_unavailable": "The conversation’s settings could not be read: the tool was refused.",
+      "grant_unsaved": "The permission could not be saved in the conversation’s settings: it was not granted."
     },
     "approval": {
       "not_found": "This validation is no longer pending."
@@ -630,6 +640,7 @@
     "explanation": "The assistant asks for your approval before this action.",
     "reason": {
       "policy": "<code>{{tool}}</code> is set to <strong>Ask</strong>.",
+      "constraint": "This action is outside the folders, accounts or recipients your permissions set for <code>{{tool}}</code>.",
       "contaminated": "This conversation contains external content: every action asks for your validation."
     },
     "arguments": "Arguments",
@@ -642,11 +653,10 @@
     "once": "Once",
     "session": "For this session",
     "sessionUnavailable": "Unavailable: this action asks every time",
-    "taintedSession": {
-      "warning": "This conversation contains external content that may try to steer the assistant. Approving for the session lets this tool run again without asking until the end of the session.",
-      "confirm": "Click again to confirm: this tool will run without asking for the rest of this tainted session.",
-      "approve": "Approve for this session anyway"
-    },
+    "conversation": "For this conversation",
+    "onceUnavailable": "Unavailable: this conversation forbids the tool, only a rule of the conversation can allow it",
+    "conversationAboveCeiling": "Unavailable: your own rules are stricter for this tool, and a conversation can never go further than them. Grant it once, or change your rules in Settings.",
+    "conversationUnavailable": "Unavailable for this request",
     "note": "Note for the model if you refuse (optional)",
     "shortcuts": "⌘↵ approve · Esc refuse",
     "refuse": "Refuse",
@@ -689,6 +699,36 @@
       "summary": "In short",
       "summaryLoading": "Summarizing the script…",
       "summaryDisclaimer": "Written by a model, it may be wrong: what runs is the script below."
+    },
+    "permission": {
+      "title": "The assistant asks for a permission",
+      "explanation": "The assistant asks to change how a tool runs. Only you decide: refusing changes nothing.",
+      "section": "Permission asked for",
+      "tool": "Tool",
+      "level": "Level",
+      "levels": {
+        "auto": "Run without asking",
+        "confirm": "Ask before each call"
+      },
+      "bounds": "Bounds",
+      "unbounded": "None: every call of the tool",
+      "kinds": {
+        "folders": "Folders",
+        "accounts": "Accounts",
+        "recipients": "Recipients"
+      },
+      "reason": "The assistant’s words, not Kleia’s",
+      "grant": "Grant"
+    },
+    "contaminated": {
+      "once": "Yes, this time",
+      "always": "Yes, always, even in contaminated conversations",
+      "where": "Where to save it",
+      "conversation": "This conversation",
+      "defaults": "My defaults (every conversation)",
+      "warning": "This conversation contains external content that may try to steer the assistant. Read the action before approving it.",
+      "alwaysWarning": "This conversation contains external content that may try to steer the assistant. “Yes, always” lets this tool run without asking from now on, even in contaminated conversations. You can revoke it in Settings › Permissions or in the conversation panel.",
+      "outsideOnce": "Only “Yes, this time”: this action is outside the folders, accounts or recipients your permissions set for this tool, and “always” would widen them."
     }
   },
   "notifications": {
@@ -816,7 +856,8 @@
         "files_all": "Work with your files",
         "all": "Anything else"
       },
-      "conversationsNotice": "Loosening a rule applies to new conversations only, and to a conversation you reset to your defaults. Tightening a rule applies at once, in every conversation."
+      "conversationsNotice": "Loosening a rule applies to new conversations only, and to a conversation you reset to your defaults. Tightening a rule applies at once, in every conversation; a tool trusted even when contaminated (below) keeps running without asking unless you forbid it or revoke it.",
+      "contaminatedGrants": "These tools run without asking in every conversation, even one that contains external content. Dialogs add one when you answer “Yes, always, even in contaminated conversations” for your defaults. A forbidden tool stays forbidden, and a tool that asks every time keeps asking."
     },
     "folders": {
       "description": "The files module only works inside these folders. Kleia's own folders are always protected.",
@@ -1324,8 +1365,8 @@
       "patternPlaceholder": "notion.*",
       "addException": "Add",
       "removeException": "Remove {{pattern}}",
-      "sessionApproval": "Approve for the session in a tainted conversation",
-      "sessionApprovalHint": "Offers “For this session” in a tainted conversation, behind a warning and a second click. The approvals given before the taint are revoked. Off: every action asks each time."
+      "sessionApproval": "Offer “Yes, always” in a tainted conversation",
+      "sessionApprovalHint": "Offers “Yes, always, even in contaminated conversations” in a tainted conversation’s dialogs. Off: every action asks each time; the tools you trust in Settings › Permissions still run without asking."
     },
     "incognito": {
       "note": "A change applies the next time incognito is turned on.",
@@ -1853,7 +1894,8 @@
       "levelOf": "Level of {{tool}}",
       "differs": "Your default: {{level}}",
       "reset": "Reset to my defaults",
-      "noTools": "No tool is registered."
+      "noTools": "No tool is registered.",
+      "contaminatedGrants": "These tools run without asking in this conversation, even once it contains external content. They come on top of those of Settings › Permissions."
     },
     "settings": {
       "model": "Model",
@@ -1862,5 +1904,50 @@
       "save": "Save",
       "saved": "Saved."
     }
+  },
+  "constraints": {
+    "button": "Constraints",
+    "count_one": "{{count}} constraint",
+    "count_other": "{{count}} constraints",
+    "description": "Limit what the rule allows: its level applies inside these constraints only.",
+    "remove": "Remove {{value}}",
+    "ceiling": "Your permissions allow only: {{list}}",
+    "folders": {
+      "label": "Folders",
+      "choose": "Choose a folder…"
+    },
+    "accounts": {
+      "label": "Email accounts",
+      "account": "Account {{account}}",
+      "none": "No email account is configured."
+    },
+    "recipients": {
+      "label": "Recipients",
+      "new": "New recipient",
+      "placeholder": "name@example.com or @example.com",
+      "add": "Add"
+    },
+    "outside": {
+      "label": "Outside these constraints",
+      "confirm": "Ask",
+      "forbidden": "Forbidden",
+      "askRule": "This rule already asks: outside its constraints, an action can only be forbidden."
+    },
+    "problem": {
+      "folderOutside": "This folder is outside the folders your permissions allow.",
+      "recipientInvalid": "Give an address (name@example.com) or a domain (@example.com).",
+      "recipientOutside": "This recipient is outside the recipients your permissions allow."
+    },
+    "toggle": "{{label}} of {{pattern}}",
+    "editor": "Edit the constraints of {{pattern}}",
+    "partial": "Some tools of this rule cannot be bounded by every kind below: what they touch stays unbounded."
+  },
+  "contaminatedGrants": {
+    "title": "Even when contaminated",
+    "none": "No tool runs without asking in contaminated conversations.",
+    "bounds": "Only within: {{bounds}}",
+    "revoke": "Revoke {{tool}}",
+    "pick": "Choose a tool",
+    "add": "Add"
   }
 }

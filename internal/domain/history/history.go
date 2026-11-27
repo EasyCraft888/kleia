@@ -42,6 +42,10 @@ type Deps struct {
 	// and of the incognito conversations; required with Defaults.
 	PersistedSettings ports.ConversationSettingsStore
 	MemorySettings    ports.ConversationSettingsStore
+	// SaveDefaultGrant saves a dedicated grant of contaminated
+	// conversations in the user's settings and applies it at once (ADR
+	// 0079). Optional: nil, a grant cannot be saved to the defaults.
+	SaveDefaultGrant func(context.Context, ports.Grant) error
 }
 
 // History routes conversations; it is a ports.ConversationStore and a
@@ -49,6 +53,9 @@ type Deps struct {
 type History struct {
 	d  Deps
 	mu sync.Mutex
+	// settingsMu serialises the read-modify-writes of the conversations'
+	// settings (UpdateConversationSettings): the user's and the grants.
+	settingsMu sync.Mutex
 	// incognito: the conversations held in memory, by id. The owner is
 	// recorded at creation and never changes.
 	incognito map[ports.ConversationID]bool

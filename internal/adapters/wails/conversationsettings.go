@@ -15,8 +15,12 @@ import (
 // ConversationSettingsView is what the user set for one conversation
 // (ADR 0069).
 type ConversationSettingsView struct {
-	Permissions  []PermissionView `json:"permissions"`
-	Instructions string           `json:"instructions"`
+	Permissions []PermissionView `json:"permissions"`
+	// ContaminatedGrants are the tools that run without asking in this
+	// conversation, even once contaminated (ADR 0079), apart from the
+	// rules.
+	ContaminatedGrants []GrantView `json:"contaminatedGrants"`
+	Instructions       string      `json:"instructions"`
 	// Custom: the conversation has settings of its own; false for one
 	// created before E26, which follows the user's current rules (shown in
 	// Permissions).
@@ -44,9 +48,22 @@ type ConversationSettingsDeps struct {
 	Defaults func() []ports.PermissionRule
 	// Forget forgets the session approvals of a conversation.
 	Forget func(ports.ConversationID)
+	// Grantable tells the tools a dedicated grant of contaminated
+	// conversations may name: registered, not once-only, not forbidden by
+	// the user's rules (ADR 0079). Nil: any tool.
+	Grantable func(tool string) bool
 	// Knowledge returns the current search settings: the named scopes a
 	// conversation may choose.
 	Knowledge func() ports.KnowledgeSettings
+	// Accounts are the ids of the configured email accounts, offered as
+	// account constraints (ADR 0079); nil: none.
+	Accounts func() []string
+	// PickFolder opens the native folder picker, for a folder constraint:
+	// "" when the user cancels; nil: no picker.
+	PickFolder func() (string, error)
+	// Kinds are the kinds of constraints each registered tool declares
+	// (ADR 0079); nil: none offered, none checked.
+	Kinds ToolKinds
 }
 
 // ConversationSettingsService lets the user read and change the settings
@@ -69,12 +86,15 @@ func (s *ConversationSettingsService) Get(ctx context.Context, id string) (Conve
 	if err != nil {
 		return ConversationSettingsView{}, fail(err)
 	}
-	v := ConversationSettingsView{Permissions: []PermissionView{}, Instructions: set.Instructions, Custom: found, Scope: set.Scope}
+	v := ConversationSettingsView{
+		Permissions: []PermissionView{}, ContaminatedGrants: grantViews(set.ContaminatedGrants),
+		Instructions: set.Instructions, Custom: found, Scope: set.Scope,
+	}
 	if set.Scope != "" && s.d.Knowledge != nil {
 		_, v.ScopeMissing = scope.ForConversation(s.d.Knowledge(), set.Scope)
 	}
 	for _, r := range set.Permissions {
-		v.Permissions = append(v.Permissions, PermissionView{Pattern: r.Pattern, Level: string(r.Level)})
+		v.Permissions = append(v.Permissions, permissionView(r))
 	}
 	return v, nil
 }
@@ -85,11 +105,15 @@ func (s *ConversationSettingsService) Get(ctx context.Context, id string) (Conve
 // settings.invalid_pattern. The conversation's session approvals are
 // forgotten.
 func (s *ConversationSettingsService) SetPermissions(ctx context.Context, id string, rules []PermissionView) error {
-	out := make([]ports.PermissionRule, 0, len(rules))
-	for _, r := range rules {
-		out = append(out, ports.PermissionRule{Pattern: strings.TrimSpace(r.Pattern), Level: ports.PermissionLevel(r.Level)})
-	}
+	out := permissionRules(rules)
 	if err := policy.CheckWithin(s.d.Ceiling(), out, s.d.Tools()); err != nil {
+		return fail(err)
+	}
+	before, _, err := s.d.Store.ConversationSettings(ctx, ports.ConversationID(id))
+	if err != nil {
+		return fail(err)
+	}
+	if err := checkKinds(out, before.Permissions, s.kinds()); err != nil {
 		return fail(err)
 	}
 	return s.setPermissions(ctx, ports.ConversationID(id), out)
@@ -99,7 +123,27 @@ func (s *ConversationSettingsService) SetPermissions(ctx context.Context, id str
 // the user wrote now ("reset to my defaults"). The conversation's session
 // approvals are forgotten.
 func (s *ConversationSettingsService) ResetPermissions(ctx context.Context, id string) error {
-	return s.setPermissions(ctx, ports.ConversationID(id), slices.Clone(s.d.Defaults()))
+	return s.setPermissions(ctx, ports.ConversationID(id), ports.ClonePermissions(s.d.Defaults()))
+}
+
+// SetContaminatedGrants replaces the dedicated grants the conversation
+// holds (ADR 0079): the tools that run without asking in it, even once
+// contaminated. An invalid grant is refused with settings.invalid_grant
+// {tool}. A conversation without settings starts from a copy of the
+// user's rules.
+func (s *ConversationSettingsService) SetContaminatedGrants(ctx context.Context, id string, grants []GrantView) error {
+	out, err := grantsOf(grants)
+	if err != nil {
+		return err
+	}
+	set, _, err := s.d.Store.ConversationSettings(ctx, ports.ConversationID(id))
+	if err != nil {
+		return fail(err)
+	}
+	if err := refuseUngrantable(out, set.ContaminatedGrants, s.d.Grantable); err != nil {
+		return err
+	}
+	return s.update(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings) { set.ContaminatedGrants = out })
 }
 
 // SetInstructions replaces the conversation's own instructions.
@@ -142,6 +186,20 @@ type ConversationToolView struct {
 	// Allowed are the levels the user may choose, from the loosest: never
 	// looser than DefaultLevel.
 	Allowed []string `json:"allowed"`
+	// Constraints are those of the conversation's rule that sets the tool's
+	// level (the user's rule for a conversation without settings of its
+	// own); absent: none (ADR 0079).
+	Constraints *ConstraintsView `json:"constraints,omitempty"`
+	// CeilingConstraints are those of the user's rule for the tool: a call
+	// outside them asks or is refused whatever the conversation's say.
+	CeilingConstraints *ConstraintsView `json:"ceilingConstraints,omitempty"`
+	// Kinds are the kinds of constraints the tool declares (folders,
+	// accounts, recipients); none: it takes no constraints. Constraints
+	// and CeilingConstraints hold these kinds only.
+	Kinds []string `json:"kinds,omitempty"`
+	// Grantable: the tool may get a dedicated grant of contaminated
+	// conversations here (ADR 0079): neither once-only nor forbidden.
+	Grantable bool `json:"grantable"`
 }
 
 // Tools lists every registered tool, forbidden ones included, with its
@@ -156,6 +214,12 @@ func (s *ConversationSettingsService) Tools(ctx context.Context, id string) ([]C
 	if err != nil {
 		return nil, fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))
 	}
+	defaults := s.defaults()
+	base := set.Permissions
+	if !found {
+		base = defaults
+	}
+	kinds := s.kinds()
 	out := make([]ConversationToolView, 0, len(levels))
 	for _, l := range levels {
 		module, _, ok := strings.Cut(l.Tool, ".")
@@ -169,6 +233,9 @@ func (s *ConversationSettingsService) Tools(ctx context.Context, id string) ([]C
 		out = append(out, ConversationToolView{
 			Tool: l.Tool, Module: module, Level: string(l.Level), DefaultLevel: string(l.Default),
 			Differs: l.Differs(), Allowed: allowed,
+			Constraints: constraintsOf(base, l.Tool, kinds[l.Tool]), CeilingConstraints: constraintsOf(defaults, l.Tool, kinds[l.Tool]),
+			Kinds:     kinds[l.Tool],
+			Grantable: l.Level != ports.LevelForbidden && (s.d.Grantable == nil || s.d.Grantable(l.Tool)),
 		})
 	}
 	return out, nil
@@ -182,19 +249,151 @@ func (s *ConversationSettingsService) Tools(ctx context.Context, id string) ([]C
 // conversation's session approvals are forgotten.
 func (s *ConversationSettingsService) SetToolLevel(ctx context.Context, id, tool, level string) error {
 	conv := ports.ConversationID(id)
-	set, found, err := s.d.Store.ConversationSettings(ctx, conv)
+	tool = strings.TrimSpace(tool)
+	err := s.change(ctx, conv, func(set *ports.ConversationSettings, found bool) error {
+		base := set.Permissions
+		if !found {
+			base = ports.ClonePermissions(s.d.Defaults())
+		}
+		rules := policy.WithLevel(base, tool, ports.PermissionLevel(level))
+		// A new exact rule, or one leaving forbidden (which took none),
+		// gets the constraints of the rule it takes over from (files.* for
+		// files.create), of the kinds the tool declares: changing a level
+		// never widens a tool.
+		i := slices.IndexFunc(base, func(r ports.PermissionRule) bool { return r.Pattern == tool })
+		if level != string(ports.LevelForbidden) && (i < 0 || base[i].Level == ports.LevelForbidden) {
+			others := slices.Delete(slices.Clone(base), max(i, 0), max(i+1, 0))
+			if from, ok := policy.RuleFor(others, tool); ok {
+				rules = withConstraints(rules, tool, s.projected(from.Constraints, tool))
+			}
+		}
+		if err := policy.CheckWithin(s.d.Ceiling(), rules, s.d.Tools()); err != nil {
+			return err //nolint:wrapcheck // a coded error, wrapped by fail
+		}
+		set.Permissions = rules
+		return nil
+	})
 	if err != nil {
 		return fail(err)
 	}
-	base := set.Permissions
-	if !found {
-		base = slices.Clone(s.d.Defaults())
+	if s.d.Forget != nil {
+		s.d.Forget(conv)
 	}
-	rules := policy.WithRule(base, strings.TrimSpace(tool), ports.PermissionLevel(level))
-	if err := policy.CheckWithin(s.d.Ceiling(), rules, s.d.Tools()); err != nil {
+	return nil
+}
+
+// SetToolConstraints gives one tool constraints in the conversation (ADR
+// 0079): its exact rule gets them, added at the tool's current level in
+// the conversation when it had none (a conversation without settings
+// starts from a copy of the user's rules). nil removes them. Invalid ones
+// are refused with settings.invalid_constraint {pattern, kind}, a rule
+// looser than the user's with settings.above_ceiling. They may name
+// folders, accounts or recipients outside the user's constraints: a call
+// outside those asks or is refused all the same. The conversation's
+// session approvals are forgotten.
+func (s *ConversationSettingsService) SetToolConstraints(ctx context.Context, id, tool string, constraints *ConstraintsView) error {
+	conv := ports.ConversationID(id)
+	tool = strings.TrimSpace(tool)
+	err := s.change(ctx, conv, func(set *ports.ConversationSettings, found bool) error {
+		base := set.Permissions
+		if !found {
+			base = ports.ClonePermissions(s.d.Defaults())
+		}
+		rules := slices.Clone(base)
+		if !slices.ContainsFunc(rules, func(r ports.PermissionRule) bool { return r.Pattern == tool }) {
+			effective, err := s.d.Ceiling().Within(base)
+			if err != nil {
+				return errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", "")
+			}
+			rules = append(rules, ports.PermissionRule{Pattern: tool, Level: effective.Level(tool).Level})
+		}
+		next := withConstraints(rules, tool, permissionRules([]PermissionView{{Pattern: tool, Constraints: constraints}})[0].Constraints)
+		if err := policy.CheckWithin(s.d.Ceiling(), next, s.d.Tools()); err != nil {
+			return err //nolint:wrapcheck // a coded error, wrapped by fail
+		}
+		if err := checkKinds(next, base, s.kinds()); err != nil {
+			return err
+		}
+		set.Permissions = next
+		return nil
+	})
+	if err != nil {
 		return fail(err)
 	}
-	return s.setPermissions(ctx, conv, rules)
+	if s.d.Forget != nil {
+		s.d.Forget(conv)
+	}
+	return nil
+}
+
+// Accounts are the ids of the configured email accounts, to choose an
+// account constraint from.
+func (s *ConversationSettingsService) Accounts() []string {
+	if s.d.Accounts == nil {
+		return []string{}
+	}
+	return append([]string{}, s.d.Accounts()...)
+}
+
+// PickFolder opens the native folder picker, to choose a folder
+// constraint: "" when the user cancels or there is no picker.
+func (s *ConversationSettingsService) PickFolder() (string, error) {
+	if s.d.PickFolder == nil {
+		return "", nil
+	}
+	path, err := s.d.PickFolder()
+	if err != nil {
+		return "", fail(err)
+	}
+	return path, nil
+}
+
+// defaults are the rules the user wrote; none without Defaults.
+func (s *ConversationSettingsService) defaults() []ports.PermissionRule {
+	if s.d.Defaults == nil {
+		return nil
+	}
+	return s.d.Defaults()
+}
+
+// kinds are the kinds of the registered tools; nil without them.
+func (s *ConversationSettingsService) kinds() map[string][]string {
+	if s.d.Kinds == nil {
+		return nil
+	}
+	return s.d.Kinds()
+}
+
+// projected keeps of c the kinds tool declares; c whole without kinds.
+func (s *ConversationSettingsService) projected(c *ports.Constraints, tool string) *ports.Constraints {
+	kinds := s.kinds()
+	if kinds == nil {
+		return c
+	}
+	return project(c, kinds[tool])
+}
+
+// constraintsOf are the constraints of the rule of rules that sets the
+// level of tool, of the kinds it declares, as a view; nil: none.
+func constraintsOf(rules []ports.PermissionRule, tool string, kinds []string) *ConstraintsView {
+	r, ok := policy.RuleFor(rules, tool)
+	if !ok {
+		return nil
+	}
+	r.Constraints = project(r.Constraints, kinds)
+	return permissionView(r).Constraints
+}
+
+// withConstraints returns rules with the exact rule of tool given
+// constraints (a copy of them).
+func withConstraints(rules []ports.PermissionRule, tool string, c *ports.Constraints) []ports.PermissionRule {
+	out := ports.ClonePermissions(rules)
+	for i := range out {
+		if out[i].Pattern == tool {
+			out[i].Constraints = c.Clone()
+		}
+	}
+	return out
 }
 
 // ConversationScopeView is a named search scope a conversation may choose.
@@ -232,15 +431,30 @@ func (s *ConversationSettingsService) setPermissions(ctx context.Context, id por
 
 // update reads the settings, changes them with change and saves them.
 func (s *ConversationSettingsService) update(ctx context.Context, id ports.ConversationID, change func(*ports.ConversationSettings)) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	set, _, err := s.d.Store.ConversationSettings(ctx, id)
-	if err != nil {
-		return fail(err)
-	}
-	change(&set)
-	if err := s.d.Store.SetConversationSettings(ctx, id, set); err != nil {
+	if err := s.change(ctx, id, func(set *ports.ConversationSettings, _ bool) error { change(set); return nil }); err != nil {
 		return fail(err)
 	}
 	return nil
+}
+
+// change is one read-modify-write of the settings: through the store's
+// own serialisation when it has one (the history switch, shared with the
+// permissions the user grants from a request, ADR 0079), under this
+// service's lock otherwise.
+func (s *ConversationSettingsService) change(ctx context.Context, id ports.ConversationID,
+	change func(set *ports.ConversationSettings, found bool) error,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if u, ok := s.d.Store.(ports.ConversationSettingsUpdater); ok {
+		return u.UpdateConversationSettings(ctx, id, change) //nolint:wrapcheck // wrapped by the callers
+	}
+	set, found, err := s.d.Store.ConversationSettings(ctx, id)
+	if err != nil {
+		return err //nolint:wrapcheck // wrapped by the callers
+	}
+	if err := change(&set, found); err != nil {
+		return err
+	}
+	return s.d.Store.SetConversationSettings(ctx, id, set) //nolint:wrapcheck // wrapped by the callers
 }

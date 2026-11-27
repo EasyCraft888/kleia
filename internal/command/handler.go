@@ -142,6 +142,34 @@ type Prepared struct {
 	Details map[string]string
 }
 
+// Targeter is implemented by a handler whose calls the constraints of a
+// permission rule can bound (ADR 0079): Targets tells the folders, the
+// accounts and the recipients the call touches, from the prepared
+// arguments, resolved the way Run resolves them (absolute paths, the
+// default account). The core calls it after the preparation (ADR 0021),
+// before the level is final, and again on arguments the user edited; the
+// handler never decides the level. It is read-only and fast, like Prepare.
+// An error refuses the call as invalid arguments. A kind left nil is one the
+// tool does not declare: no constraint of that kind applies to it.
+type Targeter interface {
+	Targets(ctx context.Context, args json.RawMessage) (ports.Targets, error)
+	// TargetKinds are the kinds Targets may declare: a constraint of
+	// another kind can never bound the tool (permissions.request refuses
+	// it).
+	TargetKinds() []TargetKind
+}
+
+// TargetKind is a kind of constraint a tool's calls can be bounded by
+// (ADR 0079), named as in the constraints of permissions.request.
+type TargetKind string
+
+// The kinds of constraints.
+const (
+	TargetFolders    TargetKind = "folders"
+	TargetAccounts   TargetKind = "accounts"
+	TargetRecipients TargetKind = "recipients"
+)
+
 type invocationKey struct{}
 
 // InvocationFrom returns the invocation of the running call: conversation,

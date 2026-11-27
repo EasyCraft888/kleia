@@ -20,6 +20,11 @@ const (
 	DecisionApproved  DecisionKind = "approved"
 	DecisionRejected  DecisionKind = "rejected"
 	DecisionForbidden DecisionKind = "forbidden"
+	// DecisionGranted: the call ran without asking because of a grant the
+	// user gave earlier: an approval "for this session", a permission
+	// request answered "once", or a dedicated grant of contaminated
+	// conversations (ADR 0079). The entry's Grant tells which.
+	DecisionGranted DecisionKind = "granted"
 	// DecisionNone: the call was stopped before the permission was resolved
 	// (invalid arguments).
 	DecisionNone DecisionKind = "none"
@@ -57,6 +62,27 @@ type JournalEntry struct {
 	// Facts are what a successful call's tool asks to keep of it
 	// (command.Output.Journal): the bash tool's script, its exit code and
 	// the size of its output (ADR 0054). Never its output.
-	Facts  map[string]string
+	Facts map[string]string
+	// Grant is the grant the call ran on (Decision granted), or the one the
+	// user saved from its dialog: an approval for the session, a dedicated
+	// grant of contaminated conversations, a permission request granted
+	// (ADR 0079). Nil: none.
+	Grant  *GrantRecord
 	Detail json.RawMessage
+}
+
+// GrantRecord is what the journal keeps of a grant: metadata only, never the
+// reason the model gave (ADR 0025, ADR 0079).
+type GrantRecord struct {
+	Tool string
+	// Level is the level the grant gives the tool's calls.
+	Level PermissionLevel
+	// Scope is where the grant holds: once, session, conversation or
+	// defaults.
+	Scope Scope
+	// EvenContaminated: a dedicated grant, which holds in contaminated
+	// conversations too.
+	EvenContaminated bool
+	// Constraints bound the calls the grant covers; nil: every call.
+	Constraints *Constraints
 }

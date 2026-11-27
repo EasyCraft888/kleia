@@ -164,3 +164,82 @@ func TestJournalKeepsFacts(t *testing.T) {
 		t.Fatalf("%+v, %v", got, err)
 	}
 }
+
+// TestJournalKeepsGrants: the grant a call ran on or saved round-trips,
+// constraints included (ADR 0079); an entry without one has none.
+func TestJournalKeepsGrants(t *testing.T) {
+	c := &clock{time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)}
+	j, _ := openJournal(t, JournalOptions{Now: c.now})
+	ctx := context.Background()
+	grants := []*ports.GrantRecord{
+		{Tool: "files.write", Level: ports.LevelAuto, Scope: ports.ScopeOnce,
+			Constraints: &ports.Constraints{Folders: []string{"/home/me/Projects"}, Outside: ports.LevelConfirm}},
+		{Tool: "email.send", Level: ports.LevelConfirm, Scope: ports.ScopeDefaults, EvenContaminated: true,
+			Constraints: &ports.Constraints{Accounts: []string{"work"}, Recipients: []string{"@example.com"}, Outside: ports.LevelForbidden}},
+		{Tool: "notes.create", Level: ports.LevelAuto, Scope: ports.ScopeSession},
+		nil,
+	}
+	for i, g := range grants {
+		e := entry(c.t.Add(time.Duration(i) * time.Second))
+		e.Decision, e.Grant = ports.DecisionGranted, g
+		if err := j.Record(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := j.Entries(ctx, "", 0)
+	if err != nil || len(got) != len(grants) {
+		t.Fatalf("%v, %v", got, err)
+	}
+	for i, g := range grants {
+		e := got[len(got)-1-i]
+		if e.Decision != ports.DecisionGranted || !reflect.DeepEqual(e.Grant, g) {
+			t.Errorf("entry %d: decision %q, grant %+v, expected %+v", i, e.Decision, e.Grant, g)
+		}
+	}
+}
+
+// TestJournalGrantMigration: entries written before the grant column have
+// none, and new ones keep theirs.
+func TestJournalGrantMigration(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "journal.db")
+	old, err := open(ctx, path, journalMigrations[:3])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.ExecContext(ctx, `INSERT INTO journal (at, tool, decision, outcome) VALUES (1, 'notes.create', 'approved', 'success')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{time.Unix(0, 2)}
+	j, err := OpenJournal(ctx, path, JournalOptions{Now: c.now, Retention: 1 << 62})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = j.Close() })
+	g := &ports.GrantRecord{Tool: "notes.create", Level: ports.LevelAuto, Scope: ports.ScopeSession}
+	if err := j.Record(ctx, ports.JournalEntry{At: c.t, Tool: "notes.create", Decision: ports.DecisionGranted,
+		Outcome: ports.OutcomeSuccess, Grant: g}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := j.Entries(ctx, "", 0)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%v, %v", got, err)
+	}
+	if !reflect.DeepEqual(got[0].Grant, g) || got[1].Grant != nil {
+		t.Errorf("grants %+v and %+v", got[0].Grant, got[1].Grant)
+	}
+}
+
+func TestJournalUnreadableGrant(t *testing.T) {
+	j, _ := openJournal(t, JournalOptions{})
+	ctx := context.Background()
+	if _, err := j.db.ExecContext(ctx, `INSERT INTO journal (at, tool, decision, outcome, grant_record) VALUES (1, 'x.y', 'granted', 'success', '{')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.Entries(ctx, "", 0); err == nil {
+		t.Error("an unreadable grant must fail the read")
+	}
+}

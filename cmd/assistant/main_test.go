@@ -209,11 +209,11 @@ func TestMailAppsAreWiredOnTheBridgeAndTheDetection(t *testing.T) {
 
 // The core tools are Automatic by default; a rule of the user wins.
 func TestCorePolicyDefaults(t *testing.T) {
-	p, err := corePolicy(nil, ports.ContaminationSettings{})
+	p, err := corePolicy(nil, ports.ContaminationSettings{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tool := range []string{askuser.Name, subagent.Name, subagent.WaitName, subagent.StopName, memory.SaveName, memory.SearchName} {
+	for _, tool := range []string{askuser.Name, command.PermissionRequestName, subagent.Name, subagent.WaitName, subagent.StopName, memory.SaveName, memory.SearchName} {
 		if got := p.Level(tool).Level; got != ports.LevelAuto {
 			t.Errorf("%s: level %s, want auto by default", tool, got)
 		}
@@ -229,7 +229,7 @@ func TestCorePolicyDefaults(t *testing.T) {
 	if got := p.Level("websearch.search").Level; got != policy.DefaultLevel {
 		t.Errorf("websearch.search: level %s, want the default", got)
 	}
-	p, err = corePolicy([]ports.PermissionRule{{Pattern: "memory.*", Level: ports.LevelConfirm}}, ports.ContaminationSettings{})
+	p, err = corePolicy([]ports.PermissionRule{{Pattern: "memory.*", Level: ports.LevelConfirm}}, ports.ContaminationSettings{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

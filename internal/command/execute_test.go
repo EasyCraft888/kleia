@@ -205,8 +205,10 @@ func TestContaminatedSessionConfirmsSideEffects(t *testing.T) {
 		t.Errorf("write in contaminated session: %+v", res)
 	}
 	reqs := e.approver.Requests()
+	// Without Deps.Grants, "yes, always, even in contaminated
+	// conversations" cannot be saved: once only (ADR 0079).
 	if len(reqs) != 1 || reqs[0].Reason != ports.ReasonContaminated || !reqs[0].Contaminated ||
-		!slices.Equal(reqs[0].Scopes, []ports.Scope{ports.ScopeOnce, ports.ScopeSession}) {
+		!slices.Equal(reqs[0].Scopes, []ports.Scope{ports.ScopeOnce}) {
 		t.Errorf("demandes = %+v", reqs)
 	}
 }
@@ -256,18 +258,15 @@ func TestContaminatedSessionGrants(t *testing.T) {
 	contaminated := inv()
 	contaminated.Contaminated = true
 
-	// Escalated by the contamination or set to confirm: both are granted.
+	// Escalated by the contamination or set to confirm: "for this session"
+	// is no scope of a contaminated conversation, nothing is granted (ADR
+	// 0079).
 	execute(t, write, contaminated, `{"path":"a"}`)
 	execute(t, write, contaminated, `{"path":"a"}`)
 	execute(t, del, contaminated, `{"path":"a"}`)
 	execute(t, del, contaminated, `{"path":"a"}`)
-	if n := len(e.approver.Requests()); n != 2 {
-		t.Fatalf("session grants in a contaminated conversation: %d requests, want 2", n)
-	}
-	// A grant given while contaminated never covers the sound state.
-	execute(t, del, inv(), `{"path":"a"}`)
-	if n := len(e.approver.Requests()); n != 3 {
-		t.Fatalf("contaminated grant applied to the sound conversation: %d requests", n)
+	if n := len(e.approver.Requests()); n != 4 {
+		t.Fatalf("session grants in a contaminated conversation: %d requests, want 4", n)
 	}
 }
 
@@ -283,8 +282,8 @@ func TestContaminationRevokesGrants(t *testing.T) {
 	execute(t, del, inv(), `{"path":"a"}`)
 	execute(t, del, contaminated, `{"path":"a"}`)
 	execute(t, del, contaminated, `{"path":"a"}`)
-	if n := len(e.approver.Requests()); n != 2 {
-		t.Fatalf("revoked on contamination, then granted again: %d requests, want 2", n)
+	if n := len(e.approver.Requests()); n != 3 {
+		t.Fatalf("revoked on contamination, never granted again: %d requests, want 3", n)
 	}
 }
 

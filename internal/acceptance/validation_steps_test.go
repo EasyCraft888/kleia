@@ -85,6 +85,8 @@ func initValidation(sc *godog.ScenarioContext) {
 			Policy:   mustPolicy(commandtest.Rules(name, level)),
 			Approver: w.approvals,
 			Journal:  &commandtest.Journal{Log: &commandtest.Log{}},
+			// The grants are saved, as in the composition root (ADR 0079).
+			Grants: &commandtest.Grants{Perms: &commandtest.Permissions{}},
 		})
 		if err != nil {
 			return err
@@ -142,12 +144,12 @@ func initValidation(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^the pending validation offers the scopes "([^"]+)" and "([^"]+)", flagged as tainted$`, func(a, b string) error {
+	step(sc, `^the pending validation offers the scopes ((?:"[^"]+"(?:, | and )?)+), flagged as tainted$`, func(list string) error {
 		p, err := w.pending()
 		if err != nil {
 			return err
 		}
-		if !slices.Equal(p.Scopes, []string{a, b}) || !p.Contaminated {
+		if !slices.Equal(p.Scopes, quotedWords(list)) || !p.Contaminated {
 			return fmt.Errorf("scopes %v, contaminated %v", p.Scopes, p.Contaminated)
 		}
 		return nil

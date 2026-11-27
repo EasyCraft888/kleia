@@ -351,22 +351,25 @@ type file struct {
 	Plugins           map[string]pluginFile `yaml:"plugins,omitempty"`
 	TrustedPluginKeys []string              `yaml:"trusted_plugin_keys,omitempty"`
 	Permissions       []permissionFile      `yaml:"permissions,omitempty"`
-	AllowedFolders    []string              `yaml:"allowed_folders,omitempty"`
-	Notifications     *notificationsFile    `yaml:"notifications,omitempty"`
-	Budget            *budgetFile           `yaml:"budget,omitempty"`
-	Pricing           []priceFile           `yaml:"pricing,omitempty"`
-	Language          string                `yaml:"language,omitempty"`
-	ExplainCommands   *bool                 `yaml:"explain_commands,omitempty"`
-	MCP               *mcpFile              `yaml:"mcp,omitempty"`
-	Attachments       *attachmentsFile      `yaml:"attachments,omitempty"`
-	Knowledge         *knowledgeFile        `yaml:"knowledge,omitempty"`
-	Documents         *documentsFile        `yaml:"documents,omitempty"`
-	Transcription     *transcriptionFile    `yaml:"transcription,omitempty"`
-	Toolkit           *toolkitFile          `yaml:"toolkit,omitempty"`
-	Setup             *setupFile            `yaml:"setup,omitempty"`
-	Incognito         *incognitoFile        `yaml:"incognito,omitempty"`
-	Contamination     *contaminationFile    `yaml:"contamination,omitempty"`
-	SubAgents         *subAgentsFile        `yaml:"subagents,omitempty"`
+	// ContaminatedGrants are the tools trusted even in a contaminated
+	// conversation (ADR 0079).
+	ContaminatedGrants []grantFile        `yaml:"contaminated_grants,omitempty"`
+	AllowedFolders     []string           `yaml:"allowed_folders,omitempty"`
+	Notifications      *notificationsFile `yaml:"notifications,omitempty"`
+	Budget             *budgetFile        `yaml:"budget,omitempty"`
+	Pricing            []priceFile        `yaml:"pricing,omitempty"`
+	Language           string             `yaml:"language,omitempty"`
+	ExplainCommands    *bool              `yaml:"explain_commands,omitempty"`
+	MCP                *mcpFile           `yaml:"mcp,omitempty"`
+	Attachments        *attachmentsFile   `yaml:"attachments,omitempty"`
+	Knowledge          *knowledgeFile     `yaml:"knowledge,omitempty"`
+	Documents          *documentsFile     `yaml:"documents,omitempty"`
+	Transcription      *transcriptionFile `yaml:"transcription,omitempty"`
+	Toolkit            *toolkitFile       `yaml:"toolkit,omitempty"`
+	Setup              *setupFile         `yaml:"setup,omitempty"`
+	Incognito          *incognitoFile     `yaml:"incognito,omitempty"`
+	Contamination      *contaminationFile `yaml:"contamination,omitempty"`
+	SubAgents          *subAgentsFile     `yaml:"subagents,omitempty"`
 }
 
 type providerFile struct {
@@ -408,8 +411,42 @@ type pluginFile struct {
 }
 
 type permissionFile struct {
-	Pattern string `yaml:"pattern"`
-	Level   string `yaml:"level"`
+	Pattern     string           `yaml:"pattern"`
+	Level       string           `yaml:"level"`
+	Constraints *constraintsFile `yaml:"constraints,omitempty"`
+}
+
+// constraintsFile bounds what a rule's tool may touch (ADR 0079).
+type constraintsFile struct {
+	Folders    []string `yaml:"folders,omitempty"`
+	Accounts   []string `yaml:"accounts,omitempty"`
+	Recipients []string `yaml:"recipients,omitempty"`
+	Outside    string   `yaml:"outside,omitempty"`
+}
+
+func (c *constraintsFile) constraints() *ports.Constraints {
+	if c == nil {
+		return nil
+	}
+	return &ports.Constraints{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients, Outside: ports.PermissionLevel(c.Outside)}
+}
+
+func constraintsToFile(c *ports.Constraints) *constraintsFile {
+	if c == nil {
+		return nil
+	}
+	return &constraintsFile{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients, Outside: string(c.Outside)}
+}
+
+// homeDir is the user's home folder, against which "~" expands in the
+// folders of a constraint; "" when unknown (a "~" folder is then refused as
+// relative).
+func homeDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home
 }
 
 type notificationsFile struct {
@@ -491,8 +528,14 @@ func (f *file) validate() (ports.Settings, []string) {
 		})
 	}
 
-	for i, r := range f.Permissions {
-		out.Permissions = append(out.Permissions, ports.PermissionRule{Pattern: r.Pattern, Level: ports.PermissionLevel(r.Level)})
+	for _, r := range f.Permissions {
+		out.Permissions = append(out.Permissions, ports.PermissionRule{Pattern: r.Pattern, Level: ports.PermissionLevel(r.Level), Constraints: r.Constraints.constraints()})
+	}
+	if len(out.Permissions) > 0 {
+		// Folders absolute, "~" expanded (ADR 0079).
+		out.Permissions = policy.NormalizeConstraints(out.Permissions, homeDir())
+	}
+	for i := range out.Permissions {
 		if _, err := policy.New(out.Permissions[i : i+1]); err != nil {
 			add("permissions[%d]: %s", i, strings.TrimPrefix(err.Error(), "policy: "))
 		}
@@ -500,6 +543,7 @@ func (f *file) validate() (ports.Settings, []string) {
 	if _, err := policy.New(out.Permissions); err != nil && len(problems) == 0 {
 		add("permissions: %s", strings.TrimPrefix(err.Error(), "policy: "))
 	}
+	out.ContaminatedGrants = contaminatedGrants(f.ContaminatedGrants, add)
 
 	for i, folder := range f.AllowedFolders {
 		if strings.TrimSpace(folder) == "" {

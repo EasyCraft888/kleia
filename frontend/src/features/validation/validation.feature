@@ -3,8 +3,8 @@
 Feature: Validation dialog
   An action set to "Ask", or any action of a tainted conversation, waits for
   the user's answer in a dialog: the action in plain language, its call
-  chain and the reason. No answer, no execution. In a tainted conversation,
-  approving for the session takes a warning and a second click (ADR 0048).
+  chain and the reason. No answer, no execution. A tainted conversation has
+  its own choices (contaminated-approval.feature, ADR 0079).
 
   Scenario: an action set to Ask is described in plain language
     Given a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask
@@ -36,16 +36,6 @@ Feature: Validation dialog
   Scenario: the sub-agent in the call chain is translated
     Given a pending validation of "notes.create" asked by the sub-agent "research", shown in "fr"
     Then the call chain reads "Assistant", "sous-agent « research »" then "notes.create"
-
-  @E2-9
-  Scenario: in a tainted conversation, approving for the session takes a warning and a second click
-    Given a pending validation of "files.write" in a tainted conversation
-    Then the reason says the conversation contains external content
-    When I choose "For this session" and click "Approve"
-    Then a warning says the tool will run without asking for the rest of the tainted session
-    And no answer has been sent yet
-    When I click "Approve for this session anyway"
-    Then the validation is answered "approved" for the scope "session"
 
   @E2-9
   Scenario: in a tainted conversation, approving once needs no second click
@@ -196,3 +186,9 @@ Feature: Validation dialog
   Scenario: without a summary, the script is shown alone
     Given a pending script "ls -la" sandboxed by "sandbox-exec" with the network "off"
     Then no summary is shown
+
+  @E27-2
+  Scenario: an action outside the constraints of its rule says so
+    Given a pending validation of "files.create" outside the constraints of its rule
+    Then the reason says the action is outside what the permissions set for "files.create"
+    And "For this session" can be chosen

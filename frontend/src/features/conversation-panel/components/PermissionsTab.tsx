@@ -1,10 +1,22 @@
 import { RotateCcw } from 'lucide-react'
-import { useCallback } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from '@/shared/i18n'
+import { ConstraintsEditor, ConstraintsToggle, kindsOf, type Constraints } from '@/shared/permissions'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
+import { ContaminatedGrants } from '@/shared/ui/contaminated-grants'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
-import { conversationTools, resetPermissions, setToolLevel } from '../api/conversationPanel'
+import {
+  conversationSettings,
+  conversationTools,
+  emailAccounts,
+  pickFolder,
+  resetPermissions,
+  setContaminatedGrants,
+  setToolConstraints,
+  setToolLevel,
+  type GrantView,
+} from '../api/conversationPanel'
 import { actionKey, byModule } from '../model/permissions'
 import { useLoaded } from '../model/useLoaded'
 import { Failure } from './Failure'
@@ -20,15 +32,40 @@ function asLevel(level: string): Level {
 /**
  * Every tool by module with its level in the conversation, built-in
  * defaults included. A level looser than the user's is not offered; what
- * differs from the user's current defaults is marked (ADR 0069).
+ * differs from the user's current defaults is marked (ADR 0069). A tool
+ * that declares what it touches may be given constraints, within the
+ * user's (ADR 0079); a forbidden one takes none.
  */
 export function PermissionsTab({ conversationId }: { conversationId: string }) {
   const { t, i18n } = useTranslation()
   const text = t as unknown as (key: string) => string
   const load = useCallback(() => conversationTools(conversationId), [conversationId])
   const { data, error, setError, reload } = useLoaded(load)
+  // The tool whose constraints are shown.
+  const [open, setOpen] = useState<string | undefined>(undefined)
+  const [accounts, setAccounts] = useState<string[]>([])
+  useEffect(() => {
+    let active = true
+    emailAccounts()
+      .then((list) => {
+        if (active) {
+          setAccounts(list)
+        }
+      })
+      .catch(() => undefined) // no account to offer
+    return () => {
+      active = false
+    }
+  }, [])
+  // The dedicated "even when contaminated" permissions, apart (ADR 0079).
+  const loadSettings = useCallback(() => conversationSettings(conversationId), [conversationId])
+  const settings = useLoaded(loadSettings)
   if (data === undefined) {
-    return error === undefined ? <p className="text-muted-foreground">{t('conversationPanel.loading')}</p> : <Failure error={error} />
+    return error === undefined ? (
+      <p className="text-muted-foreground">{t('conversationPanel.loading')}</p>
+    ) : (
+      <Failure error={error} />
+    )
   }
   const moduleName = (module: string) => {
     if (module === '') {
@@ -45,9 +82,25 @@ export function PermissionsTab({ conversationId }: { conversationId: string }) {
   const change = (tool: string, level: string) => {
     setToolLevel(conversationId, tool, level).then(reload).catch(setError)
   }
+  const constrain = (tool: string, constraints: Constraints | null): Promise<boolean> =>
+    setToolConstraints(conversationId, tool, constraints).then(
+      () => {
+        setError(undefined)
+        reload()
+        return true
+      },
+      (failure: unknown) => {
+        setError(failure)
+        return false
+      },
+    )
   const reset = () => {
     resetPermissions(conversationId).then(reload).catch(setError)
   }
+  const saveGrants = (grants: GrantView[]) =>
+    setContaminatedGrants(conversationId, grants)
+      .then(settings.reload)
+      .catch(setError)
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start gap-2">
@@ -58,7 +111,9 @@ export function PermissionsTab({ conversationId }: { conversationId: string }) {
         </Button>
       </div>
       <Failure error={error} />
-      {data.length === 0 && <p className="text-[13px] text-muted-foreground">{t('conversationPanel.permissions.noTools')}</p>}
+      {data.length === 0 && (
+        <p className="text-[13px] text-muted-foreground">{t('conversationPanel.permissions.noTools')}</p>
+      )}
       {byModule(data).map((group) => (
         <section key={group.module} aria-label={moduleName(group.module)} className="flex flex-col gap-1">
           <h3 className="pt-1 text-[13px] font-semibold">{moduleName(group.module)}</h3>
@@ -68,13 +123,26 @@ export function PermissionsTab({ conversationId }: { conversationId: string }) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-mono text-[12px]">{tool.tool}</span>
                   {i18n.exists(actionKey(tool.tool)) && (
-                    <span className="block truncate text-[12px] text-muted-foreground">{text(actionKey(tool.tool))}</span>
+                    <span className="block truncate text-[12px] text-muted-foreground">
+                      {text(actionKey(tool.tool))}
+                    </span>
                   )}
                 </span>
                 {tool.differs && (
                   <Badge variant="accent">
                     {t('conversationPanel.permissions.differs', { level: levelName(tool.defaultLevel) })}
                   </Badge>
+                )}
+                {tool.level !== 'forbidden' && kindsOf(tool.kinds).length > 0 && (
+                  <ConstraintsToggle
+                    pattern={tool.tool}
+                    kinds={tool.kinds}
+                    value={tool.constraints}
+                    open={open === tool.tool}
+                    onToggle={() => {
+                      setOpen(open === tool.tool ? undefined : tool.tool)
+                    }}
+                  />
                 )}
                 <ToggleGroup
                   type="single"
@@ -92,11 +160,34 @@ export function PermissionsTab({ conversationId }: { conversationId: string }) {
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>
+                {tool.level !== 'forbidden' && open === tool.tool && kindsOf(tool.kinds).length > 0 && (
+                  <div className="basis-full rounded-md border bg-muted/40 p-2">
+                    <ConstraintsEditor
+                      pattern={tool.tool}
+                      level={tool.level}
+                      kinds={tool.kinds}
+                      value={tool.constraints}
+                      ceiling={tool.ceilingConstraints}
+                      accounts={accounts}
+                      pickFolder={pickFolder}
+                      onChange={(next) => constrain(tool.tool, next)}
+                      onError={setError}
+                    />
+                  </div>
+                )}
               </li>
             ))}
           </ul>
         </section>
       ))}
+      {settings.data !== undefined && (
+        <ContaminatedGrants
+          grants={settings.data.contaminatedGrants ?? []}
+          tools={data.filter((tool) => tool.grantable).map((tool) => tool.tool)}
+          onChange={saveGrants}
+          description={t('conversationPanel.permissions.contaminatedGrants')}
+        />
+      )}
     </div>
   )
 }

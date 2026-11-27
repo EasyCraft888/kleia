@@ -27,7 +27,7 @@ func strictness(l ports.PermissionLevel) int {
 // contamination settings are the ceiling's only. The receiver is not
 // changed; a nil receiver stands for the default levels.
 func (p *Policy) Within(conv []ports.PermissionRule) (*Policy, error) {
-	out := &Policy{exact: map[string]ports.PermissionLevel{}}
+	out := &Policy{exact: map[string]rule{}}
 	if p != nil {
 		*out = *p
 	}
@@ -48,7 +48,7 @@ func CheckWithin(ceiling *Policy, conv []ports.PermissionRule, tools []string) e
 	written := make(map[string]bool, len(conv))
 	for _, r := range conv {
 		if _, err := New([]ports.PermissionRule{r}); err != nil {
-			return errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", r.Pattern)
+			return RuleError(err, r.Pattern)
 		}
 		written[r.Pattern] = true
 	}
@@ -72,6 +72,16 @@ func CheckWithin(ceiling *Policy, conv []ports.PermissionRule, tools []string) e
 		}
 	}
 	return nil
+}
+
+// RuleError is the coded error of an invalid rule, for whoever saves rules:
+// its own code when it has one (settings.invalid_constraint),
+// settings.invalid_pattern {pattern} otherwise.
+func RuleError(err error, pattern string) error {
+	if _, ok := errcode.As(err); ok {
+		return err
+	}
+	return errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", pattern)
 }
 
 // ToolLevel is how one tool stands in a conversation, against the ceiling
@@ -127,20 +137,42 @@ func (p *Policy) ToolLevels(conv []ports.PermissionRule, custom bool, tools []st
 	return out, nil
 }
 
-// WithRule returns a copy of rules with an exact rule giving tool the
-// level, in place of the exact rule it had.
-func WithRule(rules []ports.PermissionRule, tool string, level ports.PermissionLevel) []ports.PermissionRule {
+// WithRule returns a copy of rules with the exact rule of rule.Pattern
+// replaced by rule, its constraints included, or rule appended when there
+// was none. A forbidden rule takes no constraints (ADR 0079).
+func WithRule(rules []ports.PermissionRule, rule ports.PermissionRule) []ports.PermissionRule {
+	rule.Constraints = rule.Constraints.Clone()
+	if rule.Level == ports.LevelForbidden {
+		rule.Constraints = nil
+	}
 	out := make([]ports.PermissionRule, 0, len(rules)+1)
 	set := false
-	for _, r := range rules {
-		if r.Pattern == tool {
-			r.Level = level
+	for _, r := range ports.ClonePermissions(rules) {
+		if r.Pattern == rule.Pattern {
+			r = rule
 			set = true
 		}
 		out = append(out, r)
 	}
 	if !set {
-		out = append(out, ports.PermissionRule{Pattern: tool, Level: level})
+		out = append(out, rule)
 	}
 	return out
 }
+
+// WithLevel returns a copy of rules with an exact rule giving tool the
+// level (WithRule): the exact rule it had keeps its constraints, unless the
+// level is forbidden.
+func WithLevel(rules []ports.PermissionRule, tool string, level ports.PermissionLevel) []ports.PermissionRule {
+	rule := ports.PermissionRule{Pattern: tool, Level: level}
+	for _, r := range rules {
+		if r.Pattern == tool {
+			rule.Constraints = r.Constraints
+		}
+	}
+	return WithRule(rules, rule)
+}
+
+// Stricter reports whether level a is stricter than level b (forbidden >
+// confirm > auto).
+func Stricter(a, b ports.PermissionLevel) bool { return strictness(a) > strictness(b) }

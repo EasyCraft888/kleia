@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/easycraft/kleia/internal/domain/agentprofile"
@@ -44,6 +46,56 @@ type ProviderView struct {
 type PermissionView struct {
 	Pattern string `json:"pattern"`
 	Level   string `json:"level"` // auto, confirm, forbidden
+	// Constraints bound what the tool may touch at that level (ADR 0079);
+	// absent: none. Kept as read when the interface sends the rule back.
+	Constraints *ConstraintsView `json:"constraints,omitempty"`
+	// Kinds are the kinds of constraints the rule may carry: those declared
+	// by the registered tools its pattern matches; none, none to offer.
+	// Read only.
+	Kinds []string `json:"kinds,omitempty"`
+	// PartialKinds: a tool the pattern matches does not declare every one
+	// of Kinds, and a constraint of such a kind leaves it unbounded. Read
+	// only.
+	PartialKinds bool `json:"partialKinds,omitempty"`
+}
+
+// ConstraintsView are the constraints of a rule (ADR 0079).
+type ConstraintsView struct {
+	Folders    []string `json:"folders,omitempty"`
+	Accounts   []string `json:"accounts,omitempty"`
+	Recipients []string `json:"recipients,omitempty"`
+	Outside    string   `json:"outside,omitempty"` // confirm (default) or forbidden
+}
+
+// permissionView is the view of a rule.
+func permissionView(r ports.PermissionRule) PermissionView {
+	v := PermissionView{Pattern: r.Pattern, Level: string(r.Level)}
+	if c := r.Constraints; c != nil {
+		v.Constraints = &ConstraintsView{Folders: slices.Clone(c.Folders), Accounts: slices.Clone(c.Accounts),
+			Recipients: slices.Clone(c.Recipients), Outside: string(c.Outside)}
+	}
+	return v
+}
+
+// permissionRules are the rules of views as they are saved: patterns
+// trimmed, constraint folders absolute with "~" expanded (ADR 0079). A
+// forbidden rule takes no constraints: those the interface sent back with
+// it are dropped, as policy.WithRule does (a constrained rule set to
+// Forbidden).
+func permissionRules(views []PermissionView) []ports.PermissionRule {
+	out := make([]ports.PermissionRule, 0, len(views))
+	for _, v := range views {
+		r := ports.PermissionRule{Pattern: strings.TrimSpace(v.Pattern), Level: ports.PermissionLevel(v.Level)}
+		if c := v.Constraints; c != nil && r.Level != ports.LevelForbidden {
+			r.Constraints = &ports.Constraints{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients, Outside: ports.PermissionLevel(c.Outside)}
+		}
+		out = append(out, r)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = "" // a "~" folder is then refused as relative
+	}
+	return policy.NormalizeConstraints(out, home)
 }
 
 // NotificationsView are the notification settings.
@@ -120,9 +172,14 @@ type AgentCatalog interface {
 
 // SettingsView is everything the settings screen shows.
 type SettingsView struct {
-	Providers      []ProviderView    `json:"providers"`
-	DefaultModel   string            `json:"defaultModel"`
-	Permissions    []PermissionView  `json:"permissions"`
+	Providers    []ProviderView   `json:"providers"`
+	DefaultModel string           `json:"defaultModel"`
+	Permissions  []PermissionView `json:"permissions"`
+	// ContaminatedGrants are the tools that run without asking even in a
+	// contaminated conversation (ADR 0079), apart from the rules.
+	ContaminatedGrants []GrantView `json:"contaminatedGrants"`
+	// Tools are the registered tools a dedicated grant may name.
+	Tools          []string          `json:"tools"`
 	AllowedFolders []string          `json:"allowedFolders"`
 	Notifications  NotificationsView `json:"notifications"`
 	Budget         BudgetView        `json:"budget"`
@@ -169,6 +226,17 @@ type SettingsService struct {
 	users *userAgents
 	// drafter writes a user's agent with a model's help (nil: none, E39-4).
 	drafter AgentDrafter
+	// pickFolder opens the native folder picker (nil: none).
+	pickFolder func() (string, error)
+	// kinds are the kinds of constraints of the registered tools (nil:
+	// none offered, none checked).
+	kinds ToolKinds
+	// tools are the registered tools' names (nil: none, ADR 0079).
+	tools func() []string
+	// mu serialises each save with the apply that follows it, and the
+	// read-modify-write of a dedicated grant saved from a dialog
+	// (SaveDefaultGrant): the last settings saved are the last applied.
+	mu sync.Mutex
 }
 
 // NewSettingsService creates the service. applied is called with the saved
@@ -186,6 +254,43 @@ func NewSettingsService(store SettingsStore, secrets SecretStore, applied func(p
 func WithModelLister(s *SettingsService, l ModelLister) *SettingsService {
 	s.lister = l
 	return s
+}
+
+// WithFolderPicker lets Settings › Permissions choose a folder constraint
+// with the native folder picker (ADR 0079). A function, not a method: Wails
+// would bind a method.
+func WithFolderPicker(s *SettingsService, pick func() (string, error)) *SettingsService {
+	s.pickFolder = pick
+	return s
+}
+
+// WithTargetKinds lets Settings › Permissions offer, and check at save,
+// the kinds of constraints the registered tools declare (ADR 0079). A
+// function, not a method: Wails would bind a method.
+func WithTargetKinds(s *SettingsService, kinds ToolKinds) *SettingsService {
+	s.kinds = kinds
+	return s
+}
+
+// toolKinds are the kinds of the registered tools; nil without them.
+func (s *SettingsService) toolKinds() map[string][]string {
+	if s.kinds == nil {
+		return nil
+	}
+	return s.kinds()
+}
+
+// PickFolder opens the native folder picker, to choose a folder constraint
+// of a rule: "" when the user cancels or there is no picker.
+func (s *SettingsService) PickFolder() (string, error) {
+	if s.pickFolder == nil {
+		return "", nil
+	}
+	path, err := s.pickFolder()
+	if err != nil {
+		return "", fail(err)
+	}
+	return path, nil
 }
 
 // WithStandardAgents lets the Sub-agents section list and switch the
@@ -231,16 +336,21 @@ func Mask(secret string) string {
 func (s *SettingsService) Get(ctx context.Context) SettingsView {
 	cur := s.store.Current()
 	v := SettingsView{
-		DefaultModel:    effectiveDefault(cur),
-		AllowedFolders:  append([]string{}, cur.AllowedFolders...),
-		Notifications:   NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
-		Language:        cur.Language,
-		ExplainCommands: cur.ExplainsCommands(),
-		Incognito:       IncognitoView(cur.Incognito),
-		Contamination:   contaminationView(cur.Contamination),
-		SubAgents:       s.subAgentsView(cur.SubAgents),
-		SafeMode:        cur.SafeMode,
-		Permissions:     []PermissionView{},
+		DefaultModel:       effectiveDefault(cur),
+		AllowedFolders:     append([]string{}, cur.AllowedFolders...),
+		Notifications:      NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
+		Language:           cur.Language,
+		ExplainCommands:    cur.ExplainsCommands(),
+		Incognito:          IncognitoView(cur.Incognito),
+		Contamination:      contaminationView(cur.Contamination),
+		SubAgents:          s.subAgentsView(cur.SubAgents),
+		SafeMode:           cur.SafeMode,
+		Permissions:        []PermissionView{},
+		ContaminatedGrants: grantViews(cur.ContaminatedGrants),
+		Tools:              []string{},
+	}
+	if s.tools != nil {
+		v.Tools = append(v.Tools, s.tools()...)
 	}
 	for k, on := range cur.Notifications.Sources {
 		v.Notifications.Sources[k] = on
@@ -251,8 +361,11 @@ func (s *SettingsService) Get(ctx context.Context) SettingsView {
 	if v.Budget.Currency == "" {
 		v.Budget.Currency = DefaultCurrency
 	}
+	kinds := s.toolKinds()
 	for _, r := range cur.Permissions {
-		v.Permissions = append(v.Permissions, PermissionView{Pattern: r.Pattern, Level: string(r.Level)})
+		view := permissionView(r)
+		view.Kinds, view.PartialKinds, _ = patternKinds(r.Pattern, kinds)
+		v.Permissions = append(v.Permissions, view)
 	}
 	seen := map[string]bool{}
 	for _, p := range cur.Providers {
@@ -281,6 +394,13 @@ func (s *SettingsService) providerView(ctx context.Context, p ports.ProviderConf
 }
 
 func (s *SettingsService) save(settings ports.Settings) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.saveLocked(settings)
+}
+
+// saveLocked saves and applies the settings, s.mu held.
+func (s *SettingsService) saveLocked(settings ports.Settings) error {
 	if err := s.store.Save(settings); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
@@ -289,20 +409,23 @@ func (s *SettingsService) save(settings ports.Settings) error {
 }
 
 // SavePermissions replaces the permission rules. The most specific rule
-// wins; an invalid pattern is refused with its code.
+// wins; an invalid pattern is refused with its code, invalid constraints
+// with settings.invalid_constraint {pattern, kind}, a kind no registered
+// tool of the pattern declares too.
 func (s *SettingsService) SavePermissions(rules []PermissionView) error {
-	out := make([]ports.PermissionRule, 0, len(rules))
-	for _, r := range rules {
-		rule := ports.PermissionRule{Pattern: strings.TrimSpace(r.Pattern), Level: ports.PermissionLevel(r.Level)}
+	out := permissionRules(rules)
+	for i, rule := range out {
 		if _, err := policy.New([]ports.PermissionRule{rule}); err != nil {
-			return fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", r.Pattern))
+			return fail(policy.RuleError(err, rules[i].Pattern))
 		}
-		out = append(out, rule)
 	}
 	if _, err := policy.New(out); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))
 	}
 	settings := s.store.Current()
+	if err := checkKinds(out, settings.Permissions, s.toolKinds()); err != nil {
+		return fail(err)
+	}
 	settings.Permissions = out
 	return s.save(settings)
 }

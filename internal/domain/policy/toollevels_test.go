@@ -66,15 +66,33 @@ func TestToolLevelsRefuseInvalidRules(t *testing.T) {
 
 func TestWithRuleReplacesOrAddsTheExactRule(t *testing.T) {
 	base := rules("notes.*", "auto", "notes.read", "confirm")
-	got := policy.WithRule(base, "notes.read", ports.LevelForbidden)
+	got := policy.WithRule(base, ports.PermissionRule{Pattern: "notes.read", Level: ports.LevelForbidden})
 	if want := rules("notes.*", "auto", "notes.read", "forbidden"); !reflect.DeepEqual(got, want) {
 		t.Errorf("replace: %v", got)
 	}
 	if base[1].Level != ports.LevelConfirm {
 		t.Error("the rules given were changed")
 	}
-	got = policy.WithRule(base, "notes.delete", ports.LevelForbidden)
+	got = policy.WithRule(base, ports.PermissionRule{Pattern: "notes.delete", Level: ports.LevelForbidden})
 	if want := rules("notes.*", "auto", "notes.read", "confirm", "notes.delete", "forbidden"); !reflect.DeepEqual(got, want) {
 		t.Errorf("add: %v", got)
+	}
+	within := &ports.Constraints{Folders: []string{"/home/me/Projects"}, Outside: ports.LevelConfirm}
+	got = policy.WithRule(base, ports.PermissionRule{Pattern: "notes.read", Level: ports.LevelAuto, Constraints: within})
+	if !reflect.DeepEqual(got[1].Constraints, within) || got[1].Constraints == within || got[1].Level != ports.LevelAuto {
+		t.Errorf("constrained: %+v", got[1])
+	}
+	got = policy.WithRule(base, ports.PermissionRule{Pattern: "notes.read", Level: ports.LevelForbidden, Constraints: within})
+	if got[1].Constraints != nil {
+		t.Errorf("a forbidden rule kept its constraints: %+v", got[1])
+	}
+}
+
+func TestStricterOrdersTheLevels(t *testing.T) {
+	if !policy.Stricter(ports.LevelForbidden, ports.LevelConfirm) || !policy.Stricter(ports.LevelConfirm, ports.LevelAuto) {
+		t.Error("forbidden > confirm > auto")
+	}
+	if policy.Stricter(ports.LevelAuto, ports.LevelAuto) || policy.Stricter(ports.LevelAuto, ports.LevelConfirm) {
+		t.Error("a level is not stricter than itself nor than a stricter one")
 	}
 }

@@ -17,10 +17,11 @@ As soon as external content enters a conversation:
 These rules stay in force until the end of the conversation: there is no way
 to know for certain which action follows from which text.
 
-You can still approve an action "For this session" in such a conversation:
-Kleia warns you first and asks for a second click. The approvals you gave
-before the external content arrived are cancelled, and you can give them
-again. See [Validation](validation.md#the-validation-dialog).
+Such a conversation's dialogs show a warning and offer "Yes, this time" or
+"Yes, always, even in contaminated conversations": the second trusts the
+tool even with external content, for this conversation or for every one.
+The approvals you gave before the external content arrived no longer apply.
+See [Validation](validation.md#in-a-conversation-with-external-content).
 
 ## Choosing what counts as external content
 
@@ -31,8 +32,9 @@ In **Settings › Contamination**, you choose:
   skills and command-line programs. All are on by default;
 - **tools that never mark it**, by name or pattern, as in the permissions:
   `notion.*` covers every tool of the MCP server `notion`;
-- whether a marked conversation still offers **"For this session"**. Turn it
-  off to have every action asked each time.
+- whether a marked conversation offers **"Yes, always, even in contaminated
+  conversations"**. Turn it off to have every action asked each time; the
+  dedicated permissions you set in Settings › Permissions still apply.
 
 Content from a source you turn off is still flagged to the model as
 untrusted: only the conversation is no longer marked. Turn off only the

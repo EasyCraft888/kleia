@@ -78,6 +78,15 @@
       "invalid": "Les réglages sont invalides et n'ont pas été enregistrés.",
       "unsupported_language": "La langue « {{language}} » n'est pas disponible.",
       "invalid_pattern": "Le motif « {{pattern}} » est invalide.",
+      "invalid_grant": "La permission dédiée de « {{tool}} » est invalide : contraintes incorrectes, ou donnée deux fois.",
+      "change_pending": "Une modification du fichier de configuration faite hors de Kleia attend votre accord : approuvez-la ou rejetez-la d’abord.",
+      "invalid_constraint": "Les contraintes de la règle « {{pattern}} » sont invalides.",
+      "invalid_constraint§folders": "La règle « {{pattern}} » a un dossier invalide : indiquez des dossiers absolus (ou ~/…).",
+      "invalid_constraint§accounts": "La règle « {{pattern}} » a un compte invalide : indiquez des identifiants de compte.",
+      "invalid_constraint§recipients": "La règle « {{pattern}} » a un destinataire invalide : indiquez des adresses ou @domaine.",
+      "invalid_constraint§outside": "La règle « {{pattern}} » a un niveau hors contraintes invalide : À confirmer ou Interdit.",
+      "invalid_constraint§level": "La règle « {{pattern}} » est interdite : une règle interdite ne prend pas de contraintes.",
+      "invalid_constraint§empty": "La règle « {{pattern}} » a des contraintes qui ne bornent rien : indiquez au moins un dossier, un compte ou un destinataire.",
       "above_ceiling": "La règle « {{pattern}} » rendrait « {{tool}} » plus permissif que vos permissions : une conversation peut seulement les restreindre.",
       "invalid_budget": "Le budget doit être un montant positif.",
       "invalid_folder": "Un chemin de dossier est vide.",
@@ -102,7 +111,8 @@
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides.",
-      "conversation_settings_unavailable": "Les réglages de la conversation n'ont pas pu être lus : l'outil a été refusé."
+      "conversation_settings_unavailable": "Les réglages de la conversation n'ont pas pu être lus : l'outil a été refusé.",
+      "grant_unsaved": "La permission n'a pas pu être enregistrée dans les réglages de la conversation : elle n'a pas été accordée."
     },
     "approval": {
       "not_found": "Cette validation n'est plus en attente."
@@ -630,6 +640,7 @@
     "explanation": "L'assistant demande votre accord avant cette action.",
     "reason": {
       "policy": "<code>{{tool}}</code> est réglé sur <strong>À confirmer</strong>.",
+      "constraint": "Cette action sort des dossiers, comptes ou destinataires que vos permissions prévoient pour <code>{{tool}}</code>.",
       "contaminated": "Cette conversation contient du contenu extérieur : toutes les actions demandent votre validation."
     },
     "arguments": "Arguments",
@@ -642,11 +653,10 @@
     "once": "Une fois",
     "session": "Pour cette session",
     "sessionUnavailable": "Indisponible : cette action demande à chaque fois",
-    "taintedSession": {
-      "warning": "Cette conversation contient du contenu extérieur qui peut chercher à orienter l'assistant. Approuver pour la session laisse cet outil s'exécuter sans redemander jusqu'à la fin de la session.",
-      "confirm": "Cliquez à nouveau pour confirmer : cet outil s'exécutera sans demander pour le reste de cette session contaminée.",
-      "approve": "Approuver quand même pour la session"
-    },
+    "conversation": "Pour cette conversation",
+    "onceUnavailable": "Indisponible : cette conversation interdit l'outil, seule une règle de la conversation peut l'autoriser",
+    "conversationAboveCeiling": "Indisponible : vos propres règles sont plus strictes pour cet outil, et une conversation ne peut jamais aller au-delà. Accordez-la une fois, ou changez vos règles dans les Réglages.",
+    "conversationUnavailable": "Indisponible pour cette demande",
     "note": "Note pour le modèle si vous refusez (facultatif)",
     "shortcuts": "⌘↵ approuver · Échap refuser",
     "refuse": "Refuser",
@@ -689,6 +699,36 @@
       "summary": "En bref",
       "summaryLoading": "Résumé du script en cours…",
       "summaryDisclaimer": "Écrit par un modèle, il peut se tromper : c’est le script ci-dessous qui s’exécute."
+    },
+    "permission": {
+      "title": "L'assistant demande une permission",
+      "explanation": "L'assistant demande à changer la façon dont un outil s'exécute. Vous seul décidez : refuser ne change rien.",
+      "section": "Permission demandée",
+      "tool": "Outil",
+      "level": "Niveau",
+      "levels": {
+        "auto": "Exécuter sans demander",
+        "confirm": "Demander avant chaque appel"
+      },
+      "bounds": "Limites",
+      "unbounded": "Aucune : chaque appel de l'outil",
+      "kinds": {
+        "folders": "Dossiers",
+        "accounts": "Comptes",
+        "recipients": "Destinataires"
+      },
+      "reason": "Les mots de l'assistant, pas ceux de Kleia",
+      "grant": "Accorder"
+    },
+    "contaminated": {
+      "once": "Oui, cette fois",
+      "always": "Oui, toujours, même dans les conversations contaminées",
+      "where": "Où l’enregistrer",
+      "conversation": "Cette conversation",
+      "defaults": "Mes réglages par défaut (toutes les conversations)",
+      "warning": "Cette conversation contient du contenu externe qui peut chercher à orienter l’assistant. Lisez l’action avant de l’approuver.",
+      "alwaysWarning": "Cette conversation contient du contenu externe qui peut chercher à orienter l’assistant. « Oui, toujours » laisse cet outil s’exécuter sans demander désormais, même dans les conversations contaminées. Vous pouvez le révoquer dans Réglages › Permissions ou dans le panneau de la conversation.",
+      "outsideOnce": "Seulement « Oui, cette fois » : cette action sort des dossiers, comptes ou destinataires que vos permissions fixent pour cet outil, et « toujours » les élargirait."
     }
   },
   "notifications": {
@@ -816,7 +856,8 @@
         "files_all": "Travailler sur vos fichiers",
         "all": "Tout le reste"
       },
-      "conversationsNotice": "Assouplir une règle ne vaut que pour les nouvelles conversations, et pour une conversation que vous ramenez à vos réglages par défaut. Durcir une règle s’applique tout de suite, dans toutes les conversations."
+      "conversationsNotice": "Assouplir une règle ne vaut que pour les nouvelles conversations, et pour une conversation que vous ramenez à vos réglages par défaut. Durcir une règle s’applique tout de suite, dans toutes les conversations ; un outil de confiance même contaminée (ci-dessous) continue de s’exécuter sans demander, sauf si vous l’interdisez ou le révoquez.",
+      "contaminatedGrants": "Ces outils s’exécutent sans demander dans toutes les conversations, même celles qui contiennent du contenu externe. Les fenêtres de validation en ajoutent un quand vous répondez « Oui, toujours, même dans les conversations contaminées » pour vos réglages par défaut. Un outil interdit le reste, et un outil qui demande à chaque fois continue de demander."
     },
     "folders": {
       "description": "Le module fichiers ne travaille que dans ces dossiers. Les dossiers de Kleia restent toujours protégés.",
@@ -1324,8 +1365,8 @@
       "patternPlaceholder": "notion.*",
       "addException": "Ajouter",
       "removeException": "Retirer {{pattern}}",
-      "sessionApproval": "Approuver pour la session dans une conversation contaminée",
-      "sessionApprovalHint": "Propose « Pour cette session » dans une conversation contaminée, derrière un avertissement et un second clic. Les accords donnés avant la contamination sont révoqués. Désactivé : chaque action demande à chaque fois."
+      "sessionApproval": "Proposer « Oui, toujours » dans une conversation contaminée",
+      "sessionApprovalHint": "Propose « Oui, toujours, même dans les conversations contaminées » dans les fenêtres d’une conversation contaminée. Désactivé : chaque action demande à chaque fois ; les outils auxquels vous faites confiance dans Réglages › Permissions s’exécutent toujours sans demander."
     },
     "incognito": {
       "note": "Une modification s’applique la prochaine fois que le mode incognito est activé.",
@@ -1853,7 +1894,8 @@
       "levelOf": "Niveau de {{tool}}",
       "differs": "Par défaut : {{level}}",
       "reset": "Revenir à mes réglages par défaut",
-      "noTools": "Aucun outil n’est enregistré."
+      "noTools": "Aucun outil n’est enregistré.",
+      "contaminatedGrants": "Ces outils s’exécutent sans demander dans cette conversation, même une fois qu’elle contient du contenu externe. Ils s’ajoutent à ceux de Réglages › Permissions."
     },
     "settings": {
       "model": "Modèle",
@@ -1862,5 +1904,50 @@
       "save": "Enregistrer",
       "saved": "Enregistré."
     }
+  },
+  "constraints": {
+    "button": "Contraintes",
+    "count_one": "{{count}} contrainte",
+    "count_other": "{{count}} contraintes",
+    "description": "Limitez ce que la règle permet : son niveau ne s’applique qu’à l’intérieur de ces contraintes.",
+    "remove": "Retirer {{value}}",
+    "ceiling": "Vos permissions n’autorisent que : {{list}}",
+    "folders": {
+      "label": "Dossiers",
+      "choose": "Choisir un dossier…"
+    },
+    "accounts": {
+      "label": "Comptes e-mail",
+      "account": "Compte {{account}}",
+      "none": "Aucun compte e-mail n’est configuré."
+    },
+    "recipients": {
+      "label": "Destinataires",
+      "new": "Nouveau destinataire",
+      "placeholder": "nom@exemple.fr ou @exemple.fr",
+      "add": "Ajouter"
+    },
+    "outside": {
+      "label": "En dehors de ces contraintes",
+      "confirm": "À confirmer",
+      "forbidden": "Interdit",
+      "askRule": "Cette règle demande déjà : en dehors de ses contraintes, une action ne peut qu’être interdite."
+    },
+    "problem": {
+      "folderOutside": "Ce dossier est en dehors des dossiers que vos permissions autorisent.",
+      "recipientInvalid": "Indiquez une adresse (nom@exemple.fr) ou un domaine (@exemple.fr).",
+      "recipientOutside": "Ce destinataire est en dehors des destinataires que vos permissions autorisent."
+    },
+    "toggle": "{{label}} de {{pattern}}",
+    "editor": "Modifier les contraintes de {{pattern}}",
+    "partial": "Certains outils de cette règle ne peuvent pas être bornés par chaque type ci-dessous : ce qu’ils touchent reste sans borne."
+  },
+  "contaminatedGrants": {
+    "title": "Même contaminée",
+    "none": "Aucun outil ne s’exécute sans demander dans les conversations contaminées.",
+    "bounds": "Seulement dans : {{bounds}}",
+    "revoke": "Révoquer {{tool}}",
+    "pick": "Choisir un outil",
+    "add": "Ajouter"
   }
 }

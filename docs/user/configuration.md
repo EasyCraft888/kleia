@@ -86,6 +86,83 @@ permissions:
 `level` is `auto`, `confirm` or `forbidden`. See
 [Validating actions](validation.md).
 
+### Constraints
+
+A rule can bound what its tool may touch at its level, with `constraints`:
+
+```yaml
+permissions:
+  - pattern: "files.*"
+    level: auto
+    constraints:
+      folders: ["~/Projects"]
+  - pattern: email.send
+    level: confirm
+    constraints:
+      accounts: [work]
+      recipients: ["@example.org", "bob@friends.net"]
+      outside: forbidden
+```
+
+- `folders`: for the files tools, every path of the action must be one of
+  these folders or lie inside one (`~/Projects-old` is not inside
+  `~/Projects`). Folders are absolute; `~` is your home folder and is saved
+  expanded. They narrow the [allowed folders](#allowed-folders), never
+  replace them.
+- `accounts`: for the email tools, the ids of the accounts they may use.
+- `recipients`: for `email.send`, every recipient (to, cc, bcc) must be one
+  of these addresses, or belong to a `@domain` given (not its subdomains).
+  Case does not matter.
+- `outside`: what happens to an action outside the constraints: `confirm`
+  (the default) asks you, `forbidden` refuses it. An action outside the
+  constraints never runs without your approval: either you approve it, or
+  you approved that tool "For this session" in the conversation, or trust it
+  even in contaminated conversations within these bounds.
+
+A constraint applies only to the tools it concerns: `recipients` on
+`email.*` does not change `email.list`. A forbidden rule takes no
+constraints. Invalid constraints (a relative folder, an empty list, an
+`outside` of `auto`) are refused when the file is read or the settings are
+saved.
+
+Constraints bound the files and email tools, not the
+[semantic search](semantic-search.md) (`knowledge.search`): it returns
+passages of files and emails that are already indexed, wherever they come
+from. To keep a conversation's search to some folders or accounts, choose a
+search scope for it.
+
+In **Settings › Permissions**, **Constraints** on a rule's row opens its
+constraints: **Choose a folder…** opens the folder picker of your system,
+**Email accounts** lists your configured accounts to tick, **Recipients**
+takes an address (`name@example.com`) or a domain (`@example.com`), and
+**Outside these constraints** chooses **Ask** or **Forbidden** (a rule at
+**Ask** already asks, so it offers **Forbidden** only). Only the kinds the
+rule's installed tools can be bounded by are offered (folders for `files.*`,
+accounts and recipients for `email.send`); a rule whose tools have none, or
+a forbidden rule, has no **Constraints**. For a rule over several kinds of
+tools, such as `*`, the editor warns that a tool is bounded only by the
+kinds it has: a folder constraint does not bound the email tools. Removing
+the last entry removes the constraints.
+
+### Dedicated permissions of contaminated conversations
+
+```yaml
+contaminated_grants:
+  - tool: files.write
+  - tool: email.send
+    constraints:
+      recipients: ["@example.org"]
+```
+
+The tools that run without asking even in a conversation with
+[external content](validation.md#in-a-conversation-with-external-content),
+in every conversation. `tool` is an exact tool name, never a pattern, given
+once. `constraints` (optional) bound the actions covered, with `folders`,
+`accounts` and `recipients` as above, and no `outside`: outside them, the
+action asks as usual. A forbidden tool stays forbidden, and a tool that asks
+every time keeps asking. "Yes, always, even in contaminated conversations"
+saved to your defaults adds an entry here.
+
 ## Contamination
 
 ```yaml
@@ -97,7 +174,7 @@ contamination:
 
 What marks a conversation as containing [external content](external-content.md).
 Without this section, every source marks it, no tool is an exception, and
-"For this session" stays offered behind a warning.
+its dialogs offer "Yes, always, even in contaminated conversations".
 
 - `ignored_sources`: the sources that no longer mark a conversation, among
   `web_search`, `web_page`, `mcp`, `plugin`, `email`, `knowledge`,
@@ -106,7 +183,8 @@ Without this section, every source marks it, no tool is an exception, and
 - `exceptions`: tool names or patterns, as in the
   [validation rules](#validation-rules), whose results never mark it.
 - `session_approval: false`: a conversation with external content offers
-  "Once" only.
+  "Yes, this time" only; the [dedicated permissions](#dedicated-permissions-of-contaminated-conversations)
+  you set still apply.
 
 ## Allowed folders
 
@@ -386,9 +464,12 @@ except a loosened permission, which applies to new conversations only (see
   The most specific rule wins; in a conversation with external content,
   any action that changes something or leaves your machine asks for
   validation, whatever the rule (see [External content](external-content.md)).
+  Below the rules, **Even when contaminated** lists the tools you trust even
+  there, to add or revoke (see
+  [Dedicated permissions](#dedicated-permissions-of-contaminated-conversations)).
 - **Contamination**: which sources mark a conversation as containing
-  external content, the tools that never do, and whether "For this session"
-  stays offered there; see [Contamination](#contamination).
+  external content, the tools that never do, and whether "Yes, always, even
+  in contaminated conversations" is offered there; see [Contamination](#contamination).
 - **Allowed folders**, **Notifications**, **Budget**: the same settings as
   in the file below.
 - **Transcription**: who transcribes the recordings you attach and your

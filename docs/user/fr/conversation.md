@@ -44,6 +44,17 @@ comprises (voir [Valider les actions](validation.md)).
   et votre niveau.
 - **Revenir à mes réglages par défaut** remplace les niveaux de la
   conversation par une copie de vos permissions actuelles.
+- **Contraintes** sur la ligne d'un outil limite ce qu'il peut toucher dans
+  cette conversation : dossiers (avec le sélecteur de dossiers de votre
+  système), comptes e-mail, destinataires de `email.send`, et si une action
+  hors de ces contraintes est à confirmer ou interdite (voir
+  [Contraintes](configuration.md#contraintes)) ; seuls les types qui peuvent
+  borner l'outil sont proposés. Vos propres contraintes
+  s'affichent sous **Vos permissions n’autorisent que :**, et seuls les
+  dossiers, comptes et destinataires qui y entrent sont acceptés : une
+  conversation peut restreindre vos contraintes, jamais les élargir. Un outil
+  interdit, ou qui ne touche ni dossier, ni compte, ni destinataire, n'en a
+  pas.
 
 Une nouvelle conversation part d'une copie de vos permissions. Quand vous
 changez ensuite vos permissions dans les Réglages :
@@ -55,6 +66,12 @@ changez ensuite vos permissions dans les Réglages :
 
 Les autorisations « pour cette session » d'une conversation sont oubliées
 quand vous changez ses permissions.
+
+Sous **Même contaminée**, l'onglet liste les outils auxquels cette
+conversation fait confiance même une fois qu'elle contient du contenu externe
+(voir [Validation](validation.md#dans-une-conversation-avec-du-contenu-externe)) : choisissez un outil et
+cliquez sur **Ajouter**, ou révoquez-en un avec sa corbeille. Ils s'ajoutent
+à ceux de Réglages › Permissions.
 
 ## Réglages
 

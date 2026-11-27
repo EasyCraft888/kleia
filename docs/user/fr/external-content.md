@@ -17,10 +17,12 @@ Dès qu'un contenu externe entre dans une conversation :
 Ces règles restent valables jusqu'à la fin de la conversation : on ne peut
 pas savoir avec certitude quelle action découle de quel texte.
 
-Vous pouvez quand même approuver une action « Pour cette session » dans une
-telle conversation : Kleia vous avertit d'abord et demande un second clic.
-Les accords donnés avant l'arrivée du contenu externe sont annulés, et vous
-pouvez les redonner. Voir [Validation](validation.md#la-fenetre-de-validation).
+Les fenêtres d'une telle conversation affichent un avertissement et
+proposent « Oui, cette fois » ou « Oui, toujours, même dans les
+conversations contaminées » : la seconde fait confiance à l'outil même avec
+du contenu externe, pour cette conversation ou pour toutes. Les accords
+donnés avant l'arrivée du contenu externe ne valent plus. Voir
+[Validation](validation.md#dans-une-conversation-avec-du-contenu-externe).
 
 ## Choisir ce qui compte comme contenu externe
 
@@ -33,8 +35,10 @@ Dans **Réglages › Contamination**, vous choisissez :
 - **les outils qui ne la signalent jamais**, par nom ou par motif, comme
   dans les permissions : `notion.*` couvre tous les outils du serveur MCP
   `notion` ;
-- si une conversation signalée propose encore **« Pour cette session »**.
-  Désactivez-le pour que chaque action soit demandée à chaque fois.
+- si une conversation signalée propose **« Oui, toujours, même dans les
+  conversations contaminées »**. Désactivez-le pour que chaque action soit
+  demandée à chaque fois ; les permissions dédiées réglées dans Réglages ›
+  Permissions s'appliquent toujours.
 
 Le contenu d'une source désactivée reste signalé au modèle comme non
 fiable : seule la conversation n'est plus marquée. Ne désactivez que les

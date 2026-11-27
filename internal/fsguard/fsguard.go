@@ -86,6 +86,22 @@ func (g *Guard) Check(path string, access Access) (string, error) {
 	return "", fmt.Errorf("fsguard: %s: %w", path, ErrOutside)
 }
 
+// Resolve resolves a path as Check does, without checking it: absolute,
+// cleaned, symbolic links resolved, a relative path relative to the first
+// allowed folder (the working directory without one). What a call touches,
+// before its handler checks it (the constraints of a rule, ADR 0079).
+func (g *Guard) Resolve(path string) (string, error) {
+	base := ""
+	if len(g.allowed) > 0 {
+		base = g.allowed[0]
+	}
+	resolved, err := resolve(path, base)
+	if err != nil {
+		return "", fmt.Errorf("fsguard: %w", err)
+	}
+	return resolved, nil
+}
+
 // OutsideProtected resolves a path the user chose outside of any allowed
 // folder (an attachment picked in the native dialog) and refuses it, with
 // ErrProtected, when it is in a protected zone. It returns the resolved

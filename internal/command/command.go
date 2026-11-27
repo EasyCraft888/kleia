@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
@@ -22,6 +23,9 @@ type Command struct {
 	core    *Core
 	handler Handler
 	prepare Preparer // nil: the handler does not prepare its arguments
+	// targets tells what a call touches (nil: the handler declares
+	// nothing, no constraint applies to it).
+	targets Targeter
 	// describe gives the description now (nil: the one Wrap read).
 	describe Describer
 	spec     Spec
@@ -40,6 +44,16 @@ func (c *Command) Name() string {
 		return ""
 	}
 	return c.spec.Name
+}
+
+// TargetKinds are the kinds of constraints the tool's calls can be bounded
+// by (Targeter.TargetKinds, ADR 0079); none for a tool that declares no
+// targets.
+func (c *Command) TargetKinds() []TargetKind {
+	if !c.Valid() || c.targets == nil {
+		return nil
+	}
+	return slices.Clone(c.targets.TargetKinds())
 }
 
 // Spec returns the tool's specification; the description of a Describer

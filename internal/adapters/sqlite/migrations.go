@@ -139,4 +139,9 @@ CREATE TABLE conversation_settings (
 -- default scope.
 ALTER TABLE conversation_settings ADD COLUMN scope TEXT NOT NULL DEFAULT '';
 `},
+	{name: "conversation contaminated grants", sql: `
+-- The dedicated grants of contaminated conversations the conversation holds
+-- (ADR 0079): JSON array of {tool, constraints}.
+ALTER TABLE conversation_settings ADD COLUMN contaminated_grants TEXT NOT NULL DEFAULT '[]';
+`},
 }

@@ -40,7 +40,7 @@ Feature: Memory module
     Given the conversation is already tainted by external content
     And the model saves the memory "Claire now lives in Lyon" then answers "Noted."
     When the user tells Kleia "Summarise this page"
-    Then saving the memory asked the user because the conversation is tainted, offering the scopes "once" and "session"
+    Then saving the memory asked the user because the conversation is tainted, offering the scopes "once", "conversation" and "defaults"
     And the confirmation shows the text "Claire now lives in Lyon"
     And once the user approved, the memory list shows exactly:
       | text                     | saved at             |

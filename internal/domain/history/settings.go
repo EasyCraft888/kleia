@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -90,4 +91,70 @@ func (p permissions) Rules(ctx context.Context, id ports.ConversationID) ([]port
 		return nil, false, err
 	}
 	return set.Permissions, true, nil
+}
+
+// ContaminatedGrants are the dedicated grants the conversation holds (ADR
+// 0079); none for a conversation without settings of its own.
+func (p permissions) ContaminatedGrants(ctx context.Context, id ports.ConversationID) ([]ports.Grant, error) {
+	set, found, err := p.s.ConversationSettings(ctx, id)
+	if err != nil || !found {
+		return nil, err
+	}
+	return set.ContaminatedGrants, nil
+}
+
+// Grants saves what the user granted a conversation from a permission
+// request (ADR 0079), through Settings: in kleia.db, or in memory for an
+// incognito conversation. A conversation without settings of its own
+// first gets the copy of the user's rules a new conversation would. A
+// dedicated grant for the user's defaults goes to Deps.SaveDefaultGrant.
+func (h *History) Grants() ports.PermissionGrants { return grants{s: settings{h: h}} }
+
+type grants struct{ s settings }
+
+func (g grants) GrantContaminated(ctx context.Context, id ports.ConversationID, grant ports.Grant, scope ports.Scope) error {
+	switch scope {
+	case ports.ScopeConversation:
+		return g.s.UpdateConversationSettings(ctx, id, func(set *ports.ConversationSettings, _ bool) error {
+			set.ContaminatedGrants = policy.WithGrant(set.ContaminatedGrants, grant)
+			return nil
+		})
+	case ports.ScopeDefaults:
+		// An incognito conversation's grants stay in its memory (ADR 0036).
+		if g.s.h.IsIncognito(id) {
+			return errors.New("history: an incognito conversation never saves to the user's settings")
+		}
+		if g.s.h.d.SaveDefaultGrant == nil {
+			return errors.New("history: the user's settings cannot be saved")
+		}
+		return g.s.h.d.SaveDefaultGrant(ctx, grant)
+	default:
+		return fmt.Errorf("history: no grant for the scope %q", scope)
+	}
+}
+
+func (g grants) GrantRule(ctx context.Context, id ports.ConversationID, rule ports.PermissionRule) error {
+	return g.s.UpdateConversationSettings(ctx, id, func(set *ports.ConversationSettings, _ bool) error {
+		set.Permissions = policy.WithRule(set.Permissions, rule)
+		return nil
+	})
+}
+
+// UpdateConversationSettings implements ports.ConversationSettingsUpdater:
+// one read-modify-write at a time, so a grant and a change of the user
+// never lose each other's rules. A conversation without settings reads the
+// user's current defaults (found false).
+func (s settings) UpdateConversationSettings(ctx context.Context, id ports.ConversationID,
+	change func(set *ports.ConversationSettings, found bool) error,
+) error {
+	s.h.settingsMu.Lock()
+	defer s.h.settingsMu.Unlock()
+	set, found, err := s.ConversationSettings(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := change(&set, found); err != nil {
+		return err
+	}
+	return s.SetConversationSettings(ctx, id, set)
 }

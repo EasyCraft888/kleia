@@ -20,8 +20,9 @@ func Marshal(s ports.Settings) ([]byte, error) {
 		})
 	}
 	for _, r := range s.Permissions {
-		f.Permissions = append(f.Permissions, permissionFile{Pattern: r.Pattern, Level: string(r.Level)})
+		f.Permissions = append(f.Permissions, permissionFile{Pattern: r.Pattern, Level: string(r.Level), Constraints: constraintsToFile(r.Constraints)})
 	}
+	f.ContaminatedGrants = contaminatedGrantsToFile(s.ContaminatedGrants)
 	if len(s.Modules) > 0 {
 		f.Modules = map[string]moduleFile{}
 		for _, id := range sortedKeys(s.Modules) {

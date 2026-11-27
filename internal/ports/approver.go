@@ -28,6 +28,9 @@ const (
 	ReasonPolicy ApprovalReason = "policy"
 	// ReasonContaminated: the session contains untrusted content.
 	ReasonContaminated ApprovalReason = "contaminated"
+	// ReasonConstraint: the call is outside the constraints of the tool's
+	// rule (ADR 0079).
+	ReasonConstraint ApprovalReason = "constraint"
 )
 
 // ApprovalRequest is a validation request presented to the user.
@@ -38,9 +41,14 @@ type ApprovalRequest struct {
 	View   ViewType
 	Chain  []Caller
 	Reason ApprovalReason
-	Scopes []Scope // offered scopes; "once" only for a once-only tool, or if contaminated under the strict rule
+	// Scopes are the offered scopes: "once" only for a once-only tool, or if
+	// contaminated under the strict rule. In a contaminated conversation,
+	// conversation and defaults are where "yes, always, even in contaminated
+	// conversations" may save its grant (ADR 0079).
+	Scopes []Scope
 	// Contaminated: the conversation holds untrusted content, whatever the
-	// Reason; approving for the session then deserves a warning (ADR 0048).
+	// Reason: the dialog shows the warning banner and offers "yes, this
+	// time" and "yes, always, even in contaminated conversations" (ADR 0079).
 	Contaminated bool
 	Conversation ConversationID
 	// CallID is the model's tool call the request belongs to: the call
@@ -53,6 +61,26 @@ type ApprovalRequest struct {
 	// Details are what the tool resolved for the user to see, beyond the
 	// arguments (the sender address of an email). Shown, never journaled.
 	Details map[string]string
+	// Permission is the permission the model asks for, with the view
+	// ViewPermission (permissions.request, ADR 0079); nil otherwise.
+	Permission *PermissionAsk
+}
+
+// ViewPermission is the view of a permission request (ADR 0079).
+const ViewPermission ViewType = "permission"
+
+// PermissionAsk is a permission the model asks the user for
+// (permissions.request, ADR 0079).
+type PermissionAsk struct {
+	Tool        string
+	Level       PermissionLevel
+	Constraints *Constraints // nil: none
+	// Reason is the model's words: shown as such, never as Kleia's.
+	Reason string
+	// AboveCeiling: the level is looser than the user's rules give the
+	// tool, so the request cannot be granted for the conversation (the
+	// scope conversation is not offered); only once.
+	AboveCeiling bool
 }
 
 // Verdict is the user's answer.
@@ -72,6 +100,15 @@ type Scope string
 const (
 	ScopeOnce    Scope = "once"
 	ScopeSession Scope = "session"
+	// ScopeConversation saves the grant in the conversation's settings
+	// (ADR 0079).
+	ScopeConversation Scope = "conversation"
+	// ScopeProject saves it in the project: reserved, never offered before
+	// projects exist (E30).
+	ScopeProject Scope = "project"
+	// ScopeDefaults saves it in the user's settings: a dedicated grant of
+	// contaminated conversations only (ADR 0079).
+	ScopeDefaults Scope = "defaults"
 )
 
 // Decision is the user's decision.
@@ -80,6 +117,10 @@ type Decision struct {
 	EditedArgs json.RawMessage // edited arguments, revalidated against the schema
 	Note       string          // explanation returned to the model on refusal
 	Scope      Scope
+	// EvenContaminated: the user answered "yes, always, even in
+	// contaminated conversations" (ADR 0079); Scope is then where the
+	// dedicated grant is saved, conversation or defaults.
+	EvenContaminated bool
 }
 
 // CallerKind is the nature of a link in the call chain.

@@ -104,3 +104,65 @@ func TestNoAnswerNoExecution(t *testing.T) {
 		t.Error("still pending")
 	}
 }
+
+// A permission request (ADR 0079): "this conversation" only when offered,
+// and the asked permission reaches the dialog.
+func TestConversationScopeOnlyWhenOffered(t *testing.T) {
+	s := wails.NewApprovalService(nil)
+	ask := func(id string, scopes ...ports.Scope) <-chan ports.Decision {
+		got := make(chan ports.Decision, 1)
+		go func() {
+			d, _ := s.Approve(context.Background(), ports.ApprovalRequest{ID: ports.ApprovalID(id), Scopes: scopes, View: ports.ViewPermission,
+				Permission: &ports.PermissionAsk{Tool: "files.write", Level: ports.LevelAuto, Reason: "to save the report",
+					Constraints: &ports.Constraints{Folders: []string{"/home/me/Projects"}}, AboveCeiling: len(scopes) == 1}})
+			got <- d
+		}()
+		return got
+	}
+	offered := ask("a", ports.ScopeOnce, ports.ScopeConversation)
+	p := waitPending(t, s, 1)
+	if perm := p[0].Permission; perm == nil || perm.Tool != "files.write" || perm.Level != "auto" || perm.Reason != "to save the report" ||
+		perm.Constraints == nil || perm.Constraints.Folders[0] != "/home/me/Projects" || perm.AboveCeiling {
+		t.Fatalf("permission %+v", p[0].Permission)
+	}
+	_ = s.Respond("a", wails.ApprovalResponse{Verdict: "approved", Scope: "conversation"})
+	if d := <-offered; d.Scope != ports.ScopeConversation {
+		t.Errorf("scope %s, expected conversation", d.Scope)
+	}
+	withheld := ask("b", ports.ScopeOnce)
+	if p := waitPending(t, s, 1); p[0].Permission == nil || !p[0].Permission.AboveCeiling {
+		t.Fatalf("permission %+v", p[0].Permission)
+	}
+	_ = s.Respond("b", wails.ApprovalResponse{Verdict: "approved", Scope: "conversation"})
+	if d := <-withheld; d.Scope != ports.ScopeOnce {
+		t.Errorf("scope %s when only once is offered", d.Scope)
+	}
+}
+
+// In a contaminated conversation, "yes, always, even in contaminated
+// conversations" reaches the core with where to save it (ADR 0079); a
+// clean conversation never sends it.
+func TestEvenContaminatedOnlyInAContaminatedConversation(t *testing.T) {
+	s := wails.NewApprovalService(nil)
+	ask := func(id string, contaminated bool) <-chan ports.Decision {
+		got := make(chan ports.Decision, 1)
+		go func() {
+			d, _ := s.Approve(context.Background(), ports.ApprovalRequest{ID: ports.ApprovalID(id), Contaminated: contaminated,
+				Scopes: []ports.Scope{ports.ScopeOnce, ports.ScopeConversation, ports.ScopeDefaults}})
+			got <- d
+		}()
+		return got
+	}
+	tainted := ask("a", true)
+	waitPending(t, s, 1)
+	_ = s.Respond("a", wails.ApprovalResponse{Verdict: "approved", Scope: "defaults", EvenContaminated: true})
+	if d := <-tainted; d.Scope != ports.ScopeDefaults || !d.EvenContaminated {
+		t.Errorf("%+v", d)
+	}
+	clean := ask("b", false)
+	waitPending(t, s, 1)
+	_ = s.Respond("b", wails.ApprovalResponse{Verdict: "approved", Scope: "conversation", EvenContaminated: true})
+	if d := <-clean; d.EvenContaminated {
+		t.Errorf("%+v in a clean conversation", d)
+	}
+}

@@ -90,6 +90,9 @@ const (
 	// CommandConversationSettingsUnavailable: the rules of the conversation
 	// could not be read, the call is refused (ADR 0069).
 	CommandConversationSettingsUnavailable Code = "command.conversation_settings_unavailable"
+	// CommandGrantUnsaved: the permission the user granted could not be
+	// saved in the conversation's settings; it was not granted (ADR 0079).
+	CommandGrantUnsaved Code = "command.grant_unsaved"
 	// SettingsAboveCeiling: the conversation rule {pattern} would make the
 	// tool {tool} looser than the user's rules (ADR 0069).
 	SettingsAboveCeiling Code = "settings.above_ceiling"
@@ -97,6 +100,17 @@ const (
 	ApprovalNotFound Code = "approval.not_found"
 	// SettingsInvalidPattern: the permission pattern {pattern} is invalid.
 	SettingsInvalidPattern Code = "settings.invalid_pattern"
+	// SettingsInvalidConstraint: the constraints of the rule {pattern} are
+	// invalid, for the {kind} (folders, accounts, recipients, outside, level:
+	// constraints on a forbidden rule, empty: no constraint given) (ADR 0079).
+	SettingsInvalidConstraint Code = "settings.invalid_constraint"
+	// SettingsInvalidGrant: the dedicated grant of {tool} is invalid: not an
+	// exact tool name, given twice, or with empty or relative constraints
+	// (ADR 0079).
+	SettingsInvalidGrant Code = "settings.invalid_grant"
+	// SettingsChangePending: a change of the configuration file made outside
+	// Kleia waits for the user's approval; nothing is saved meanwhile.
+	SettingsChangePending Code = "settings.change_pending"
 	// SettingsInvalidBudget: the budget must be a positive amount.
 	SettingsInvalidBudget Code = "settings.invalid_budget"
 	// SettingsInvalidSubAgents: the number of sub-agents at once must be
@@ -621,8 +635,8 @@ func Catalogue() []Code {
 		AgentProfileNoTools, AgentProfileUnknownTool, AgentProfileForbiddenTool, AgentProfileInvalidModel,
 		AgentProfileTooLong, AgentProfileDuplicateName, AgentProfileNotFound,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
-		CommandInvalidArguments, CommandConversationSettingsUnavailable, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
-		SettingsInvalidPattern, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
+		CommandInvalidArguments, CommandConversationSettingsUnavailable, CommandGrantUnsaved, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
+		SettingsInvalidPattern, SettingsInvalidConstraint, SettingsInvalidGrant, SettingsChangePending, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,
 		SettingsConsentRequired,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,

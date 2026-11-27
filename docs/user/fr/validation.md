@@ -70,8 +70,52 @@ Vous pouvez arrêter Kleia à tout moment, même au milieu d'une suite d'actions
 Les niveaux se règlent outil par outil (`files.delete`) ou par famille
 (`files.*`, `email.*`). Voir [Configuration](configuration.md#regles-de-validation).
 
+Une règle peut aussi borner ce que son outil touche (dossiers, comptes
+email, destinataires) : une action hors de ces contraintes vous est demandée,
+ou refusée. Voir [Contraintes](configuration.md#contraintes).
+
 Une conversation peut être rendue plus stricte que ces niveaux, jamais plus
 permissive : voir [Réglages de la conversation](conversation.md#permissions).
+Ses règles peuvent restreindre vos contraintes (moins de dossiers), jamais
+les élargir : une action hors de vos propres contraintes est toujours
+demandée, ou refusée, quoi que dise la conversation.
+
+## Quand l'assistante demande une permission
+
+L'assistante ne change jamais un niveau. Quand une tâche en a besoin, elle
+peut vous le demander avec l'outil `permissions.request` : elle indique
+l'outil, le niveau voulu (« Exécuter sans demander » ou « Demander avant
+chaque appel »), des limites éventuelles (les dossiers, les comptes email ou les
+destinataires concernés) et sa raison. La fenêtre montre le tout ; la raison
+est mise à part, comme les mots de l'assistante et non un conseil de Kleia.
+
+- **Une fois** : seul le prochain appel de cet outil, dans cette
+  conversation et dans les limites demandées, s'exécute au niveau demandé.
+  Un appel hors de ces limites demande comme d'habitude et garde
+  l'autorisation ; le suivant revient à vos niveaux.
+- **Pour cette conversation** : la règle est enregistrée dans les réglages
+  de la conversation, avec ses limites : un appel hors de ces limites
+  demande toujours. Elle apparaît dans l'onglet Permissions de la
+  conversation. Vos propres niveaux et les autres conversations ne changent
+  pas.
+- **Refuser** : rien ne change, et la note facultative dit pourquoi à
+  l'assistante.
+
+Une conversation ne peut jamais être plus permissive que vos propres
+niveaux : quand l'assistante demande plus qu'ils ne permettent (un outil
+réglé sur « Demander », à exécuter sans demander), « Pour cette
+conversation » est désactivé et explique pourquoi ; vous pouvez toujours
+l'accorder une fois, ou changer vos niveaux dans les réglages. Certaines
+demandes reçoivent une réponse sans fenêtre : un outil que vous interdisez
+reste interdit, un email à envoyer demande toujours, un par un, et un outil
+qui a déjà le niveau demandé n'a besoin de rien de plus. Vous pouvez
+interdire `permissions.request` lui-même, comme tout outil.
+
+Dans une conversation contenant du contenu externe, la demande propose à la
+place « Oui, cette fois » et « Oui, toujours, même dans les conversations
+contaminées » (voir plus bas) : « toujours » enregistre la règle dans la
+conversation, comme « Pour cette conversation », et fait confiance à l'outil
+même quand la conversation est contaminée.
 
 ## La fenêtre de validation
 
@@ -82,19 +126,16 @@ l'application :
   fichiers (1,8 Go) », « Déplacer draft.md vers archive/draft.md »), puis qui
   la demande : l'assistante, ou un plugin qu'elle a appelé ;
 - **pourquoi on vous demande** : l'outil est réglé sur « À confirmer » dans
-  vos réglages, ou la conversation contient du contenu externe ;
+  vos réglages, l'action sort des dossiers, comptes ou destinataires que sa
+  règle permet, ou la conversation contient du contenu externe ;
 - **ce qui sera fait** : un brouillon d'email que vous pouvez modifier, la
   liste des fichiers, où vous décochez ceux à conserver, ou, pour les autres
   actions, un formulaire avec le détail de l'action que vous pouvez corriger
   avant d'approuver ;
 - **la portée** : « Une fois », ou « Pour cette session » pour ne plus
   demander cet outil dans cette conversation. Certaines actions (envoyer un
-  email) sont toujours « Une fois ». Dans une conversation contenant du
-  contenu externe, choisir « Pour cette session » affiche un avertissement,
-  et le bouton devient « Approuver quand même pour la session » : un second
-  clic confirme. Quand une conversation reçoit du contenu externe, les
-  accords « Pour cette session » donnés avant sont annulés. Pour n'y garder
-  que « Une fois », voir [Contenu externe](external-content.md#choisir-ce-qui-compte-comme-contenu-externe).
+  email) sont toujours « Une fois ». Une conversation contenant du contenu
+  externe a ses propres choix : voir plus bas.
 
 Cliquez sur le bouton d'action précis (par exemple « Approuver et envoyer ») ou
 appuyez sur ⌘↵ pour approuver. « Refuser », la croix ou Échap refusent ; la
@@ -102,6 +143,55 @@ note facultative explique la raison au modèle. Si plusieurs actions attendent,
 la fenêtre les présente l'une après l'autre (« 1 sur 2 en attente »). Tant que
 vous ne répondez pas, rien ne s'exécute ; si vous arrêtez l'assistante,
 l'action est refusée.
+
+### Dans une conversation avec du contenu externe
+
+Quand la conversation contient du contenu externe, chaque fenêtre (une action
+à approuver, ou une permission que l'assistante demande) affiche un
+avertissement et propose exactement :
+
+- **Oui, cette fois** : cette action seulement ;
+- **Oui, toujours, même dans les conversations contaminées** : l'outil
+  s'exécute alors sans demander, même dans une conversation contenant du
+  contenu externe. La fenêtre demande où l'enregistrer : **Cette
+  conversation**, ou **Mes réglages par défaut (toutes les conversations)** ;
+- **Refuser**.
+
+Cette permission dédiée est à part de vos niveaux : dire « Pour cette
+session », ou régler un outil sur « Automatique », dans une conversation sans
+contenu externe ne couvre jamais une conversation qui en contient. Dès
+qu'une conversation reçoit du contenu externe, les accords « Pour cette
+session » donnés avant ne valent plus, une action réglée sur « Automatique »
+qui modifie quelque chose demande, et une règle accordée à l'assistante avec
+`permissions.request` aussi.
+
+Une permission dédiée répond ensuite aux actions qui vous seraient
+demandées, dans les conversations avec ou sans contenu externe :
+
+- celle enregistrée dans vos réglages par défaut couvre toutes les
+  conversations, sauf une dont les permissions ont rendu cet outil plus
+  strict que les vôtres : sa restriction l'emporte. Celle enregistrée dans
+  une conversation couvre cette conversation ;
+- seul « Interdit » l'emporte : régler l'outil sur « À confirmer » laisse la
+  permission dédiée en place ; révoquez-la dans les listes ci-dessous. Un
+  outil qui demande à chaque fois (envoyer un email) continue de demander :
+  sa fenêtre ne propose que « Oui, cette fois » ;
+- une permission limitée à des dossiers, des comptes ou des destinataires ne
+  couvre que les actions qui y restent. « Toujours » garde les limites des
+  règles qui fixent le niveau de l'outil ; pour une action hors de ces
+  limites, la fenêtre ne propose que « Oui, cette fois » ;
+- une permission demandée à « Demander avant chaque appel » garde ses choix
+  habituels (« Une fois », « Pour cette conversation ») : elle ne devient
+  jamais « toujours » ;
+- une conversation incognito ne propose jamais « Mes réglages par défaut » :
+  ses permissions restent dans sa mémoire.
+
+Vous les voyez, les ajoutez et les révoquez dans **Réglages › Permissions**
+et dans l'onglet **Permissions** de la conversation, sous **Même
+contaminée** (voir [Réglages de la conversation](conversation.md#permissions)).
+Pour ne jamais proposer « Oui, toujours » dans ces fenêtres, voir
+[Contenu externe](external-content.md#choisir-ce-qui-compte-comme-contenu-externe) :
+les permissions dédiées que vous avez réglées s'appliquent toujours.
 
 ### Le résumé d'un script
 
@@ -141,3 +231,36 @@ L'email envoyé est la version que vous avez approuvée, revérifiée par Kleia
 avant que quoi que ce soit ne parte. L'assistante est informée que vous l'avez
 modifié, avec la version qui a été envoyée, afin qu'elle ne reparte pas de sa
 propre proposition.
+
+## Ce que garde le journal
+
+Le journal d'audit de Kleia inscrit chaque action, quelle qu'en soit
+l'issue, pour que ce qui a été demandé et accordé puisse être vérifié
+ensuite. Il ne garde que des métadonnées : l'outil, qui l'a demandé, votre
+décision et l'issue, jamais le contenu de l'action. Pour les permissions, il
+garde aussi :
+
+- **chaque demande** de l'assistante : l'outil (sauf si aucun outil ne
+  porte ce nom) et le niveau demandés, votre réponse (accordée, refusée, ou répondue sans fenêtre : déjà permise,
+  interdite, outil inconnu, demande à chaque fois) et, si elle est accordée,
+  sa portée : une fois, cette conversation, ou vos réglages par défaut. La
+  raison donnée par l'assistante n'est pas gardée ;
+- **chaque permission enregistrée depuis une fenêtre** : une règle accordée
+  pour cette conversation, une permission pour une seule fois, une
+  approbation « Pour cette session » ou un « Oui, toujours, même dans les
+  conversations contaminées » : l'outil, le niveau qu'elle donne, où elle
+  vaut, ses limites (dossiers, comptes, destinataires) et si elle vaut même
+  quand la conversation est contaminée ;
+- **chaque action exécutée sans demander grâce à une permission pour une
+  seule fois, une approbation « Pour cette session » ou un « Oui, toujours,
+  même dans les conversations contaminées »** : sa décision est
+  « accordée » (et non « approuvée » par vous dans une fenêtre), avec la
+  portée de la permission, pour savoir laquelle l'a laissée s'exécuter. Une
+  règle accordée pour cette conversation est inscrite une fois, avec la
+  demande ; elle devient ensuite une règle de la conversation, et les
+  actions qu'elle laisse s'exécuter apparaissent comme « automatiques »,
+  comme pour toute règle.
+
+En mode incognito, avec l'interrupteur **Journal d'audit** en vigueur, rien
+de tout cela n'est inscrit, comme pour toute autre action (voir
+[Incognito](incognito.md)).

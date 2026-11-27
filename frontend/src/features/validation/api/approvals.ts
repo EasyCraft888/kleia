@@ -1,12 +1,17 @@
 import { Events } from '@wailsio/runtime'
 import * as ApprovalService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/approvalservice'
-import type { PendingApproval } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
+import type {
+  PendingApproval,
+  PermissionAskEvent,
+} from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 
-export type { PendingApproval }
+export type { PendingApproval, PermissionAskEvent }
 
 export interface Answer {
   verdict: 'approved' | 'rejected'
-  scope?: 'once' | 'session'
+  scope?: 'once' | 'session' | 'conversation' | 'defaults'
+  /** "Yes, always, even in contaminated conversations", saved where scope says (ADR 0079). */
+  evenContaminated?: boolean
   note?: string
   editedArgs?: unknown
 }
@@ -19,6 +24,7 @@ export async function respond(id: string, answer: Answer): Promise<void> {
   await ApprovalService.Respond(id, {
     verdict: answer.verdict,
     scope: answer.scope ?? 'once',
+    evenContaminated: answer.evenContaminated === true,
     note: answer.note ?? '',
     editedArgs: answer.editedArgs,
   })

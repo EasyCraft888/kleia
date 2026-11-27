@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -193,13 +194,16 @@ func run() error {
 	// Security core: every tool call goes through policy → Command → journal
 	// (ADR 0005). Validations are relayed to the interface by the hub.
 	approvals := wails.NewApprovalService(center)
-	rules, err := corePolicy(config.Current().Permissions, config.Current().Contamination)
+	rules, err := corePolicy(config.Current().Permissions, config.Current().Contamination, config.Current().ContaminatedGrants)
 	if err != nil {
 		rules = nil // invalid rules: everything asks for validation
 	}
 	// Conversations go through the history switch: incognito ones stay in
 	// memory (ADR 0036). Everything that reads conversations uses it.
 	inMemory := memstore.New()
+	// "Yes, always, even in contaminated conversations" saved to the user's
+	// defaults goes to config.yaml and applies at once (ADR 0079).
+	defaultGrantsSaver := &defaultGrants{}
 	convs, err = history.New(history.Deps{
 		Persisted: store,
 		Memory:    inMemory,
@@ -209,10 +213,11 @@ func run() error {
 		// (ADR 0069), saved with it: kleia.db, or memory when incognito.
 		// It chooses no search scope: the default one applies (E26-8).
 		Defaults: func() ports.ConversationSettings {
-			return ports.ConversationSettings{Permissions: slices.Clone(config.Current().Permissions)}
+			return ports.ConversationSettings{Permissions: ports.ClonePermissions(config.Current().Permissions)}
 		},
 		PersistedSettings: store,
 		MemorySettings:    inMemory,
+		SaveDefaultGrant:  defaultGrantsSaver.save,
 	})
 	if err != nil {
 		return fmt.Errorf("history: %w", err)
@@ -264,6 +269,12 @@ func run() error {
 		// Each conversation's own rules, which can only restrict the user's
 		// (ADR 0069): the core reads them itself, on each call.
 		Permissions: convs.Permissions(),
+		// What the user grants a conversation from a permission request is
+		// saved with its settings (ADR 0079).
+		Grants: convs.Grants(),
+		// An incognito conversation's grants stay in its memory store: it
+		// never saves one to the user's defaults (ADR 0036, ADR 0079).
+		IsIncognito: convs.IsIncognito,
 		Approver:    agent.NewHub(desktop.AgentSink()).Explaining(explainer).Approver(approvals),
 		Journal:     journal,
 	})
@@ -277,7 +288,13 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("ask_user: %w", err)
 	}
-	if err := tools.Register(askUser); err != nil {
+	// The model asks for a permission; only the user grants it (ADR 0079).
+	// It finds the tool asked for among those registered at the call.
+	permissionRequest, err := core.Wrap(core.PermissionRequest(tools.Lookup))
+	if err != nil {
+		return fmt.Errorf("permissions.request: %w", err)
+	}
+	if err := tools.Register(askUser, permissionRequest); err != nil {
 		return fmt.Errorf("tools: %w", err)
 	}
 	// Files module (E8): always registered, no settings page yet. The guard
@@ -375,7 +392,7 @@ func run() error {
 		return fmt.Errorf("plugins: %w", err)
 	}
 	apply := func(s ports.Settings) {
-		if p, err := corePolicy(s.Permissions, s.Contamination); err == nil {
+		if p, err := corePolicy(s.Permissions, s.Contamination, s.ContaminatedGrants); err == nil {
 			core.SetPolicy(p)
 		}
 		if err := modules.Apply(s); err != nil {
@@ -448,6 +465,25 @@ func run() error {
 	// The tools of Settings › Sub-agents and of "Write with help": those the
 	// user's rules offer, outside any conversation.
 	offeredTools := func() []ports.ToolSpec { return tools.Tools(ctx, "") }
+	// Dedicated grants of contaminated conversations (ADR 0079): never a
+	// once-only nor a forbidden tool.
+	canGrant := grantable(tools, core.Policy)
+	// "Write with help" drafts a new agent of the user's with the default
+	// model, priced and recorded with no conversation (E39-4).
+	settingsService := wails.WithTools(wails.WithTargetKinds(wails.WithFolderPicker(wails.WithAgentDrafter(wails.WithUserAgents(wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
+		Catalog:    modules,
+		testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
+		connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
+		available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
+		programs:   programs,
+	}), models), standardAgents), userAgents, offeredTools, subagent.Forbidden()),
+		subagent.NewDrafter(models, tracker, offeredTools)), desktop.PickFolder), tools.TargetKinds),
+		// The tools a dedicated grant of contaminated conversations may
+		// name (ADR 0079).
+		grantableTools(tools, canGrant))
+	// "Yes, always, even in contaminated conversations" saved to the
+	// user's defaults goes through the settings' own lock.
+	defaultGrantsSaver.saveWith(func(g ports.Grant) error { return wails.SaveDefaultGrant(settingsService, g) })
 	desktop.Bind(wails.Services{
 		Preferences: preferences,
 		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
@@ -501,17 +537,8 @@ func run() error {
 		// The settings are the only way to change the permissions and the
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
-		// "Write with help" drafts a new agent of the user's with the default
-		// model, priced and recorded with no conversation (E39-4).
-		Settings: wails.WithAgentDrafter(wails.WithUserAgents(wails.WithStandardAgents(wails.WithModelLister(wails.NewSettingsService(config, semantic.watchKeys(secrets), apply, catalogue{
-			Catalog:    modules,
-			testers:    map[string]module.AccountTester{email.ID: email.NewAccountTester(mail)},
-			connectors: map[string]module.AccountConnector{email.ID: email.NewAccountConnector(mail)},
-			available:  map[string]func(string) bool{email.ID: email.KindAvailable(mail)},
-			programs:   programs,
-		}), models), standardAgents), userAgents, offeredTools, subagent.Forbidden()),
-			subagent.NewDrafter(models, tracker, offeredTools)),
-		Plugins: wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
+		Settings: settingsService,
+		Plugins:  wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 		// The dictation, on the same transcriber as the session: bytes in,
 		// text out, nothing kept.
 		Dictation: wails.NewDictationService(transcriber, config.Current),
@@ -536,7 +563,12 @@ func run() error {
 			Tools:     tools.Names,
 			Defaults:  func() []ports.PermissionRule { return config.Current().Permissions },
 			Forget:    core.ForgetConversation,
+			Grantable: canGrant,
 			Knowledge: func() ports.KnowledgeSettings { return config.Current().Knowledge },
+			// The account and folder constraints of a rule (ADR 0079).
+			Accounts:   func() []string { return slices.Sorted(maps.Keys(config.Current().Modules[email.ID].Accounts)) },
+			PickFolder: desktop.PickFolder,
+			Kinds:      tools.TargetKinds,
 		}),
 	})
 	if err := desktop.Run(); err != nil {
@@ -694,7 +726,8 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 
 // corePolicy is the user's policy plus the defaults of the core tools, unless
 // a rule of the user says otherwise: asking the user a question (ask_user)
-// needs no validation of its own, nor do saving and searching a memory (in a
+// or for a permission (permissions.request, whose dialog is its content,
+// ADR 0079) needs no validation of its own, nor do saving and searching a memory (in a
 // tainted conversation, a memory save still asks, ADR 0005); in the allowed
 // folders, reading, creating and moving run on their own while deleting asks
 // the user (files.Defaults); every task, note and scratchpad tool runs on its
@@ -705,10 +738,13 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 // (subagent.Defaults: each of its calls has its own level) and reading mail
 // (email.DefaultRules).
 // The contamination settings say which sources mark a conversation and
-// whether it still offers session approvals (ADR 0048).
-func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationSettings) (*policy.Policy, error) {
+// whether it offers "yes, always, even in contaminated conversations"; the
+// dedicated grants of the user's defaults are the tools trusted even there
+// (ADR 0048, ADR 0079).
+func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationSettings, grants []ports.Grant) (*policy.Policy, error) {
 	defaults := append([]ports.PermissionRule{
 		{Pattern: askuser.Name, Level: ports.LevelAuto},
+		{Pattern: command.PermissionRequestName, Level: ports.LevelAuto},
 		{Pattern: memory.SaveName, Level: ports.LevelAuto},
 		{Pattern: memory.SearchName, Level: ports.LevelAuto},
 	}, files.Defaults()...)
@@ -728,7 +764,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	if p, err = p.WithContamination(contamination); err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}
-	return p, nil
+	return p.WithGrants(grants), nil
 }
 
 // catalogue lists the built-in modules for the settings, with the

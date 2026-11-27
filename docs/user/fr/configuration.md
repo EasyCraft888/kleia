@@ -89,6 +89,87 @@ permissions:
 `level` vaut `auto`, `confirm` ou `forbidden`. Voir
 [Valider les actions](validation.md).
 
+### Contraintes
+
+Une règle peut borner ce que son outil touche à son niveau, avec
+`constraints` :
+
+```yaml
+permissions:
+  - pattern: "files.*"
+    level: auto
+    constraints:
+      folders: ["~/Projects"]
+  - pattern: email.send
+    level: confirm
+    constraints:
+      accounts: [work]
+      recipients: ["@example.org", "bob@friends.net"]
+      outside: forbidden
+```
+
+- `folders` : pour les outils de fichiers, chaque chemin de l'action doit
+  être l'un de ces dossiers ou s'y trouver (`~/Projects-old` n'est pas dans
+  `~/Projects`). Les dossiers sont absolus ; `~` est votre dossier personnel,
+  enregistré développé. Ils restreignent les
+  [dossiers autorisés](#dossiers-autorises), sans jamais les remplacer.
+- `accounts` : pour les outils d'email, les identifiants des comptes qu'ils
+  peuvent utiliser.
+- `recipients` : pour `email.send`, chaque destinataire (à, cc, cci) doit
+  être l'une de ces adresses, ou appartenir à un `@domaine` indiqué (pas à
+  ses sous-domaines). La casse ne compte pas.
+- `outside` : ce que devient une action hors des contraintes : `confirm`
+  (par défaut) vous la demande, `forbidden` la refuse. Une action hors des
+  contraintes ne s'exécute jamais sans votre accord : vous l'approuvez, ou
+  vous avez approuvé cet outil « Pour cette session » dans la conversation,
+  ou vous lui faites confiance même contaminée dans ces limites.
+
+Une contrainte ne s'applique qu'aux outils qu'elle concerne : `recipients`
+sur `email.*` ne change rien à `email.list`. Une règle interdite ne prend
+pas de contraintes. Des contraintes invalides (un dossier relatif, une liste
+vide, un `outside` à `auto`) sont refusées à la lecture du fichier ou à
+l'enregistrement des réglages.
+
+Les contraintes bornent les outils de fichiers et d'email, pas la
+[recherche sémantique](semantic-search.md) (`knowledge.search`) : elle
+renvoie des passages de fichiers et d'emails déjà indexés, d'où qu'ils
+viennent. Pour limiter la recherche d'une conversation à certains dossiers
+ou comptes, choisissez-lui une portée de recherche.
+
+Dans **Réglages › Permissions**, **Contraintes** sur la ligne d'une règle
+ouvre ses contraintes : **Choisir un dossier…** ouvre le sélecteur de
+dossiers de votre système, **Comptes e-mail** liste vos comptes configurés à
+cocher, **Destinataires** prend une adresse (`nom@exemple.fr`) ou un domaine
+(`@exemple.fr`), et **En dehors de ces contraintes** choisit **À confirmer**
+ou **Interdit** (une règle à **À confirmer** demande déjà : elle ne propose
+qu'**Interdit**). Seuls les types qui peuvent borner les outils installés de
+la règle sont proposés (dossiers pour `files.*`, comptes et destinataires
+pour `email.send`) ; une règle dont les outils n'en ont aucun, ou une règle
+interdite, n'a pas de **Contraintes**. Pour une règle sur plusieurs sortes
+d'outils, comme `*`, l'éditeur prévient qu'un outil n'est borné que par les
+types qu'il a : une contrainte de dossiers ne borne pas les outils d'email.
+Retirer la dernière entrée retire les contraintes.
+
+### Permissions dédiées des conversations contaminées
+
+```yaml
+contaminated_grants:
+  - tool: files.write
+  - tool: email.send
+    constraints:
+      recipients: ["@example.org"]
+```
+
+Les outils qui s'exécutent sans demander même dans une conversation
+contenant du [contenu externe](validation.md#dans-une-conversation-avec-du-contenu-externe), dans toutes les
+conversations. `tool` est un nom d'outil exact, jamais un motif, donné une
+seule fois. `constraints` (facultatif) borne les actions couvertes, avec
+`folders`, `accounts` et `recipients` comme ci-dessus, et sans `outside` :
+en dehors, l'action demande comme d'habitude. Un outil interdit reste
+interdit, et un outil qui demande à chaque fois continue de demander.
+« Oui, toujours, même dans les conversations contaminées » enregistré dans
+vos réglages par défaut ajoute une entrée ici.
+
 ## Contamination
 
 ```yaml
@@ -100,7 +181,8 @@ contamination:
 
 Ce qui signale qu'une conversation contient du [contenu externe](external-content.md).
 Sans cette section, toutes les sources la signalent, aucun outil ne fait
-exception, et « Pour cette session » reste proposé derrière un avertissement.
+exception, et ses fenêtres proposent « Oui, toujours, même dans les
+conversations contaminées ».
 
 - `ignored_sources` : les sources qui ne signalent plus la conversation,
   parmi `web_search`, `web_page`, `mcp`, `plugin`, `email`, `knowledge`,
@@ -110,7 +192,9 @@ exception, et « Pour cette session » reste proposé derrière un avertissement
   [règles de validation](#regles-de-validation), dont les résultats ne la
   signalent jamais.
 - `session_approval: false` : une conversation contenant du contenu externe
-  ne propose que « Une fois ».
+  ne propose que « Oui, cette fois » ; les
+  [permissions dédiées](#permissions-dediees-des-conversations-contaminees)
+  réglées s'appliquent toujours.
 
 ## Dossiers autorisés
 
@@ -413,10 +497,14 @@ nouvelles conversations (voir
   Interdit. La règle la plus précise l'emporte ; dans une conversation
   contenant du contenu externe, toute action qui modifie quelque chose ou sort
   de votre machine demande une validation, quelle que soit la règle (voir
-  [Contenu externe](external-content.md)).
+  [Contenu externe](external-content.md)). Sous les règles, **Même
+  contaminée** liste les outils auxquels vous faites confiance même là, à
+  ajouter ou révoquer (voir
+  [Permissions dédiées](#permissions-dediees-des-conversations-contaminees)).
 - **Contamination** : quelles sources signalent qu'une conversation contient
-  du contenu externe, les outils qui ne le font jamais, et si « Pour cette
-  session » y reste proposé ; voir [Contamination](#contamination).
+  du contenu externe, les outils qui ne le font jamais, et si « Oui,
+  toujours, même dans les conversations contaminées » y est proposé ; voir
+  [Contamination](#contamination).
 - **Dossiers autorisés**, **Notifications**, **Budget** : les mêmes réglages
   que dans le fichier ci-dessous.
 - **Transcription** : qui transcrit les enregistrements que vous joignez et
