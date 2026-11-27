@@ -16,7 +16,8 @@ interface Row {
   title: string
   pinned: boolean
   tainted: boolean
-  project: string
+  /** Read as "" (no project) when the row lacks it. */
+  project?: string
   updatedAt: string
 }
 
@@ -26,7 +27,7 @@ function fromRow(row: Row): Conversation {
     title: row.title,
     pinned: row.pinned,
     tainted: row.tainted,
-    project: row.project,
+    project: row.project ?? '',
     updatedAt: new Date(row.updatedAt),
   }
 }

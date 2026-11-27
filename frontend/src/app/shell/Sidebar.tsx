@@ -40,6 +40,8 @@ export interface SidebarProps {
   /** Month amount shown next to "Costs", already formatted. */
   monthCost?: string
   active?: SidebarView | undefined
+  /** Projects area, above the conversations (E30-9). */
+  projects?: ReactNode
   /** Conversations area (E7-2). */
   conversations?: ReactNode
   /** Search field (E7-2). */
@@ -65,6 +67,7 @@ export function Sidebar({
   plugins = [],
   monthCost,
   active,
+  projects,
   conversations,
   search,
   bell,
@@ -105,6 +108,7 @@ export function Sidebar({
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-px px-2 py-1">
+          {projects}
           {conversations}
           <Separator className="mt-2.5 mb-0.5" />
           <SectionLabel id="sidebar-modules">{t('shell.modules')}</SectionLabel>

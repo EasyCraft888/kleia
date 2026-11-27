@@ -127,3 +127,11 @@ export async function moveConversation(conversation: string, project: string): P
 export function onProjectsChanged(listener: () => void): () => void {
   return Events.On('projects:changed', listener)
 }
+
+/**
+ * Calls `listener` whenever the conversation list changes (one created,
+ * renamed, moved or deleted): the conversations of a project follow it.
+ */
+export function onConversationsChanged(listener: () => void): () => void {
+  return Events.On('conversations:changed', listener)
+}

@@ -14,6 +14,8 @@ export interface ConversationPanelProps {
   onOpenFile: (path: string) => void
   /** The model picker of the Settings tab, composed by the shell. */
   modelPicker?: ReactNode
+  /** The project of the conversation and "Move to…", composed by the shell (E30-9). */
+  projectField?: ReactNode
 }
 
 /**
@@ -21,7 +23,7 @@ export interface ConversationPanelProps {
  * scope, its permissions and its settings, in tabs; the last tab used is
  * remembered. It follows the active conversation.
  */
-export function ConversationPanel({ conversationId, onOpenFile, modelPicker }: ConversationPanelProps) {
+export function ConversationPanel({ conversationId, onOpenFile, modelPicker, projectField }: ConversationPanelProps) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<Tab>(loadLastTab)
   if (conversationId === undefined) {
@@ -59,6 +61,7 @@ export function ConversationPanel({ conversationId, onOpenFile, modelPicker }: C
           key={conversationId}
           conversationId={conversationId}
           {...(modelPicker === undefined ? {} : { modelPicker })}
+          {...(projectField === undefined ? {} : { projectField })}
         />
       </TabsContent>
     </Tabs>

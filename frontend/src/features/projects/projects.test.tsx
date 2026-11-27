@@ -1,4 +1,5 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderInLocale } from '@/shared/i18n/testing'
 import {
@@ -7,7 +8,10 @@ import {
   deleteProject,
   listProjects,
   moveConversation,
+  ConversationProject,
+  ProjectHeader,
   ProjectPage,
+  ProjectsNav,
   projectConversations,
   renameProject,
   setProjectArchived,
@@ -57,10 +61,10 @@ const backend = vi.hoisted(() => {
         backend.calls.push(['Delete', ...args])
         return Promise.resolve()
       },
-      Conversations: () => Promise.resolve([conversation]),
+      Conversations: (): Promise<unknown[]> => Promise.resolve([conversation]),
       CreateConversation: () => Promise.resolve(conversation),
-      MoveConversation: () =>
-        Promise.resolve({ droppedRules: ['files.*'], droppedGrants: null, modelChanged: false, modelError: 'model.failed' }),
+      MoveConversation: (): Promise<unknown> =>
+        Promise.resolve({ droppedRules: ['files.*'], droppedGrants: null, modelChanged: false, modelError: 'model.not_configured' }),
     },
   }
 })
@@ -76,7 +80,10 @@ vi.mock('@wailsio/runtime', async (importOriginal) => ({
   },
 }))
 
+const original = { ...backend.service }
+
 beforeEach(() => {
+  Object.assign(backend.service, original)
   backend.calls = []
   backend.listeners.clear()
   backend.names = new Map([['p1', 'Acme']])
@@ -96,7 +103,7 @@ describe('the projects api', () => {
       droppedRules: ['files.*'],
       droppedGrants: [],
       modelChanged: false,
-      modelError: 'model.failed',
+      modelError: 'model.not_configured',
     })
   })
 
@@ -134,6 +141,126 @@ describe('ProjectPage', () => {
     renderInLocale(<ProjectPage projectId="gone" />, 'fr')
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Ce projet n’existe plus.')
+    })
+  })
+})
+
+describe('ConversationProject', () => {
+  const project = (id: string, name: string, archived = false) => ({
+    ...backend.row(id, name),
+    folders: [],
+    archived,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  })
+  const projects = [project('p1', 'Acme'), project('p2', 'Globex', true)]
+
+  async function choose(item: string) {
+    const trigger = screen.getByRole('button', { name: 'Move to…' })
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.click(await screen.findByRole('menuitem', { name: item }))
+  }
+
+  it('moves a conversation out of its project, and says what it removed', async () => {
+    renderInLocale(<ConversationProject conversationId="c1" projectId="p1" projects={projects} />, 'en')
+    expect(screen.getByText('Acme')).toBeInTheDocument()
+    await choose('Out of the project')
+    const status = await screen.findByRole('status')
+    expect(status).toHaveTextContent('Moved out of the project.')
+    expect(status).toHaveTextContent('Rules looser than the project allows were removed: files.*.')
+    expect(status).toHaveTextContent('The conversation keeps its model: the project’s could not be selected.')
+    expect(within(status).getByRole('alert')).toHaveTextContent('No model is configured. Add a provider in the settings.')
+  })
+
+  it('offers no archived project, and says when there is no other', async () => {
+    renderInLocale(<ConversationProject conversationId="c1" projectId="p1" projects={projects} />, 'fr')
+    expect(screen.getByText('Projet')).toBeInTheDocument()
+    const trigger = screen.getByRole('button', { name: 'Déplacer vers…' })
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(await screen.findByRole('menuitem', { name: 'Aucun autre projet' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.queryByRole('menuitem', { name: 'Globex' })).toBeNull()
+  })
+
+  it('shows a refused move', async () => {
+    backend.service.MoveConversation = () =>
+      Promise.reject(new Error('project.incognito', { cause: { code: 'project.incognito' } }))
+    renderInLocale(<ConversationProject conversationId="c1" projectId="" projects={[project('p1', 'Acme')]} />, 'en')
+    expect(screen.getByText('No project')).toBeInTheDocument()
+    await choose('Acme')
+    expect(await screen.findByRole('alert')).toHaveTextContent('An incognito conversation cannot belong to a project.')
+  })
+})
+
+describe('DeleteProjectDialog', () => {
+  it('asks the question when a conversation came meanwhile', async () => {
+    let conversations: unknown[] = []
+    backend.service.Conversations = () => Promise.resolve(conversations)
+    backend.service.Delete = (...args: unknown[]) => {
+      backend.calls.push(['Delete', ...args])
+      conversations = [{ id: 'c1', title: 'Kick-off', pinned: false, tainted: false, updatedAt: '2026-11-27T10:00:00Z' }]
+      return Promise.reject(new Error('project.not_empty', { cause: { code: 'project.not_empty' } }))
+    }
+    renderInLocale(<ProjectHeader projectId="p1" onDeleted={() => undefined} />, 'en')
+    const trigger = await screen.findByRole('button', { name: 'Actions for the project “Acme”' })
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete the project' }))
+    expect(await screen.findByText('“Acme” holds 1 conversation. What becomes of it?')).toBeInTheDocument()
+    expect(screen.getByText('A conversation joined the project meanwhile.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Move it out of the project' })).toBeInTheDocument()
+  })
+})
+
+describe('a project that cannot be shown', () => {
+  it('offers the way back, and the header says it is missing', async () => {
+    const back = vi.fn()
+    renderInLocale(
+      <>
+        <ProjectHeader projectId="gone" onDeleted={() => undefined} />
+        <ProjectPage projectId="gone" onBack={back} />
+      </>,
+      'en',
+    )
+    expect(await screen.findByRole('heading', { name: 'Project not found' })).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to the conversations' }))
+    expect(back).toHaveBeenCalled()
+  })
+})
+
+describe('ProjectsNav', () => {
+  it('unfolds "Archived" when it holds the open project', () => {
+    const archived = { ...backend.row('p1', 'Acme'), archived: true, folders: [], createdAt: new Date(), updatedAt: new Date() }
+    renderInLocale(
+      <ProjectsNav projects={[archived]} activeProjectId="p1" onOpenProject={() => undefined} renderConversations={() => null} />,
+      'en',
+    )
+    expect(screen.getByRole('list', { name: 'Archived projects' })).toBeInTheDocument()
+  })
+})
+
+describe('deleting the conversations of a project', () => {
+  it('reports the ones gone before a failure', async () => {
+    let left = [
+      { id: 'c1', title: 'A', pinned: false, tainted: false, updatedAt: '2026-11-27T10:00:00Z' },
+      { id: 'c2', title: 'B', pinned: false, tainted: false, updatedAt: '2026-11-27T10:00:00Z' },
+    ]
+    backend.service.Conversations = () => Promise.resolve(left)
+    backend.service.Delete = () => {
+      left = left.slice(1)
+      return Promise.reject(new Error('internal', { cause: { code: 'internal' } }))
+    }
+    const deleted = vi.fn()
+    renderInLocale(<ProjectHeader projectId="p1" onDeleted={() => undefined} onConversationsDeleted={deleted} />, 'en')
+    const trigger = await screen.findByRole('button', { name: 'Actions for the project “Acme”' })
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete them too' }))
+    await waitFor(() => {
+      expect(deleted).toHaveBeenCalledWith(['c1'])
     })
   })
 })

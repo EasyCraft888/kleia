@@ -532,6 +532,17 @@ E30-10 too. To keep them apart:
   archived), navigation to the page, header (rename, archive, delete with
   the move-out or delete question), Conversations section (list, new),
   conversation panel: its project and "Move to…", with the `MoveReport`.
+  The shell composes it, since no feature imports another: `Sidebar` gets
+  a `projects` slot (`ProjectsNav`, whose unfolded projects render the
+  shell's `ConversationList` in its `flat` mode), `ConversationPanel` a
+  `projectField` slot (`ConversationProject`, in its Settings tab), and
+  the central area a `project` screen (`ProjectHeader` in the header,
+  `ProjectPage` below, which puts the Conversations section first when
+  given `onOpenConversation`, then each registered section on its own
+  card). A conversation of a known project is listed only under it, not
+  in "Pinned" or "Recent"; one whose project id no project has is listed
+  there. The sidebar reads the membership from
+  `ConversationSummary.project`: no new binding.
 - **E30-10 — User guide.** `docs/user/projects.md`, its French
   translation, the `toc.json` entry.
 

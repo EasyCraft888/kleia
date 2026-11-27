@@ -2359,7 +2359,8 @@
       "contaminatedGrants": "These tools run without asking in every conversation of this project, even once it contains external content. They come on top of those of Settings › Permissions."
     },
     "page": {
-      "loading": "Loading the project…"
+      "loading": "Loading the project…",
+      "back": "Back to the conversations"
     },
     "instructions": {
       "title": "Instructions and model",
@@ -2404,6 +2405,61 @@
       "all": "All projects",
       "noProject": "No project",
       "moveOne": "Move to a project: {{name}}"
+    },
+    "sidebar": {
+      "title": "Projects",
+      "new": "New project",
+      "nameLabel": "Project name",
+      "expand": "Show the conversations of {{name}}",
+      "collapse": "Hide the conversations of {{name}}",
+      "conversationsOf": "Conversations of {{name}}",
+      "archived": "Archived ({{count}})",
+      "archivedList": "Archived projects"
+    },
+    "header": {
+      "actions": "Actions for the project “{{name}}”",
+      "nameLabel": "Project name",
+      "rename": "Rename",
+      "archive": "Archive",
+      "unarchive": "Unarchive",
+      "delete": "Delete",
+      "archived": "Archived",
+      "missing": "Project not found"
+    },
+    "delete": {
+      "title": "Delete the project “{{name}}”?",
+      "empty": "Its settings are deleted. This cannot be undone.",
+      "withConversations_one": "“{{name}}” holds {{count}} conversation. What becomes of it?",
+      "withConversations_other": "“{{name}}” holds {{count}} conversations. What becomes of them?",
+      "loading": "Looking for its conversations…",
+      "cancel": "Cancel",
+      "confirm": "Delete the project",
+      "joined": "A conversation joined the project meanwhile.",
+      "moveOut_one": "Move it out of the project",
+      "moveOut_other": "Move them out of the project",
+      "deleteConversations_one": "Delete it too",
+      "deleteConversations_other": "Delete them too"
+    },
+    "conversations": {
+      "title": "Conversations",
+      "description": "The conversations of this project share its settings below.",
+      "new": "New conversation",
+      "empty": "No conversation in this project yet.",
+      "archived": "This project is archived: unarchive it to start a conversation in it.",
+      "untitled": "New conversation"
+    },
+    "move": {
+      "title": "Project",
+      "none": "No project",
+      "trigger": "Move to…",
+      "out": "Out of the project",
+      "noOther": "No other project",
+      "moved": "Moved to “{{name}}”.",
+      "movedOut": "Moved out of the project.",
+      "droppedRules": "Rules looser than the project allows were removed: {{list}}.",
+      "droppedGrants": "Permissions the project forbids were removed: {{list}}.",
+      "modelChanged": "The conversation now uses the project’s model.",
+      "modelError": "The conversation keeps its model: the project’s could not be selected."
     }
   }
 }
