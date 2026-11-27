@@ -24,6 +24,10 @@ Click **Tasks** in the sidebar to open your tasks in the side panel:
 - at the top, type a title and press Enter (or **+**) to add a task;
   pick a due date and a priority first if you want.
 
+With projects, **Project** keeps the tasks of one project, or of none, and
+each task's project menu moves it (see
+[Projects](projects.md#notes-tasks-and-memory)).
+
 What you do in the panel applies at once, without the assistant and without
 validation.
 

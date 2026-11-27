@@ -182,6 +182,9 @@ nouveau …** pour le reprendre.
 - Tapez un nom sous les périmètres et cliquez sur **Créer le périmètre**
   pour en ajouter un, pour un projet ou une partie de votre vie. Renommez
   un périmètre avec son crayon, supprimez-le avec sa corbeille.
+- Une conversation cherche dans le périmètre choisi dans son panneau, ou,
+  dans un [projet](projects.md#perimetre-de-recherche), dans celui du
+  projet.
 - Un fichier est indexé **une seule fois**, quel que soit le nombre de
   périmètres qui le contiennent : un périmètre limite seulement ce que
   trouve une recherche. Supprimer un périmètre retire de l'index ce

@@ -28,7 +28,9 @@ dans vos documents, vos notes, vos conversations passées et vos emails (voir
 [Recherche sémantique](semantic-search.md)). Choisissez l'un de vos
 périmètres, ou **Utiliser mon périmètre par défaut**. Si le périmètre choisi
 est supprimé plus tard, la conversation revient à votre périmètre par défaut
-et l'onglet le signale.
+et l'onglet le signale. Dans une conversation d'un
+[projet](projects.md#perimetre-de-recherche), l'onglet montre le périmètre
+du projet et vous ne pouvez pas le changer ici.
 
 ## Permissions
 
@@ -64,6 +66,9 @@ changez ensuite vos permissions dans les Réglages :
 - **assouplir** une règle ne vaut que pour les nouvelles conversations, et
   pour une conversation que vous ramenez à vos réglages par défaut.
 
+Dans une conversation d'un projet, les permissions du projet sont le
+plafond à la place des vôtres (voir [Projets](projects.md#permissions)).
+
 Les autorisations « pour cette session » d'une conversation sont oubliées
 quand vous changez ses permissions.
 
@@ -75,6 +80,9 @@ cliquez sur **Ajouter**, ou révoquez-en un avec sa corbeille. Ils s'ajoutent
 
 ## Réglages
 
+- **Projet** : le projet de la conversation, ou **Aucun projet** ;
+  **Déplacer vers…** la déplace (voir
+  [Projets](projects.md#les-conversations-d-un-projet)).
 - **Modèle** : le modèle qui répond dans cette conversation.
 - **Instructions pour cette conversation** : un texte ajouté aux
   instructions de l'assistante, à partir de votre prochain message. Cliquez

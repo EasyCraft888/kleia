@@ -29,6 +29,10 @@ panneau latéral :
   ajouter une tâche ; choisissez d'abord une échéance et une priorité si vous
   le souhaitez.
 
+Avec des projets, **Projet** garde les tâches d'un projet, ou d'aucun, et
+le menu de projet de chaque tâche la déplace (voir
+[Projets](projects.md#notes-taches-et-memoire)).
+
 Ce que vous faites dans le panneau s'applique immédiatement, sans
 l'assistante et sans validation.
 

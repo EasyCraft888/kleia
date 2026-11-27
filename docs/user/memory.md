@@ -44,6 +44,10 @@ permanent, but it only removes the memory: a conversation where the text
 was said or saved still shows it. Deleting a conversation does not delete
 the memories saved in it.
 
+With projects, **Project** keeps the memories of one project, or of none,
+and each memory's project menu moves it (see
+[Projects](projects.md#notes-tasks-and-memory)).
+
 ## Turn it off
 
 The module is on by default. To stop the model from saving and searching,

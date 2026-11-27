@@ -29,6 +29,10 @@ quelle que soit la casse ; chaque résultat montre un extrait du texte.
 Cliquez sur une note pour l'ouvrir ; **Nouvelle note** en démarre une vide.
 **Toutes les notes** vous ramène à la liste.
 
+Avec des projets, **Projet** garde les notes d'un projet, ou d'aucun, et
+le menu de projet de chaque note la déplace (voir
+[Projets](projects.md#notes-taches-et-memoire)).
+
 ## Modifier une note
 
 Une note a un titre et un texte écrit en Markdown, affiché tel quel, dans une

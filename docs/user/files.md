@@ -3,7 +3,9 @@
 The assistant works on your files only inside the folders you allowed in
 the [configuration](configuration.md#allowed-folders). Kleia's own
 folders (settings, journal, conversations) are never opened, even when they
-lie inside an allowed folder.
+lie inside an allowed folder. In a conversation of a project with working
+folders, the assistant reaches only those (see
+[Projects](projects.md#working-folders)).
 
 ## Search results
 

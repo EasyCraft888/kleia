@@ -48,6 +48,10 @@ suppression est définitive, mais elle ne retire que le souvenir : une
 conversation où le texte a été dit ou enregistré le montre toujours. Supprimer
 une conversation ne supprime pas les souvenirs qui y ont été enregistrés.
 
+Avec des projets, **Projet** garde les souvenirs d'un projet, ou d'aucun,
+et le menu de projet de chaque souvenir le déplace (voir
+[Projets](projects.md#notes-taches-et-memoire)).
+
 ## Le désactiver
 
 Le module est activé par défaut. Pour empêcher le modèle d'enregistrer et de

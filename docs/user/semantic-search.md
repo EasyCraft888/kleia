@@ -167,6 +167,8 @@ click **Include … again** to take it back.
 - Type a name under the scopes and click **Create the scope** to make
   another one, for a project or a part of your life. Rename a scope with
   its pencil, delete it with its bin.
+- A conversation searches the scope chosen in its panel, or, in a
+  [project](projects.md#search-scope), the project's.
 - A file is indexed **once**, whatever the number of scopes that hold it: a
   scope only limits what a search finds. Deleting a scope removes from the
   index what no other scope holds.
