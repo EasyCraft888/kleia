@@ -128,7 +128,10 @@ both cases nothing is saved and the mail keeps working.
 
 Turning the switch off deletes the calendar's token from your keychain;
 the mail stays. Removing the Outlook account does not turn its calendar
-off: turn it off first.
+off: turn it off first. If you add an account again under the same name
+for another address, its old calendar is shown off, "came back with
+another account": turning it on signs the new address in and replaces the
+old calendar and its token.
 
 ## When the account fails
 

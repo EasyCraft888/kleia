@@ -82,7 +82,10 @@ continue de fonctionner.
 
 Désactiver l'interrupteur efface le jeton de l'agenda de votre trousseau ;
 la messagerie reste. Supprimer le compte Gmail ne désactive pas son
-agenda : désactivez-le d'abord.
+agenda : désactivez-le d'abord. Si vous ajoutez de nouveau un compte sous
+le même nom pour une autre adresse, son ancien agenda apparaît désactivé,
+« est revenue avec un autre compte » : l'activer connecte la nouvelle
+adresse et remplace l'ancien agenda et son jeton.
 
 ## Quand le compte échoue
 

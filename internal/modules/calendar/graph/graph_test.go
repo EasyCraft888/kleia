@@ -214,8 +214,8 @@ func TestGetReadsTheSeriesWithItsCalendar(t *testing.T) {
 	f := newGraph(t)
 	a, _ := New(account, allowed, f.opts()...)
 	e, err := a.Get(context.Background(), id(t, "AAMkAGseries-weekly"))
-	if err != nil || !e.Recurring || e.SeriesID != "" || e.Calendar != "AAMkADcal-default" {
-		t.Fatalf("series %+v, %v", e, err)
+	if err != nil || !e.Recurring || e.SeriesID != "" || e.Calendar != "AAMkADcal-default" || e.Zone != "Europe/Paris" {
+		t.Fatalf("series (its Windows zone read as IANA) %+v, %v", e, err)
 	}
 	if r := f.last(); !strings.Contains(r.query, "$expand=calendar") {
 		t.Errorf("query %s", r.query)
@@ -278,7 +278,7 @@ func TestFailuresAreClassified(t *testing.T) {
 	}{
 		{http.StatusPreconditionFailed, "error_412.json", calendar.ErrEventChanged},
 		{http.StatusConflict, "error_412.json", calendar.ErrEventChanged},
-		{http.StatusForbidden, "error_403.json", calendar.ErrScopeMissing},
+		{http.StatusForbidden, "error_403_shared_readonly.json", calendar.ErrReadOnly},
 		{http.StatusForbidden, "error_403_readonly.json", calendar.ErrReadOnly},
 		{http.StatusNotFound, "error_404.json", calendar.ErrEventNotFound},
 		{http.StatusTooManyRequests, "", calendar.ErrUnreachable},
@@ -289,6 +289,15 @@ func TestFailuresAreClassified(t *testing.T) {
 		if err := a.Delete(context.Background(), id(t, "x"), `W/"v"`); !errors.Is(err, c.want) {
 			t.Errorf("%d %s: %v", c.status, c.file, err)
 		}
+	}
+}
+
+func TestAnAccessDeniedOnAReadIsAMissingScope(t *testing.T) {
+	f := newGraph(t)
+	f.status, f.file = http.StatusForbidden, "error_403.json"
+	a, _ := New(account, allowed, f.opts()...)
+	if _, err := a.Get(context.Background(), id(t, "x")); !errors.Is(err, calendar.ErrScopeMissing) {
+		t.Errorf("read: %v", err)
 	}
 }
 
@@ -304,6 +313,17 @@ func TestANextLinkElsewhereIsNotFollowed(t *testing.T) {
 	}
 	if _, err := New(account, nil); !errors.Is(err, calendar.ErrInvalidAccount) {
 		t.Errorf("no tokens: %v", err)
+	}
+}
+
+func TestAValueInAWindowsZoneIsReadInItsIANAZone(t *testing.T) {
+	got, err := dateTimeZone{DateTime: "2026-07-01T09:00:00.0000000", TimeZone: "W. Europe Standard Time"}.in()
+	if err != nil || !got.Equal(time.Date(2026, 7, 1, 7, 0, 0, 0, time.UTC)) {
+		t.Errorf("%v %v", got, err)
+	}
+	got, err = dateTimeZone{DateTime: "2026-07-01T09:00:00", TimeZone: "Mars Standard Time"}.in()
+	if err != nil || !got.Equal(time.Date(2026, 7, 1, 9, 0, 0, 0, time.UTC)) {
+		t.Errorf("unknown zone: %v %v", got, err)
 	}
 }
 

@@ -108,3 +108,32 @@ func TestConnectRefusals(t *testing.T) {
 		t.Errorf("no client: %v", err)
 	}
 }
+
+func TestConnectReadsTheAddressAsTheOutlookSignIn(t *testing.T) {
+	a, f := newAuth(t), newGraph(t)
+	f.status, f.file = http.StatusOK, "me_display_mail.json"
+	if _, err := Connect(a.provider, follow, f.opts()...)(context.Background(), request("alice@contoso.test", "")); err != nil {
+		t.Errorf("a mail that is no address: %v", err)
+	}
+}
+
+func TestConnectFailuresOfMeAreNeverAnEventCode(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		file   string
+		want   error
+	}{
+		{http.StatusNotFound, "error_404.json", calendar.ErrUnreachable},
+		{http.StatusForbidden, "error_403_readonly.json", calendar.ErrUnreachable},
+		{http.StatusBadRequest, "", calendar.ErrUnreachable},
+		{http.StatusUnauthorized, "", calendar.ErrAuthFailed},
+	} {
+		a, f := newAuth(t), newGraph(t)
+		f.status, f.file = c.status, c.file
+		_, err := Connect(a.provider, follow, f.opts()...)(context.Background(), request("alice@contoso.test", ""))
+		if !errors.Is(err, c.want) || errors.Is(err, calendar.ErrEventNotFound) || errors.Is(err, calendar.ErrReadOnly) ||
+			errors.Is(err, calendar.ErrInvalidEvent) {
+			t.Errorf("%d: %v", c.status, err)
+		}
+	}
+}

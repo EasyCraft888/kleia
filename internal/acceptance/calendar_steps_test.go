@@ -358,6 +358,16 @@ func initCalendar(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	step(sc, `^the calendar of "([^"]+)" is off in Settings › Calendar with the code "([^"]+)"$`, func(id, code string) error {
+		v, err := w.view(id)
+		if err != nil {
+			return err
+		}
+		if v.On || v.Error == nil || string(v.Error.Code) != code || v.Error.Params["account"] != id {
+			return fmt.Errorf("Settings › Calendar shows %+v, expected off with %s", v, code)
+		}
+		return nil
+	})
 	step(sc, `^Settings › Calendar lists the calendars:$`, func(table *godog.Table) error {
 		rows, err := tableRows(table)
 		if err != nil {

@@ -109,3 +109,23 @@ func TestConnectRefusals(t *testing.T) {
 		t.Errorf("no client: %v", err)
 	}
 }
+
+func TestConnectFailuresOfThePrimaryCalendarAreNeverAnEventCode(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		file   string
+		want   error
+	}{
+		{http.StatusNotFound, "error_404.json", calendar.ErrUnreachable},
+		{http.StatusForbidden, "error_403_forbidden.json", calendar.ErrUnreachable},
+		{http.StatusForbidden, "error_403_scope.json", calendar.ErrScopeMissing},
+		{http.StatusUnauthorized, "", calendar.ErrAuthFailed},
+	} {
+		a, f := newAuth(t), newAPI(t)
+		f.status, f.file = c.status, c.file
+		_, err := Connect(a.provider("kleia"), follow, f.opts()...)(context.Background(), request("alice@gmail.test"))
+		if !errors.Is(err, c.want) || errors.Is(err, calendar.ErrEventNotFound) || errors.Is(err, calendar.ErrReadOnly) {
+			t.Errorf("%d %s: %v", c.status, c.file, err)
+		}
+	}
+}

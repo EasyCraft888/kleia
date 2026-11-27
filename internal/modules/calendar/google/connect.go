@@ -16,7 +16,8 @@ import (
 // scopes only, with the Gmail address as login_hint, in the browser open
 // opens; then the primary calendar tells the address signed in. A sign-in
 // without both scopes is calendar.ErrScopeMissing, another address
-// calendar.ErrAccountMismatch. The identity's secret is the calendar's own
+// calendar.ErrAccountMismatch, a failed call of the primary calendar
+// unreachable (or a refused token, or a missing scope). The identity's secret is the calendar's own
 // refresh token; nothing is stored here, and the Gmail account is never
 // read nor written.
 func Connect(p oauth.Provider, open func(string) error, opts ...Option) calendar.ConnectFunc {
@@ -41,7 +42,7 @@ func Connect(p oauth.Provider, open func(string) error, opts ...Option) calendar
 		}
 		address, err := a.primary(ctx)
 		if err != nil {
-			return nil, err
+			return nil, calhttp.ConnectError(err) //nolint:wrapcheck // the calendar sentinels
 		}
 		if !sameAddress(address, r.Mail.Address) {
 			return nil, calendar.ErrAccountMismatch

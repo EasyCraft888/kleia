@@ -15,7 +15,9 @@ import (
 // (ADR 0080): the Outlook account's own public client, on its tenant's
 // provider, asks the calendar scopes only, with the Outlook address as
 // login_hint, in the browser open opens; then /me tells the address signed
-// in. A sign-in without Calendars.ReadWrite is calendar.ErrScopeMissing,
+// in (its mail when a bare address, else its user principal name, as the
+// Outlook sign-in reads it). A failed call of /me is unreachable, or a
+// refused token. A sign-in without Calendars.ReadWrite is calendar.ErrScopeMissing,
 // another address calendar.ErrAccountMismatch. The identity carries the
 // client and tenant, copied from the Outlook account, and the calendar's
 // own refresh token as its secret; nothing is stored here, and the Outlook
@@ -40,13 +42,11 @@ func Connect(provider func(tenant string) oauth.Provider, open func(string) erro
 		}
 		prof, err := a.profile(ctx)
 		if err != nil {
-			return nil, err
+			return nil, calhttp.ConnectError(err) //nolint:wrapcheck // the calendar sentinels
 		}
-		address := prof.Mail
-		if address == "" {
-			address = prof.UserPrincipalName
-		}
-		if !sameAddress(address, r.Mail.Address) {
+		// The rule of the Outlook sign-in, so that both read one address.
+		address, ok := oauth.MicrosoftAddress(prof.Mail, prof.UserPrincipalName)
+		if !ok || !sameAddress(address, r.Mail.Address) {
 			return nil, calendar.ErrAccountMismatch
 		}
 		cfg := map[string]json.RawMessage{}

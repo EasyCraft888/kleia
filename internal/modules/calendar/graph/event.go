@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/modules/calendar"
+	"github.com/easycraft/kleia/internal/modules/calendar/winzone"
 )
 
 // graphTime is Graph's dateTime, without a zone: the zone is beside it.
@@ -16,14 +17,12 @@ type dateTimeZone struct {
 	TimeZone string `json:"timeZone"`
 }
 
-// in reads the value in its zone, UTC when Graph names one Go does not
-// know.
+// in reads the value in its zone, an IANA or a Windows name (winzone),
+// UTC when Graph names one Go does not know.
 func (d dateTimeZone) in() (time.Time, error) {
 	loc := time.UTC
-	if d.TimeZone != "" && d.TimeZone != "UTC" {
-		if l, err := time.LoadLocation(d.TimeZone); err == nil {
-			loc = l
-		}
+	if l, ok := winzone.Location(d.TimeZone); ok {
+		loc = l
 	}
 	t, err := time.ParseInLocation(graphTime, d.DateTime, loc)
 	return t, err //nolint:wrapcheck // wrapped by the caller
@@ -97,8 +96,11 @@ func (e event) toEvent(calendarID string) (calendar.Event, error) {
 		Recurring: e.Type == "occurrence" || e.Type == "exception" || e.Type == "seriesMaster",
 		Version:   e.ETag, Availability: availability(e.ShowAs),
 	}
-	if _, err := time.LoadLocation(e.OriginalStartTimeZone); err == nil && e.OriginalStartTimeZone != "" {
-		out.Zone = e.OriginalStartTimeZone
+	// Graph names the zone the event was created in as Windows does
+	// ("W. Europe Standard Time"): Zone is its IANA name; an all-day
+	// event has none.
+	if l, ok := winzone.Location(e.OriginalStartTimeZone); ok && !e.IsAllDay {
+		out.Zone = l.String()
 	}
 	for _, a := range e.Attendees {
 		out.Attendees = append(out.Attendees, calendar.Person{Name: a.EmailAddress.Name, Address: a.EmailAddress.Address})

@@ -75,6 +75,8 @@ type StatusError struct {
 	Status int
 	// Code is the provider's error code or reason, when it gives one.
 	Code string
+	// Write tells the request was a write (any method but GET).
+	Write bool
 }
 
 func (e *StatusError) Error() string {
@@ -151,7 +153,7 @@ func (c *Client) Do(ctx context.Context, r Request, out any) error {
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponse))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		se := &StatusError{Status: resp.StatusCode}
+		se := &StatusError{Status: resp.StatusCode, Write: r.Method != http.MethodGet}
 		var a apiError
 		if json.Unmarshal(data, &a) == nil {
 			se.Code = a.code()
@@ -189,8 +191,14 @@ var scopeReasons = map[string]bool{
 	"ErrorAccessDenied": true, "AccessDenied": true, "Authorization_RequestDenied": true,
 }
 
+// deniedReasons are the scope codes Graph also gives a write to a calendar
+// shared read-only: on a write, they are ErrReadOnly (the connect step
+// checked the write scope was granted).
+var deniedReasons = map[string]bool{"ErrorAccessDenied": true, "AccessDenied": true}
+
 // Classify gives a failed answer its calendar sentinel: a refused token is
-// ErrAuthFailed, a missing scope ErrScopeMissing, any other refusal
+// ErrAuthFailed, a missing scope ErrScopeMissing (an access denied on a
+// write ErrReadOnly), any other refusal
 // ErrReadOnly, a missing event ErrEventNotFound, a failed If-Match
 // ErrEventChanged, a refused body ErrInvalidEvent, a busy or failing API
 // ErrUnreachable.
@@ -198,7 +206,7 @@ func Classify(se *StatusError) error {
 	switch {
 	case se.Status == http.StatusUnauthorized:
 		return fmt.Errorf("%w: %w", calendar.ErrAuthFailed, se)
-	case se.Status == http.StatusForbidden && scopeReasons[se.Code]:
+	case se.Status == http.StatusForbidden && scopeReasons[se.Code] && (!se.Write || !deniedReasons[se.Code]):
 		return fmt.Errorf("%w: %w", calendar.ErrScopeMissing, se)
 	case se.Status == http.StatusTooManyRequests, se.Status >= http.StatusInternalServerError,
 		se.Status == http.StatusForbidden && (se.Code == "rateLimitExceeded" || se.Code == "userRateLimitExceeded"):
@@ -213,6 +221,23 @@ func Classify(se *StatusError) error {
 		return fmt.Errorf("%w: %w", calendar.ErrInvalidEvent, se)
 	}
 	return se
+}
+
+// ConnectError is a failed call of a connect step, after the sign-in: a
+// refused token, a missing scope, a failed secure connection, an
+// unreachable provider and a cancelled context stay as they are; any other
+// answer (a 404, a 403 refusal, a 400…) is ErrUnreachable, never the code
+// of an event.
+func ConnectError(err error) error {
+	for _, keep := range []error{
+		calendar.ErrAuthFailed, calendar.ErrScopeMissing, calendar.ErrTLS, calendar.ErrUnreachable,
+		context.Canceled, context.DeadlineExceeded,
+	} {
+		if errors.Is(err, keep) {
+			return err
+		}
+	}
+	return fmt.Errorf("%w: %v", calendar.ErrUnreachable, err) //nolint:errorlint // the event's sentinel is dropped
 }
 
 // transportError classifies a request that got no answer.

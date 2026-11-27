@@ -175,14 +175,13 @@ func (a *Adapter) Events(ctx context.Context, q calendar.Query) ([]calendar.Even
 	return out, nil
 }
 
-// events are the occurrences of one calendar, at most q.Limit.
+// events are the occurrences of one calendar, at most q.Limit. Google's q
+// matches whole words only: the text is matched here (MatchText), as for
+// every other source.
 func (a *Adapter) events(ctx context.Context, calendarID string, q calendar.Query) ([]calendar.Event, error) {
 	params := url.Values{
 		"singleEvents": {"true"}, "orderBy": {"startTime"}, "maxResults": {fmt.Sprint(pageSize)},
 		"timeMin": {q.From.Format(time.RFC3339)}, "timeMax": {q.To.Format(time.RFC3339)},
-	}
-	if q.Text != "" {
-		params.Set("q", q.Text)
 	}
 	var out []calendar.Event
 	for range maxPages {

@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"strings"
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/module"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // CalendarAccountView is a connected email account in Settings ›
@@ -56,10 +58,26 @@ func (s *CalendarService) candidates() []calendar.Identity {
 	return s.connected()
 }
 
+// stale tells whether the calendar account held under the id of mail was
+// turned on for another address: an email account deleted and connected
+// again, under the same id, for another user. Such a calendar is not
+// mail's: it is shown off, account_mismatch, and turning it on signs in
+// again (never silently following the new address with the old token).
+func stale(held ports.AccountConfig, mail calendar.Identity) bool {
+	var c struct {
+		Address string `json:"address"`
+	}
+	_ = json.Unmarshal(held.Config, &c) // an unreadable config is the module's invalid account
+	return !strings.EqualFold(strings.TrimSpace(c.Address), strings.TrimSpace(mail.Address))
+}
+
 // Accounts lists the connected Gmail and Outlook accounts, sorted by id,
-// and whether the calendar of each is on.
+// and whether the calendar of each is on. A calendar account turned on
+// for another address than the email account's is off, with
+// calendar.account_mismatch.
 func (s *CalendarService) Accounts(context.Context) []CalendarAccountView {
 	settings := s.settings.store.Current()
+	held := settings.Modules[calendar.ID].Accounts
 	st := module.Resolve([]module.Module{calendar.Module{}}, settings)[0]
 	statuses := map[string]module.AccountStatus{}
 	for _, a := range st.Accounts {
@@ -69,6 +87,11 @@ func (s *CalendarService) Accounts(context.Context) []CalendarAccountView {
 	for _, c := range s.candidates() {
 		v := CalendarAccountView{MailAccount: c.MailAccount, Address: c.Address, Kind: c.Kind}
 		if a, ok := statuses[c.MailAccount]; ok && a.Kind == c.Kind {
+			if stale(held[c.MailAccount], c) {
+				v.Error = payload(errcode.New(errcode.CalendarAccountMismatch, "account", c.MailAccount))
+				out = append(out, v)
+				continue
+			}
 			v.On = true
 			if a.Error != nil {
 				v.Error = payload(a.Error)
@@ -82,7 +105,9 @@ func (s *CalendarService) Accounts(context.Context) []CalendarAccountView {
 // TurnOn turns the calendar of a connected email account on: a sign-in
 // with the calendar scopes only, in the system browser, then the calendar
 // account saved, its refresh token in the keychain. A calendar already on
-// stays as it is. Closing the section cancels ctx, hence the sign-in.
+// stays as it is. A calendar account held for another address (stale) is
+// replaced once the new sign-in succeeds: deleted with its token, then
+// saved anew. Closing the section cancels ctx, hence the sign-in.
 func (s *CalendarService) TurnOn(ctx context.Context, mailAccount string) error {
 	var mail *calendar.Identity
 	for _, c := range s.candidates() {
@@ -94,11 +119,14 @@ func (s *CalendarService) TurnOn(ctx context.Context, mailAccount string) error 
 	if mail == nil {
 		return fail(errcode.New(errcode.CalendarUnknownAccount, "account", mailAccount))
 	}
-	if held, ok := s.settings.store.Current().Modules[calendar.ID].Accounts[mailAccount]; ok {
-		if held.Kind == mail.Kind {
+	held, replace := s.settings.store.Current().Modules[calendar.ID].Accounts[mailAccount]
+	if replace {
+		if held.Kind != mail.Kind {
+			return fail(errcode.New(errcode.CalendarAccountIDTaken, "account", mailAccount))
+		}
+		if !stale(held, *mail) {
 			return nil
 		}
-		return fail(errcode.New(errcode.CalendarAccountIDTaken, "account", mailAccount))
 	}
 	typed := map[string]any{"mailAccount": mailAccount}
 	raw, err := json.Marshal(typed)
@@ -116,6 +144,11 @@ func (s *CalendarService) TurnOn(ctx context.Context, mailAccount string) error 
 	raw, err = json.Marshal(typed)
 	if err != nil {
 		return fail(err)
+	}
+	if replace {
+		if err := s.settings.DeleteAccount(ctx, calendar.ID, mailAccount); err != nil {
+			return err
+		}
 	}
 	return s.settings.AddAccount(ctx, calendar.ID, mailAccount, mail.Kind, raw)
 }

@@ -40,11 +40,8 @@ func Connect(provider func(tenant string) oauth.Provider, open func(string) erro
 		if err != nil {
 			return nil, err
 		}
-		address := prof.Mail
-		if !plainAddress(address) {
-			address = prof.UserPrincipalName
-		}
-		if !plainAddress(address) {
+		address, ok := oauth.MicrosoftAddress(prof.Mail, prof.UserPrincipalName)
+		if !ok {
 			return nil, fmt.Errorf("%w: Microsoft reported no address", email.ErrAuthFailed)
 		}
 		raw, _ := json.Marshal(address) // a string always marshals

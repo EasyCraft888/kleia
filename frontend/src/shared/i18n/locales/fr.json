@@ -280,6 +280,8 @@
     },
     "calendar": {
       "unknown_account": "« {{account}} » n’est ni un compte d’agenda, ni un compte Gmail ou Outlook connecté.",
+      "invalid_account": "Le compte d’agenda « {{account}} » ne peut pas être utilisé : ses réglages ne sont pas valides. Désactivez-le puis réactivez-le, ou ajoutez-le de nouveau.",
+      "no_client": "Cette version de Kleia ne peut pas se connecter à l’agenda de « {{account}} » : elle n’embarque pas de connexion propre pour ce fournisseur.",
       "account_mismatch": "La connexion à l’agenda de « {{account}} » est revenue avec un autre compte. Connectez-vous avec l’adresse du compte de messagerie.",
       "scope_missing": "L’agenda de « {{account}} » n’a pas été autorisé. Réactivez-le et autorisez l’agenda ; la messagerie continue de fonctionner.",
       "account_id_taken": "Un autre compte d’agenda s’appelle déjà « {{account}} ».",

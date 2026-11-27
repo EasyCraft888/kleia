@@ -66,6 +66,17 @@ Feature: Turning on the calendar of a connected Gmail or Outlook account
     And the configuration file and the system keychain hold nothing of the calendar
     And the email account "perso" and its refresh token are as they were before
 
+  Scenario: a calendar left for another address under the same id is shown mismatched, and turning it on signs the new address in
+    Given the user turned on, in Settings › Calendar, the calendar of "perso"
+    And the email settings hold the connected Gmail account "perso" of "bob@gmail.test"
+    And the user signs in to Google as "bob@gmail.test"
+    When the user opens Settings › Calendar
+    Then the calendar of "perso" is off in Settings › Calendar with the code "calendar.account_mismatch"
+    When the user turns on, in Settings › Calendar, the calendar of "perso"
+    Then the calendar of "perso" is on in Settings › Calendar
+    And the configuration file holds the calendar account "perso" of kind "google" for "bob@gmail.test", and no secret
+    And the system keychain holds the calendar's own refresh token for "bob@gmail.test" under "module/calendar/accounts/perso/refreshtoken"
+
   Scenario: a calendar account of another source holding the id is refused before any sign-in
     Given the configuration file holds a calendar account "perso" of kind "ics"
     When the user turns on, in Settings › Calendar, the calendar of "perso"

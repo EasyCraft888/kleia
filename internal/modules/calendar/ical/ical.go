@@ -31,7 +31,8 @@ import (
 )
 
 // maxIterations bounds the occurrences generated for one series in one
-// call, so that a rule of every second since 1970 cannot hold a read.
+// call, so that a dense rule cannot hold a read; the rule's DTSTART is
+// first moved close to the window (fastForward).
 const maxIterations = 100_000
 
 // Occurrence is one occurrence of an event, or the event itself when it
@@ -168,6 +169,7 @@ func (f *File) expand(s *series, from, to time.Time) []Occurrence {
 		return out
 	}
 	length := master.End.Sub(master.Start)
+	fastForward(set.GetRRule(), from.Add(-length))
 	next := set.Iterator()
 	for range maxIterations {
 		start, ok := next()
@@ -247,6 +249,7 @@ func (f *File) Occurrence(uid string, recurrenceID time.Time) (Occurrence, error
 		return Occurrence{}, ErrNotFound
 	}
 	length := master.End.Sub(master.Start)
+	fastForward(set.GetRRule(), recurrenceID)
 	next := set.Iterator()
 	for range maxIterations {
 		start, ok := next()

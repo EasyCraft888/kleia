@@ -108,3 +108,38 @@ func TestTurningOnIsRefusedWithTheCalendarCodes(t *testing.T) {
 		t.Error("no service")
 	}
 }
+
+func TestACalendarHeldForAnotherAddressIsShownMismatchedAndSignedInAgain(t *testing.T) {
+	ctx := context.Background()
+	svc, settings, secrets := newCalendar(t, signIn)
+	if err := svc.TurnOn(ctx, "perso"); err != nil {
+		t.Fatal(err)
+	}
+	old := settings().Modules[calendar.ID].Accounts["perso"]
+	// The email account perso is deleted and connected again for bob.
+	calendarCandidates[0].Address = "Bob@gmail.test"
+	t.Cleanup(func() { calendarCandidates[0].Address = "alice@gmail.test" })
+	views := svc.Accounts(ctx)
+	if v := views[0]; v.On || v.Error == nil || v.Error.Code != errcode.CalendarAccountMismatch || v.Error.Params["account"] != "perso" ||
+		v.Address != "Bob@gmail.test" {
+		t.Fatalf("stale: %+v", v)
+	}
+	secrets["module/calendar/accounts/perso/refreshtoken"] = "alice-token"
+	if err := svc.TurnOn(ctx, "perso"); err != nil {
+		t.Fatal(err)
+	}
+	acc := settings().Modules[calendar.ID].Accounts["perso"]
+	var c map[string]string
+	_ = json.Unmarshal(acc.Config, &c)
+	if c["address"] != "Bob@gmail.test" || acc.Stamp == old.Stamp || secrets["module/calendar/accounts/perso/refreshtoken"] != "rt-perso" {
+		t.Errorf("replaced: %+v %s %v", acc, acc.Config, secrets)
+	}
+	if v := svc.Accounts(ctx)[0]; !v.On || v.Error != nil {
+		t.Errorf("on again: %+v", v)
+	}
+	// The same address in another case is the same account.
+	calendarCandidates[0].Address = "BOB@GMAIL.TEST"
+	if v := svc.Accounts(ctx)[0]; !v.On || v.Error != nil {
+		t.Errorf("case: %+v", v)
+	}
+}

@@ -280,6 +280,8 @@
     },
     "calendar": {
       "unknown_account": "“{{account}}” is not a calendar account, nor a connected Gmail or Outlook account.",
+      "invalid_account": "The calendar account “{{account}}” cannot be used: its settings are not valid. Turn it off and on again, or add it again.",
+      "no_client": "This version of Kleia cannot sign in to the calendar of “{{account}}”: it carries no sign-in of its own for this provider.",
       "account_mismatch": "The calendar sign-in of “{{account}}” came back with another account. Sign in with the address of the email account.",
       "scope_missing": "The calendar of “{{account}}” was not allowed. Turn it on again and allow the calendar; the mail keeps working.",
       "account_id_taken": "Another calendar account is already named “{{account}}”.",

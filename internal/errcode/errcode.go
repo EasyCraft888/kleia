@@ -549,6 +549,12 @@ const (
 	// connected email account whose calendar can be turned on, or its
 	// stamp no longer matches (ADR 0080).
 	CalendarUnknownAccount Code = "calendar.unknown_account"
+	// CalendarInvalidAccount: the configuration of the calendar account
+	// {account} cannot be used.
+	CalendarInvalidAccount Code = "calendar.invalid_account"
+	// CalendarNoClient: this build of Kleia carries no OAuth client of its
+	// own for the provider of the calendar of {account} (ADR 0042).
+	CalendarNoClient Code = "calendar.no_client"
 	// CalendarAccountMismatch: the sign-in of the calendar of {account}
 	// came back with another address than the email account's.
 	CalendarAccountMismatch Code = "calendar.account_mismatch"
@@ -718,7 +724,8 @@ func Catalogue() []Code {
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing, EmailIndexingUnsupported,
-		CalendarUnknownAccount, CalendarAccountMismatch, CalendarScopeMissing, CalendarAccountIDTaken,
+		CalendarUnknownAccount, CalendarInvalidAccount, CalendarNoClient,
+		CalendarAccountMismatch, CalendarScopeMissing, CalendarAccountIDTaken,
 		CalendarSignInDenied, CalendarSignInTimeout, CalendarAuthFailed, CalendarUnreachable, CalendarTLS,
 		CalendarEventNotFound, CalendarEventChanged, CalendarReadOnly,
 		CalendarNoAccount,

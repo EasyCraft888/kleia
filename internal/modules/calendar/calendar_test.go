@@ -121,6 +121,9 @@ func TestMatchText(t *testing.T) {
 func TestErrorCodes(t *testing.T) {
 	for err, code := range map[error]errcode.Code{
 		calendar.ErrUnknownAccount:  errcode.CalendarUnknownAccount,
+		calendar.ErrInvalidAccount:  errcode.CalendarInvalidAccount,
+		calendar.ErrNoClient:        errcode.CalendarNoClient,
+		oauth.ErrInvalidAccount:     errcode.CalendarInvalidAccount,
 		calendar.ErrAccountMismatch: errcode.CalendarAccountMismatch,
 		calendar.ErrScopeMissing:    errcode.CalendarScopeMissing,
 		calendar.ErrAccountIDTaken:  errcode.CalendarAccountIDTaken,
@@ -210,7 +213,7 @@ func TestConnectorChecksTheCandidateBeforeAnySignIn(t *testing.T) {
 	}{
 		{"taken", calendar.KindGoogle, cfg("taken"), errcode.CalendarAccountIDTaken},
 		{"nobody", calendar.KindGoogle, cfg("nobody"), errcode.CalendarUnknownAccount},
-		{"perso", calendar.KindMicrosoft, cfg("perso"), errcode.Internal},
+		{"perso", calendar.KindMicrosoft, cfg("perso"), errcode.CalendarInvalidAccount},
 		{"perso", calendar.KindGoogle, cfg("other"), errcode.CalendarUnknownAccount},
 	} {
 		_, err := c.ConnectAccount(ctx, c2.id, c2.kind, c2.cfg, nil)

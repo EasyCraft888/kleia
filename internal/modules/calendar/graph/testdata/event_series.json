@@ -10,7 +10,7 @@
   "isCancelled": false,
   "type": "seriesMaster",
   "showAs": "busy",
-  "originalStartTimeZone": "Europe/Paris",
+  "originalStartTimeZone": "Romance Standard Time",
   "location": {"displayName": "Teams"},
   "organizer": {"emailAddress": {"name": "Alice Durand", "address": "alice@contoso.test"}},
   "attendees": [{"type": "required", "emailAddress": {"name": "Bob Martin", "address": "bob@contoso.test"}}],

@@ -103,6 +103,8 @@ func ErrorCode(account string, err error) *errcode.Error {
 		account bool
 	}{
 		{ErrUnknownAccount, errcode.CalendarUnknownAccount, true},
+		{ErrNoClient, errcode.CalendarNoClient, true},
+		{ErrInvalidAccount, errcode.CalendarInvalidAccount, true},
 		{ErrAccountMismatch, errcode.CalendarAccountMismatch, true},
 		{ErrScopeMissing, errcode.CalendarScopeMissing, true},
 		{ErrAccountIDTaken, errcode.CalendarAccountIDTaken, true},

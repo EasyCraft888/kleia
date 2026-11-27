@@ -10,6 +10,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/calendar/calapp"
 	"github.com/easycraft/kleia/internal/modules/calendar/google"
 	"github.com/easycraft/kleia/internal/modules/calendar/graph"
+	"github.com/easycraft/kleia/internal/modules/calendar/winzone"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/oauth"
 	"github.com/easycraft/kleia/internal/ports"
@@ -119,8 +120,8 @@ func calendarCandidates(settings ports.Settings, googleClient bool) []calendar.I
 }
 
 // userZone is the user's time zone (ADR 0080, § Time zones): TZ, else
-// /etc/localtime; UTC when neither names a zone Go knows. The Windows
-// registry is read by the ticket that needs it on Windows.
+// /etc/localtime, else the Windows registry (systemZone); UTC when none
+// names a zone Go knows.
 func userZone() *time.Location {
 	if tz := os.Getenv("TZ"); tz != "" {
 		if loc, err := time.LoadLocation(tz); err == nil {
@@ -132,7 +133,17 @@ func userZone() *time.Location {
 			return loc
 		}
 	}
+	if loc, ok := systemZone(); ok {
+		return loc
+	}
 	return time.UTC
+}
+
+// zoneOfWindowsName is the IANA zone of a Windows zone name, by CLDR's
+// windowsZones (winzone): the registry's TimeZoneKeyName, with the NUL a
+// registry value may keep.
+func zoneOfWindowsName(name string) (*time.Location, bool) {
+	return winzone.Location(strings.TrimRight(name, "\x00"))
 }
 
 // zoneOfLink is the zone /etc/localtime links to: the path after

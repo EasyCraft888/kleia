@@ -214,12 +214,12 @@ func TestEventsMatchTheTextAndStopAtTheLimit(t *testing.T) {
 	f := newAPI(t)
 	a, _ := New(account, allowed, f.opts()...)
 	from := time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)
-	events, err := a.Events(context.Background(), calendar.Query{Calendars: []string{"alice@gmail.test"}, From: from, To: from.AddDate(0, 0, 7), Text: "bob"})
+	events, err := a.Events(context.Background(), calendar.Query{Calendars: []string{"alice@gmail.test"}, From: from, To: from.AddDate(0, 0, 7), Text: "stand-u"})
 	if err != nil || len(events) != 1 || events[0].Title != "Team stand-up" {
 		t.Fatalf("search: %+v, %v", events, err)
 	}
-	if !strings.Contains(f.requests[0].query, "q=bob") {
-		t.Errorf("no server-side text: %s", f.requests[0].query)
+	if strings.Contains(f.requests[0].query, "q=") {
+		t.Errorf("a server-side text, which matches whole words only: %s", f.requests[0].query)
 	}
 	events, err = a.Events(context.Background(), calendar.Query{Calendars: []string{"alice@gmail.test"}, From: from, To: from.AddDate(0, 0, 7), Limit: 1})
 	if err != nil || len(events) != 1 {

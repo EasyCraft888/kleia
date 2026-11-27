@@ -88,4 +88,10 @@ func TestUserZone(t *testing.T) {
 			t.Errorf("%s", bad)
 		}
 	}
+	if loc, ok := zoneOfWindowsName("Romance Standard Time\x00"); !ok || loc.String() != "Europe/Paris" {
+		t.Errorf("registry: %v %v", loc, ok)
+	}
+	if _, ok := zoneOfWindowsName("Mars Standard Time"); ok {
+		t.Error("an unknown Windows zone")
+	}
 }

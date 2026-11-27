@@ -211,7 +211,71 @@ func TestAnUnboundedRuleStopsAtTheWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(occ) != 1 || occ[0].Event.Title != "Unreadable rule" {
-		t.Errorf("%d occurrences: %+v", len(occ), occ)
+	if len(occ) != 24*60+1 || occ[0].Event.Title != "Every minute" || !occ[0].Event.Start.Equal(time.Date(2026, 10, 22, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("%d occurrences: %+v", len(occ), occ[:1])
+	}
+}
+
+func TestAnOldDenseRuleStillGivesItsRecentOccurrences(t *testing.T) {
+	src := strings.Join([]string{
+		"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Kleia//Test//EN",
+		// Every 7 hours in Paris since 1990: through every DST change.
+		"BEGIN:VEVENT", "UID:hourly@kleia.test", "DTSTAMP:20261101T000000Z",
+		"DTSTART;TZID=Europe/Paris:19900101T090000", "DTEND;TZID=Europe/Paris:19900101T091500",
+		"RRULE:FREQ=HOURLY;INTERVAL=7", "SUMMARY:Every 7 hours", "END:VEVENT",
+		// The last Friday of every other month, since 1980.
+		"BEGIN:VEVENT", "UID:monthly@kleia.test", "DTSTAMP:20261101T000000Z",
+		"DTSTART;TZID=Europe/Paris:19800125T140000", "DTEND;TZID=Europe/Paris:19800125T150000",
+		"RRULE:FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR", "SUMMARY:Review", "END:VEVENT",
+		// Every second Tuesday and Thursday since 1975.
+		"BEGIN:VEVENT", "UID:weekly@kleia.test", "DTSTAMP:20261101T000000Z",
+		"DTSTART;TZID=Europe/Paris:19750107T083000", "DTEND;TZID=Europe/Paris:19750107T090000",
+		"RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH", "SUMMARY:Sync", "END:VEVENT",
+		"END:VCALENDAR", "",
+	}, "\r\n")
+	loc := paris(t)
+	f, err := Parse(strings.NewReader(src), loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to := time.Date(2026, 11, 1, 0, 0, 0, 0, loc), time.Date(2026, 12, 1, 0, 0, 0, 0, loc)
+	occ, err := f.Expand(from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The expected occurrences, walked from each DTSTART without a budget.
+	want := map[string][]time.Time{}
+	for _, uid := range f.UIDs() {
+		s := f.series[uid]
+		master, _ := f.event(s.master)
+		next := f.rule(s.master, master).Iterator()
+		for {
+			start, ok := next()
+			if !ok || !start.Before(to) {
+				break
+			}
+			if start.Add(master.End.Sub(master.Start)).After(from) {
+				want[uid] = append(want[uid], start)
+			}
+		}
+	}
+	got := map[string][]time.Time{}
+	for _, o := range occ {
+		got[o.UID] = append(got[o.UID], o.Event.Start)
+	}
+	for uid, w := range want {
+		if len(w) == 0 || len(got[uid]) != len(w) {
+			t.Fatalf("%s: %d occurrences, expected %d", uid, len(got[uid]), len(w))
+		}
+		for i := range w {
+			if !got[uid][i].Equal(w[i]) {
+				t.Errorf("%s #%d: %v, expected %v", uid, i, got[uid][i], w[i])
+			}
+		}
+	}
+	// One occurrence is found by its RECURRENCE-ID, far from the DTSTART.
+	rid := got["weekly@kleia.test"][0]
+	if o, err := f.Occurrence("weekly@kleia.test", rid); err != nil || !o.Event.Start.Equal(rid) {
+		t.Errorf("occurrence %v: %+v %v", rid, o, err)
 	}
 }
