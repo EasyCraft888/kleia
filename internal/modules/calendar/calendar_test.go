@@ -17,7 +17,7 @@ import (
 
 func TestManifestKindsHaveAConnectStep(t *testing.T) {
 	man := calendar.Module{}.Manifest()
-	if man.ID != calendar.ID || len(man.AccountKinds) != 2 {
+	if man.ID != calendar.ID || man.AccountKinds[calendar.KindGoogle] == nil || man.AccountKinds[calendar.KindMicrosoft] == nil {
 		t.Fatalf("manifest %+v", man)
 	}
 	st := module.Resolve([]module.Module{calendar.Module{}}, ports.Settings{})[0]

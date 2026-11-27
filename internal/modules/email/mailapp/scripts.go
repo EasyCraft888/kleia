@@ -2,51 +2,41 @@ package mailapp
 
 import (
 	"embed"
-	"fmt"
+
+	"github.com/easycraft/kleia/internal/appscript"
 )
 
 //go:embed scripts/apple/*.js scripts/outlook/*.ps1
 var scriptFiles embed.FS
 
-// source is where a script lives: the folder of its app, which holds the
-// app's prelude, and its own file.
-type source struct {
-	dir, prelude, file string
-}
+// mailScripts are the files of the scripts: Apple Mail's (JXA) and classic
+// Outlook's (PowerShell), each the prelude of its app followed by its own
+// body.
+var mailScripts = appscript.Scripts{FS: scriptFiles, Files: map[string][]string{
+	string(AppleAccounts): apple("accounts.js"),
+	string(AppleList):     apple("list.js"),
+	string(AppleSearch):   apple("search.js"),
+	string(AppleGet):      apple("get.js"),
+	string(AppleHeaders):  apple("headers.js"),
+	string(AppleSend):     apple("send.js"),
 
-// sources are the files of the scripts: Apple Mail's (JXA) and classic
-// Outlook's (PowerShell).
-var sources = map[Script]source{
-	AppleAccounts: {"apple", "common.js", "accounts.js"},
-	AppleList:     {"apple", "common.js", "list.js"},
-	AppleSearch:   {"apple", "common.js", "search.js"},
-	AppleGet:      {"apple", "common.js", "get.js"},
-	AppleHeaders:  {"apple", "common.js", "headers.js"},
-	AppleSend:     {"apple", "common.js", "send.js"},
+	string(OutlookAccounts): outlook("accounts.ps1"),
+	string(OutlookList):     outlook("list.ps1"),
+	string(OutlookSearch):   outlook("search.ps1"),
+	string(OutlookGet):      outlook("get.ps1"),
+	string(OutlookHeaders):  outlook("headers.ps1"),
+	string(OutlookSend):     outlook("send.ps1"),
+}}
 
-	OutlookAccounts: {"outlook", "common.ps1", "accounts.ps1"},
-	OutlookList:     {"outlook", "common.ps1", "list.ps1"},
-	OutlookSearch:   {"outlook", "common.ps1", "search.ps1"},
-	OutlookGet:      {"outlook", "common.ps1", "get.ps1"},
-	OutlookHeaders:  {"outlook", "common.ps1", "headers.ps1"},
-	OutlookSend:     {"outlook", "common.ps1", "send.ps1"},
+func apple(file string) []string { return []string{"scripts/apple/common.js", "scripts/apple/" + file} }
+
+func outlook(file string) []string {
+	return []string{"scripts/outlook/common.ps1", "scripts/outlook/" + file}
 }
 
 // Source is the text of an embedded script, as it runs: the prelude of its
 // app followed by its own body, both fixed at build time. Nothing else is
 // ever written into a script; an unknown script is an error.
 func Source(s Script) ([]byte, error) {
-	src, ok := sources[s]
-	if !ok {
-		return nil, fmt.Errorf("mailapp: no script %q", s)
-	}
-	prelude, err := scriptFiles.ReadFile("scripts/" + src.dir + "/" + src.prelude)
-	if err != nil {
-		return nil, fmt.Errorf("mailapp: %w", err)
-	}
-	body, err := scriptFiles.ReadFile("scripts/" + src.dir + "/" + src.file)
-	if err != nil {
-		return nil, fmt.Errorf("mailapp: %w", err)
-	}
-	return append(append(prelude, '\n'), body...), nil
+	return mailScripts.Source(string(s)) //nolint:wrapcheck // appscript's error names the script
 }

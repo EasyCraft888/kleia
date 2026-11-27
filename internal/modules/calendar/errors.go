@@ -44,6 +44,15 @@ var (
 	ErrReadOnly = errors.New("calendar: the calendar is read-only")
 	// ErrInvalidEvent: a draft or a patch the provider cannot take.
 	ErrInvalidEvent = errors.New("calendar: invalid event")
+
+	// ErrAutomationDenied: the OS, or the app, refuses Kleia the control
+	// of the calendar app (ADR 0029, ADR 0080 § Installed apps).
+	ErrAutomationDenied = errors.New("calendar: the control of the calendar app was refused")
+	// ErrAppUnavailable: the calendar app is not available on this
+	// computer.
+	ErrAppUnavailable = errors.New("calendar: the calendar app is not available")
+	// ErrAppAccountMissing: the calendar app no longer holds the account.
+	ErrAppAccountMissing = errors.New("calendar: the calendar app no longer holds the account")
 )
 
 // Errors of the use cases and the tools (E29-5).
@@ -101,6 +110,9 @@ func ErrorCode(account string, err error) *errcode.Error {
 		{ErrEventChanged, errcode.CalendarEventChanged, false},
 		{ErrReadOnly, errcode.CalendarReadOnly, true},
 		{ErrNoAccount, errcode.CalendarNoAccount, false},
+		{ErrAutomationDenied, errcode.CalendarAutomationDenied, true},
+		{ErrAppUnavailable, errcode.CalendarAppUnavailable, true},
+		{ErrAppAccountMissing, errcode.CalendarAppAccountMissing, true},
 	} {
 		if !errors.Is(err, m.err) {
 			continue

@@ -582,6 +582,15 @@ const (
 	CalendarReadOnly Code = "calendar.read_only"
 	// CalendarNoAccount: no calendar account is turned on (E29-5).
 	CalendarNoAccount Code = "calendar.no_account"
+	// CalendarAutomationDenied: the system, or classic Outlook, does not
+	// allow Kleia to control the calendar app of {account} (ADR 0080).
+	CalendarAutomationDenied Code = "calendar.automation_denied"
+	// CalendarAppUnavailable: the calendar app of {account} is not
+	// available on this computer.
+	CalendarAppUnavailable Code = "calendar.app_unavailable"
+	// CalendarAppAccountMissing: the calendar app no longer holds the
+	// account behind {account}.
+	CalendarAppAccountMissing Code = "calendar.app_account_missing"
 	// SettingsSignInRequired: the account {id} must be signed in from its
 	// form before it is saved (ADR 0028).
 	SettingsSignInRequired Code = "settings.sign_in_required"
@@ -707,6 +716,7 @@ func Catalogue() []Code {
 		CalendarSignInDenied, CalendarSignInTimeout, CalendarAuthFailed, CalendarUnreachable, CalendarTLS,
 		CalendarEventNotFound, CalendarEventChanged, CalendarReadOnly,
 		CalendarNoAccount,
+		CalendarAutomationDenied, CalendarAppUnavailable, CalendarAppAccountMissing,
 		KnowledgeEmbedderUnavailable,
 		KnowledgeEmbedderUnauthorized, KnowledgeEmbedderRateLimited, KnowledgeInvalidSource, KnowledgeInvalidEmbedder,
 		KnowledgeInvalidScope, KnowledgeInvalidScopeName, KnowledgeDefaultScopeMissing, KnowledgeDefaultScopeLocked,

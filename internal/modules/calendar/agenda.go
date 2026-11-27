@@ -221,7 +221,7 @@ func (a *Agenda) resolve(ref string) (Account, EventID, error) {
 // open opens the reading side of an account.
 func (a *Agenda) open(acc Account) (Calendar, error) {
 	if f := a.d.Available[acc.Kind]; f != nil && !f() {
-		return nil, fmt.Errorf("%w: the kind %s is not available on this computer", ErrUnreachable, acc.Kind)
+		return nil, fmt.Errorf("%w: the kind %s is not available on this computer", ErrAppUnavailable, acc.Kind)
 	}
 	open := a.d.Open[acc.Kind]
 	if open == nil {

@@ -41,11 +41,17 @@ func TestCalendarDepsOpenEveryKind(t *testing.T) {
 		t.Errorf("microsoft editor: %v", err)
 	}
 	for kind, open := range d.Open {
+		if !calendar.OAuthKind(kind) {
+			continue
+		}
 		if _, err := open(calendar.Account{Kind: kind}); !errors.Is(err, calendar.ErrInvalidAccount) {
 			t.Errorf("%s without OAuth: %v", kind, err)
 		}
 	}
 	for kind, open := range d.OpenEditor {
+		if !calendar.OAuthKind(kind) {
+			continue
+		}
 		if _, err := open(calendar.Account{Kind: kind}); !errors.Is(err, calendar.ErrInvalidAccount) {
 			t.Errorf("%s editor without OAuth: %v", kind, err)
 		}

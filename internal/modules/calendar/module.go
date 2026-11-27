@@ -71,6 +71,9 @@ const microsoftUISchema = `{
 var kinds = map[string]struct{ schema, ui string }{
 	KindGoogle:    {googleSchema, googleUISchema},
 	KindMicrosoft: {microsoftSchema, microsoftUISchema},
+
+	KindAppleCalendar:  {appleCalendarSchema, appleCalendarUISchema},
+	KindOutlookClassic: {outlookClassicSchema, outlookClassicUISchema},
 }
 
 // oauthKinds are the kinds turned on from a connected email account.

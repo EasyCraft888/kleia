@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/modules/calendar"
+	"github.com/easycraft/kleia/internal/modules/calendar/calapp"
 	"github.com/easycraft/kleia/internal/modules/calendar/google"
 	"github.com/easycraft/kleia/internal/modules/calendar/graph"
 	"github.com/easycraft/kleia/internal/modules/email"
@@ -55,7 +56,22 @@ func calendarDeps(settings func() ports.Settings, secrets oauth.Store, tokens *o
 	d.OpenEditor[calendar.KindGoogle] = func(acc calendar.Account) (calendar.Editor, error) { return openGoogle(acc) }
 	d.Open[calendar.KindMicrosoft] = func(acc calendar.Account) (calendar.Calendar, error) { return openGraph(acc) }
 	d.OpenEditor[calendar.KindMicrosoft] = func(acc calendar.Account) (calendar.Editor, error) { return openGraph(acc) }
+	withCalendarApps(&d, map[string]calapp.Bridge{
+		calendar.KindAppleCalendar:  calapp.OSAScript{},
+		calendar.KindOutlookClassic: calapp.PowerShell{},
+	}, calapp.Detect)
 	return d
+}
+
+// withCalendarApps adds the kinds of the calendar apps installed on the
+// machine, each reached through its bridge (ADR 0080 § Installed apps):
+// Calendar through osascript, classic Outlook through PowerShell. A kind
+// is available where detect finds its app; detecting never asks the app
+// anything.
+func withCalendarApps(d *calendar.Deps, bridges map[string]calapp.Bridge, detect func() map[string]bool) {
+	for kind, bridge := range bridges {
+		calapp.Wire(d, kind, bridge, func() bool { return detect()[kind] })
+	}
 }
 
 // googleCalendarProvider is Google's authorization server with Kleia's own

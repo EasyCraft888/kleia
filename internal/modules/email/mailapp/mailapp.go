@@ -7,10 +7,11 @@
 // scripts embedded in the binary (Script). A script is given one JSON
 // document, and prints one JSON document: {"ok": true, "data": …} or
 // {"error": "<code>"}. Its arguments are data, never script text: no
-// script is templated, none evaluates anything. OSAScript is the bridge of
-// macOS, over /usr/bin/osascript, the JSON one argument; PowerShell the
-// bridge of Windows, over the powershell.exe of the system directory, the
-// JSON on its standard input.
+// script is templated, none evaluates anything. The runners are shared
+// with the other modules that drive an installed app (internal/appscript):
+// OSAScript is the bridge of macOS, over /usr/bin/osascript, the JSON one
+// argument; PowerShell the bridge of Windows, over the powershell.exe of
+// the system directory, the JSON on its standard input.
 //
 // The adapter is the same for every app: a kind (email.KindAppleMail,
 // email.KindOutlookClassic) is the set of its scripts, which share one JSON
@@ -34,13 +35,11 @@
 package mailapp
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
+	"github.com/easycraft/kleia/internal/appscript"
 	"github.com/easycraft/kleia/internal/modules/email"
 )
 
@@ -79,7 +78,7 @@ type Bridge interface {
 
 // MaxPayload bounds the JSON given to a script: an argument of the
 // command line for osascript, the standard input for PowerShell.
-const MaxPayload = 256 << 10
+const MaxPayload = appscript.MaxPayload
 
 // SearchWindow is how many of the most recent messages of a mailbox a
 // search scans, and among which a reply finds its original (ADR 0029).
@@ -98,7 +97,7 @@ var (
 	// ErrInvalidArgument: the script refused its argument.
 	ErrInvalidArgument = errors.New("mailapp: the script refused its argument")
 	// ErrPayloadTooLarge: the argument exceeds MaxPayload.
-	ErrPayloadTooLarge = errors.New("mailapp: the argument is too large")
+	ErrPayloadTooLarge = appscript.ErrPayloadTooLarge
 	// ErrNoAnswer: the app did not answer in time; it is unreachable.
 	ErrNoAnswer = fmt.Errorf("%w: the mail app did not answer in time", email.ErrUnreachable)
 )
@@ -129,36 +128,13 @@ func coded(err error) bool {
 // it), or the error of its code. A code that is not one of the set is a
 // failure, named only if it has the form of a code.
 func Decode(printed []byte, out any) error {
-	var r struct {
-		OK    bool            `json:"ok"`
-		Data  json.RawMessage `json:"data"`
-		Error string          `json:"error"`
-	}
-	if err := json.Unmarshal(bytes.TrimSpace(printed), &r); err != nil {
-		return fmt.Errorf("mailapp: unreadable answer: %w", err)
-	}
-	if r.Error != "" {
-		if err, ok := codes[r.Error]; ok {
-			return err
-		}
-		return fmt.Errorf("mailapp: the script failed (%s)", safeCode(r.Error))
-	}
-	if !r.OK {
-		return errors.New("mailapp: the script answered neither data nor an error")
-	}
-	if out == nil || len(r.Data) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(r.Data, out); err != nil {
-		return fmt.Errorf("mailapp: unreadable data: %w", err)
-	}
-	return nil
+	return fromAppScript(appscript.Decode(printed, out))
 }
 
-// safeCode keeps a code when it is one (a short word of a-z and _), never
-// text the app made up.
+// safeCode is a code as an error names it: appscript kept it only when it
+// is one, never text the app made up.
 func safeCode(code string) string {
-	if code == "" || len(code) > 32 || strings.Trim(code, "abcdefghijklmnopqrstuvwxyz_") != "" {
+	if code == "" {
 		return "no code"
 	}
 	return code

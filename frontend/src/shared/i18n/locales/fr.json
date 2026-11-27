@@ -291,7 +291,10 @@
       "event_not_found": "Cet événement n’existe plus.",
       "event_changed": "Cet événement a changé depuis sa lecture : il n’a pas été écrasé.",
       "read_only": "L’agenda de « {{account}} » ne peut pas être modifié.",
-      "no_account": "Aucun agenda n’est activé. Activez-en un dans Réglages › Agenda."
+      "no_account": "Aucun agenda n’est activé. Activez-en un dans Réglages › Agenda.",
+      "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app d’agenda de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Calendrier sous Kleia. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
+      "app_unavailable": "L’app d’agenda de « {{account}} » n’est pas disponible sur cet ordinateur.",
+      "app_account_missing": "L’app d’agenda ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages."
     },
     "transcription": {
       "unavailable": "La transcription n’est pas disponible pour le moment.",
@@ -1641,6 +1644,35 @@
         },
         "microsoft": {
           "label": "Agenda Outlook"
+        },
+        "apple_calendar": {
+          "label": "Calendrier (Mac)",
+          "connect": "Se connecter à Calendrier",
+          "permission": "Calendrier va s’ouvrir et macOS va demander si Kleia peut le contrôler",
+          "connected": "Connecté à Calendrier",
+          "signInAgain": "Se reconnecter à Calendrier",
+          "pick": "Agenda à utiliser",
+          "fields": {
+            "address": "Calendrier",
+            "help": {
+              "address": "Rempli à la connexion à Calendrier : tous les agendas de l’app Calendrier de ce Mac."
+            }
+          }
+        },
+        "outlook_classic": {
+          "label": "Agenda Outlook (classique, Windows)",
+          "connect": "Se connecter à Outlook",
+          "permission": "Outlook peut avertir qu’un programme tente d’y accéder : choisissez Autoriser pour que Kleia puisse lire et modifier votre agenda",
+          "connected": "Connecté au compte Outlook {{address}}",
+          "signInAgain": "Se reconnecter à Outlook",
+          "pick": "Compte Outlook à utiliser",
+          "fields": {
+            "address": "Compte Outlook",
+            "appAccount": "Identifiant du compte Outlook",
+            "help": {
+              "address": "Rempli à la connexion à Outlook : l’adresse du compte Outlook choisi."
+            }
+          }
         }
       }
     }

@@ -370,6 +370,7 @@ func (e *codedError) Unwrap() []error { return e.chain }
 var reasons = []error{
 	ErrNoAccount, ErrInvalidAccount, ErrScopeMissing, ErrAuthFailed, ErrUnreachable, ErrTLS,
 	ErrEventNotFound, ErrEventChanged, ErrReadOnly, ErrInvalidEvent,
+	ErrAutomationDenied, ErrAppUnavailable, ErrAppAccountMissing,
 	context.DeadlineExceeded, context.Canceled,
 }
 

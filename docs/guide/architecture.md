@@ -218,7 +218,11 @@ gives the account, and no secret. The adapter reaches the app through a
 `mailapp.Bridge` that runs a closed set of scripts embedded in the binary,
 given their arguments as one JSON document, never as script text:
 `mailapp.OSAScript` runs the JXA scripts with `/usr/bin/osascript`, the
-JSON as one argument of the command line. A kind is the set of its
+JSON as one argument of the command line. The runners themselves are
+shared with the other modules that drive an installed app:
+`internal/appscript` (`appscript.Bridge.Run(ctx, script, in, out)` over
+the scripts of the caller's `embed.FS`, a code as `*appscript.Error`,
+each module mapping the codes to its own sentinels). A kind is the set of its
 scripts on one JSON contract and the form of its message ids.
 `outlook_classic` does the same through classic Outlook on Windows, its
 COM object model driven by PowerShell scripts (`scripts/outlook/*.ps1`):
@@ -233,7 +237,7 @@ with a DASL filter whose values are quoted literals, a reply goes through
 `mailapp.Detect` tells which kinds are available on this computer, from
 the OS and where the app is installed (Mail.app), or its COM class
 registered (`HKCR\Outlook.Application\CLSID`, read with
-`golang.org/x/sys/windows/registry` in the package's only Windows file),
+`golang.org/x/sys/windows/registry` in `appscript`'s only Windows file),
 without asking the app; `cmd/assistant`
 gives it to `email.Deps.Available`, the settings offer only the kinds
 available for a new account (`AccountKindView.Available`), and an account
@@ -266,6 +270,22 @@ come from `calendar.Deps.Connected`, built by `cmd/assistant` from the
 email settings (`email.OAuthAccounts`): the calendar module never imports
 the email module. `calendar/ical` parses iCalendar events and expands
 their occurrences locally, for the sources that need it.
+The kinds `apple_calendar` and `outlook_classic` (`calendar/calapp`,
+ADR 0080 § Installed apps) reach the Calendar app of macOS and classic
+Outlook through the same `appscript` runners, with their own closed
+scripts (`calapp.Bridge`, one JSON contract for both apps). Calendar's
+dictionary has no accounts: the account is the app. It gives a recurring
+event as its series, queried with `whose` on the window and expanded by
+the adapter with `rrule-go` in the user's zone; one occurrence alone
+cannot be written there (`calendar.read_only`), the series can. Outlook
+expands with `Items.Restrict` and `IncludeRecurrences`, and writes one
+occurrence as an exception (`GetOccurrence`). `calapp.Wire` fills
+`calendar.Deps` for a kind; `calapp.Detect` gives `Deps.Available`
+without asking the app, and an account of an app not available is
+`calendar.app_unavailable` before any script runs. A refused permission
+and an account removed from the app are `calendar.automation_denied` and
+`calendar.app_account_missing`; `calapptest` fakes both apps for the
+tests.
 
 The calendar tools (`calendar.Tools`: `calendar.list`, `calendar.search`,
 `calendar.read`, `calendar.create`, `calendar.update`, `calendar.delete`)

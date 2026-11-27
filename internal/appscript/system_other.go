@@ -1,6 +1,6 @@
 //go:build !windows
 
-package mailapp
+package appscript
 
 import (
 	"errors"
@@ -10,8 +10,9 @@ import (
 // The stub of system_windows.go: off Windows, no COM class is registered,
 // there is no Windows directory, and there is no window to hide.
 
-func comRegistered(string) bool { return false }
+// COMRegistered is false: no COM class off Windows.
+func COMRegistered(string) bool { return false }
 
-func systemRoot() (string, error) { return "", errors.New("mailapp: not Windows") }
+func systemRoot() (string, error) { return "", errors.New("appscript: not Windows") }
 
 func hideWindow(*exec.Cmd) {}

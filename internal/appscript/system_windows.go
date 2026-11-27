@@ -1,4 +1,4 @@
-package mailapp
+package appscript
 
 import (
 	"errors"
@@ -12,10 +12,10 @@ import (
 // The only OS-specific file of the package, with its stub
 // (system_other.go): what Windows is asked.
 
-// comRegistered tells whether a COM class is registered: its ProgID has a
+// COMRegistered tells whether a COM class is registered: its ProgID has a
 // CLSID under HKEY_CLASSES_ROOT. It reads the registry only, and never
 // creates the object.
-func comRegistered(progID string) bool {
+func COMRegistered(progID string) bool {
 	k, err := registry.OpenKey(registry.CLASSES_ROOT, progID+`\CLSID`, registry.QUERY_VALUE)
 	if err != nil {
 		return false
@@ -28,7 +28,7 @@ func comRegistered(progID string) bool {
 func systemRoot() (string, error) {
 	dir, err := windows.GetSystemWindowsDirectory()
 	if err != nil {
-		return "", errors.Join(errors.New("mailapp: no Windows directory"), err)
+		return "", errors.Join(errors.New("appscript: no Windows directory"), err)
 	}
 	return dir, nil
 }

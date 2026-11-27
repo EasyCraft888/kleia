@@ -25,6 +25,7 @@
     "plugins",
     "gmail",
     "outlook",
-    "mail-app"
+    "mail-app",
+    "calendar-app"
   ]
 }
