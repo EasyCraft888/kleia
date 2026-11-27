@@ -274,7 +274,7 @@ func TestDedicatedGrantKeepsTheRulesBounds(t *testing.T) {
 	perms := &commandtest.Permissions{}
 	grants := &commandtest.Grants{Perms: perms}
 	p, err := policy.New([]ports.PermissionRule{{Pattern: "files.write", Level: ports.LevelAuto,
-		Constraints: &ports.Constraints{Folders: []string{"/home/me"}, Outside: ports.LevelConfirm}}})
+		Constraints: &ports.Constraints{Folders: []string{abs("home", "me")}, Outside: ports.LevelConfirm}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,21 +282,21 @@ func TestDedicatedGrantKeepsTheRulesBounds(t *testing.T) {
 	e.core.SetPolicy(p)
 	write := e.wrap(t, commandtest.Targeted{Handler: e.handler("files.write", command.SideEffect, command.Trusted)})
 	e.approver.Decide = answering(ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeConversation, EvenContaminated: true})
-	execute(t, write, tainted("c"), `{"path":"/etc/a"}`)
+	execute(t, write, tainted("c"), pathArgs(abs("etc", "a")))
 	if req := e.approver.Requests()[0]; req.Reason != ports.ReasonConstraint || !slices.Equal(req.Scopes, []ports.Scope{ports.ScopeOnce}) {
 		t.Fatalf("outside: %+v %v", req.Reason, req.Scopes)
 	}
 	if g, _ := perms.ContaminatedGrants(context.Background(), "c"); len(g) != 0 {
 		t.Fatalf("a grant from outside the constraints: %+v", g)
 	}
-	execute(t, write, tainted("c"), `{"path":"/home/me/a"}`)
+	execute(t, write, tainted("c"), pathArgs(abs("home", "me", "a")))
 	g, _ := perms.ContaminatedGrants(context.Background(), "c")
-	if len(g) != 1 || g[0].Constraints == nil || g[0].Constraints.Folders[0] != "/home/me" {
+	if len(g) != 1 || g[0].Constraints == nil || g[0].Constraints.Folders[0] != abs("home", "me") {
 		t.Fatalf("saved %+v", g)
 	}
 	// Inside: covered; outside: asks again.
-	execute(t, write, tainted("c"), `{"path":"/home/me/a"}`)
-	execute(t, write, tainted("c"), `{"path":"/etc/a"}`)
+	execute(t, write, tainted("c"), pathArgs(abs("home", "me", "a")))
+	execute(t, write, tainted("c"), pathArgs(abs("etc", "a")))
 	if n := len(e.approver.Requests()); n != 3 {
 		t.Fatalf("%d approvals", n)
 	}

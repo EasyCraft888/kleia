@@ -579,12 +579,12 @@ func TestConversationSettingsConstraintsOfTheToolsKinds(t *testing.T) {
 func TestConversationSettingsContaminatedGrants(t *testing.T) {
 	f := newConvSettingsFixture(t)
 	ctx := context.Background()
-	if err := f.svc.SetContaminatedGrants(ctx, "c1", []wails.GrantView{{Tool: " email.send "}, {Tool: "files.write", Folders: []string{"/home/me"}}}); err != nil {
+	if err := f.svc.SetContaminatedGrants(ctx, "c1", []wails.GrantView{{Tool: " email.send "}, {Tool: "files.write", Folders: []string{abs("home", "me")}}}); err != nil {
 		t.Fatal(err)
 	}
 	v, err := f.svc.Get(ctx, "c1")
 	if err != nil || len(v.ContaminatedGrants) != 2 || v.ContaminatedGrants[0].Tool != "email.send" ||
-		v.ContaminatedGrants[1].Folders[0] != "/home/me" || v.Instructions != "terse" || len(v.Permissions) != 2 {
+		v.ContaminatedGrants[1].Folders[0] != abs("home", "me") || v.Instructions != "terse" || len(v.Permissions) != 2 {
 		t.Fatalf("%+v, %v", v, err)
 	}
 	err = f.svc.SetContaminatedGrants(ctx, "c1", []wails.GrantView{{Tool: "files.*"}})

@@ -51,7 +51,7 @@ func TestDedicatedFollowsTheChain(t *testing.T) {
 
 func TestWithGrantReplacesTheToolsGrant(t *testing.T) {
 	in := []ports.Grant{{Tool: "a.b"}, {Tool: "c.d"}}
-	out := policy.WithGrant(in, ports.Grant{Tool: "a.b", Constraints: &ports.Constraints{Folders: []string{"/x"}}})
+	out := policy.WithGrant(in, ports.Grant{Tool: "a.b", Constraints: &ports.Constraints{Folders: []string{abs("x")}}})
 	if len(out) != 2 || out[0].Constraints == nil || in[0].Constraints != nil {
 		t.Errorf("replace: %+v (in %+v)", out, in)
 	}
@@ -105,9 +105,9 @@ func TestSameRulesIgnoresTheGrants(t *testing.T) {
 }
 
 func TestDedicatedGrantWithConstraints(t *testing.T) {
-	p := (*policy.Policy)(nil).WithGrants([]ports.Grant{{Tool: "files.write", Constraints: &ports.Constraints{Folders: []string{"/home/me/Projects"}}}})
-	inside := &ports.Targets{Folders: []string{"/home/me/Projects/report.md"}}
-	outside := &ports.Targets{Folders: []string{"/etc/hosts"}}
+	p := (*policy.Policy)(nil).WithGrants([]ports.Grant{{Tool: "files.write", Constraints: &ports.Constraints{Folders: []string{abs("home", "me", "Projects")}}}})
+	inside := &ports.Targets{Folders: []string{abs("home", "me", "Projects", "report.md")}}
+	outside := &ports.Targets{Folders: []string{abs("etc", "hosts")}}
 	if _, ok := p.Dedicated("files.write", inside, nil); !ok {
 		t.Error("inside the folder")
 	}
@@ -134,7 +134,7 @@ func TestDedicatedGrantWithConstraints(t *testing.T) {
 
 func TestGrantBounds(t *testing.T) {
 	ceiling, err := policy.New([]ports.PermissionRule{
-		{Pattern: "files.*", Level: ports.LevelAuto, Constraints: &ports.Constraints{Folders: []string{"/home/me"}, Outside: ports.LevelConfirm}},
+		{Pattern: "files.*", Level: ports.LevelAuto, Constraints: &ports.Constraints{Folders: []string{abs("home", "me")}, Outside: ports.LevelConfirm}},
 		{Pattern: "email.send", Level: ports.LevelConfirm, Constraints: &ports.Constraints{Recipients: []string{"@work.test", "bob@friends.net"}, Outside: ports.LevelConfirm}},
 		{Pattern: "notes.create", Level: ports.LevelConfirm},
 	})
@@ -144,18 +144,18 @@ func TestGrantBounds(t *testing.T) {
 	if b, ok := ceiling.GrantBounds("notes.create"); !ok || b != nil {
 		t.Errorf("unbounded: %+v %v", b, ok)
 	}
-	if b, ok := ceiling.GrantBounds("files.write"); !ok || b == nil || b.Folders[0] != "/home/me" || b.Outside != "" {
+	if b, ok := ceiling.GrantBounds("files.write"); !ok || b == nil || b.Folders[0] != abs("home", "me") || b.Outside != "" {
 		t.Errorf("ceiling's: %+v %v", b, ok)
 	}
 	conv, err := ceiling.Within([]ports.PermissionRule{
-		{Pattern: "files.*", Level: ports.LevelConfirm, Constraints: &ports.Constraints{Folders: []string{"/home/me/Projects", "/tmp"}, Outside: ports.LevelConfirm}},
+		{Pattern: "files.*", Level: ports.LevelConfirm, Constraints: &ports.Constraints{Folders: []string{abs("home", "me", "Projects"), abs("tmp")}, Outside: ports.LevelConfirm}},
 		{Pattern: "email.send", Level: ports.LevelConfirm, Constraints: &ports.Constraints{Recipients: []string{"alice@work.test", "@other.test"}, Outside: ports.LevelConfirm}},
 		{Pattern: "notes.create", Level: ports.LevelConfirm, Constraints: &ports.Constraints{Accounts: []string{"work"}, Outside: ports.LevelConfirm}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b, ok := conv.GrantBounds("files.write"); !ok || len(b.Folders) != 1 || b.Folders[0] != "/home/me/Projects" {
+	if b, ok := conv.GrantBounds("files.write"); !ok || len(b.Folders) != 1 || b.Folders[0] != abs("home", "me", "Projects") {
 		t.Errorf("both sides: %+v %v", b, ok)
 	}
 	if b, ok := conv.GrantBounds("email.send"); !ok || len(b.Recipients) != 1 || b.Recipients[0] != "alice@work.test" {
@@ -165,7 +165,7 @@ func TestGrantBounds(t *testing.T) {
 		t.Errorf("conversation's only: %+v %v", b, ok)
 	}
 	none, err := ceiling.Within([]ports.PermissionRule{
-		{Pattern: "files.*", Level: ports.LevelConfirm, Constraints: &ports.Constraints{Folders: []string{"/srv"}, Outside: ports.LevelConfirm}},
+		{Pattern: "files.*", Level: ports.LevelConfirm, Constraints: &ports.Constraints{Folders: []string{abs("srv")}, Outside: ports.LevelConfirm}},
 	})
 	if err != nil {
 		t.Fatal(err)
