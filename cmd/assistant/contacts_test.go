@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strconv"
 	"testing"
 
@@ -93,7 +94,8 @@ func TestWithCardDAVAndVCFAddsTheKindsAUserAdds(t *testing.T) {
 	if err := d.Check[contacts.KindVCF](ctx, contacts.ConnectRequest{Config: local.Config}); err != nil {
 		t.Errorf("an allowed folder refused: %v", err)
 	}
-	if err := d.Check[contacts.KindVCF](ctx, contacts.ConnectRequest{Config: json.RawMessage(`{"path":"/elsewhere.vcf"}`)}); !errors.Is(err, contacts.ErrPathNotAllowed) {
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere.vcf") // absolute on every OS, out of dir
+	if err := d.Check[contacts.KindVCF](ctx, contacts.ConnectRequest{Config: json.RawMessage(`{"path":` + strconv.Quote(elsewhere) + `}`)}); !errors.Is(err, contacts.ErrPathNotAllowed) {
 		t.Errorf("a path out of the allowed folders: %v", err)
 	}
 	if err := d.Check[contacts.KindCardDAV](ctx, contacts.ConnectRequest{Config: json.RawMessage(`{"url":"http://dav.test/"}`)}); !errors.Is(err, contacts.ErrTLSRequired) {
