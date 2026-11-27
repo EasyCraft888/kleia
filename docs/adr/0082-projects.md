@@ -57,8 +57,8 @@ type Project struct {
 
 - **Name**: trimmed, 1 to 100 runes, no line break, unique among the
   projects whatever its case (`strings.EqualFold`). Codes
-  `project.name_empty`, `project.name_too_long`, `project.name_taken
-  {name}`.
+  `project.name_empty`, `project.name_too_long` (a line break too),
+  `project.name_taken {name}`.
 - **Archived**: hidden from the sidebar's main list, listed under
   "Archived". Its conversations stay in it and keep its settings; no
   conversation can be created in it or moved into it
@@ -166,13 +166,20 @@ sub-agents carry their parent's conversation, so they follow its project.
 `internal/domain/project.Service` is the only write path; its `Deps` are
 functions and ports (`Store`, `Settings ports.ConversationSettingsUpdater`,
 `Open`, `DeleteConversation`, `Forget`, `Ceiling`, `Tools`, `IsIncognito`,
-`Now`), no adapter.
+`Incognito`, `Now`, `NewID`), no adapter. `Settings` is the history itself
+(`History.UpdateConversationSettings`, the same serialised
+read-modify-write as `History.Settings()`); `Incognito() bool` tells
+whether a new conversation would be held in memory now, which
+`IsIncognito(conv)` cannot tell before the conversation exists.
 
 - **Create in a project**: `History.OpenIn(ctx, apply func(*ports.Conversation,
   *ports.ConversationSettings) error)` creates the conversation with the
   copy of ADR 0069, passed through `apply` before it is saved; an error
   undoes it. It reuses the current empty conversation only if it already
-  belongs to that project. `apply` is the move below, from no project.
+  belongs to that project (the `Project` apply gives), and a plain `Open`
+  never reuses one that belongs to a project. `apply` runs under the
+  history's lock, maybe twice: it only changes its arguments. `apply` is the
+  move below, from no project.
 - **Move** (`Move(ctx, conv, to *ProjectID)`, nil for out of any project;
   the same project is a no-op), in one `UpdateConversationSettings`:
   1. `Project` is set;
@@ -384,9 +391,10 @@ E30-10 too. To keep them apart:
   `MemoryStore`, `ProjectFilter`, `KnowledgeMeta.Project`: E30-7).
 - **Service.** E30-2 creates `project.Service` with `Create`, `Rename`,
   `SetArchived`, `Delete`, `Move`, `CreateConversation`, and two hook
-  points: `Service.ceiling(*Project)` (the user's policy in E30-2;
-  E30-3 folds the project in) and `Service.applyModel(ctx, conv,
-  *Project)` (a no-op in E30-2; E30-6 fills it). Each later setter is a new
+  points: `Service.ceiling(*Project) (*policy.Policy, error)` (the
+  user's policy in E30-2; E30-3 folds the project in) and
+  `Service.applyModel(ctx, conv, *Project) (changed bool, err error)` (a
+  no-op in E30-2; E30-6 fills it). Each later setter is a new
   method in its own file (`permissions.go`, `scope.go`, `folders.go`,
   `instructions.go`), going through `UpdateProject`.
 - **Wails.** E30-2 creates `wails.ProjectService` (`List`, `Get`,
@@ -394,7 +402,10 @@ E30-10 too. To keep them apart:
   `CreateConversation`, `MoveConversation(conv, project)`, `""` for out),
   the `projects:changed` event, and `ConversationSummary.project`. Each
   later ticket adds its methods in its own file
-  `internal/adapters/wails/projects_<topic>.go`.
+  `internal/adapters/wails/projects_<topic>.go` (the package imports
+  `internal/domain/project` as `projectsvc`: `project` is a function
+  there). `ProjectView` already carries the stored `scope`, `folders`,
+  `instructions`, `provider` and `model`.
 - **Error codes.** Each ticket adds its codes to `internal/errcode` in a
   block commented with its ticket, and their `errors.project.*` (or the
   owning namespace's) keys in `en.json` and `fr.json`.

@@ -6,6 +6,8 @@ export interface Conversation {
   title: string
   pinned: boolean
   tainted: boolean
+  /** The id of the project the conversation belongs to, "" for none (ADR 0082). */
+  project: string
   updatedAt: Date
 }
 
@@ -14,11 +16,19 @@ interface Row {
   title: string
   pinned: boolean
   tainted: boolean
+  project: string
   updatedAt: string
 }
 
 function fromRow(row: Row): Conversation {
-  return { id: row.id, title: row.title, pinned: row.pinned, tainted: row.tainted, updatedAt: new Date(row.updatedAt) }
+  return {
+    id: row.id,
+    title: row.title,
+    pinned: row.pinned,
+    tainted: row.tainted,
+    project: row.project,
+    updatedAt: new Date(row.updatedAt),
+  }
 }
 
 export async function listConversations(): Promise<Conversation[]> {

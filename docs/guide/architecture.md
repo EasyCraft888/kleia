@@ -2198,6 +2198,50 @@ announced by `conversation:current`. The three switches are edited in
 Settings › Incognito: `SettingsService.SaveIncognito` saves that section only
 and never touches the running mode.
 
+## Projects
+
+A project groups conversations and gives them shared settings
+([ADR 0082](../adr/0082-projects.md), epic E30). E30-2 lays the pieces the
+other tickets build on:
+
+- `ports.Project` (every field of the epic), `ports.ProjectStore` and
+  `ports.ConversationProjects` live in `internal/ports/project.go`. The
+  SQLite store implements the store on `kleia.db` (`sqlite/projects.go`):
+  migration 12 creates the whole `projects` table and the column
+  `conversation_settings.project`, indexed. `UpdateProject` is the one
+  read-modify-write every setter goes through; `DeleteProject` refuses a
+  project that still holds a conversation in the same statement
+  (`ErrProjectNotEmpty`).
+- A conversation's project is `ConversationSettings.Project`, not a field
+  of the conversation: `session.Manager` saves whole conversations in a
+  goroutine, and a stale save must never undo a move. The list and the
+  search read it with a join (`ConversationSummary.Project`); `memstore`
+  never holds one, since an incognito conversation is never in a project.
+- `internal/domain/project` is the only write path. `Service` creates,
+  renames, archives and deletes projects (`project.name_empty`,
+  `project.name_too_long`, `project.name_taken {name}`,
+  `project.not_found`, `project.archived`, `project.not_empty`), creates a
+  conversation in a project through `History.OpenIn` and moves one
+  (`Move`): in one `History.UpdateConversationSettings`, the project is set,
+  `policy.Clamp` drops the rules looser than the new ceiling, the dedicated
+  grants on a tool it forbids go and the scope is cleared; then the session
+  approvals are forgotten. It returns a `MoveReport`. Its hook points are
+  `Service.ceiling` (the user's policy until E30-3) and
+  `Service.applyModel` (a no-op until E30-6).
+- `project.Resolver` (`NewResolver(History.Settings(), store)`) is the
+  `ports.ConversationProjects` every reader of a project's settings uses,
+  live, at each call; a failed lookup is an error, never "no project".
+- `History.OpenIn` is `Open` whose new conversation and its copy of the
+  user's defaults pass through an `apply` before they are saved; the empty
+  current conversation is reused only within its own project, and a plain
+  `Open` never reuses one in a project.
+- `wails.ProjectService` (`List`, `Get`, `Create`, `Rename`, `SetArchived`,
+  `Delete(id, mode)`, `Conversations`, `CreateConversation`,
+  `MoveConversation`) emits `projects:changed` (and `conversations:changed`
+  when conversations moved or went). `frontend/src/features/projects`
+  holds its API, `ProjectPage` and the registry of its sections
+  (`components/sections.tsx`), mounted by E30-9.
+
 ## Skills
 
 A skill is a folder of instructions and text resources the assistant loads

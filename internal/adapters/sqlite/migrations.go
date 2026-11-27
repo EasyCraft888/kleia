@@ -144,4 +144,27 @@ ALTER TABLE conversation_settings ADD COLUMN scope TEXT NOT NULL DEFAULT '';
 -- (ADR 0079): JSON array of {tool, constraints}.
 ALTER TABLE conversation_settings ADD COLUMN contaminated_grants TEXT NOT NULL DEFAULT '[]';
 `},
+	// Version 12 (E30-2): the whole projects table, every column of every
+	// ticket of E30, so that no other ticket touches its schema (ADR 0082).
+	{name: "projects", sql: `
+-- Projects (ADR 0082): settings shared by their conversations. JSON columns
+-- hold PermissionRule, Grant and folder arrays.
+CREATE TABLE projects (
+	id                  TEXT    PRIMARY KEY,
+	name                TEXT    NOT NULL,
+	archived            INTEGER NOT NULL DEFAULT 0,
+	permissions         TEXT    NOT NULL DEFAULT '[]',
+	contaminated_grants TEXT    NOT NULL DEFAULT '[]',
+	scope               TEXT    NOT NULL DEFAULT '',
+	folders             TEXT    NOT NULL DEFAULT '[]',
+	instructions        TEXT    NOT NULL DEFAULT '',
+	provider            TEXT    NOT NULL DEFAULT '',
+	model               TEXT    NOT NULL DEFAULT '',
+	created_at          INTEGER NOT NULL,
+	updated_at          INTEGER NOT NULL
+);
+-- The project a conversation belongs to, '' for none.
+ALTER TABLE conversation_settings ADD COLUMN project TEXT NOT NULL DEFAULT '';
+CREATE INDEX conversation_settings_project ON conversation_settings (project) WHERE project <> '';
+`},
 }

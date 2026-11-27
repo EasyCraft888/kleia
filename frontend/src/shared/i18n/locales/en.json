@@ -112,7 +112,8 @@
     "command": {
       "invalid_arguments": "The tool arguments are invalid.",
       "conversation_settings_unavailable": "The conversation’s settings could not be read: the tool was refused.",
-      "grant_unsaved": "The permission could not be saved in the conversation’s settings: it was not granted."
+      "grant_unsaved": "The permission could not be saved in the conversation’s settings: it was not granted.",
+      "project_unavailable": "The conversation’s project could not be read: the tool was refused."
     },
     "approval": {
       "not_found": "This validation is no longer pending."
@@ -390,6 +391,15 @@
       "too_large": "This document is over the {{limit}} MiB this reader takes.",
       "too_large§pages": "This document is over the {{limit}} pages this reader takes.",
       "too_large§tokens": "This document is too long for this reader: its text would exceed {{limit}} tokens."
+    },
+    "project": {
+      "not_found": "This project no longer exists.",
+      "name_empty": "Give the project a name.",
+      "name_too_long": "A project name holds at most 100 characters, on one line.",
+      "name_taken": "A project is already called “{{name}}”.",
+      "archived": "This project is archived: unarchive it to add conversations to it.",
+      "incognito": "An incognito conversation cannot belong to a project.",
+      "not_empty": "This project still holds conversations: choose whether to move them out or delete them."
     }
   },
   "shell": {
@@ -2325,6 +2335,11 @@
         "mobile": "mobile",
         "other": "other"
       }
+    }
+  },
+  "projects": {
+    "page": {
+      "loading": "Loading the project…"
     }
   }
 }

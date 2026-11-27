@@ -754,6 +754,30 @@ const (
 	// DocumentAnalysisTooLarge: the document is over the {limit} {unit}
 	// (mib or pages) a document module takes.
 	DocumentAnalysisTooLarge Code = "document_analysis.too_large"
+
+	// Projects and their conversations (E30-2, ADR 0082).
+
+	// ProjectNotFound: the project no longer exists.
+	ProjectNotFound Code = "project.not_found"
+	// ProjectNameEmpty: a project needs a name.
+	ProjectNameEmpty Code = "project.name_empty"
+	// ProjectNameTooLong: a project name holds at most 100 characters, on
+	// one line.
+	ProjectNameTooLong Code = "project.name_too_long"
+	// ProjectNameTaken: another project is already called {name}, whatever
+	// its case.
+	ProjectNameTaken Code = "project.name_taken"
+	// ProjectArchived: the project is archived; no conversation is created
+	// in it nor moved into it.
+	ProjectArchived Code = "project.archived"
+	// ProjectIncognito: an incognito conversation is never in a project.
+	ProjectIncognito Code = "project.incognito"
+	// ProjectNotEmpty: the project still holds conversations; deleting it
+	// says whether to move them out or delete them.
+	ProjectNotEmpty Code = "project.not_empty"
+	// CommandProjectUnavailable: the project of the conversation could not
+	// be read, the call is refused (ADR 0082).
+	CommandProjectUnavailable Code = "command.project_unavailable"
 )
 
 // Catalogue returns every code, sorted.
@@ -829,6 +853,9 @@ func Catalogue() []Code {
 		BashSandboxUnavailable, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
+		// E30-2
+		ProjectNotFound, ProjectNameEmpty, ProjectNameTooLong, ProjectNameTaken, ProjectArchived,
+		ProjectIncognito, ProjectNotEmpty, CommandProjectUnavailable,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

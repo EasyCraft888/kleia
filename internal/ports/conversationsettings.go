@@ -19,6 +19,10 @@ type ConversationSettings struct {
 	// search runs in (ADR 0064); "" uses the default scope, and so does an
 	// id no scope has any more.
 	Scope string
+	// Project is the project the conversation belongs to, "" for none
+	// (ADR 0082). Only project.Service sets it; every other writer of the
+	// settings keeps it.
+	Project ProjectID
 }
 
 // Clone returns a copy that shares no slice with s.

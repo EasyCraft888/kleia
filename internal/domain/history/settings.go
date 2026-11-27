@@ -9,17 +9,36 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// copyDefaults saves a copy of the user's current settings for a new
-// conversation, in the store of its owner (ADR 0069). Called with h.mu held.
-func (h *History) copyDefaults(ctx context.Context, id ports.ConversationID, incognito bool) error {
+// defaults is the copy of the user's current settings a new conversation
+// gets (ADR 0069), none without Deps.Defaults.
+func (h *History) defaults() ports.ConversationSettings {
 	if h.d.Defaults == nil {
+		return ports.ConversationSettings{}
+	}
+	return h.d.Defaults().Clone()
+}
+
+// settingsOf is the settings store of the normal or of the incognito
+// conversations, nil when none was given.
+func (h *History) settingsOf(incognito bool) ports.ConversationSettingsStore {
+	if incognito {
+		return h.d.MemorySettings
+	}
+	return h.d.PersistedSettings
+}
+
+// saveSettings saves the settings of a new conversation in the store of
+// its owner: always when applied (OpenIn), otherwise only with
+// Deps.Defaults. Called with h.mu held.
+func (h *History) saveSettings(ctx context.Context, id ports.ConversationID, incognito bool, set ports.ConversationSettings, applied bool) error {
+	if h.d.Defaults == nil && !applied {
 		return nil
 	}
-	store := h.d.PersistedSettings
-	if incognito {
-		store = h.d.MemorySettings
+	store := h.settingsOf(incognito)
+	if store == nil {
+		return errors.New("history: no conversation settings store")
 	}
-	if err := store.SetConversationSettings(ctx, id, h.d.Defaults().Clone()); err != nil {
+	if err := store.SetConversationSettings(ctx, id, set); err != nil {
 		return fmt.Errorf("history: %w", err)
 	}
 	return nil
@@ -157,4 +176,13 @@ func (s settings) UpdateConversationSettings(ctx context.Context, id ports.Conve
 		return err
 	}
 	return s.SetConversationSettings(ctx, id, set)
+}
+
+// UpdateConversationSettings implements ports.ConversationSettingsUpdater
+// on the history itself, as Settings does (ADR 0082: project.Service moves
+// a conversation through it).
+func (h *History) UpdateConversationSettings(ctx context.Context, id ports.ConversationID,
+	change func(set *ports.ConversationSettings, found bool) error,
+) error {
+	return settings{h: h}.UpdateConversationSettings(ctx, id, change)
 }
