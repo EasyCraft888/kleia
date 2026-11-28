@@ -1,6 +1,8 @@
 # 0067 – EPUB through the toolkit
 
-- Status: accepted
+- Status: accepted; superseded in part by
+  [0084](0084-toolkit-gateway-over-grpc.md) (the proxy's route: EPUB goes
+  through the toolkit gateway)
 - Date: 2026-11-26
 - Amends: [0065](0065-self-hosted-toolkit.md) in part (a fourth toolkit
   service, pandoc-server) and [0066](0066-local-sources-in-the-index.md) in

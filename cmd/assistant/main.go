@@ -30,6 +30,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/procsup"
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/wasmhost"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -254,7 +255,11 @@ func run() error {
 	// stops; a change of the settings asks for a pass at once.
 	// The past conversations and the memory are sources too (ADR 0066), the
 	// mail of the email sources (ADR 0068) and the contacts (ADR 0081).
-	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, convs, store, documents, desktop.EmitData,
+	// The Kleia toolkit is reached through its gateway, over gRPC (ADR
+	// 0084): one client, its connection following the toolkit's address.
+	toolkit := toolkitgrpc.New(toolkitgrpc.Options{})
+	defer func() { _ = toolkit.Close() }()
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, toolkit, notesFiles, convs, store, documents, desktop.EmitData,
 		knowledge.NewContactRules(contactResolver{dir: peopleDir}), mailFeed, contacts.NewFeed(people))
 	if err != nil {
 		return err
@@ -639,7 +644,8 @@ func run() error {
 		}),
 		// The Kleia toolkit endpoint: a new address moves the transcriber,
 		// the document router and the embedder at once.
-		Toolkit: wails.NewToolkitService(wails.ToolkitDeps{Store: config, Applied: apply, Now: time.Now}),
+		// Its health is the gateway's grpc.health.v1.
+		Toolkit: wails.NewToolkitService(wails.ToolkitDeps{Store: config, Applied: apply, Now: time.Now, Health: toolkit.Health}),
 		// The setup wizard of the first launch: whether it opens, and that
 		// the user went through it; each choice is saved by its section.
 		Setup: wails.NewSetupService(wails.SetupDeps{Store: config, Now: time.Now}),

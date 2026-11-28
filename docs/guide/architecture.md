@@ -11,7 +11,9 @@ for each choice in the [ADRs](../adr/README.md).
 
 The domain (agent loop, conversations, validation policy, summaries) knows
 only the ports. The adapters and the modules implement these ports; only
-`cmd/assistant` assembles them.
+the composition roots assemble them: `cmd/assistant` for the desktop, and
+`cmd/toolkit-gateway` for the Kleia toolkit gateway
+([below](#kleia-toolkit-gateway), ADR 0084).
 
 ```mermaid
 flowchart LR
@@ -44,8 +46,9 @@ These boundaries are enforced by depguard in `.golangci.yml`:
 
 | Packages | Cannot import |
 | --- | --- |
-| `internal/domain` | adapters, modules, plugins, Wails |
-| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs` | adapters, modules, plugins, Wails |
+| `internal/domain` | adapters, modules, plugins, Wails, `internal/gateway` |
+| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs`, `internal/errcode` | adapters, modules, plugins, Wails, `internal/gateway` |
+| `internal/gateway` | adapters, modules, plugins, Wails, gRPC, Redis, `pkg/toolkitpb` |
 
 A forbidden import fails `task lint`, and therefore CI.
 
@@ -1329,9 +1332,10 @@ toolkit apart from the providers (`TranscriptionView.toolkit`, with
 `wails.ToolkitService` (E38-21, ADR 0065) is the "Kleia toolkit" section:
 `View` (the saved `url`, `defaultURL`, `trusted`, `remote` and the
 `capabilities` whose choice names the toolkit, `ports.ToolkitUsers`; it
-sends nothing), `Health` (`GET <url>/health` of the saved endpoint, bounded
-to 3 seconds, `{answers}`; the interface calls it after rendering the
-section, which never waits for it) and `Set({url, trusted, consent})`
+sends nothing), `Health` (the `grpc.health.v1` check of the saved
+endpoint's gateway, `ToolkitDeps.Health`, `toolkitgrpc.Client.Health` in the
+composition root, bounded to 3 seconds, `{answers}` when `SERVING`; the
+interface calls it after rendering the section, which never waits for it) and `Set({url, trusted, consent})`
 (`settings.invalid_url` for an address that is not http or https). A new
 endpoint (base URL or trust) withdraws the consents given for the previous
 one: the transcription's and the embedder's when they name the toolkit,
@@ -1734,11 +1738,14 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
   not trusted, with no `ConsentedAt` (`knowledge.embedder_consent_required`
   {`id`}, E38-21), whatever the file says;
   `ModelOf` sends `ports.ToolkitEmbeddingModel` for the toolkit chosen with
-  no model. The toolkit is a `Provider` like any other: its model is
-  `kleia_toolkit/<model>`, its failures are the provider's codes, logged
-  once, and never fall back to another embedder. The composition root
-  counts the toolkit's URL among the embedder's inputs: moving it starts a
-  pass on the new address.
+  no model. The toolkit's embedder is built by the `ToolkitFactory` given
+  to `Select` (`Select(settings, secrets, client, toolkit)`), the gateway
+  client's `Embedder` in the composition root (ADR 0084, see
+  [Kleia toolkit gateway](#kleia-toolkit-gateway)); with none it is
+  `settings.provider_unsupported`. Its model is `kleia_toolkit/<model>`,
+  its failures are the embedder's codes, logged once, and never fall back
+  to another embedder. The composition root counts the toolkit's URL among
+  the embedder's inputs: moving it starts a pass on the new address.
 - `Probe(ctx, ProbeOptions{Provider, Model, Secrets, Client})` sends one
   text to a provider's model and returns the size of its vector, with no
   size expected, bounded to 30 seconds when neither its context nor its
@@ -2059,8 +2066,10 @@ stamps `ConsentedAt` from the injected clock (`KnowledgeDeps.Now`), kept
 while the same provider and model are saved again, and a change of provider
 logs `provider choice changed` (`capability`, `from`, `to`: provider ids,
 `none` for no embedder). `TestEmbedder` saves nothing: it probes the
-model of the form (`KnowledgeDeps.Probe`, `embedder.Probe` in the
-composition root) and returns `{dimensions}`, or
+model of the form (`KnowledgeDeps.Probe`: in the composition root,
+`embedder.Probe` for a provider, the gateway's `Embeddings.Model` through
+`toolkitgrpc.Client.ProbeEmbeddings` for the Kleia toolkit, which refuses a
+model the gateway does not serve) and returns `{dimensions}`, or
 `knowledge.embedder_dimensions_mismatch` (`expected`, `actual`) when the
 form gave another size. Its refusals are codes:
 `knowledge.invalid_source` (`path`), `knowledge.invalid_embedder` (per
@@ -2074,6 +2083,58 @@ found fills an empty size field, a refusal shows its translated code), and
 asks to confirm a change of engine, which reindexes everything. Under the
 indexing, **Not indexed (n)** lists the files of `Progress.Failed` by
 name, each with the message of its code.
+
+## Kleia toolkit gateway
+
+The self-hosted toolkit ([ADR 0065](../adr/0065-self-hosted-toolkit.md)) is
+reached through one gateway, `cmd/toolkit-gateway`, over gRPC
+([ADR 0084](../adr/0084-toolkit-gateway-over-grpc.md)). Choosing
+`kleia_toolkit` for a capability always means gRPC, loopback included.
+
+```mermaid
+flowchart LR
+  desktop["Kleia<br/>toolkitgrpc.Client"] -- "gRPC (h2c / TLS)" --> server
+  subgraph gw["cmd/toolkit-gateway"]
+    server["toolkitgrpc/server<br/>auth · log interceptors"] --> core["internal/gateway<br/>Identities · Upstreams"]
+  end
+  core -- "ports.Embedder" --> llama["llama-server"]
+```
+
+- **Contract.** `proto/kleia/toolkit/v1/`, one file per service
+  (`toolkit.proto`: `Toolkit.Info`; `embeddings.proto`: `Embeddings.Embed`
+  and `Embeddings.Model`), plus the standard `grpc.health.v1`. `task proto`
+  generates `pkg/toolkitpb` (committed) with `buf` and the plugins pinned as
+  `go tool` directives; `task lint` runs `buf lint`, fails on drift and runs
+  `buf breaking` against `origin/main`.
+- **Core.** `internal/gateway` imports only the standard library,
+  `internal/ports` and `internal/errcode` (depguard). `Identities` resolves
+  the presented key (`SingleKey`: no key, or one compared in constant time;
+  every accepted caller is `DefaultIdentity`, never derived from the key).
+  `Upstreams` holds one port per capability, nil when the environment
+  configures none (`ErrNotConfigured`, `settings.provider_unsupported`). The
+  gateway serves one embedding model; `Embed` refuses another, and
+  `EmbeddingModel` measures its dimensions once on the fixed probe text
+  `kleia`. `LoadConfig(getenv)` reads `KLEIA_TOOLKIT_LISTEN` (`:8765`),
+  `KLEIA_TOOLKIT_API_KEY` (32 characters or more, or the gateway does not
+  start), and each upstream from `KLEIA_TOOLKIT_<UPSTREAM>_URL`
+  (`KLEIA_TOOLKIT_EMBEDDINGS_URL`, `KLEIA_TOOLKIT_EMBEDDING_MODEL`).
+- **Server** (`internal/adapters/toolkitgrpc/server`): translation only. Its
+  interceptors read `authorization: Bearer <key>` (health, reflection and
+  `Toolkit.Info` exempt) and log the method, the code, the duration and the
+  identity, never a text.
+- **Errors** (`internal/adapters/toolkitgrpc/wire`): a coded error leaves
+  as a status with an `ErrorInfo` (domain `kleia.toolkit`, reason the code,
+  metadata its params and the name of a port sentinel from a fixed
+  registry) and comes back as the same coded error wrapping the same
+  sentinel: `errors.Is` and `embedder.Code` work unchanged on the desktop.
+  A transport failure is the capability's unavailable sentinel.
+- **Client** (`internal/adapters/toolkitgrpc`): one connection per
+  toolkit address, TLS for `https://`; `Embedder`, `ProbeEmbeddings`,
+  `Health`, `Info`. The composition root builds one and closes it at quit.
+- **Stack.** `compose.yaml` builds the gateway
+  (`build/docker/Dockerfile.toolkit-gateway`) and publishes it on
+  `127.0.0.1:8765`; the services behind it are reached on the compose
+  network only.
 
 ## Incognito mode
 
@@ -2804,7 +2865,10 @@ reads ([ADR 0011](../adr/0011-structured-tool-results.md)).
 
 | Folder | Role |
 | --- | --- |
-| `cmd/assistant` | composition root, the only place that assembles the pieces |
+| `cmd/assistant` | the desktop's composition root, the only place that assembles its pieces |
+| `cmd/toolkit-gateway` | the Kleia toolkit gateway's composition root (ADR 0084) |
+| `internal/gateway` | the toolkit gateway's core: identities, upstreams, rules |
+| `proto`, `pkg/toolkitpb` | the toolkit gateway's protobuf contract and its generated Go code |
 | `internal/domain` | agent loop, conversations, policy, summaries |
 | `internal/command`, `internal/registry` | security core: Command and tool registry |
 | `internal/ports` | port interfaces |

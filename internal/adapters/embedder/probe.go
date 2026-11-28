@@ -31,11 +31,11 @@ type ProbeOptions struct {
 // its vector: what the user's "Test" of an embedder shows. An answer
 // without a vector is knowledge.embedder_no_vector; the other failures are
 // the port's embedding errors, a timeout being ErrEmbeddingUnavailable. A
-// failure writes one line to the application log (logFailure).
+// failure writes one line to the application log (LogFailure).
 func Probe(ctx context.Context, o ProbeOptions) (int, error) {
 	dims, err := probe(ctx, o)
 	if err != nil {
-		logFailure(o.Provider.ID, err)
+		LogFailure(o.Provider.ID, err)
 	}
 	return dims, err
 }

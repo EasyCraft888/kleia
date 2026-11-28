@@ -2,8 +2,10 @@
 @E16-5
 Feature: Provider embedders
   The embedder is the provider the user chose (ADR 0057): a provider of
-  the settings, whose key comes from the keychain, or the Kleia toolkit. It
-  calls the OpenAI-compatible /v1/embeddings endpoint. Kleia embeds no
+  the settings, whose key comes from the keychain, or the Kleia toolkit. A
+  provider's embedder calls its OpenAI-compatible /v1/embeddings endpoint;
+  the toolkit's goes through its gateway over gRPC (ADR 0084), whose
+  embeddings upstream is the same client on llama-server. Kleia embeds no
   embedding runtime and downloads no model (E38-17): with no embedder
   chosen there is none, and nothing else is used instead. Failures reach
   the interface as error codes.

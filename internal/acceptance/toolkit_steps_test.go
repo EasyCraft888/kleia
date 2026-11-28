@@ -15,8 +15,8 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/adapters/docling"
-	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/remotetranscriber"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -25,10 +25,12 @@ import (
 const toolkitTimeout = 5 * time.Minute
 
 // toolkitStackWorld is the state of a smoke scenario of the toolkit stack
-// (E38-20, @network).
+// (E38-20, @network): the health and the embeddings through the gateway's
+// client, over gRPC (E45-1).
 type toolkitStackWorld struct {
 	settings   ports.ToolkitSettings
-	status     int
+	client     *toolkitgrpc.Client
+	serving    bool
 	dimensions int
 	transcript ports.Transcript
 	text       string
@@ -39,20 +41,25 @@ var stackW *toolkitStackWorld
 
 func initToolkitStack(sc *godog.ScenarioContext) {
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-		stackW = &toolkitStackWorld{}
+		stackW = &toolkitStackWorld{client: toolkitgrpc.New(toolkitgrpc.Options{})}
+		return ctx, nil
+	})
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		if stackW != nil {
+			_ = stackW.client.Close()
+		}
 		return ctx, nil
 	})
 	step(sc, `^the Kleia toolkit stack running at KLEIA_TOOLKIT_URL$`, func() {
 		// Empty is ports.DefaultToolkitURL, the stack of compose.yaml.
 		stackW.settings = ports.ToolkitSettings{URL: os.Getenv("KLEIA_TOOLKIT_URL")}
 	})
-	step(sc, `^the toolkit's health route is asked$`, toolkitHealth)
-	step(sc, `^it answers 200$`, func() error {
-		if err := toolkitCalled(); err != nil {
-			return err
-		}
-		if stackW.status != http.StatusOK {
-			return fmt.Errorf("%s answered %d, want 200", stackW.settings.HealthURL(), stackW.status)
+	step(sc, `^the gateway's grpc\.health\.v1 is asked$`, func() {
+		stackW.serving = stackW.client.Health(context.Background(), stackW.settings)
+	})
+	step(sc, `^it answers SERVING$`, func() error {
+		if !stackW.serving {
+			return fmt.Errorf("the gateway at %s (task toolkit:up) is not SERVING", stackW.settings.BaseURL())
 		}
 		return nil
 	})
@@ -88,34 +95,16 @@ func toolkitCalled() error {
 	return nil
 }
 
-func toolkitHealth() {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, stackW.settings.HealthURL(), nil)
-	if err != nil {
-		stackW.err = err
-		return
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		stackW.err = err
-		return
-	}
-	_ = resp.Body.Close()
-	stackW.status = resp.StatusCode
-}
-
 func toolkitEmbed(text string) {
-	if text != "Kleia" {
-		// embedder.Probe sends the one word "Kleia".
-		stackW.err = fmt.Errorf("the probe sends \"Kleia\", not %q", text)
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), toolkitTimeout)
 	defer cancel()
-	stackW.dimensions, stackW.err = embedder.Probe(ctx, embedder.ProbeOptions{
-		Provider: stackW.settings.Provider(), Model: ports.ToolkitEmbeddingModel,
-	})
+	// No size expected: the vector's size is what the scenario reads.
+	vectors, err := stackW.client.Embedder(stackW.settings, ports.ToolkitEmbeddingModel, 0).Embed(ctx, ports.EmbedQuery, []string{text})
+	if err != nil {
+		stackW.err = err
+		return
+	}
+	stackW.dimensions = len(vectors[0])
 }
 
 func toolkitTranscribe(secs int) {

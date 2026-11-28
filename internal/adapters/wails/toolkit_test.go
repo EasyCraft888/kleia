@@ -2,8 +2,6 @@ package wails_test
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -63,27 +61,29 @@ func TestToolkitViewDefaults(t *testing.T) {
 }
 
 func TestToolkitHealth(t *testing.T) {
-	answering := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/health" {
-			w.WriteHeader(http.StatusNotFound)
+	svc, _, _ := newToolkitService(t, func(s *ports.Settings) { s.Toolkit.URL = "http://localhost:9000" })
+	if svc.Health(context.Background()).Answers {
+		t.Error("a toolkit without health check answers")
+	}
+	var asked []string
+	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
+	if _, err := store.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s := store.Current()
+	s.Toolkit.URL = "http://localhost:9000"
+	if err := store.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	svc = wails.NewToolkitService(wails.ToolkitDeps{Store: store, Health: func(ctx context.Context, tk ports.ToolkitSettings) bool {
+		if _, ok := ctx.Deadline(); !ok {
+			t.Error("the health check is not bounded")
 		}
-	}))
-	defer answering.Close()
-	svc, _, _ := newToolkitService(t, func(s *ports.Settings) { s.Toolkit.URL = answering.URL })
-	if !svc.Health(context.Background()).Answers {
-		t.Error("an answering toolkit does not answer")
-	}
-	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	defer failing.Close()
-	svc, _, _ = newToolkitService(t, func(s *ports.Settings) { s.Toolkit.URL = failing.URL })
-	if svc.Health(context.Background()).Answers {
-		t.Error("a 503 answers")
-	}
-	failing.Close()
-	if svc.Health(context.Background()).Answers {
-		t.Error("a stopped toolkit answers")
+		asked = append(asked, tk.BaseURL())
+		return true
+	}})
+	if !svc.Health(context.Background()).Answers || !slices.Equal(asked, []string{"http://localhost:9000"}) {
+		t.Errorf("answering toolkit: asked %v", asked)
 	}
 }
 

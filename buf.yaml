@@ -1,0 +1,17 @@
+# The protobuf module of the Kleia toolkit gateway (ADR 0084): the
+# kleia.toolkit.v1 package under proto/. `task proto` generates
+# pkg/toolkitpb; `task lint` lints it and checks it against main
+# (buf breaking): v1 only grows, a break is a v2.
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+  # The services are named for what they serve (kleia.toolkit.v1.Embeddings),
+  # as the framing of E45-1 fixed them.
+  except:
+    - SERVICE_SUFFIX
+breaking:
+  use:
+    - FILE

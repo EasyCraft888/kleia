@@ -1,7 +1,9 @@
 // Package embedder implements ports.Embedder over the OpenAI-compatible
 // /v1/embeddings endpoint (ADR 0014): Provider calls the provider the user
-// chose, a provider of the settings or the Kleia toolkit (ADR 0057, 0065),
-// through Client. Kleia embeds no embedding runtime (E38-17).
+// chose among the settings' (ADR 0057), through Client; the toolkit
+// gateway builds its llama-server upstream with it too (ADR 0084). Select
+// hands a choice of the Kleia toolkit to the gateway's client. Kleia embeds
+// no embedding runtime (E38-17).
 package embedder
 
 import (

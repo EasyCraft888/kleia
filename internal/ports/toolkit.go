@@ -63,9 +63,6 @@ func (t ToolkitSettings) Provider() ProviderConfig {
 	}
 }
 
-// HealthURL is the address of the toolkit's health route.
-func (t ToolkitSettings) HealthURL() string { return t.BaseURL() + "/health" }
-
 // ResolveProvider is the provider a capability choice names (ADR 0065):
 // the toolkit's endpoint as a provider (ToolkitSettings.Provider) for
 // KleiaToolkit, which no provider of the settings may take, otherwise the

@@ -15,9 +15,6 @@ func TestToolkitDefaultsToTheLocalStack(t *testing.T) {
 	if tk.LeavesMachine() {
 		t.Error("the local stack leaves the machine")
 	}
-	if got := tk.HealthURL(); got != "http://127.0.0.1:8765/health" {
-		t.Errorf("HealthURL = %q", got)
-	}
 }
 
 func TestToolkitProvider(t *testing.T) {

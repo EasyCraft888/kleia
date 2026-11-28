@@ -148,7 +148,7 @@ func initEmbedders(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		w.used, w.err = embedder.Select(ports.Settings{Providers: w.providers, Knowledge: ports.KnowledgeSettings{Embedder: w.choice}}, w, nil)
+		w.used, w.err = embedder.Select(ports.Settings{Providers: w.providers, Knowledge: ports.KnowledgeSettings{Embedder: w.choice}}, w, nil, nil)
 		if w.used != nil {
 			w.vectors, w.err = w.used.Embed(ctx, ports.EmbedDocument, texts)
 		}

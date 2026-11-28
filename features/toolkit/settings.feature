@@ -3,9 +3,9 @@
 Feature: The Kleia toolkit endpoint in the settings
   The "Kleia toolkit" section of the settings (ADR 0065) holds the
   toolkit's base URL, http://127.0.0.1:8765 by default (the stack of
-  E38-20), and whether it is trusted. It tells whether the toolkit answers
-  its health route, asked apart from the section so that a toolkit that
-  does not answer never holds the settings. Transcription, document
+  E38-20), and whether it is trusted. It tells whether the toolkit's
+  gateway answers its grpc.health.v1 check (ADR 0084), asked apart from the
+  section so that a toolkit that does not answer never holds the settings. Transcription, document
   analysis (the module "kleia_toolkit" of the routing table) and embedding
   each choose the toolkit in their own section, by the name
   "kleia_toolkit", with no model, through the same validation and log line
@@ -19,7 +19,8 @@ Feature: The Kleia toolkit endpoint in the settings
   the configuration file was edited by hand.
 
   The scenarios drive the Wails services of the sections on a real
-  configuration file, and the fake toolkit is a loopback server.
+  configuration file, and the fake toolkit is the real gateway on an
+  in-memory gRPC listener.
 
   Background:
     Given the toolkit settings over a configuration file, the clock reading "2026-11-26T09:00:00Z"
@@ -40,18 +41,20 @@ Feature: The Kleia toolkit endpoint in the settings
     Then the toolkit save is refused with the code "settings.invalid_url"
     And the configuration file holds no toolkit address
 
-  Scenario: the section tells that the toolkit answers its health route
-    Given a fake Kleia toolkit answering its health route is the toolkit address
+  @E45-1
+  Scenario: the section tells that the toolkit's gateway answers its health check
+    Given a fake Kleia gateway answering grpc.health.v1 is the toolkit address
     When the user opens the toolkit section
-    Then the fake toolkit received no request
+    Then the fake gateway received no call
     When the section asks whether the toolkit answers
-    Then the toolkit answers its health route
+    Then the toolkit answers grpc.health.v1
 
-  Scenario: the section tells that a stopped toolkit does not answer
-    Given a fake Kleia toolkit answering its health route is the toolkit address
-    And the fake toolkit of the section is stopped
+  @E45-1
+  Scenario: the section tells that a stopped gateway does not answer
+    Given a fake Kleia gateway answering grpc.health.v1 is the toolkit address
+    And the fake gateway of the section is stopped
     When the section asks whether the toolkit answers
-    Then the toolkit does not answer its health route
+    Then the toolkit does not answer grpc.health.v1
 
   Scenario Outline: the sections offer the toolkit at "<url>", <trust>, <where>
     Given the toolkit address "<url>", <trust>, is saved in the file

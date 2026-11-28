@@ -1,0 +1,202 @@
+// Package wire is what the toolkit gateway's server and the desktop's client
+// share (ADR 0084): the proto <-> ports conversions, and how an error
+// crosses the wire. A coded error and a port sentinel leave the gateway as a
+// gRPC status carrying an ErrorInfo, and come back on the client as the
+// same coded error wrapping the same sentinel, so errors.Is callers and
+// embedder.Code keep working unchanged.
+package wire
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/gateway"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// Domain is the ErrorInfo domain of the toolkit's errors.
+const Domain = "kleia.toolkit"
+
+// SentinelKey is the ErrorInfo metadata key naming a port sentinel.
+const SentinelKey = "sentinel"
+
+// sentinel is a port error that crosses the wire by name, with the gRPC
+// code it travels with.
+type sentinel struct {
+	name string
+	err  error
+	code codes.Code
+}
+
+// sentinels is the fixed registry of the port errors that cross the wire.
+// A name is never reused nor renamed: a client decodes it. Each capability
+// the gateway serves adds its own (knowledge_store.unreachable…).
+var sentinels = []sentinel{
+	// An upstream refused the gateway's own credential: PermissionDenied,
+	// never Unauthenticated, which is the gateway's key (E45-2).
+	{"embedding.unauthorized", ports.ErrEmbeddingUnauthorized, codes.PermissionDenied},
+	{"embedding.rate_limited", ports.ErrEmbeddingRateLimited, codes.ResourceExhausted},
+	{"embedding.unavailable", ports.ErrEmbeddingUnavailable, codes.Unavailable},
+	{"embedding.mismatch", ports.ErrEmbeddingMismatch, codes.Internal},
+}
+
+// unavailable is, per capability, the sentinel a transport failure without
+// an ErrorInfo becomes on the client.
+var unavailable = map[ports.Capability]error{
+	ports.CapabilityEmbedding: ports.ErrEmbeddingUnavailable,
+}
+
+func sentinelOf(err error) (sentinel, bool) {
+	i := slices.IndexFunc(sentinels, func(s sentinel) bool { return errors.Is(err, s.err) })
+	if i < 0 {
+		return sentinel{}, false
+	}
+	return sentinels[i], true
+}
+
+func sentinelNamed(name string) (sentinel, bool) {
+	i := slices.IndexFunc(sentinels, func(s sentinel) bool { return s.name == name })
+	if i < 0 {
+		return sentinel{}, false
+	}
+	return sentinels[i], true
+}
+
+// ToStatus is err as the gateway answers it. Its message names the code
+// and the sentinel only: an upstream's error text never leaves the gateway.
+// nil is nil.
+func ToStatus(err error) *status.Status {
+	if err == nil {
+		return nil
+	}
+	s, known := sentinelOf(err)
+	coded, isCoded := errcode.As(err)
+	code := codeOf(err, s, known, isCoded)
+	info := &errdetails.ErrorInfo{Domain: Domain, Metadata: map[string]string{}}
+	if isCoded {
+		info.Reason = string(coded.Code)
+		for k, v := range coded.Params {
+			info.Metadata[k] = v
+		}
+	}
+	if known {
+		info.Metadata[SentinelKey] = s.name
+	}
+	msg := fmt.Sprintf("kleia toolkit: %s", code)
+	if info.Reason == "" && !known {
+		return status.New(code, msg)
+	}
+	st, detailErr := status.New(code, fmt.Sprintf("%s: %s%s", msg, info.Reason, sentinelSuffix(s, known))).WithDetails(info)
+	if detailErr != nil {
+		return status.New(code, msg)
+	}
+	return st
+}
+
+func sentinelSuffix(s sentinel, known bool) string {
+	if !known {
+		return ""
+	}
+	return " (" + s.name + ")"
+}
+
+func codeOf(err error, s sentinel, known, coded bool) codes.Code {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return codes.Canceled
+	case errors.Is(err, context.DeadlineExceeded):
+		return codes.DeadlineExceeded
+	case errors.Is(err, gateway.ErrUnauthenticated):
+		return codes.Unauthenticated
+	case errors.Is(err, gateway.ErrNotConfigured):
+		return codes.Unimplemented
+	case known:
+		return s.code
+	case coded:
+		// A request the gateway refuses (a model it does not serve).
+		return codes.InvalidArgument
+	}
+	return codes.Internal
+}
+
+// FromStatus is the error the client returns for err, the failure of a call
+// for capability c: the coded error and the sentinel the gateway sent,
+// rebuilt; the capability's unavailable sentinel for a transport failure
+// without ErrorInfo; settings.provider_unsupported for a service the
+// gateway does not know. A cancelled call is context.Canceled. nil is nil.
+func FromStatus(c ports.Capability, err error) error {
+	if err == nil {
+		return nil
+	}
+	st, ok := status.FromError(err)
+	if !ok {
+		return fmt.Errorf("toolkit: %w", unreachable(c, err))
+	}
+	switch st.Code() { //nolint:exhaustive // the other codes read their ErrorInfo below
+	case codes.Canceled:
+		return fmt.Errorf("toolkit: %w", context.Canceled)
+	case codes.DeadlineExceeded:
+		return fmt.Errorf("toolkit: %w", unreachable(c, context.DeadlineExceeded))
+	}
+	if info := errorInfo(st); info != nil {
+		return fmt.Errorf("toolkit: %w", decode(c, info, st.Err()))
+	}
+	if st.Code() == codes.Unimplemented {
+		return fmt.Errorf("toolkit: %w", errcode.Wrap(errcode.SettingsProviderUnsupported, st.Err(),
+			"id", ports.KleiaToolkit, "capability", string(c)))
+	}
+	return fmt.Errorf("toolkit: %w", unreachable(c, st.Err()))
+}
+
+// unreachable is cause wrapped in c's unavailable sentinel, or
+// settings.provider_unreachable {id: kleia_toolkit} for a call that serves
+// no capability (Toolkit.Info).
+func unreachable(c ports.Capability, cause error) error {
+	if s, ok := unavailable[c]; ok {
+		return fmt.Errorf("%w: %w", s, cause)
+	}
+	return errcode.Wrap(errcode.SettingsProviderUnreachable, cause, "id", ports.KleiaToolkit)
+}
+
+func errorInfo(st *status.Status) *errdetails.ErrorInfo {
+	for _, d := range st.Details() {
+		if info, ok := d.(*errdetails.ErrorInfo); ok && info.GetDomain() == Domain {
+			return info
+		}
+	}
+	return nil
+}
+
+// decode rebuilds the error an ErrorInfo describes.
+func decode(c ports.Capability, info *errdetails.ErrorInfo, statusErr error) error {
+	s, known := sentinelNamed(info.GetMetadata()[SentinelKey])
+	if info.GetReason() == "" {
+		if known {
+			return s.err
+		}
+		return unreachable(c, statusErr)
+	}
+	cause := statusErr
+	if known {
+		cause = s.err
+	}
+	keys := make([]string, 0, len(info.GetMetadata()))
+	for k := range info.GetMetadata() {
+		if k != SentinelKey {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	params := make([]string, 0, 2*len(keys))
+	for _, k := range keys {
+		params = append(params, k, info.GetMetadata()[k])
+	}
+	return errcode.Wrap(errcode.Code(info.GetReason()), cause, params...)
+}

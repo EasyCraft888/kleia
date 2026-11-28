@@ -3,7 +3,6 @@ package wails
 import (
 	"context"
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/easycraft/kleia/internal/errcode"
@@ -23,14 +22,16 @@ type ToolkitDeps struct {
 	Applied func(ports.Settings)
 	// Now dates the consents; nil is time.Now.
 	Now func() time.Time
-	// HTTP is the client of the health probe; nil is one bounded to
-	// toolkitHealthTimeout.
-	HTTP *http.Client
+	// Health tells whether the toolkit's gateway at t answers
+	// grpc.health.v1 (toolkitgrpc.Client.Health, ADR 0084); nil never
+	// answers.
+	Health func(ctx context.Context, t ports.ToolkitSettings) bool
 }
 
 // ToolkitService is the "Kleia toolkit" section of the settings (E38-21,
-// ADR 0065): the toolkit's base URL, whether it is trusted, whether it
-// answers its health route, and the capabilities that use it.
+// ADR 0065): the toolkit's base URL, whether it is trusted, whether its
+// gateway answers its health check (ADR 0084), and the capabilities that
+// use it.
 type ToolkitService struct {
 	deps ToolkitDeps
 }
@@ -43,8 +44,8 @@ func NewToolkitService(d ToolkitDeps) *ToolkitService {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	if d.HTTP == nil {
-		d.HTTP = &http.Client{Timeout: toolkitHealthTimeout}
+	if d.Health == nil {
+		d.Health = func(context.Context, ports.ToolkitSettings) bool { return false }
 	}
 	return &ToolkitService{deps: d}
 }
@@ -70,7 +71,7 @@ type ToolkitChoiceView struct {
 }
 
 // ToolkitHealthView tells whether the saved toolkit answered its health
-// route.
+// check.
 type ToolkitHealthView struct {
 	Answers bool `json:"answers"`
 }
@@ -89,23 +90,13 @@ func (s *ToolkitService) View() ToolkitView {
 	return v
 }
 
-// Health asks the saved toolkit's health route (GET <url>/health), bounded
-// to a few seconds: it answers when the route returns 200. The interface
+// Health asks the saved toolkit's gateway its grpc.health.v1 status,
+// bounded to a few seconds: it answers when it is SERVING. The interface
 // calls it after showing the section, which never waits for it.
 func (s *ToolkitService) Health(ctx context.Context) ToolkitHealthView {
 	ctx, cancel := context.WithTimeout(ctx, toolkitHealthTimeout)
 	defer cancel()
-	url := s.deps.Store.Current().Toolkit.HealthURL()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return ToolkitHealthView{}
-	}
-	resp, err := s.deps.HTTP.Do(req)
-	if err != nil {
-		return ToolkitHealthView{}
-	}
-	_ = resp.Body.Close()
-	return ToolkitHealthView{Answers: resp.StatusCode == http.StatusOK}
+	return ToolkitHealthView{Answers: s.deps.Health(ctx, s.deps.Store.Current().Toolkit)}
 }
 
 // Set saves the toolkit's endpoint: an http or https base URL

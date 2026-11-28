@@ -113,6 +113,11 @@ jobs:
         if: steps.wails-cache.outputs.cache-hit != 'true'
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
+      # buf breaking (task lint:proto) compares proto/ with main's: the
+      # shallow checkout does not hold it.
+      - name: Fetch main for buf breaking
+        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+
       - name: Lint
         run: task lint
 

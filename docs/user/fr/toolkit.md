@@ -12,7 +12,10 @@ sans rien envoyer à un service en ligne :
 - les **embeddings** de la recherche sémantique (le modèle multilingue
   granite, celui que Kleia utilise sur cet ordinateur).
 
-Les trois sont joignables à une seule adresse, `http://127.0.0.1:8765`.
+Les trois sont joignables à une seule adresse, `http://127.0.0.1:8765`, où
+la passerelle de la boîte à outils répond à Kleia en gRPC. Pour l'instant la
+passerelle ne sert que les embeddings : la transcription et l'analyse de
+documents par la boîte à outils reviennent dans une prochaine version.
 
 ## Avant de commencer
 
@@ -40,15 +43,11 @@ ou, sans Task :
 docker compose up -d
 ```
 
-Le premier démarrage télécharge les images et les modèles et peut prendre un
-moment. La commande rend la main une fois tous les services prêts. Pour le
-vérifier :
-
-```sh
-curl http://127.0.0.1:8765/health
-```
-
-Elle répond `ok`. Pour arrêter la boîte à outils, lancez `task toolkit:down`
+Le premier démarrage construit la passerelle, télécharge les images et les
+modèles et peut prendre un moment. Pour vérifier que la boîte à outils
+répond, ouvrez la section **Boîte à outils Kleia** des réglages : elle
+indique « La boîte à outils répond. » une fois la passerelle démarrée (voir
+[Configuration](configuration.md#boite-a-outils-kleia)). Pour arrêter la boîte à outils, lancez `task toolkit:down`
 (ou `docker compose down`) : les modèles restent téléchargés pour le
 prochain démarrage.
 

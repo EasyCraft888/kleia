@@ -12,6 +12,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
@@ -35,6 +36,8 @@ type knowledgeEngine struct {
 	indexer *knowledge.Indexer
 	current func() (ports.Embedder, error)
 	secrets ports.Secrets // the providers' and the store's keys
+	// toolkit is the client of the Kleia toolkit's gateway (ADR 0084).
+	toolkit *toolkitgrpc.Client
 	// settings are the current settings: the active scope of a search.
 	settings func() ports.Settings
 	// contacts resolves the email rules naming a contact or a group, for
@@ -235,7 +238,7 @@ func (k *knowledgeEngine) written(ref ports.SecretRef) {
 // contacts (ADR 0081); people resolves the email rules naming a contact or
 // a group.
 func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.Settings, secrets ports.Secrets,
-	notes ports.NoteStore, conversations ports.ConversationStore, memories ports.MemoryStore, documents ports.TextExtractor,
+	toolkit *toolkitgrpc.Client, notes ports.NoteStore, conversations ports.ConversationStore, memories ports.MemoryStore, documents ports.TextExtractor,
 	emit func(string, any), people *knowledge.ContactRules, feeds ...ports.KnowledgeFeed,
 ) (*knowledgeEngine, error) {
 	local, err := sqlite.OpenKnowledge(ctx, dirs.Knowledge, nil)
@@ -243,9 +246,10 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		return nil, fmt.Errorf("knowledge index: %w", err)
 	}
 	index := &storeIndex{current: local}
-	// current is the embedder of the settings, for the indexer and the tool.
+	// current is the embedder of the settings, for the indexer and the tool:
+	// the Kleia toolkit's through its gateway.
 	current := func() (ports.Embedder, error) {
-		return embedder.Select(settings(), secrets, nil)
+		return embedder.Select(settings(), secrets, nil, toolkit.Embedder)
 	}
 	indexer := knowledge.New(knowledge.Deps{
 		Index:     index,
@@ -271,7 +275,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 	})
 	engine := &knowledgeEngine{
 		local: local, index: index, indexer: indexer, current: current, secrets: secrets,
-		settings: settings, contacts: people,
+		toolkit: toolkit, settings: settings, contacts: people,
 	}
 	engine.remember(settings())
 	engine.rememberDocuments(settings())
@@ -286,20 +290,28 @@ func (k *knowledgeEngine) service(
 	folders func(ctx context.Context, account string) ([]string, error), people *contacts.Directory,
 ) *wails.KnowledgeService {
 	return wails.NewKnowledgeService(wails.KnowledgeDeps{
-		Store:    store,
-		Applied:  k.knowledgeSaved,
-		Indexed:  k.index.Sources,
-		Progress: k.indexer.Progress,
-		Pick:     pick,
-		Probe: func(ctx context.Context, p ports.ProviderConfig, model string) (int, error) {
-			return embedder.Probe(ctx, embedder.ProbeOptions{Provider: p, Model: model, Secrets: k.secrets})
-		},
+		Store:      store,
+		Applied:    k.knowledgeSaved,
+		Indexed:    k.index.Sources,
+		Progress:   k.indexer.Progress,
+		Pick:       pick,
+		Probe:      k.probe,
 		Now:        time.Now,
 		Secrets:    keychain,
 		CheckStore: k.checkStore,
 		Folders:    folders,
 		Contacts:   people,
 	})
+}
+
+// probe is the "Test" of an embedder: the toolkit's gateway measures its
+// model (Embeddings.Model) for the Kleia toolkit, one embedding call to
+// the provider otherwise.
+func (k *knowledgeEngine) probe(ctx context.Context, p ports.ProviderConfig, model string) (int, error) {
+	if p.ID == ports.KleiaToolkit {
+		return k.toolkit.ProbeEmbeddings(ctx, k.settings().Toolkit, model) //nolint:wrapcheck // the service maps the codes
+	}
+	return embedder.Probe(ctx, embedder.ProbeOptions{Provider: p, Model: model, Secrets: k.secrets}) //nolint:wrapcheck // the service maps the codes
 }
 
 // notes is store as Kleia writes to it: every write keeps the index in

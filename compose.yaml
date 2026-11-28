@@ -1,10 +1,12 @@
 # The self-hosted Kleia toolkit (ADR 0065, E38-20): document conversion
 # (docling-serve), EPUB conversion (pandoc-server, ADR 0067), transcription
-# (speaches, faster-whisper) and embeddings (llama-server), behind one base
-# URL on this computer only:
-# http://127.0.0.1:8765 (ports.DefaultToolkitURL).
+# (speaches, faster-whisper) and embeddings (llama-server), behind its
+# gateway (cmd/toolkit-gateway, ADR 0084), which Kleia reaches over gRPC on
+# this computer only: http://127.0.0.1:8765 (ports.DefaultToolkitURL).
+# Until E45-3 and E45-4, the gateway serves the embeddings only: docling,
+# pandoc and speaches run but nothing reaches them.
 #
-#   task toolkit:up                          # or: docker compose up -d
+#   task toolkit:up                          # or: docker compose up -d --build
 #   docker compose --profile qdrant up -d    # + Qdrant (gRPC) on 127.0.0.1:6334
 #   docker compose --profile ollama up -d    # + Ollama on 127.0.0.1:11434
 #   docker compose --profile searxng up -d   # + SearXNG on 127.0.0.1:8888
@@ -16,34 +18,27 @@
 name: kleia-toolkit
 
 services:
-  # The one entry point: routes the four APIs, answers GET /health.
-  # It starts once every service behind it is healthy and its model is in
-  # place, so a 200 on /health means the whole stack is up.
-  proxy:
-    image: caddy:2.11.9-alpine
+  # The one entry point: the toolkit gateway, gRPC over h2c (ADR 0084).
+  # It reads its upstreams from the environment; an upstream left unset is
+  # a capability it does not serve. No key on loopback: set
+  # KLEIA_TOOLKIT_API_KEY (32 characters or more) to require one.
+  gateway:
+    build:
+      context: .
+      dockerfile: build/docker/Dockerfile.toolkit-gateway
+    pull_policy: build
     restart: unless-stopped
     ports:
       - "127.0.0.1:8765:8765"
-    volumes:
-      - ./toolkit/Caddyfile:/etc/caddy/Caddyfile:ro
+    environment:
+      KLEIA_TOOLKIT_EMBEDDINGS_URL: "http://embeddings:8080"
+      KLEIA_TOOLKIT_API_KEY: "${KLEIA_TOOLKIT_API_KEY:-}"
     depends_on:
-      docling:
-        condition: service_healthy
-      pandoc:
-        condition: service_healthy
-      speaches:
-        condition: service_healthy
-      speaches-model:
-        condition: service_completed_successfully
       embeddings:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8765/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
 
-  # POST /v1/convert/file. The image ships its layout and OCR models.
+  # docling-serve (POST /v1/convert/file). The image ships its layout and
+  # OCR models.
   docling:
     image: quay.io/docling-project/docling-serve-cpu:v1.40.0
     restart: unless-stopped
@@ -57,8 +52,8 @@ services:
       retries: 5
       start_period: 120s
 
-  # POST /v1/convert/epub, pandoc-server's POST / (JSON API): an EPUB
-  # converted to the pandoc AST. A conversion may take as long as
+  # pandoc-server's POST / (JSON API): an EPUB converted to the pandoc
+  # AST. A conversion may take as long as
   # docling-serve's, not pandoc-server's 2 s default.
   pandoc:
     image: pandoc/core:3.11.0.0-alpine
@@ -71,7 +66,7 @@ services:
       retries: 5
       start_period: 10s
 
-  # POST /v1/audio/transcriptions (OpenAI API, verbose_json).
+  # speaches: POST /v1/audio/transcriptions (OpenAI API, verbose_json).
   speaches:
     image: ghcr.io/speaches-ai/speaches:0.8.3-cpu
     restart: unless-stopped
@@ -110,8 +105,9 @@ services:
       - ./toolkit/fetch-model.sh:/fetch-model.sh:ro
     entrypoint: ["/bin/sh", "/fetch-model.sh"]
 
-  # POST /v1/embeddings (OpenAI API), with the arguments of Kleia's
-  # embedded runtime (internal/adapters/embedder/local.go).
+  # llama-server: POST /v1/embeddings (OpenAI API), the gateway's
+  # embeddings upstream, with the arguments of Kleia's former embedded
+  # runtime.
   embeddings:
     image: ghcr.io/ggml-org/llama.cpp:server-b12627
     restart: unless-stopped

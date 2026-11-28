@@ -95,8 +95,8 @@ tasks:
       - go test ./internal/acceptance/ -count=1 {{.CLI_ARGS}}
 
   lint:
-    desc: Runs all linters (Go and frontend in parallel)
-    deps: [lint:go, lint:frontend]
+    desc: Runs all linters (Go, protobuf and frontend in parallel)
+    deps: [lint:go, lint:proto, lint:frontend]
 
   lint:go:
     desc: Runs golangci-lint (hexagonal boundaries included) and fails when go.mod/go.sum are not tidy
@@ -105,6 +105,27 @@ tasks:
       - golangci-lint run ./...
       # Prints the diff `go mod tidy` would apply; run it and commit the result.
       - go mod tidy -diff
+
+  proto:
+    desc: Generates pkg/toolkitpb from proto/ (buf, plugins pinned in go.mod; ADR 0084). Commit the result
+    cmds:
+      - go tool buf generate
+
+  lint:proto:
+    desc: Lints proto/, fails when `task proto` would change pkg/toolkitpb, and checks kleia.toolkit.v1 against origin/main (buf breaking; skipped while main has no proto/)
+    cmds:
+      - go tool buf lint
+      # Generated apart, then compared: the tree is never rewritten while
+      # the other checks compile it.
+      - rm -rf .task/proto
+      - go tool buf generate -o .task/proto
+      - git diff --no-index --exit-code -- .task/proto/pkg/toolkitpb pkg/toolkitpb
+      - |
+        if git cat-file -e origin/main:proto 2>/dev/null; then
+          go tool buf breaking proto --against '.git#ref=origin/main,subdir=proto'
+        else
+          echo "buf breaking skipped: origin/main has no proto/"
+        fi
 
   vulncheck:
     desc: Reports known vulnerabilities in the code paths Kleia calls (Go vulnerability database; needs the network)
@@ -146,9 +167,9 @@ tasks:
       - go test ./internal/modules/providers/... -run Recorded -count=1 -v
 
   toolkit:up:
-    desc: Starts the self-hosted Kleia toolkit on http://127.0.0.1:8765 (Docker; models downloaded once; ADR 0065). PROFILES="qdrant searxng" adds optional services
+    desc: Builds the toolkit gateway and starts the self-hosted Kleia toolkit on 127.0.0.1:8765, over gRPC (Docker; models downloaded once; ADR 0065, 0084). PROFILES="qdrant searxng" adds optional services
     cmds:
-      - docker compose{{range (splitList " " (.PROFILES | default ""))}}{{if .}} --profile {{.}}{{end}}{{end}} up -d
+      - docker compose{{range (splitList " " (.PROFILES | default ""))}}{{if .}} --profile {{.}}{{end}}{{end}} up -d --build
 
   toolkit:down:
     desc: Stops the Kleia toolkit, every profile included; its models stay in their volumes

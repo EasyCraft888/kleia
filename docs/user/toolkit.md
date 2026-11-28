@@ -12,7 +12,10 @@ online service:
 - **embeddings** for semantic search (the granite multilingual model, the
   same one Kleia uses on this computer).
 
-The three are reached through one address, `http://127.0.0.1:8765`.
+The three are reached through one address, `http://127.0.0.1:8765`, where
+the toolkit's gateway answers Kleia over gRPC. For now the gateway serves
+the embeddings only: transcription and document analysis through the
+toolkit come back in a coming version.
 
 ## Before you start
 
@@ -39,14 +42,10 @@ or, without Task:
 docker compose up -d
 ```
 
-The first start downloads the images and the models and can take a while.
-The command returns once every service is ready. To check it:
-
-```sh
-curl http://127.0.0.1:8765/health
-```
-
-It answers `ok`. To stop the toolkit, run `task toolkit:down` (or
+The first start builds the gateway, downloads the images and the models,
+and can take a while. To check that the toolkit answers, open the **Kleia
+toolkit** section of the settings: it says "The toolkit answers." once the
+gateway is up (see [Configuration](configuration.md#kleia-toolkit)). To stop the toolkit, run `task toolkit:down` (or
 `docker compose down`): the models stay downloaded for the next start.
 
 ## Optional services

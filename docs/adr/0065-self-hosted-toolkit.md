@@ -1,6 +1,9 @@
 # 0065 – Self-hosted Kleia toolkit
 
-- Status: accepted (supersedes in part [0057](0057-provider-choice-per-capability.md))
+- Status: accepted (supersedes in part [0057](0057-provider-choice-per-capability.md));
+  superseded in part by [0084](0084-toolkit-gateway-over-grpc.md) (one
+  gateway over gRPC instead of the HTTP routes behind a proxy; a key for
+  the toolkit)
 - Date: 2026-11-26
 
 ## Context

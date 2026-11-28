@@ -13,6 +13,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/domain/scope"
@@ -22,18 +23,21 @@ import (
 	"github.com/easycraft/kleia/internal/ports/embeddertest"
 )
 
-// Toolkit embedder steps (E38-14, ADR 0065): the semantic search settings
-// service of the E16-8 steps, rebuilt with the real probe
-// (embedder.Probe, as the composition root wires it), and the indexer and
-// knowledge.search tool on a real SQLite index, whose embedder is
-// embedder.Select of the saved settings. The toolkit is a fake
+// Toolkit embedder steps (E38-14, E45-1, ADR 0065, 0084): the semantic
+// search settings service of the E16-8 steps, rebuilt with the probe the
+// composition root wires (the gateway's Embeddings.Model for the toolkit),
+// and the indexer and knowledge.search tool on a real SQLite index, whose
+// embedder is embedder.Select of the saved settings, the toolkit's built
+// by the desktop's gateway client. The toolkit is the real gateway on an
+// in-memory listener (fakeGateway), its embeddings upstream a fake
 // OpenAI-compatible /v1/embeddings server on loopback (providerServer);
 // the provider "openai" of the Background is moved to another such server,
 // so that a fallback to it is seen.
 
 type toolkitEmbedderWorld struct {
-	toolkit, second *providerServer
+	toolkit, second *fakeGateway
 	elsewhere       *providerServer // the provider "openai"
+	client          *toolkitgrpc.Client
 
 	index     *sqlite.Knowledge
 	ix        *knowledge.Indexer
@@ -43,9 +47,15 @@ type toolkitEmbedderWorld struct {
 
 var tkw *toolkitEmbedderWorld
 
-// fakeToolkit is a loopback /v1/embeddings server answering the fake
+// fakeToolkit is the gateway over a fake upstream answering vectors of
+// dims values.
+func fakeToolkit(dims int) (*fakeGateway, error) {
+	return startGateway(fakeUpstream(dims))
+}
+
+// fakeUpstream is a loopback /v1/embeddings server answering the fake
 // embedder's vectors of dims values.
-func fakeToolkit(dims int) *providerServer {
+func fakeUpstream(dims int) *providerServer {
 	s := newProviderServer()
 	fake := embeddertest.New(ports.EmbeddingModel{ID: "toolkit", Dimensions: dims})
 	s.vectors = func(texts []string) [][]float32 {
@@ -64,7 +74,24 @@ func (w *toolkitEmbedderWorld) requests(s *providerServer) []providerRequest {
 // embedderOf is the embedder of the saved settings, as the composition
 // root's knowledgeEngine.current selects it.
 func (w *toolkitEmbedderWorld) embedderOf() (ports.Embedder, error) {
-	return embedder.Select(ksv.store.Current(), nil, nil)
+	return embedder.Select(ksv.store.Current(), nil, nil, w.client.Embedder)
+}
+
+// probe is the "Test" of an embedder, as the composition root's
+// knowledgeEngine.probe wires it.
+func (w *toolkitEmbedderWorld) probe(ctx context.Context, p ports.ProviderConfig, model string) (int, error) {
+	if p.ID == ports.KleiaToolkit {
+		return w.client.ProbeEmbeddings(ctx, ksv.store.Current().Toolkit, model)
+	}
+	return embedder.Probe(ctx, embedder.ProbeOptions{Provider: p, Model: model})
+}
+
+// upstream is the embeddings upstream of the scenario's toolkit.
+func (w *toolkitEmbedderWorld) upstream() (*providerServer, error) {
+	if w.toolkit.upstream == nil {
+		return nil, errors.New("the toolkit has no embeddings upstream")
+	}
+	return w.toolkit.upstream, nil
 }
 
 // openIndex opens the SQLite index of the scenario once.
@@ -99,11 +126,15 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if tkw != nil {
-			for _, s := range []*providerServer{tkw.toolkit, tkw.second, tkw.elsewhere} {
-				if s != nil {
-					s.Close()
+			for _, g := range []*fakeGateway{tkw.toolkit, tkw.second} {
+				if g != nil {
+					g.Close()
 				}
 			}
+			if tkw.elsewhere != nil {
+				tkw.elsewhere.Close()
+			}
+			_ = tkw.client.Close()
 			if tkw.index != nil {
 				_ = tkw.index.Close()
 			}
@@ -126,10 +157,14 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		if ksv == nil {
 			return errors.New("no settings: the Background declares them")
 		}
-		w := &toolkitEmbedderWorld{toolkit: fakeToolkit(dims), elsewhere: fakeToolkit(dims)}
+		toolkit, err := fakeToolkit(dims)
+		if err != nil {
+			return err
+		}
+		w := &toolkitEmbedderWorld{toolkit: toolkit, elsewhere: fakeUpstream(dims), client: newToolkitClient()}
 		tkw = w
 		if err := save(func(s *ports.Settings) {
-			s.Toolkit = ports.ToolkitSettings{URL: w.toolkit.URL}
+			s.Toolkit = ports.ToolkitSettings{URL: w.toolkit.url}
 			for i := range s.Providers {
 				if s.Providers[i].ID == "openai" {
 					s.Providers[i].BaseURL, s.Providers[i].APIKey = w.elsewhere.URL+"/v1", ""
@@ -138,9 +173,7 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		}); err != nil {
 			return err
 		}
-		ksv.deps.Probe = func(ctx context.Context, p ports.ProviderConfig, model string) (int, error) {
-			return embedder.Probe(ctx, embedder.ProbeOptions{Provider: p, Model: model})
-		}
+		ksv.deps.Probe = w.probe
 		ksv.service = wails.NewKnowledgeService(ksv.deps)
 		return nil
 	})
@@ -155,16 +188,25 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		w.toolkit.Close()
+		w.toolkit.stop()
 		return nil
+	})
+	step(sc, `^the fake Kleia toolkit has no embeddings upstream$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		return w.toolkit.withoutEmbeddings()
 	})
 	step(sc, `^the toolkit URL of the settings moves to a second fake toolkit on this computer$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		w.second = fakeToolkit(8)
-		return save(func(s *ports.Settings) { s.Toolkit.URL = w.second.URL })
+		if w.second, err = fakeToolkit(8); err != nil {
+			return err
+		}
+		return save(func(s *ports.Settings) { s.Toolkit.URL = w.second.url })
 	})
 
 	step(sc, `^the user tests the toolkit embedder, with no model and no size given$`, func(ctx context.Context) error {
@@ -186,6 +228,12 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 			return err
 		}
 		return ksv.service.SetEmbedder(wails.KnowledgeEmbedderView{Provider: ports.KleiaToolkit, Dimensions: dims})
+	})
+	step(sc, `^the user chose the toolkit embedder, with the model "([^"]+)", with (\d+) dimensions$`, func(model string, dims int) error {
+		if _, err := world(); err != nil {
+			return err
+		}
+		return ksv.service.SetEmbedder(wails.KnowledgeEmbedderView{Provider: ports.KleiaToolkit, Model: model, Dimensions: dims})
 	})
 	step(sc, `^the source "([^"]+)" holds the file "([^"]+)" reading "([^"]+)"$`, func(folder, file, text string) error {
 		if _, err := world(); err != nil {
@@ -267,30 +315,108 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		reqs := w.requests(w.toolkit)
-		if len(reqs) != n {
-			return fmt.Errorf("the toolkit received %d requests, want %d: %+v", len(reqs), n, reqs)
+		calls := w.toolkit.embedCalls()
+		if len(calls) != n {
+			return fmt.Errorf("the gateway received %d Embed calls, want %d: %+v", len(calls), n, w.toolkit.received())
 		}
-		return toolkitRequests(reqs, model)
+		if err := withoutCredential(calls); err != nil {
+			return err
+		}
+		up, err := w.upstream()
+		if err != nil {
+			return err
+		}
+		return upstreamRequests(w.requests(up), model)
 	})
-	step(sc, `^every request the toolkit received was without credential, for the model "([^"]+)"$`, func(model string) error {
+	step(sc, `^the gateway received (\d+) calls? of "([^"]+)", and no other, without credential$`, func(n int, method string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		reqs := w.requests(w.toolkit)
-		if len(reqs) == 0 {
-			return errors.New("the toolkit received no request")
+		calls := w.toolkit.received()
+		for _, c := range calls {
+			if methodName(c.method) != method {
+				return fmt.Errorf("the gateway received %s", c.method)
+			}
 		}
-		return toolkitRequests(reqs, model)
+		if len(calls) != n {
+			return fmt.Errorf("the gateway received %d calls, want %d", len(calls), n)
+		}
+		return withoutCredential(calls)
+	})
+	step(sc, `^the gateway received only "([^"]+)" calls, without credential$`, func(method string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		calls := w.toolkit.received()
+		if len(calls) == 0 {
+			return errors.New("the gateway received no call")
+		}
+		for _, c := range calls {
+			if methodName(c.method) != method {
+				return fmt.Errorf("the gateway received %s", c.method)
+			}
+		}
+		return withoutCredential(calls)
+	})
+	step(sc, `^the embeddings upstream embedded only the probe text "([^"]+)", for the model "([^"]+)"$`, func(text, model string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		up, err := w.upstream()
+		if err != nil {
+			return err
+		}
+		reqs := w.requests(up)
+		if err := upstreamRequests(reqs, model); err != nil {
+			return err
+		}
+		for _, r := range reqs {
+			if len(r.texts) != 1 || r.texts[0] != text {
+				return fmt.Errorf("the upstream embedded %q, want only %q", r.texts, text)
+			}
+		}
+		return nil
+	})
+	step(sc, `^every request the embeddings upstream received was for the model "([^"]+)"$`, func(model string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		up, err := w.upstream()
+		if err != nil {
+			return err
+		}
+		return upstreamRequests(w.requests(up), model)
+	})
+	step(sc, `^the embeddings upstream received no request$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		up, err := w.upstream()
+		if err != nil {
+			return err
+		}
+		if reqs := w.requests(up); len(reqs) != 0 {
+			return fmt.Errorf("the upstream received %+v", reqs)
+		}
+		return nil
 	})
 	step(sc, `^the toolkit received no embedding request$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		if reqs := w.requests(w.toolkit); len(reqs) != 0 {
-			return fmt.Errorf("the toolkit received %+v", reqs)
+		if calls := w.toolkit.embedCalls(); len(calls) != 0 {
+			return fmt.Errorf("the gateway received %d Embed calls", len(calls))
+		}
+		if up := w.toolkit.upstream; up != nil {
+			if reqs := w.requests(up); len(reqs) != 0 {
+				return fmt.Errorf("the upstream received %+v", reqs)
+			}
 		}
 		return nil
 	})
@@ -299,11 +425,11 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if reqs := w.requests(w.toolkit); len(reqs) != 0 {
-			return fmt.Errorf("the first toolkit received %+v", reqs)
+		if calls := w.toolkit.embedCalls(); len(calls) != 0 {
+			return fmt.Errorf("the first toolkit received %d Embed calls", len(calls))
 		}
-		if reqs := w.requests(w.second); len(reqs) == 0 {
-			return errors.New("the second toolkit received no request")
+		if calls := w.second.embedCalls(); len(calls) == 0 {
+			return errors.New("the second toolkit received no Embed call")
 		}
 		return nil
 	})
@@ -431,15 +557,4 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-}
-
-// toolkitRequests checks that every request went to /v1/embeddings for the
-// model, without an Authorization header.
-func toolkitRequests(reqs []providerRequest, model string) error {
-	for _, r := range reqs {
-		if r.auth != "" || r.model != model || r.path != "/v1/embeddings" {
-			return fmt.Errorf("request %+v, want %s on /v1/embeddings without credential", r, model)
-		}
-	}
-	return nil
 }

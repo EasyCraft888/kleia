@@ -1,0 +1,9 @@
+# Only what cmd/toolkit-gateway compiles from.
+*
+!go.mod
+!go.sum
+!cmd/toolkit-gateway
+!internal
+!pkg
+**/*_test.go
+**/testdata

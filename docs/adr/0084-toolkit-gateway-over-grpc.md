@@ -1,0 +1,225 @@
+# 0084 – Toolkit gateway over gRPC
+
+- Status: accepted
+- Date: 2026-11-28
+- Supersedes: [0065](0065-self-hosted-toolkit.md) in part (§ One base URL,
+  three standard APIs; "a Kleia protocol in front of the services" and "an
+  API key for the self-hosted toolkit" among the alternatives rejected;
+  § No credential), [0067](0067-epub-through-the-toolkit.md) in part (the
+  proxy's `/v1/convert/epub` route)
+- Cites: [0004](0004-mcp-rather-than-grpc.md)
+
+## Context
+
+[ADR 0065](0065-self-hosted-toolkit.md) made the Kleia toolkit a Docker
+Compose stack behind a Caddy reverse proxy: one base URL routing four HTTP
+APIs (OpenAI transcription and embeddings, docling-serve, pandoc-server) and
+a `GET /health`, with no credential and no protocol of Kleia's own. It
+rejected "a Kleia protocol in front of the services" (a fourth client to
+write) and "an API key" (the user's network protects a toolkit off
+loopback).
+
+The toolkit now has to run on a server of its own: a Dokploy VPS behind a
+public domain (Traefik, TLS), shared by the user's computers. That needs
+what 0065 rejected:
+
+- a credential, since a public address is not the user's network;
+- calls that stay well under a proxy's read timeout (Traefik: 60 s), while
+  a document conversion or a one-hour transcription takes minutes;
+- one entry point for the semantic index too (Qdrant, ADR 0083), so that a
+  computer's index lives with the toolkit, not beside it;
+- a contract Kleia controls, versioned, so that a desktop and a gateway of
+  different versions tell each other so.
+
+[ADR 0004](0004-mcp-rather-than-grpc.md) chose MCP over gRPC for plugins:
+plugins expose tools to a model, an ecosystem gRPC does not have. The
+toolkit is the opposite case: a fixed set of typed services between two
+programs Kleia ships both ends of, with large binary payloads, streams and
+deadlines. gRPC fits it; 0004 stands for plugins.
+
+Nothing runs in production: no coexistence with Caddy, no configuration
+migration.
+
+## Decision
+
+### A standalone gateway, gRPC end to end
+
+A new Go binary, **`cmd/toolkit-gateway`** (grpc-go), replaces Caddy and is
+the only way into the toolkit: embeddings, document conversion,
+transcription and the Qdrant index. **Choosing `kleia_toolkit` always means
+gRPC**, loopback included: the desktop has no HTTP path to the toolkit any
+more. `cmd/toolkit-gateway` is a second composition root beside
+`cmd/assistant`.
+
+The gateway reaches its upstreams with Kleia's existing adapters
+(the embedder of E38-10 on llama-server, docling, pandoc, the remote
+transcriber on speaches, the Qdrant adapter of ADR 0083 over Qdrant's gRPC
+API). It reads every upstream address and secret from its environment,
+never from a request:
+
+- `KLEIA_TOOLKIT_LISTEN` (default `:8765`);
+- `KLEIA_TOOLKIT_API_KEY`;
+- `KLEIA_TOOLKIT_<UPSTREAM>_URL`, plus `_API_KEY` or `_COLLECTION` where an
+  upstream needs one (`KLEIA_TOOLKIT_EMBEDDINGS_URL`,
+  `KLEIA_TOOLKIT_DOCLING_URL`, `KLEIA_TOOLKIT_PANDOC_URL`,
+  `KLEIA_TOOLKIT_SPEACHES_URL`, `KLEIA_TOOLKIT_QDRANT_URL`,
+  `KLEIA_TOOLKIT_REDIS_URL`), and `KLEIA_TOOLKIT_EMBEDDING_MODEL`.
+
+An upstream with no URL is a capability the gateway does not serve
+(`settings.provider_unsupported` {id: `kleia_toolkit`, capability}).
+The direct connections that are not the toolkit (the docling module with
+its own URL, the `qdrant` store kind, OpenAI-compatible providers) keep
+their own adapters.
+
+### A hexagonal core
+
+`internal/gateway` is the gateway's core, added to depguard's core list:
+it imports only the standard library, `internal/ports` and
+`internal/errcode`, never an adapter, gRPC, Redis or the generated wire
+types. The desktop's core and `internal/gateway` never import each other;
+both depend on `internal/ports`. Its own ports are added as tickets need
+them (`Identities` first; jobs, uploads and the index later). Its
+upstreams are typed with `internal/ports` interfaces in
+`gateway.Upstreams`, nil when not configured.
+
+The inbound adapter `internal/adapters/toolkitgrpc/server` only translates
+proto to the core; `internal/adapters/toolkitgrpc/wire` holds the proto ↔
+ports conversions and the error mapping both sides share;
+`internal/adapters/toolkitgrpc` is the desktop's client.
+
+### Contract and versioning
+
+The contract is the protobuf package **`kleia.toolkit.v1`** under
+`proto/kleia/toolkit/v1/`, **one file per service** (`toolkit.proto`,
+`embeddings.proto`, then `uploads`, `jobs`, `documents`, `transcription`,
+`index`), generated into `pkg/toolkitpb` (committed). Codegen uses `buf`
+with `protoc-gen-go` and `protoc-gen-go-grpc`, pinned as `go tool`
+directives in `go.mod`; `task proto` regenerates.
+
+- `task lint` runs `buf lint`, fails when `task proto` would change the
+  generated code, and runs `buf breaking` against `origin/main`:
+  `kleia.toolkit.v1` only grows; a break is a `v2`.
+- `Toolkit.Info` (no key) returns the gateway's version, its
+  **API revision** and the capabilities its environment configures. The
+  revision is 1 until a release and grows with each released addition; a
+  client requires a minimum, and an older gateway is
+  `settings.toolkit_outdated` (E45-6).
+- `grpc.health.v1` is the standard health service, `SERVING` once the
+  server is up.
+
+### Identity and keys
+
+Single user, with a multi-user-ready contract: the auth interceptor resolves
+a stable **identity**, `default`, for the environment's key and for no key.
+An identity is **never derived from the key's value**, so a later key store
+names identities without changing the contract.
+
+- One key, `KLEIA_TOOLKIT_API_KEY`, presented in the gRPC metadata
+  `authorization: Bearer <key>` and compared in constant time. Without it, every caller is
+  `default`.
+- The gateway **refuses to start with a key shorter than 32 characters**.
+- `grpc.health.v1`, `Toolkit.Info` and server reflection (which describes
+  the public contract, for `grpcurl`) need no key; every other call does.
+- On the desktop the key is bound to the toolkit's address and **never
+  sent over `http://` except to loopback** (`settings.insecure_transport`).
+
+### Errors
+
+A coded error (`internal/errcode`) leaves the gateway as a gRPC status
+carrying an `ErrorInfo`: domain `kleia.toolkit`, reason the error code,
+metadata its params plus, for a port sentinel, its name from a **fixed
+registry** (`embedding.unauthorized`, `embedding.rate_limited`,
+`embedding.unavailable`, `embedding.mismatch`, then
+`knowledge_store.unreachable`…; a name is never reused). The client
+rebuilds the same coded error wrapping the same sentinel, so `errors.Is`
+callers and the interface's codes are unchanged. The status message names
+the code and the sentinel only, never an upstream's text.
+
+| Error | gRPC code |
+| --- | --- |
+| the gateway's key refused (`gateway.ErrUnauthenticated`) | `Unauthenticated` |
+| an upstream refused the gateway's own credential | `PermissionDenied` |
+| rate limited | `ResourceExhausted` |
+| upstream unavailable | `Unavailable` |
+| an answer that does not fit (mismatch) | `Internal` |
+| capability not configured (`gateway.ErrNotConfigured`) | `Unimplemented` + `settings.provider_unsupported` |
+| a request the gateway refuses (a model it does not serve) | `InvalidArgument` |
+| cancelled / past its deadline | `Canceled` / `DeadlineExceeded` |
+
+On the client, a transport failure with no `ErrorInfo` is the capability's
+unavailable sentinel, an unknown service (`Unimplemented` with no
+`ErrorInfo`) is `settings.provider_unsupported`, and `Unauthenticated` is
+`settings.provider_unauthorized` {id: `kleia_toolkit`} (E45-2).
+
+### Embeddings
+
+Synchronous. The gateway serves **one model**
+(`KLEIA_TOOLKIT_EMBEDDING_MODEL`, default `ports.ToolkitEmbeddingModel`);
+`Embed` carries the model the client expects and refuses another, so the
+index label `kleia_toolkit/<model>` never lies about which model made the
+vectors. `Embeddings.Model` reports the model and its dimensions, measured
+once by the gateway on a fixed probe text, never user content: the
+embedder's "Test" sends no text of the user's.
+
+### Transport
+
+The gateway serves plaintext h2c on `:8765`; TLS ends in front of it
+(Traefik, `scheme=h2c`). It sends at most 64 MiB per message. The desktop
+dials TLS with the system's roots for `https://`, none for `http://`; the
+default stays `http://127.0.0.1:8765`. One connection per (address, key).
+
+### Long operations: jobs and uploads
+
+Document conversion and transcription are **jobs persisted in Redis**
+(mandatory, behind the core's ports), fed by **chunked, resumable
+uploads**: every call stays well under Traefik's 60 s read timeout, so its
+configuration is never touched. Audio goes to the gateway as **FLAC** when
+the desktop decodes it. Details: E45-3 and E45-4.
+
+### Index
+
+The Qdrant index is reached through Kleia's own index API
+(`ports.KnowledgeIndex`), never Qdrant's API passed through. **One index
+per computer**: each installation sends its id and the gateway derives the
+collection from identity and installation; no message lets a client name a
+collection. Details: E45-5.
+
+### Data minimisation
+
+Uploads are deleted once read, results on acknowledgement (15 min TTL at
+most), and the logs carry the method, the code, the duration and the
+identity, never a text, a file name, a key or a payload. No encryption at
+rest in v1.
+
+### Deployment
+
+`compose.yaml` builds the gateway from
+`build/docker/Dockerfile.toolkit-gateway` (static, CGO-free, distroless)
+and publishes it on `127.0.0.1:8765`; the services behind it are reached on
+the compose network only. The server deployment (a Dokploy override,
+Traefik labels) is E45-7.
+
+## Consequences
+
+- Caddy and `toolkit/Caddyfile` are gone; `GET /health` is
+  `grpc.health.v1`. Until E45-3 and E45-4, the gateway serves the
+  embeddings only: the toolkit's transcription and document conversion are
+  unreachable from the desktop.
+- A second binary and a second composition root to build and ship.
+- `buf`, `protoc-gen-go` and `protoc-gen-go-grpc` join `go.mod` as tools;
+  the CI lint job fetches `main` for `buf breaking`.
+- The toolkit becomes deployable off the user's computer with a key, and
+  its contract is versioned.
+- The fake toolkit of the scenarios is the real gateway on an in-memory
+  gRPC listener over the existing fakes of its upstreams.
+
+## Alternatives rejected
+
+- **Keep Caddy and add a key in front of it**: no versioned contract, and
+  long conversions still exceed a proxy's read timeout.
+- **Connect / HTTP+JSON instead of gRPC**: the streams and binary payloads
+  of jobs and uploads are what gRPC is made for, and Qdrant is already
+  reached over gRPC (ADR 0083).
+- **Pass Qdrant's API through the gateway**: a client could name any
+  collection; Kleia's own index API keeps one index per computer.
+- **Coexistence with the HTTP toolkit**: nothing is in production.

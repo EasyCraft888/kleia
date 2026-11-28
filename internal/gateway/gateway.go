@@ -1,0 +1,136 @@
+// Package gateway is the core of the Kleia toolkit gateway (ADR 0084,
+// cmd/toolkit-gateway): who is calling, which upstream serves a capability,
+// and the rules the gateway applies before calling it. It imports only the
+// standard library, internal/ports and internal/errcode (depguard): the
+// gRPC server (internal/adapters/toolkitgrpc/server) translates for it,
+// and the composition root hands it its upstreams as ports.
+package gateway
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// APIRevision is the revision of kleia.toolkit.v1 this gateway serves
+// (Toolkit.Info). It stays 1 until a release, then grows with each
+// release that adds to the API; a client requires a minimum (E45-6).
+const APIRevision uint32 = 1
+
+// ErrNotConfigured means the environment configures no upstream for the
+// capability. It travels as settings.provider_unsupported
+// {id: kleia_toolkit, capability}.
+var ErrNotConfigured = errors.New("gateway: capability not configured")
+
+// probeText is what the gateway embeds to measure its model's dimensions:
+// a fixed word, never user content.
+const probeText = "kleia"
+
+// Upstreams are the services behind the gateway, one per capability. A
+// nil upstream is a capability the environment does not configure.
+type Upstreams struct {
+	// Embedder serves the embedding capability (llama-server).
+	Embedder ports.Embedder
+	// EmbeddingModel is the one model Embedder serves; empty is
+	// ports.ToolkitEmbeddingModel.
+	EmbeddingModel string
+}
+
+// Info describes the gateway (Toolkit.Info).
+type Info struct {
+	Version     string
+	APIRevision uint32
+	// Capabilities are the configured upstreams only, in a fixed order.
+	Capabilities []ports.Capability
+}
+
+// Deps are what New needs.
+type Deps struct {
+	Upstreams Upstreams
+	// Version is the gateway's build version.
+	Version string
+}
+
+// Gateway applies the toolkit's rules over its upstreams. It is safe for
+// concurrent use.
+type Gateway struct {
+	up      Upstreams
+	version string
+
+	mu   sync.Mutex
+	dims int // the embedding model's dimensions, measured once
+}
+
+// New returns the gateway over d's upstreams.
+func New(d Deps) *Gateway {
+	if d.Upstreams.EmbeddingModel == "" {
+		d.Upstreams.EmbeddingModel = ports.ToolkitEmbeddingModel
+	}
+	return &Gateway{up: d.Upstreams, version: d.Version}
+}
+
+// Info returns the gateway's version, API revision and capabilities.
+func (g *Gateway) Info() Info {
+	caps := []ports.Capability{}
+	if g.up.Embedder != nil {
+		caps = append(caps, ports.CapabilityEmbedding)
+	}
+	return Info{Version: g.version, APIRevision: APIRevision, Capabilities: caps}
+}
+
+// Embed returns one vector per text with the served model. model is the
+// model the client expects: empty or the served one, otherwise
+// settings.provider_unsupported and nothing is embedded.
+func (g *Gateway) Embed(ctx context.Context, model string, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
+	if g.up.Embedder == nil {
+		return nil, notConfigured(ports.CapabilityEmbedding)
+	}
+	if model != "" && model != g.up.EmbeddingModel {
+		return nil, fmt.Errorf("gateway: model not served: %w", unsupported(ports.CapabilityEmbedding))
+	}
+	if len(texts) == 0 {
+		return nil, nil
+	}
+	vectors, err := g.up.Embedder.Embed(ctx, purpose, texts)
+	if err != nil {
+		return nil, fmt.Errorf("gateway: embed: %w", err)
+	}
+	return vectors, nil
+}
+
+// EmbeddingModel names the served model and the size of its vectors. The
+// size is measured on first use by embedding probeText, then cached; a
+// failed measure is retried at the next call.
+func (g *Gateway) EmbeddingModel(ctx context.Context) (ports.EmbeddingModel, error) {
+	if g.up.Embedder == nil {
+		return ports.EmbeddingModel{}, notConfigured(ports.CapabilityEmbedding)
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.dims == 0 {
+		v, err := g.up.Embedder.Embed(ctx, ports.EmbedDocument, []string{probeText})
+		if err != nil {
+			return ports.EmbeddingModel{}, fmt.Errorf("gateway: measure the model: %w", err)
+		}
+		if len(v) != 1 || len(v[0]) == 0 {
+			return ports.EmbeddingModel{}, fmt.Errorf("gateway: measure the model: no vector: %w", ports.ErrEmbeddingMismatch)
+		}
+		g.dims = len(v[0])
+	}
+	return ports.EmbeddingModel{ID: g.up.EmbeddingModel, Dimensions: g.dims}, nil
+}
+
+// unsupported is settings.provider_unsupported for the toolkit and c.
+func unsupported(c ports.Capability) *errcode.Error {
+	return errcode.New(errcode.SettingsProviderUnsupported, "id", ports.KleiaToolkit, "capability", string(c))
+}
+
+// notConfigured is ErrNotConfigured, coded settings.provider_unsupported.
+func notConfigured(c ports.Capability) error {
+	return fmt.Errorf("gateway: %s: %w", c, errcode.Wrap(errcode.SettingsProviderUnsupported, ErrNotConfigured,
+		"id", ports.KleiaToolkit, "capability", string(c)))
+}

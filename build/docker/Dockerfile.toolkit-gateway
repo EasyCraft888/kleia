@@ -1,0 +1,25 @@
+# The Kleia toolkit gateway (cmd/toolkit-gateway, ADR 0084): a static,
+# CGO-free binary on distroless/static, built by compose.yaml (service
+# gateway). The build context is the repository; the allow-list of
+# Dockerfile.toolkit-gateway.dockerignore sends only the Go sources.
+#
+#   docker build -f build/docker/Dockerfile.toolkit-gateway --build-arg VERSION=1.0.0 .
+
+ARG GO_IMAGE=golang:1.26-alpine
+ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot
+
+FROM ${GO_IMAGE} AS builder
+ARG VERSION=dev
+WORKDIR /src
+COPY . .
+# go build fetches only the modules the gateway imports (not the
+# desktop's), kept in a cache between builds.
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+    -o /out/toolkit-gateway ./cmd/toolkit-gateway
+
+FROM ${RUNTIME_IMAGE}
+COPY --from=builder /out/toolkit-gateway /toolkit-gateway
+EXPOSE 8765
+USER nonroot:nonroot
+ENTRYPOINT ["/toolkit-gateway"]
