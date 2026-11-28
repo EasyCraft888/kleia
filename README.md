@@ -33,9 +33,13 @@ task check    # lint + tests + build, like CI
 
 `.github/workflows/ci.yml` runs on Linux, macOS and Windows for each pull
 request: lint, unit and frontend tests and build in one job, the Gherkin
-scenarios in another, then the Go coverage minimum over both. The `ci-ok`
-status aggregates every job: `.github/setup-branch-protection.sh <owner/repo>` makes it
-required on `main`, so that a failing PR cannot be merged.
+scenarios in another, then the Go coverage minimum over both, plus
+`govulncheck`. A job runs only when the change touches its paths: a
+docs-only change builds the docs and nothing else (`docs/user/` excepted,
+it is embedded in the binary). The `ci-ok` status aggregates every job, a
+skipped one counting as passed: `.github/setup-branch-protection.sh <owner/repo>` makes it
+required on `main`, so that a failing PR cannot be merged. Dependabot opens
+security updates only (`.github/dependabot.yml`).
 
 ## Layout
 

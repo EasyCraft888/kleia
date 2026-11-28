@@ -26,6 +26,7 @@ task lint                  # golangci-lint (+ hex boundaries) + typecheck + ESLi
 task fmt                   # format Go
 task dev                   # run the app with hot reload
 task docs:build            # docs site; fails on a dead link
+task vulncheck             # govulncheck (needs the network)
 pnpm --dir frontend test   # frontend tests only
 ```
 
@@ -112,6 +113,22 @@ GitHub Project "Kleia – Backlog V0" (EasyCraft888 #2), repo
   existing item up instead;
 - adding an option to the Épic field must resend every existing option id,
   or all values are wiped.
+
+## Known gotchas
+
+- **Look for an existing helper before writing one**: `frontend/src/shared/`
+  and the `internal/` packages already cover most needs, and a duplicated
+  helper is the most common defect in AI-written code.
+- `frontend/src/bindings` is generated and gitignored: after changing a
+  Wails-bound Go signature, regenerate (`task common:generate:bindings`, or
+  any `task lint`/`task test`) before trusting the typecheck.
+- Go code embeds `frontend/dist`: on a fresh clone a bare `go build`/`go
+  test` fails until it exists (`task` creates it).
+- A new `internal/errcode` code needs `errors.<code>` in `en.json` and
+  `fr.json` (`TestCatalogueIsTranslated`); every UI key needs both locales
+  (`frontend/src/shared/i18n/i18n.test.ts`).
+- `docs/user/` is embedded in the binary (`userguide.go`): a change there runs
+  the full CI, not just the docs build.
 
 ## Never without asking
 

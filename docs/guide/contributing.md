@@ -87,7 +87,10 @@ task check
 ```
 
 CI (`.github/workflows/ci.yml`) runs lint, tests and build on Linux, macOS
-and Windows, then builds this site. The `ci-ok` status aggregates all of it
+and Windows, `govulncheck` (`task vulncheck`), then builds this site. Each
+job runs only when the change touches its paths: a docs-only change skips
+the code jobs, except under `docs/user/`, which is embedded in the binary.
+The `ci-ok` status aggregates all of it, a skipped job counting as passed,
 and can be made required on `main` with
 `.github/setup-branch-protection.sh <owner/repo>`.
 

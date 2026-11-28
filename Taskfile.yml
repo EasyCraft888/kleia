@@ -23,6 +23,7 @@ vars:
   OAUTH_LDFLAGS: '{{if .GOOGLE_CLIENT_ID}}-X main.googleClientID={{.GOOGLE_CLIENT_ID}} -X main.googleClientSecret={{.GOOGLE_CLIENT_SECRET}}{{end}}{{if .KLEIA_GITHUB_CLIENT_ID}} -X main.githubClientID={{.KLEIA_GITHUB_CLIENT_ID}} -X main.githubClientSecret={{.KLEIA_GITHUB_CLIENT_SECRET}}{{end}}'
   # Minimum Go statement coverage (unit + acceptance). Raise it as coverage grows; never lower it without asking.
   GO_COVERAGE_MIN: 85
+  GOVULNCHECK_VERSION: v1.10.0
 
 includes:
   common: ./build/Taskfile.yml
@@ -102,6 +103,12 @@ tasks:
     deps: [frontend:dist]
     cmds:
       - golangci-lint run ./...
+
+  vulncheck:
+    desc: Reports known vulnerabilities in the code paths Kleia calls (Go vulnerability database; needs the network)
+    deps: [frontend:dist]
+    cmds:
+      - go run golang.org/x/vuln/cmd/govulncheck@{{.GOVULNCHECK_VERSION}} ./...
 
   fmt:
     desc: Formats the Go code

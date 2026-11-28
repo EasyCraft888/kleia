@@ -31,15 +31,15 @@ linters:
             - "**/internal/domain/**"
           deny:
             - pkg: github.com/easycraft/kleia/internal/adapters
-              desc: "the domain imports only the ports, never the adapters"
+              desc: "the domain imports only the ports, never the adapters: depend on a port and let cmd/assistant inject the adapter (ADR 0001)"
             - pkg: github.com/easycraft/kleia/internal/modules
-              desc: "the domain imports only the ports, never the modules"
+              desc: "the domain imports only the ports, never the modules: a module depends on the domain, not the reverse (ADR 0001)"
             - pkg: github.com/easycraft/kleia/internal/plugins
-              desc: "the domain imports only the ports, never the plugins"
+              desc: "the domain imports only the ports, never the plugins: plugins are reached through the registry (ADR 0001, ADR 0003)"
             - pkg: github.com/wailsapp/wails
-              desc: "the domain does not depend on the UI"
+              desc: "the domain does not depend on the UI: the Wails adapter translates domain values for the interface (ADR 0001, ADR 0002)"
             - pkg: github.com/tetratelabs/wazero
-              desc: "the WebAssembly runtime is an adapter's (wasmhost), never the domain's"
+              desc: "the WebAssembly runtime is an adapter's (wasmhost), never the domain's (ADR 0003)"
         # The ports and the security core know no implementation.
         core:
           list-mode: lax
@@ -52,15 +52,15 @@ linters:
             - "**/internal/errcode/**"
           deny:
             - pkg: github.com/easycraft/kleia/internal/adapters
-              desc: "no adapter import in the ports and the security core"
+              desc: "no adapter import in the ports and the security core: they define contracts, adapters implement them (ADR 0001, ADR 0005)"
             - pkg: github.com/easycraft/kleia/internal/modules
-              desc: "no module import in the ports and the security core"
+              desc: "no module import in the ports and the security core: modules register their tools, the core never names them (ADR 0005)"
             - pkg: github.com/easycraft/kleia/internal/plugins
-              desc: "no plugin import in the ports and the security core"
+              desc: "no plugin import in the ports and the security core: plugins go through the same policy as any tool (ADR 0005)"
             - pkg: github.com/wailsapp/wails
-              desc: "no dependency on the UI"
+              desc: "no dependency on the UI in the ports and the security core: approvals reach the interface through a port (ADR 0001, ADR 0005)"
             - pkg: github.com/tetratelabs/wazero
-              desc: "the WebAssembly runtime is an adapter's, never the core's"
+              desc: "the WebAssembly runtime is an adapter's, never the core's (ADR 0003)"
         # Only the composition root wires the adapters.
         modules:
           list-mode: lax
@@ -69,7 +69,7 @@ linters:
             - "**/internal/plugins/**"
           deny:
             - pkg: github.com/easycraft/kleia/internal/adapters
-              desc: "only cmd/assistant wires the adapters"
+              desc: "only cmd/assistant wires the adapters: a module receives them as ports at composition time (ADR 0001)"
     revive:
       rules:
         - name: exported

@@ -17,8 +17,41 @@ env:
   GOLANGCI_LINT_VERSION: v2.15
 
 jobs:
+  # What the change touches, so that a docs-only change skips the code jobs
+  # and a code-only change skips the docs build. On a push to main every
+  # path is compared with the previous tip.
+  changes:
+    name: changes
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # docs/user is embedded in the binary (userguide.go): it is code too.
+      code: ${{ steps.filter.outputs.code == 'true' || steps.filter.outputs.userguide == 'true' }}
+      docs: ${{ steps.filter.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!*.md'
+              - '!.claude/**'
+            userguide:
+              - 'docs/user/**'
+            docs:
+              - '{docs/**,.github/workflows/ci.yml}'
+
   check:
     name: check (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -100,6 +133,8 @@ jobs:
   # once; the suite plays its feature files in parallel shards.
   acceptance:
     name: acceptance (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -176,8 +211,40 @@ jobs:
             echo "::endgroup::"
           done
 
+  # Known vulnerabilities in the code paths Kleia actually calls, standard
+  # library included. Separate from lint: it needs the network.
+  vulncheck:
+    name: vulncheck
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@v7
+
+      # Loading the packages runs cgo, which needs the GTK headers.
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: arduino/setup-task@v3
+        with:
+          version: 3.x
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: govulncheck
+        run: task vulncheck
+
   docs:
     name: docs
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v7
@@ -202,16 +269,21 @@ jobs:
         working-directory: docs
         run: pnpm run build
 
-  # Single status to require in the main branch protection.
+  # Single status to require in the main branch protection. A job skipped
+  # because the change does not touch its paths counts as passed; the
+  # path detection itself must succeed.
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [check, acceptance, coverage, docs]
+    needs: [changes, check, acceptance, coverage, vulncheck, docs]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: All checks passed
         run: |
-          test "${{ needs.check.result }}" = "success"
-          test "${{ needs.acceptance.result }}" = "success"
-          test "${{ needs.coverage.result }}" = "success"
-          test "${{ needs.docs.result }}" = "success"
+          ok() { test "$1" = "success" || test "$1" = "skipped"; }
+          test "${{ needs.changes.result }}" = "success"
+          ok "${{ needs.check.result }}"
+          ok "${{ needs.acceptance.result }}"
+          ok "${{ needs.coverage.result }}"
+          ok "${{ needs.vulncheck.result }}"
+          ok "${{ needs.docs.result }}"

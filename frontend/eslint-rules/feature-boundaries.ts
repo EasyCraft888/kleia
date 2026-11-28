@@ -82,11 +82,16 @@ const rule: Rule.RuleModule = {
       },
     ],
     messages: {
-      crossFeature: "Feature '{{from}}' cannot import feature '{{to}}': compose them in app/.",
-      deepImport: "Deep import into feature '{{to}}': go through its index.ts.",
-      sharedUpward: 'shared cannot import features or app.',
-      featureToApp: 'A feature cannot import app.',
-      bindingsOutsideApi: 'Wails bindings are only used in the api/ folder of a feature.',
+      crossFeature:
+        "Feature '{{from}}' cannot import feature '{{to}}': features stay independent so each can change alone. Compose them in app/, or move what both need to shared/.",
+      deepImport:
+        "Deep import into feature '{{to}}': go through its index.ts, which is the feature's public surface; its inner files may move.",
+      sharedUpward:
+        'shared cannot import features or app: it is the bottom layer every feature builds on. Move the code into the feature, or pass it in as a parameter.',
+      featureToApp:
+        'A feature cannot import app: app composes the features, not the reverse. Receive what you need as props or move it to shared/.',
+      bindingsOutsideApi:
+        "Wails bindings are only used in the api/ folder of a feature: it is the one place that knows the backend, so the rest stays testable with plain data.",
     },
   },
   create(context) {
