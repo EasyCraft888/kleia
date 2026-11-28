@@ -12,7 +12,11 @@ describe('MarkdownDocument', () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
     render(<MarkdownDocument onOpenLink={() => undefined}>{DOC}</MarkdownDocument>)
     const toc = await screen.findByRole('navigation', { name: 'On this page' })
-    expect(within(toc).getAllByRole('link').map((l) => l.textContent)).toEqual(['Garden', 'Spring', 'Summer'])
+    expect(
+      within(toc)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Garden', 'Spring', 'Summer'])
     await user.click(within(toc).getByRole('link', { name: 'Summer' }))
     expect(scroll).toHaveBeenCalled()
   })

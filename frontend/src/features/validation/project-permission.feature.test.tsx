@@ -10,7 +10,12 @@ import { ValidationDialog } from './components/ValidationDialog'
 const feature = await loadFeature('./project-permission.feature')
 
 /** A permissions.request of a project conversation, as the backend sends it (internal/command/permissions.go). */
-function request(tool: string, level: string, scopes: string, options: { aboveCeiling?: boolean; contaminated?: boolean } = {}): PendingApproval {
+function request(
+  tool: string,
+  level: string,
+  scopes: string,
+  options: { aboveCeiling?: boolean; contaminated?: boolean } = {},
+): PendingApproval {
   return {
     id: 'p1',
     conversation: 'c1',
@@ -46,7 +51,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     render(dialog([request(tool, level, scopes)]))
   }
 
-  Scenario('a request within the project\'s rules may be granted for this project', ({ Given, When, Then, And }) => {
+  Scenario("a request within the project's rules may be granted for this project", ({ Given, When, Then, And }) => {
     Given(inProject, pending)
     When('I choose {string} and click {string}', async (_ctx, scope: string, button: string) => {
       await userEvent.click(screen.getByRole('radio', { name: scope }))
@@ -62,7 +67,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
 
   Scenario('above the project\'s rules, only "this project" saves it', ({ Given, Then, And }) => {
     Given(
-      'a pending request for {string} at {string} above the project\'s rules, offered {string}',
+      "a pending request for {string} at {string} above the project's rules, offered {string}",
       (_ctx, tool: string, level: string, scopes: string) => {
         render(dialog([request(tool, level, scopes, { aboveCeiling: true })]))
       },
@@ -82,25 +87,28 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
-  Scenario('in a contaminated project conversation, "always" may be saved in the project', ({ Given, When, And, Then }) => {
-    Given(
-      'a pending request for {string} at {string} in a contaminated project conversation',
-      (_ctx, tool: string, level: string) => {
-        render(dialog([request(tool, level, 'once, conversation, project, defaults', { contaminated: true })]))
-      },
-    )
-    When('I choose {string}', async (_ctx, name: string) => {
-      await userEvent.click(screen.getByRole('radio', { name }))
-    })
-    And('I choose {string} and click {string}', async (_ctx, name: string, button: string) => {
-      await userEvent.click(screen.getByRole('radio', { name }))
-      await userEvent.click(screen.getByRole('button', { name: button }))
-    })
-    Then(
-      'the request is answered {string}, even in contaminated conversations, for {string}',
-      (_ctx, verdict: string, scope: string) => {
-        expect(answers).toEqual([{ id: 'p1', answer: { verdict, scope, evenContaminated: true } }])
-      },
-    )
-  })
+  Scenario(
+    'in a contaminated project conversation, "always" may be saved in the project',
+    ({ Given, When, And, Then }) => {
+      Given(
+        'a pending request for {string} at {string} in a contaminated project conversation',
+        (_ctx, tool: string, level: string) => {
+          render(dialog([request(tool, level, 'once, conversation, project, defaults', { contaminated: true })]))
+        },
+      )
+      When('I choose {string}', async (_ctx, name: string) => {
+        await userEvent.click(screen.getByRole('radio', { name }))
+      })
+      And('I choose {string} and click {string}', async (_ctx, name: string, button: string) => {
+        await userEvent.click(screen.getByRole('radio', { name }))
+        await userEvent.click(screen.getByRole('button', { name: button }))
+      })
+      Then(
+        'the request is answered {string}, even in contaminated conversations, for {string}',
+        (_ctx, verdict: string, scope: string) => {
+          expect(answers).toEqual([{ id: 'p1', answer: { verdict, scope, evenContaminated: true } }])
+        },
+      )
+    },
+  )
 })

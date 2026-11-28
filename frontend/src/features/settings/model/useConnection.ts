@@ -50,10 +50,7 @@ interface Pending {
  * backend, kept per form until Save, discarded on a change of the client
  * or on close. The call in progress is cancelled when the form unmounts.
  */
-export function useConnection(
-  o: ConnectionOptions,
-  apply: (config: Record<string, unknown>) => void,
-): Connection {
+export function useConnection(o: ConnectionOptions, apply: (config: Record<string, unknown>) => void): Connection {
   const { module, id, kind, fields, secrets, stored } = o
   const [pending, setPending] = useState<Pending | undefined>(undefined)
   const [connecting, setConnecting] = useState(false)

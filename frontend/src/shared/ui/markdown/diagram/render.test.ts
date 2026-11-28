@@ -8,7 +8,8 @@ const mermaid = vi.hoisted(() => ({
 }))
 vi.mock('mermaid', () => ({ default: mermaid }))
 
-const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 20"><title>Flow</title><rect width="80" height="20"/></svg>'
+const SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 20"><title>Flow</title><rect width="80" height="20"/></svg>'
 
 describe('neutralizeSource', () => {
   it('drops configuration directives, which could bring in theme CSS', () => {
@@ -51,10 +52,16 @@ describe('renderDiagram', () => {
 
   it('locks the theme and labels against the diagram source, and draws the neutralised source', async () => {
     const diagram = await renderDiagram('%%{init: {"theme": "forest"}}%%\ngraph TD; A-->B', false)
-    const config = mermaid.initialize.mock.lastCall?.[0] as { secure: string[]; securityLevel: string; htmlLabels: boolean }
+    const config = mermaid.initialize.mock.lastCall?.[0] as {
+      secure: string[]
+      securityLevel: string
+      htmlLabels: boolean
+    }
     expect(config.securityLevel).toBe('strict')
     expect(config.htmlLabels).toBe(false)
-    expect(config.secure).toEqual(expect.arrayContaining(['themeCSS', 'themeVariables', 'htmlLabels', 'dompurifyConfig']))
+    expect(config.secure).toEqual(
+      expect.arrayContaining(['themeCSS', 'themeVariables', 'htmlLabels', 'dompurifyConfig']),
+    )
     expect(mermaid.render.mock.lastCall?.[1]).toBe('\ngraph TD; A-->B')
     expect(diagram).toEqual({ svg: expect.stringContaining('<rect') as unknown, width: 80, title: 'Flow' })
   })

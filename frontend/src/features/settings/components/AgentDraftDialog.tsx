@@ -90,12 +90,7 @@ export function AgentDraftDialog({ open, onDraft, onDrafted, onClose }: AgentDra
               {t('settings.subagents.drafting')}
             </Button>
           ) : (
-            <Button
-              type="button"
-              variant="primary"
-              disabled={description.trim() === ''}
-              onClick={() => void draft()}
-            >
+            <Button type="button" variant="primary" disabled={description.trim() === ''} onClick={() => void draft()}>
               {t('settings.subagents.draft')}
             </Button>
           )}

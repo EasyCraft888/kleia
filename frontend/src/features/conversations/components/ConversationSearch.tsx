@@ -92,7 +92,9 @@ export function ConversationSearch({ onOpen }: ConversationSearchProps) {
               }}
             >
               <span className="min-w-0 flex-1 truncate">{c.title === '' ? t('conversations.untitled') : c.title}</span>
-              {c.tainted && <ShieldAlert role="img" aria-label={t('conversations.tainted')} className="size-3.5 text-primary" />}
+              {c.tainted && (
+                <ShieldAlert role="img" aria-label={t('conversations.tainted')} className="size-3.5 text-primary" />
+              )}
             </CommandItem>
           ))}
         </CommandList>

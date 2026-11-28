@@ -13,7 +13,12 @@ const tool = (name: string, module: string) => ({
 
 describe('tools by module', () => {
   it('groups them, the general tools last', () => {
-    const groups = byModule([tool('notes.add', 'notes'), tool('ask_user', ''), tool('email.send', 'email'), tool('notes.read', 'notes')])
+    const groups = byModule([
+      tool('notes.add', 'notes'),
+      tool('ask_user', ''),
+      tool('email.send', 'email'),
+      tool('notes.read', 'notes'),
+    ])
     expect(groups.map((g) => g.module)).toEqual(['email', 'notes', ''])
     expect(groups[1]?.tools.map((t) => t.tool)).toEqual(['notes.add', 'notes.read'])
   })

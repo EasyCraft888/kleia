@@ -212,7 +212,12 @@ function SkillCard({
         <Button variant="ghost" size="icon-sm" aria-label={t('skills.editOne', { name: skill.name })} onClick={onEdit}>
           <Pencil aria-hidden className="size-3.5" />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label={t('skills.deleteOne', { name: skill.name })} onClick={onDelete}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('skills.deleteOne', { name: skill.name })}
+          onClick={onDelete}
+        >
           <Trash2 aria-hidden className="size-3.5" />
         </Button>
       </CardHeader>

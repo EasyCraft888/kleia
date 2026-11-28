@@ -26,7 +26,8 @@ const backend = vi.hoisted(() => {
       l()
     })
   }
-  const notFound = () => Promise.reject(new Error('tasks.not_found', { cause: JSON.stringify({ code: 'tasks.not_found' }) }))
+  const notFound = () =>
+    Promise.reject(new Error('tasks.not_found', { cause: JSON.stringify({ code: 'tasks.not_found' }) }))
   const find = (id: string) => state.tasks.find((t) => t.id === id)
   return {
     state,
@@ -41,7 +42,9 @@ const backend = vi.hoisted(() => {
     },
     conversations: {
       List: () =>
-        Promise.resolve([{ id: 'c1', title: 'My tasks', pinned: false, tainted: false, updatedAt: '2026-11-21T09:00:00Z' }]),
+        Promise.resolve([
+          { id: 'c1', title: 'My tasks', pinned: false, tainted: false, updatedAt: '2026-11-21T09:00:00Z' },
+        ]),
       Search: () => Promise.resolve([]),
     },
     chat: {
@@ -54,7 +57,11 @@ const backend = vi.hoisted(() => {
           currency: 'EUR',
           messages: [
             { role: 'user', text: 'What is left to do?' },
-            { role: 'assistant', text: 'Here is the list.', toolCalls: state.toolCall === undefined ? [] : [state.toolCall] },
+            {
+              role: 'assistant',
+              text: 'Here is the list.',
+              toolCalls: state.toolCall === undefined ? [] : [state.toolCall],
+            },
           ],
         }),
       Send: () => Promise.resolve(),
@@ -68,7 +75,12 @@ const backend = vi.hoisted(() => {
       },
       Add: (draft: { title: string; due?: string; priority?: string }) => {
         state.calls.push(`add ${draft.title} ${draft.due ?? ''} ${draft.priority ?? ''}`)
-        const task: Task = { id: `t${String(state.next++)}`, title: draft.title, done: false, priority: draft.priority ?? 'normal' }
+        const task: Task = {
+          id: `t${String(state.next++)}`,
+          title: draft.title,
+          done: false,
+          priority: draft.priority ?? 'normal',
+        }
         if (draft.due !== undefined && draft.due !== '') {
           task.due = draft.due
         }
@@ -100,7 +112,10 @@ const backend = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice', () => backend.conversations)
+vi.mock(
+  '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice',
+  () => backend.conversations,
+)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/chatservice', () => backend.chat)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/tasksservice', () => backend.tasks)
 // The user has no project: the Tasks panel reads them for its filter.
@@ -181,7 +196,9 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     backend.state.toolCall = { id: 'c1t1', name, args: {}, status: 'success', result, data }
   }
   const listedByAssistant = (_ctx: unknown, a: string, b: string) => {
-    toolCall('tasks.list', { tasks: backend.state.tasks.filter((t) => t.id === a || t.id === b).map((t) => ({ ...t })) })
+    toolCall('tasks.list', {
+      tasks: backend.state.tasks.filter((t) => t.id === a || t.id === b).map((t) => ({ ...t })),
+    })
   }
   const openConversation = async () => {
     render(<App />)
@@ -197,27 +214,37 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
   }
 
   Background(({ Given }) => {
-    Given('my tasks are:', (_ctx, rows: { id: string; title: string; done: string; due: string; priority: string }[]) => {
-      backend.reset()
-      backend.state.tasks = rows.map((r) => ({
-        id: r.id,
-        title: r.title,
-        done: r.done === 'yes',
-        priority: r.priority,
-        ...(r.due === '' ? {} : { due: r.due }),
-      }))
-    })
+    Given(
+      'my tasks are:',
+      (_ctx, rows: { id: string; title: string; done: string; due: string; priority: string }[]) => {
+        backend.reset()
+        backend.state.tasks = rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          done: r.done === 'yes',
+          priority: r.priority,
+          ...(r.due === '' ? {} : { due: r.due }),
+        }))
+      },
+    )
   })
 
   Scenario('the tasks panel opens from the sidebar with the open tasks', ({ When, Then, And }) => {
     When('I open {string} in the sidebar', openPanel)
-    Then('the side panel {string} lists {string}, {string} and {string}', async (_ctx, name: string, ...titles: string[]) => {
-      const side = within(await panel(name))
-      await waitFor(() => {
-        const list = side.getByRole('list', { name: 'Tasks' })
-        expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('aria-label'))).toEqual(titles)
-      })
-    })
+    Then(
+      'the side panel {string} lists {string}, {string} and {string}',
+      async (_ctx, name: string, ...titles: string[]) => {
+        const side = within(await panel(name))
+        await waitFor(() => {
+          const list = side.getByRole('list', { name: 'Tasks' })
+          expect(
+            within(list)
+              .getAllByRole('listitem')
+              .map((li) => li.getAttribute('aria-label')),
+          ).toEqual(titles)
+        })
+      },
+    )
     And('{string} is not listed', noLongerListed)
   })
 

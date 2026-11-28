@@ -105,7 +105,13 @@ async function click(_ctx: unknown, name: string) {
 function addedWith(_ctx: unknown, id: string, client: string, secret: string) {
   return waitFor(() => {
     const [draft] = calls('add')[0] ?? []
-    expect(draft).toMatchObject({ id, transport: 'http', auth: 'oauth', oauthClientId: client, oauthClientSecret: secret })
+    expect(draft).toMatchObject({
+      id,
+      transport: 'http',
+      auth: 'oauth',
+      oauthClientId: client,
+      oauthClientSecret: secret,
+    })
   })
 }
 
@@ -172,11 +178,14 @@ describeFeature(feature, ({ Background, Scenario }) => {
 
   Scenario('a server waiting for a sign-in is signed in from its card', ({ When, Then, And }) => {
     When('I open the section {string}', openSection)
-    Then('the server {string} shows {string} and {string}', async (_ctx, name: string, state: string, error: string) => {
-      const c = await waitFor(() => card(name))
-      expect(within(c).getByText(state)).toBeVisible()
-      expect(within(c).getByRole('alert')).toHaveTextContent(error)
-    })
+    Then(
+      'the server {string} shows {string} and {string}',
+      async (_ctx, name: string, state: string, error: string) => {
+        const c = await waitFor(() => card(name))
+        expect(within(c).getByText(state)).toBeVisible()
+        expect(within(c).getByRole('alert')).toHaveTextContent(error)
+      },
+    )
     When('I click {string}', click)
     Then('the server {string} shows {string}', async (_ctx, name: string, text: string) => {
       expect(await within(card(name)).findByText(text)).toBeVisible()

@@ -13,13 +13,14 @@ import { Failure } from './Failure'
 export function SourcesTab({ conversationId }: { conversationId: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const load = useCallback(
-    () => Promise.all([conversationSettings(conversationId), searchScopes()]),
-    [conversationId],
-  )
+  const load = useCallback(() => Promise.all([conversationSettings(conversationId), searchScopes()]), [conversationId])
   const { data, error, setError, reload } = useLoaded(load)
   if (data === undefined) {
-    return error === undefined ? <p className="text-muted-foreground">{t('conversationPanel.loading')}</p> : <Failure error={error} />
+    return error === undefined ? (
+      <p className="text-muted-foreground">{t('conversationPanel.loading')}</p>
+    ) : (
+      <Failure error={error} />
+    )
   }
   const [settings, scopes] = data
   const fallback = scopes.find((s) => s.default)
@@ -33,7 +34,10 @@ export function SourcesTab({ conversationId }: { conversationId: string }) {
       <p className="text-[13px] text-muted-foreground">{t('conversationPanel.sources.description')}</p>
       {fromProject && <p className="text-[13px]">{t('conversationPanel.sources.fromProject')}</p>}
       {settings.scopeMissing && (
-        <p role="status" className="flex items-start gap-2 rounded-md bg-brand-100 px-3 py-2 text-[13px] text-brand-800">
+        <p
+          role="status"
+          className="flex items-start gap-2 rounded-md bg-brand-100 px-3 py-2 text-[13px] text-brand-800"
+        >
           <TriangleAlert aria-hidden className="mt-0.5 size-4 flex-none" />
           {fromProject ? t('conversationPanel.sources.fromProjectMissing') : t('conversationPanel.sources.missing')}
         </p>

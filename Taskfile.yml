@@ -99,10 +99,12 @@ tasks:
     deps: [lint:go, lint:frontend]
 
   lint:go:
-    desc: Runs golangci-lint (hexagonal boundaries included)
+    desc: Runs golangci-lint (hexagonal boundaries included) and fails when go.mod/go.sum are not tidy
     deps: [frontend:dist]
     cmds:
       - golangci-lint run ./...
+      # Prints the diff `go mod tidy` would apply; run it and commit the result.
+      - go mod tidy -diff
 
   vulncheck:
     desc: Reports known vulnerabilities in the code paths Kleia calls (Go vulnerability database; needs the network)
@@ -111,9 +113,11 @@ tasks:
       - go run golang.org/x/vuln/cmd/govulncheck@{{.GOVULNCHECK_VERSION}} ./...
 
   fmt:
-    desc: Formats the Go code
+    desc: Formats the Go code (golangci-lint) and the frontend (Prettier)
+    deps: [common:install:frontend:deps]
     cmds:
       - golangci-lint fmt ./...
+      - pnpm --dir frontend run format
 
   test:frontend:
     desc: Runs the frontend tests
@@ -124,12 +128,15 @@ tasks:
       - pnpm run test:coverage
 
   lint:frontend:
-    desc: Type-checks the frontend and runs ESLint on it (feature boundaries included)
+    desc: Type-checks the frontend, runs ESLint (feature boundaries and layout included), checks the Prettier format and finds unused files and dependencies (knip)
     deps: [common:install:frontend:deps, common:generate:bindings]
     dir: frontend
     cmds:
       - pnpm run typecheck
       - pnpm run lint
+      - pnpm run format:check
+      # Unused exports are not gated: `pnpm run knip:exports` lists them.
+      - pnpm run knip
 
   record:llm:
     desc: Records real provider responses (billed requests; needs ANTHROPIC_API_KEY and/or OPENROUTER_API_KEY)

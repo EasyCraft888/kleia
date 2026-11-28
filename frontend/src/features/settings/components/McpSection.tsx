@@ -37,7 +37,7 @@ import { McpServerIcon } from './McpServerIcon'
 const STATES = ['disabled', 'starting', 'running', 'failed', 'crashed', 'sign_in_required'] as const
 type State = (typeof STATES)[number]
 
-const stateOf = (s: string): State => (STATES as readonly string[]).includes(s) ? (s as State) : 'failed'
+const stateOf = (s: string): State => ((STATES as readonly string[]).includes(s) ? (s as State) : 'failed')
 
 /** The sign-in of an OAuth server: sign in, the browser pending, sign out. */
 function SignIn({
@@ -164,24 +164,24 @@ function ServerCard({
               <ChevronDown aria-hidden className={cn('size-3.5 transition-transform', unfolded && 'rotate-180')} />
             </CollapsibleTrigger>
             <CollapsibleContent>
-          <ul className="flex flex-col gap-1">
-            {tools.map((tool) => (
-              <li key={tool.server} className="flex flex-col gap-0.5">
-                <div className="flex items-center gap-2">
-                  <Wrench aria-hidden className="size-3.5 text-muted-foreground" />
-                  <code className="font-mono text-[12px]">{tool.name}</code>
-                  {tool.description !== undefined && (
-                    <span className="truncate text-[12px] text-muted-foreground">{tool.description}</span>
-                  )}
-                </div>
-                {tool.error != null && (
-                  <p className="pl-5 text-[12px] text-primary">
-                    <ErrorMessage error={tool.error} />
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
+              <ul className="flex flex-col gap-1">
+                {tools.map((tool) => (
+                  <li key={tool.server} className="flex flex-col gap-0.5">
+                    <div className="flex items-center gap-2">
+                      <Wrench aria-hidden className="size-3.5 text-muted-foreground" />
+                      <code className="font-mono text-[12px]">{tool.name}</code>
+                      {tool.description !== undefined && (
+                        <span className="truncate text-[12px] text-muted-foreground">{tool.description}</span>
+                      )}
+                    </div>
+                    {tool.error != null && (
+                      <p className="pl-5 text-[12px] text-primary">
+                        <ErrorMessage error={tool.error} />
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </CollapsibleContent>
           </Collapsible>
         )}

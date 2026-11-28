@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { App } from './App'
 
 describe('App', () => {
-  it("shows the help in the main area at startup", () => {
+  it('shows the help in the main area at startup', () => {
     render(<App />)
 
     const main = screen.getByRole('main')

@@ -46,40 +46,49 @@ describe('user guide', () => {
   describe.each(LOCALES)('in %s', (locale) => {
     const guide = pagesFor(locale)
 
-    it.each(guide.map((page) => [page.slug, page] as const))('%s starts with its title, without front matter', (_, page) => {
-      expect(page.content.startsWith(`# ${page.title}\n`)).toBe(true)
-    })
+    it.each(guide.map((page) => [page.slug, page] as const))(
+      '%s starts with its title, without front matter',
+      (_, page) => {
+        expect(page.content.startsWith(`# ${page.title}\n`)).toBe(true)
+      },
+    )
 
-    it.each(guide.map((page) => [page.slug, page] as const))('%s : every link leads to an existing page and section', (_, page) => {
-      for (const href of linksOf(page.content)) {
-        const link = resolveHelpLink(page.slug, href, locale)
-        expect(link.kind, `link ${href}`).not.toBe('unknown')
-        if (link.kind !== 'page') {
-          continue
+    it.each(guide.map((page) => [page.slug, page] as const))(
+      '%s : every link leads to an existing page and section',
+      (_, page) => {
+        for (const href of linksOf(page.content)) {
+          const link = resolveHelpLink(page.slug, href, locale)
+          expect(link.kind, `link ${href}`).not.toBe('unknown')
+          if (link.kind !== 'page') {
+            continue
+          }
+          const target = findPage(link.target.page, locale)
+          expect(target, `page of ${href}`).toBeDefined()
+          if (target !== undefined && link.target.section !== undefined) {
+            expect(headingIds(target.content), `section of ${href}`).toContain(link.target.section)
+          }
         }
-        const target = findPage(link.target.page, locale)
-        expect(target, `page of ${href}`).toBeDefined()
-        if (target !== undefined && link.target.section !== undefined) {
-          expect(headingIds(target.content), `section of ${href}`).toContain(link.target.section)
-        }
-      }
-    })
+      },
+    )
 
-    it.each(guide.map((page) => [page.slug, page] as const))('%s : maps every English section to a section', (_, page) => {
-      const source = findPage(page.slug, 'en')
-      const ids = headingIds(page.content)
-      const sourceIds = headingIds(source?.content ?? '')
-      if (ids.length !== sourceIds.length) {
-        // Structure differs: only the page's own anchors are addressable.
-        expect(sourceIds.filter((id) => resolveSection(page, id) !== undefined)).toEqual(
-          sourceIds.filter((id) => ids.includes(id)),
-        )
-        return
-      }
-      for (const id of sourceIds) {
-        expect(resolveSection(page, id), `section ${id}`).toBeDefined()
-      }
-    })
+    it.each(guide.map((page) => [page.slug, page] as const))(
+      '%s : maps every English section to a section',
+      (_, page) => {
+        const source = findPage(page.slug, 'en')
+        const ids = headingIds(page.content)
+        const sourceIds = headingIds(source?.content ?? '')
+        if (ids.length !== sourceIds.length) {
+          // Structure differs: only the page's own anchors are addressable.
+          expect(sourceIds.filter((id) => resolveSection(page, id) !== undefined)).toEqual(
+            sourceIds.filter((id) => ids.includes(id)),
+          )
+          return
+        }
+        for (const id of sourceIds) {
+          expect(resolveSection(page, id), `section ${id}`).toBeDefined()
+        }
+      },
+    )
   })
 
   it('computes the same heading anchors as the Markdown renderer', () => {

@@ -42,7 +42,9 @@ export function TasksPanel() {
       )
       break
     case 'loaded': {
-      const shown = tasks.tasks.filter((task) => (showDone || !task.done) && admits(shownFilter, task.project ?? '', projects))
+      const shown = tasks.tasks.filter(
+        (task) => (showDone || !task.done) && admits(shownFilter, task.project ?? '', projects),
+      )
       body =
         shown.length === 0 ? (
           <p className="px-3 py-2 text-muted-foreground">{t(showDone ? 'tasks.none' : 'tasks.noneOpen')}</p>

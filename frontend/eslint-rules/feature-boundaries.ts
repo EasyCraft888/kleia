@@ -91,7 +91,7 @@ const rule: Rule.RuleModule = {
       featureToApp:
         'A feature cannot import app: app composes the features, not the reverse. Receive what you need as props or move it to shared/.',
       bindingsOutsideApi:
-        "Wails bindings are only used in the api/ folder of a feature: it is the one place that knows the backend, so the rest stays testable with plain data.",
+        'Wails bindings are only used in the api/ folder of a feature: it is the one place that knows the backend, so the rest stays testable with plain data.',
     },
   },
   create(context) {

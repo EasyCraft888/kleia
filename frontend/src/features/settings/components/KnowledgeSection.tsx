@@ -229,7 +229,9 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
             />
           </label>
           {toolkit && (
-            <p className="ml-34 text-[12px] text-muted-foreground">{t('settings.knowledge.embedder.modelToolkitHint')}</p>
+            <p className="ml-34 text-[12px] text-muted-foreground">
+              {t('settings.knowledge.embedder.modelToolkitHint')}
+            </p>
           )}
           <label className="flex items-center gap-2">
             <span className="w-32">{t('settings.knowledge.embedder.dimensions')}</span>
@@ -284,7 +286,9 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
             <DialogDescription>{t('settings.knowledge.embedder.confirmDescription')}</DialogDescription>
           </DialogHeader>
           {remote && (
-            <p className="text-brand-800">{t('settings.knowledge.embedder.remote', { provider: name(draft.provider) })}</p>
+            <p className="text-brand-800">
+              {t('settings.knowledge.embedder.remote', { provider: name(draft.provider) })}
+            </p>
           )}
           {hasEmailSources(view) && (
             <p className={remote ? 'text-brand-800' : undefined}>

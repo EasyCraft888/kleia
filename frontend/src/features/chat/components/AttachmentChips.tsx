@@ -83,7 +83,18 @@ function useStepFocus(phase: string | undefined) {
   return item
 }
 
-function ChipFrame({ name, flagged, busy = false, icon, detail, estimate, message, onRemove, phase, focusRemove = false }: ChipFrameProps) {
+function ChipFrame({
+  name,
+  flagged,
+  busy = false,
+  icon,
+  detail,
+  estimate,
+  message,
+  onRemove,
+  phase,
+  focusRemove = false,
+}: ChipFrameProps) {
   const { t } = useTranslation()
   const item = useStepFocus(phase)
   // No label on the item: its name, size and message are read as they are.
@@ -195,7 +206,8 @@ function ReadyChip({ chip, reads, tokens, actions }: ReadyChipProps) {
   }
   const { overflow } = attachment
   // The choices hold a Remove of their own.
-  const choosing = overflow !== undefined && attachment.derived === undefined && (summary === undefined || summary.step === 'failed')
+  const choosing =
+    overflow !== undefined && attachment.derived === undefined && (summary === undefined || summary.step === 'failed')
   let message: ReactNode
   if (warning !== undefined) {
     message = (

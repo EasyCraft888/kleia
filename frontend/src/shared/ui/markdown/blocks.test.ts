@@ -4,7 +4,8 @@ import { normalizeMath, repairTail } from './repair'
 
 describe('splitBlocks', () => {
   it('splits at the top-level blocks', () => {
-    const source = '# Title\n\nA paragraph\non two lines.\n\n- one\n- two\n\n```ts\nconst a = 1\n\nconst b = 2\n```\n\n| a |\n| - |\n| 1 |'
+    const source =
+      '# Title\n\nA paragraph\non two lines.\n\n- one\n- two\n\n```ts\nconst a = 1\n\nconst b = 2\n```\n\n| a |\n| - |\n| 1 |'
     expect(splitBlocks(source)).toEqual([
       '# Title',
       'A paragraph\non two lines.',

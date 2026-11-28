@@ -12,7 +12,9 @@ export function EmptyState({ onOpenSettings }: { onOpenSettings: (() => void) | 
     <div className="flex flex-col items-center gap-2 p-6 text-center">
       <Mail aria-hidden className="size-6 text-muted-foreground" />
       <p className="font-medium">{t('email.noAccount')}</p>
-      <p className="text-[12px] text-muted-foreground">{t('email.noAccountHint', { page: t('email.configurationPage') })}</p>
+      <p className="text-[12px] text-muted-foreground">
+        {t('email.noAccountHint', { page: t('email.configurationPage') })}
+      </p>
       {onOpenSettings !== undefined && (
         <Button variant="link" onClick={onOpenSettings}>
           {t('email.openSettings')}

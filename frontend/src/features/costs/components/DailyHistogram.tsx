@@ -45,7 +45,11 @@ export function DailyHistogram({ days, today, money }: DailyHistogramProps) {
   }
   return (
     <figure aria-label={t('costs.daily')} className="m-0">
-      <ChartContainer config={config} className="aspect-auto h-28 w-full" initialDimension={{ width: 320, height: 112 }}>
+      <ChartContainer
+        config={config}
+        className="aspect-auto h-28 w-full"
+        initialDimension={{ width: 320, height: 112 }}
+      >
         <BarChart data={data} accessibilityLayer={false} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
           <XAxis dataKey="day" hide />
           <Bar dataKey="cost" minPointSize={2} isAnimationActive={false} shape={shape} />

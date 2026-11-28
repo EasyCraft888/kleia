@@ -45,8 +45,24 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     backend.state.asked = []
     saves = []
     providers = [
-      { id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: true, keyRequired: true, keyMasked: 'sk-ant-••••7f3a' },
-      { id: 'ollama', kind: 'openai', baseUrl: 'http://localhost:11434/v1', local: true, models: [], configured: true, keyRequired: false },
+      {
+        id: 'anthropic',
+        kind: 'anthropic',
+        local: false,
+        models: [],
+        configured: true,
+        keyRequired: true,
+        keyMasked: 'sk-ant-••••7f3a',
+      },
+      {
+        id: 'ollama',
+        kind: 'openai',
+        baseUrl: 'http://localhost:11434/v1',
+        local: true,
+        models: [],
+        configured: true,
+        keyRequired: false,
+      },
     ]
   })
 

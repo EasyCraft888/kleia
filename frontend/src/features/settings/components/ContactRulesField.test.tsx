@@ -45,7 +45,9 @@ it('says "not found" only of a rule known gone, and keeps a rule whose account c
   expect(await screen.findByText('Ana Lima')).toBeVisible()
   expect(screen.getAllByText('Contact or group not found')).toHaveLength(1)
   expect(screen.getByText('Contact or group (its account can’t be read right now)')).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Remove Contact or group (its account can’t be read right now)' })).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Remove Contact or group (its account can’t be read right now)' }),
+  ).toBeVisible()
 })
 
 it('keeps the neutral text when the labels cannot be read at all', async () => {
@@ -61,7 +63,9 @@ it('keeps the neutral text when the labels cannot be read at all', async () => {
 it('looks contacts up once typing pauses, from two characters', async () => {
   vi.useFakeTimers()
   api.contactLabels.mockResolvedValue([])
-  api.lookupContacts.mockResolvedValue([{ kind: 'contact', ref: 'people.s:bob', name: 'Bruno Diaz', account: 'people', addresses: [] }])
+  api.lookupContacts.mockResolvedValue([
+    { kind: 'contact', ref: 'people.s:bob', name: 'Bruno Diaz', account: 'people', addresses: [] },
+  ])
   field()
   const box = screen.getByRole('textbox', { name: 'Contacts to include' })
   fireEvent.change(box, { target: { value: 'b' } })

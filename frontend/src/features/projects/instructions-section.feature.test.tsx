@@ -121,7 +121,11 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
       'the project model picker offers {string}, {string} and {string}',
       async (_ctx: unknown, ...names: string[]) => {
         await waitFor(async () => {
-          expect(within(await picker()).getAllByRole('option').map((o) => o.textContent)).toEqual(names)
+          expect(
+            within(await picker())
+              .getAllByRole('option')
+              .map((o) => o.textContent),
+          ).toEqual(names)
         })
       },
     )

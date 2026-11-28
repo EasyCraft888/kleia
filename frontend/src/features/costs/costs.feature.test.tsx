@@ -147,7 +147,16 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
   // day and provider totals and sends it as one flagged line without an id.
   const incognitoUsage = (_ctx: unknown, cost: number, tokens: number, used: string) => {
     const s = current()
-    s.conversations.push({ id: '', title: '', deleted: false, incognito: true, tokens, cost, unpriced: 0, models: [model(used, tokens, cost)] })
+    s.conversations.push({
+      id: '',
+      title: '',
+      deleted: false,
+      incognito: true,
+      tokens,
+      cost,
+      unpriced: 0,
+      models: [model(used, tokens, cost)],
+    })
     s.tokens += tokens
     s.cost += cost
     const provider = s.providers.find((p) => p.provider === used.split(' ')[0])
@@ -187,9 +196,12 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
         backend.state.months.set(backend.state.current, summary(backend.state.current, today))
       },
     )
-    And('the monthly budget of {number} EUR is {string} with {number} EUR spent', (_ctx, limit: number, state: string, spent: number) => {
-      current().budget = { state, limit, spent, unpriced: 0 }
-    })
+    And(
+      'the monthly budget of {number} EUR is {string} with {number} EUR spent',
+      (_ctx, limit: number, state: string, spent: number) => {
+        current().budget = { state, limit, spent, unpriced: 0 }
+      },
+    )
     And(
       'November 2026 cost {number} EUR: Anthropic {number} EUR, OpenRouter {number} EUR',
       (_ctx, total: number, anthropic: number, openrouter: number) => {
@@ -223,29 +235,26 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
     })
   })
 
-  Scenario(
-    'the current month shows its total, its providers and one row per conversation',
-    ({ When, Then, And }) => {
-      When('I open the costs in {string}', open)
-      Then('the costs show {string} with the total {string}', panelShows)
-      And('the provider {string} totals {string} and the provider {string} totals {string}', providers)
-      And('the conversation rows read, in this order:', (_ctx, table: Record<string, string>[]) => {
-        const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1).map(text)
-        expect(rows).toHaveLength(table.length)
-        rows.forEach((row, i) => {
-          const want = table[i] ?? {}
-          for (const key of ['conversation', 'model', 'others', 'tokens', 'cost']) {
-            expect(row).toContain(String(want[key]))
-          }
-          if (want['others'] === '') {
-            expect(row).not.toMatch(/\+\d/)
-          }
-        })
+  Scenario('the current month shows its total, its providers and one row per conversation', ({ When, Then, And }) => {
+    When('I open the costs in {string}', open)
+    Then('the costs show {string} with the total {string}', panelShows)
+    And('the provider {string} totals {string} and the provider {string} totals {string}', providers)
+    And('the conversation rows read, in this order:', (_ctx, table: Record<string, string>[]) => {
+      const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1).map(text)
+      expect(rows).toHaveLength(table.length)
+      rows.forEach((row, i) => {
+        const want = table[i] ?? {}
+        for (const key of ['conversation', 'model', 'others', 'tokens', 'cost']) {
+          expect(row).toContain(String(want[key]))
+        }
+        if (want['others'] === '') {
+          expect(row).not.toMatch(/\+\d/)
+        }
       })
-      And('no budget banner is shown', noBanner)
-      And('{string} is disabled', disabled)
-    },
-  )
+    })
+    And('no budget banner is shown', noBanner)
+    And('{string} is disabled', disabled)
+  })
 
   Scenario('the histogram marks the current day', ({ When, Then, And }) => {
     When('I open the costs in {string}', open)
@@ -276,9 +285,12 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
   })
 
   Scenario('a past month without usage', ({ Given, When, And, Then }) => {
-    Given('the monthly budget of {number} EUR is {string} with {number} EUR spent', (_ctx, limit: number, state: string, spent: number) => {
-      setBudget(undefined, String(limit), state, String(spent))
-    })
+    Given(
+      'the monthly budget of {number} EUR is {string} with {number} EUR spent',
+      (_ctx, limit: number, state: string, spent: number) => {
+        setBudget(undefined, String(limit), state, String(spent))
+      },
+    )
     When('I open the costs in {string}', open)
     And('I go to {string}', async (_ctx, name: string) => {
       await userEvent.click(await screen.findByRole('button', { name }))
@@ -303,17 +315,36 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
       'a conversation that no longer exists used {int} tokens of {string} for {number} EUR',
       (_ctx, tokens: number, used: string, cost: number) => {
         const s = current()
-        s.conversations.push({ id: 'gone', title: '', deleted: true, tokens, cost, unpriced: 0, models: [model(used, tokens, cost)] })
+        s.conversations.push({
+          id: 'gone',
+          title: '',
+          deleted: true,
+          tokens,
+          cost,
+          unpriced: 0,
+          models: [model(used, tokens, cost)],
+        })
         s.tokens += tokens
         s.cost += cost
       },
     )
-    And('the conversation {string} used {int} tokens of {string} at an unknown cost', (_ctx, title: string, tokens: number, used: string) => {
-      const s = current()
-      s.conversations.push({ id: 'drafts', title, deleted: false, tokens, cost: 0, unpriced: 1, models: [model(used, tokens, 0, 1)] })
-      s.tokens += tokens
-      s.unpriced += 1
-    })
+    And(
+      'the conversation {string} used {int} tokens of {string} at an unknown cost',
+      (_ctx, title: string, tokens: number, used: string) => {
+        const s = current()
+        s.conversations.push({
+          id: 'drafts',
+          title,
+          deleted: false,
+          tokens,
+          cost: 0,
+          unpriced: 1,
+          models: [model(used, tokens, 0, 1)],
+        })
+        s.tokens += tokens
+        s.unpriced += 1
+      },
+    )
     When('I open the costs in {string}', open)
     const reads = async (_ctx: unknown, name: string, a: string, b: string, c: string) => {
       const row = await screen.findByRole('row', { name: new RegExp(name) })
@@ -350,12 +381,15 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
   Scenario('the incognito line follows the locale', ({ Given, When, Then, And }) => {
     Given('incognito usage of {number} EUR used {int} tokens of {string} this month', incognitoUsage)
     When('I open the costs in {string}', open)
-    Then('the row {string} reads {string}, {string} and {string}', async (_ctx, name: string, a: string, b: string, c: string) => {
-      const row = await screen.findByRole('row', { name: new RegExp(name) })
-      for (const part of [a, b, c]) {
-        expect(text(row)).toContain(part)
-      }
-    })
+    Then(
+      'the row {string} reads {string}, {string} and {string}',
+      async (_ctx, name: string, a: string, b: string, c: string) => {
+        const row = await screen.findByRole('row', { name: new RegExp(name) })
+        for (const part of [a, b, c]) {
+          expect(text(row)).toContain(part)
+        }
+      },
+    )
     And('the {string} row shows no title, is not a link and is not marked as deleted', plainLine)
   })
 })

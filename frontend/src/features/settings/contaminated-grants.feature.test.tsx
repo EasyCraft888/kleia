@@ -43,11 +43,14 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   Scenario('the dedicated permissions are listed apart from the rules', ({ Given, When, Then }) => {
     Given('the settings trust {string} even when contaminated, only within {string}', trusting)
     When('I open Settings › Permissions', open)
-    Then('the section {string} lists {string} only within {string}', (_ctx, name: string, tool: string, bound: string) => {
-      const region = screen.getByRole('region', { name })
-      expect(region).toHaveTextContent(tool)
-      expect(region).toHaveTextContent(`Only within: ${bound}`)
-    })
+    Then(
+      'the section {string} lists {string} only within {string}',
+      (_ctx, name: string, tool: string, bound: string) => {
+        const region = screen.getByRole('region', { name })
+        expect(region).toHaveTextContent(tool)
+        expect(region).toHaveTextContent(`Only within: ${bound}`)
+      },
+    )
   })
 
   Scenario('add a dedicated permission by picking a tool', ({ Given, When, And, Then }) => {

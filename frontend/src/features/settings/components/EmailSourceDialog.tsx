@@ -103,7 +103,9 @@ function AccountPicker({
         const reason = `${id}-${a.id}`
         return (
           <div key={a.id} className="flex flex-col">
-            <label className={a.indexable ? 'flex items-center gap-2' : 'flex items-center gap-2 text-muted-foreground'}>
+            <label
+              className={a.indexable ? 'flex items-center gap-2' : 'flex items-center gap-2 text-muted-foreground'}
+            >
               <input
                 type="radio"
                 name={`${id}-account`}
@@ -201,7 +203,9 @@ function SendersField({
       />
       {problem !== undefined && (
         <p id={`${id}-error`} className="text-[12px] text-primary">
-          <ErrorMessage error={{ code: 'knowledge.invalid_rule_value', params: { dimension: 'sender', value: problem } }} />
+          <ErrorMessage
+            error={{ code: 'knowledge.invalid_rule_value', params: { dimension: 'sender', value: problem } }}
+          />
         </p>
       )}
     </div>
@@ -283,7 +287,9 @@ function SinceField({
 export function EmailSourceDialog({ scope, editing, destinations, onClose, onSaved }: EmailSourceDialogProps) {
   const { t } = useTranslation()
   const [accounts, setAccounts] = useState<KnowledgeEmailAccountView[]>([])
-  const [draft, setDraft] = useState<EmailDraft>(() => (editing === undefined ? newDraft(new Date()) : draftOf(editing)))
+  const [draft, setDraft] = useState<EmailDraft>(() =>
+    editing === undefined ? newDraft(new Date()) : draftOf(editing),
+  )
   const [checked, setChecked] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [failure, setFailure] = useState<unknown>(undefined)
@@ -310,8 +316,7 @@ export function EmailSourceDialog({ scope, editing, destinations, onClose, onSav
   const showPeople = people || draft.people.include.length + draft.people.exclude.length > 0
 
   const invalid = checked ? invalidSenders(draft) : []
-  const invalidIn = (field: 'include' | 'exclude') =>
-    invalid.filter((s) => senders(draft[field]).includes(s))
+  const invalidIn = (field: 'include' | 'exclude') => invalid.filter((s) => senders(draft[field]).includes(s))
 
   const save = async () => {
     if (inFlight.current) {

@@ -33,7 +33,10 @@ function Entry({ entry, onOpenConversation }: { entry: WebSearchEntry; onOpenCon
         ) : (
           <CollapsibleTrigger className="flex w-full cursor-pointer items-start gap-2 rounded-md text-left hover:bg-accent">
             {query}
-            <ChevronDown aria-hidden className={cn('mt-0.5 size-3.5 flex-none transition-transform', open && 'rotate-180')} />
+            <ChevronDown
+              aria-hidden
+              className={cn('mt-0.5 size-3.5 flex-none transition-transform', open && 'rotate-180')}
+            />
           </CollapsibleTrigger>
         )}
         <div className="flex flex-wrap items-center gap-x-2 text-[12px] text-muted-foreground">
@@ -84,7 +87,9 @@ export function WebSearchHistory({ onOpenConversation, onOpenSettings }: WebSear
     <div className="flex flex-col gap-3 p-3">
       {!history.enabled && (
         <div className="flex flex-col items-start gap-2 rounded-md border px-3 py-2">
-          <p className="m-0 text-muted-foreground">{t('webSearch.history.off', { path: t('webSearch.history.path') })}</p>
+          <p className="m-0 text-muted-foreground">
+            {t('webSearch.history.off', { path: t('webSearch.history.path') })}
+          </p>
           <Button size="sm" onClick={onOpenSettings}>
             {t('webSearch.history.openSettings')}
           </Button>
@@ -94,10 +99,17 @@ export function WebSearchHistory({ onOpenConversation, onOpenSettings }: WebSear
         <p className="m-0 text-muted-foreground">{t('webSearch.history.empty')}</p>
       )}
       {history.entries.length > 0 && (
-        <ul aria-label={t('webSearch.history.list')} className="m-0 flex list-none flex-col divide-y rounded-md border p-0">
+        <ul
+          aria-label={t('webSearch.history.list')}
+          className="m-0 flex list-none flex-col divide-y rounded-md border p-0"
+        >
           {history.entries.map((e, i) => (
             // Call ids repeat within a conversation; the list is fixed once loaded.
-            <Entry key={`${String(i)}/${e.conversationId}/${e.callId}`} entry={e} onOpenConversation={onOpenConversation} />
+            <Entry
+              key={`${String(i)}/${e.conversationId}/${e.callId}`}
+              entry={e}
+              onOpenConversation={onOpenConversation}
+            />
           ))}
         </ul>
       )}

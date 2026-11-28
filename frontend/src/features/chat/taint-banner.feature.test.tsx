@@ -17,7 +17,15 @@ const backend = vi.hoisted(() => {
       })
     },
     service: {
-      Open: () => Promise.resolve({ id: 'c1', title: 'x', tainted: state.tainted, running: false, messages: [], currency: 'EUR' }),
+      Open: () =>
+        Promise.resolve({
+          id: 'c1',
+          title: 'x',
+          tainted: state.tainted,
+          running: false,
+          messages: [],
+          currency: 'EUR',
+        }),
       Send: () => Promise.resolve(),
       Cancel: () => Promise.resolve(true),
     },
@@ -50,7 +58,6 @@ const view = (
     }}
   />
 )
-
 
 describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   BeforeEachScenario(() => {

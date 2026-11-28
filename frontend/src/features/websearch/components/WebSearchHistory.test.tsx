@@ -26,7 +26,9 @@ describe('WebSearchHistory', () => {
   it('shows an entry whose data is not a list of results without an expand control', async () => {
     backend.History.mockResolvedValue({
       enabled: true,
-      entries: [{ conversationId: 'c1', conversationTitle: 'Trip', callId: 'call-1', query: 'hotels', data: { oops: 1 } }],
+      entries: [
+        { conversationId: 'c1', conversationTitle: 'Trip', callId: 'call-1', query: 'hotels', data: { oops: 1 } },
+      ],
     })
     renderInLocale(<WebSearchHistory onOpenConversation={noop} onOpenSettings={noop} />, 'en')
     expect(await screen.findByText('hotels')).toBeVisible()

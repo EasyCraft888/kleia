@@ -58,7 +58,6 @@ describe('chat api: attachments (E17-2)', () => {
     ])
   })
 
-
   it('registers bytes as base64, against the accepted ids', async () => {
     const result = await attachBytes('', 'image/png', new Uint8Array([0x89, 0x50, 0x4e]), ['x1'])
     expect(service.AttachBytes).toHaveBeenCalledWith('', 'image/png', 'iVBO', ['x1'])

@@ -17,15 +17,50 @@ const tester = new RuleTester({
 
 tester.run('feature-boundaries', rule, {
   valid: [
-    { name: 'app composes features through their index', filename: at('app/App.tsx'), code: "import { Chat } from '../features/chat'", options },
-    { name: 'explicit index', filename: at('app/App.tsx'), code: "import { Chat } from '../features/chat/index.ts'", options },
+    {
+      name: 'app composes features through their index',
+      filename: at('app/App.tsx'),
+      code: "import { Chat } from '../features/chat'",
+      options,
+    },
+    {
+      name: 'explicit index',
+      filename: at('app/App.tsx'),
+      code: "import { Chat } from '../features/chat/index.ts'",
+      options,
+    },
     { name: '@/ alias', filename: at('app/App.tsx'), code: "import { Chat } from '@/features/chat'", options },
-    { name: 'feature to shared', filename: at('features/chat/components/Thread.tsx'), code: "import { Button } from '../../../shared/ui'", options },
-    { name: 'import inside a feature', filename: at('features/chat/components/Thread.tsx'), code: "import { useThread } from '../hooks/useThread'", options },
+    {
+      name: 'feature to shared',
+      filename: at('features/chat/components/Thread.tsx'),
+      code: "import { Button } from '../../../shared/ui'",
+      options,
+    },
+    {
+      name: 'import inside a feature',
+      filename: at('features/chat/components/Thread.tsx'),
+      code: "import { useThread } from '../hooks/useThread'",
+      options,
+    },
     { name: 'shared to shared', filename: at('shared/ui/Button.tsx'), code: "import { cx } from '../lib/cx'", options },
-    { name: 'bindings from api/', filename: at('features/chat/api/chat.ts'), code: "import { ChatService } from '../../../bindings/github.com/easycraft/kleia'", options },
-    { name: 'runtime from api/', filename: at('features/chat/api/events.ts'), code: "import { Events } from '@wailsio/runtime'", options },
-    { name: 'external package', filename: at('shared/ui/Button.tsx'), code: "import { useState } from 'react'", options },
+    {
+      name: 'bindings from api/',
+      filename: at('features/chat/api/chat.ts'),
+      code: "import { ChatService } from '../../../bindings/github.com/easycraft/kleia'",
+      options,
+    },
+    {
+      name: 'runtime from api/',
+      filename: at('features/chat/api/events.ts'),
+      code: "import { Events } from '@wailsio/runtime'",
+      options,
+    },
+    {
+      name: 'external package',
+      filename: at('shared/ui/Button.tsx'),
+      code: "import { useState } from 'react'",
+      options,
+    },
     { name: 'entry point to app', filename: at('main.tsx'), code: "import { App } from './app'", options },
   ],
   invalid: [

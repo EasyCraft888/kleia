@@ -50,7 +50,12 @@ function viewOf(approval: PendingApproval): View {
   return 'generic'
 }
 
-function Request({ approval, position, total, onAnswer }: {
+function Request({
+  approval,
+  position,
+  total,
+  onAnswer,
+}: {
   approval: PendingApproval
   position: number
   total: number
@@ -87,7 +92,9 @@ function Request({ approval, position, total, onAnswer }: {
   const isOffered = (s: Scope) =>
     dedicated && s === 'conversation' ? wheres.length > 0 : (s === 'once' && permission == null) || offered.includes(s)
   const choiceLabel = (s: Scope) =>
-    dedicated ? t(s === 'once' ? 'validation.contaminated.once' : 'validation.contaminated.always') : t(`validation.${s}`)
+    dedicated
+      ? t(s === 'once' ? 'validation.contaminated.once' : 'validation.contaminated.always')
+      : t(`validation.${s}`)
 
   const files = filesOf(args)
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
@@ -117,11 +124,15 @@ function Request({ approval, position, total, onAnswer }: {
       : undefined
   // A contact write (E28-5): the contact it applies to, as read before asking.
   const contactChange =
-    approval.view === 'contacts' ? contactChangeOf(tool, approval.details, { prepared: args, current: formArgs ?? args }) : undefined
+    approval.view === 'contacts'
+      ? contactChangeOf(tool, approval.details, { prepared: args, current: formArgs ?? args })
+      : undefined
   const editedArgs = (): unknown => {
     if (view === 'files' && kept.size > 0) {
       const remaining = files.filter((f) => selected.has(f.path))
-      return Array.isArray(args['files']) ? { ...args, files: remaining } : { ...args, paths: remaining.map((f) => f.path) }
+      return Array.isArray(args['files'])
+        ? { ...args, files: remaining }
+        : { ...args, paths: remaining.map((f) => f.path) }
     }
     if (emailArgs !== undefined) {
       return JSON.stringify(emailArgs) !== JSON.stringify(args) ? emailArgs : undefined
@@ -345,9 +356,7 @@ function Request({ approval, position, total, onAnswer }: {
           {t('validation.refuse')}
         </Button>
         <Button variant="primary" onClick={approve} disabled={blocked}>
-          {permission != null
-              ? t('validation.permission.grant')
-              : approveLabel(t, exists, tool, count)}
+          {permission != null ? t('validation.permission.grant') : approveLabel(t, exists, tool, count)}
         </Button>
       </div>
     </DialogContent>
@@ -391,4 +400,3 @@ export function ValidationDialog({ queue, onAnswer }: ValidationDialogProps) {
     </Dialog>
   )
 }
-

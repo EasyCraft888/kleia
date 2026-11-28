@@ -115,7 +115,15 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
               keyRequired: true,
               keyMasked: masked,
             },
-            { id: 'openai', kind: 'openai', baseUrl: 'https://api.openai.com/v1', local: false, models: [], configured: false, keyRequired: true },
+            {
+              id: 'openai',
+              kind: 'openai',
+              baseUrl: 'https://api.openai.com/v1',
+              local: false,
+              models: [],
+              configured: false,
+              keyRequired: true,
+            },
             { id: 'openrouter', kind: 'openai', local: false, models: [], configured: false, keyRequired: true },
             {
               id: 'lmstudio',
@@ -472,9 +480,12 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
 
   Scenario('a refused switch shows its message and goes back', ({ Given, And, When, Then }) => {
     Given("the catalog's agents in the settings:", catalogAgents)
-    And('the backend refuses to switch the agent {string} with the code {string}', (_ctx, name: string, code: string) => {
-      backend.state.refuseAgent = { name, code }
-    })
+    And(
+      'the backend refuses to switch the agent {string} with the code {string}',
+      (_ctx, name: string, code: string) => {
+        backend.state.refuseAgent = { name, code }
+      },
+    )
     When('I open the section {string}', openSection)
     And('I turn on {string}', async (_ctx, name: string) => {
       await userEvent.click(agentSwitch(name))

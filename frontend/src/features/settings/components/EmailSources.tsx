@@ -3,7 +3,13 @@ import { useState, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
-import { CONTACT_UNRESOLVED, removeEmailSource, type EmailSource, type KnowledgeScopeView, type KnowledgeView } from '../api/knowledge'
+import {
+  CONTACT_UNRESOLVED,
+  removeEmailSource,
+  type EmailSource,
+  type KnowledgeScopeView,
+  type KnowledgeView,
+} from '../api/knowledge'
 import { attachmentModules, emailDestinations } from '../model/emailSource'
 import { useDocuments } from '../model/useDocuments'
 import { EmailSourceDialog } from './EmailSourceDialog'

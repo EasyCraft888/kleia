@@ -120,7 +120,9 @@ export function ContactRulesField({
     if (label.status === 'found') {
       return label.name
     }
-    return label.status === 'gone' ? t('settings.knowledge.emails.contactGone') : t('settings.knowledge.emails.contactUnreadable')
+    return label.status === 'gone'
+      ? t('settings.knowledge.emails.contactGone')
+      : t('settings.knowledge.emails.contactUnreadable')
   }
   return (
     <div className="flex flex-col gap-1">
@@ -133,7 +135,10 @@ export function ContactRulesField({
             const ruleText = shown(r)
             const Icon = r.dimension === 'contact_group' ? Users : User
             return (
-              <li key={`${r.dimension}:${r.value}`} className="flex items-center gap-1 rounded-md border bg-card px-2 py-0.5 text-[12px]">
+              <li
+                key={`${r.dimension}:${r.value}`}
+                className="flex items-center gap-1 rounded-md border bg-card px-2 py-0.5 text-[12px]"
+              >
                 <Icon aria-hidden className="size-3.5 text-muted-foreground" />
                 <span>{ruleText}</span>
                 <Button

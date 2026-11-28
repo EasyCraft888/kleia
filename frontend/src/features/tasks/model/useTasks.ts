@@ -4,9 +4,7 @@ import { parseTasks, type TaskItem } from './data'
 
 /** Every task of the task file, as the views share it. */
 export type TasksState =
-  | { status: 'loading' }
-  | { status: 'loaded'; tasks: TaskItem[] }
-  | { status: 'failed'; error: unknown }
+  { status: 'loading' } | { status: 'loaded'; tasks: TaskItem[] } | { status: 'failed'; error: unknown }
 
 // One copy of the tasks for every mounted view (side panel, tool blocks of
 // the thread): it is fetched when the first view mounts, then again on each
@@ -64,7 +62,11 @@ const snapshot = () => state
  * are fetched again once it is done, its error is kept to be shown; it
  * resolves to whether the action succeeded.
  */
-export function useTasks(): { tasks: TasksState; error: unknown; act: (action: () => Promise<unknown>) => Promise<boolean> } {
+export function useTasks(): {
+  tasks: TasksState
+  error: unknown
+  act: (action: () => Promise<unknown>) => Promise<boolean>
+} {
   const tasks = useSyncExternalStore(subscribe, snapshot)
   const [error, setError] = useState<unknown>(undefined)
   const act = useCallback(async (action: () => Promise<unknown>) => {

@@ -20,7 +20,9 @@ export interface ModulePanelActions {
  * sidebar's "web" is the "websearch" module.
  */
 export const MODULE_PANELS: Partial<Record<ModuleId, (actions: ModulePanelActions) => ReactNode>> = {
-  web: (actions) => <WebSearchHistory onOpenConversation={actions.onOpenConversation} onOpenSettings={actions.onOpenSettings} />,
+  web: (actions) => (
+    <WebSearchHistory onOpenConversation={actions.onOpenConversation} onOpenSettings={actions.onOpenSettings} />
+  ),
   emails: (actions) => (
     <InboxPanel
       onOpenSettings={() => {

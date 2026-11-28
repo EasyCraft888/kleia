@@ -42,7 +42,20 @@ describe('validSender', () => {
   it.each(['ana@example.com', '@example.com', '@sub.exa-mple.fr', 'é@exämple.de'])('accepts %s', (v) => {
     expect(validSender(v)).toBe(true)
   })
-  it.each(['ana@', 'ana', '@', '@-bad.com', '@a..b', 'a b@c.d', '<a>@c.d', '@a_b.com', 'a\u0085b@c.d', 'a\u009fb@c.d', '@ex½.com', '@exⅣ.com'])('refuses %s', (v) => {
+  it.each([
+    'ana@',
+    'ana',
+    '@',
+    '@-bad.com',
+    '@a..b',
+    'a b@c.d',
+    '<a>@c.d',
+    '@a_b.com',
+    'a\u0085b@c.d',
+    'a\u009fb@c.d',
+    '@ex½.com',
+    '@exⅣ.com',
+  ])('refuses %s', (v) => {
     expect(validSender(v)).toBe(false)
   })
 })
@@ -72,7 +85,9 @@ describe('a draft and its source', () => {
     })
     expect(draftOf(source)).toMatchObject(draft)
     expect(sourceOf(draftOf(source))).toEqual(source)
-    expect(sourceOf({ ...draft, since: '', include: '', exclude: '' }).include).toEqual([{ dimension: 'folder', value: 'INBOX' }])
+    expect(sourceOf({ ...draft, since: '', include: '', exclude: '' }).include).toEqual([
+      { dimension: 'folder', value: 'INBOX' },
+    ])
     expect(draftOf({ account: 'work', include: [], exclude: [] }).since).toBe('')
   })
   it('saves the contacts and groups named, and reads them back', () => {
@@ -115,7 +130,16 @@ describe('a draft and its source', () => {
     expect(sourceOf({ ...draft, since: '' }).include.filter((r) => r.dimension === 'since')).toEqual([])
   })
   it('lists the senders the backend would refuse', () => {
-    expect(invalidSenders({ account: 'w', folders: [], include: 'ok@a.b, bad@', exclude: 'worse' , since: '', people: { include: [], exclude: [] } })).toEqual(['bad@', 'worse'])
+    expect(
+      invalidSenders({
+        account: 'w',
+        folders: [],
+        include: 'ok@a.b, bad@',
+        exclude: 'worse',
+        since: '',
+        people: { include: [], exclude: [] },
+      }),
+    ).toEqual(['bad@', 'worse'])
   })
 })
 
@@ -136,11 +160,25 @@ describe('where the emails go', () => {
   it('names the remote embedder and the remote store', () => {
     expect(emailDestinations(view({}), name)).toEqual([])
     expect(emailDestinations(view({ embedder: { provider: '', model: '', dimensions: 0 } }), name)).toEqual([])
-    expect(emailDestinations(view({ embedder: { provider: 'openai', model: 'm', dimensions: 1 } }), name)).toEqual([{ host: '<openai>', attachments: false }])
-    const remoteStore = { kind: 'qdrant', url: 'https://q.example:6333', collection: 'k', trusted: false, remote: true, consentedAt: '', error: '' }
+    expect(emailDestinations(view({ embedder: { provider: 'openai', model: 'm', dimensions: 1 } }), name)).toEqual([
+      { host: '<openai>', attachments: false },
+    ])
+    const remoteStore = {
+      kind: 'qdrant',
+      url: 'https://q.example:6333',
+      collection: 'k',
+      trusted: false,
+      remote: true,
+      consentedAt: '',
+      error: '',
+    }
     expect(
       emailDestinations(
-        view({ toolkit: { id: 'kleia_toolkit', remote: true }, embedder: { provider: 'kleia_toolkit', model: '', dimensions: 1 }, store: remoteStore }),
+        view({
+          toolkit: { id: 'kleia_toolkit', remote: true },
+          embedder: { provider: 'kleia_toolkit', model: '', dimensions: 1 },
+          store: remoteStore,
+        }),
         name,
       ),
     ).toEqual([
@@ -174,7 +212,20 @@ describe('where the emails go', () => {
     expect(hasEmailSources(view({}))).toBe(false)
     expect(hasEmailSources(view({ scopes: null }))).toBe(false)
     expect(
-      hasEmailSources(view({ scopes: [{ id: 'd', name: 'D', default: true, sources: [], emails: [{ account: 'w', include: [], exclude: [] }], contacts: [] }] })),
+      hasEmailSources(
+        view({
+          scopes: [
+            {
+              id: 'd',
+              name: 'D',
+              default: true,
+              sources: [],
+              emails: [{ account: 'w', include: [], exclude: [] }],
+              contacts: [],
+            },
+          ],
+        }),
+      ),
     ).toBe(true)
   })
 })

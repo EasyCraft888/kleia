@@ -112,11 +112,14 @@ function SplitView({ body, onBody }: Omit<BodyProps, 'onScroll'>) {
         <ResizablePanel id="note-source" minSize={120}>
           <BodyEditor body={body} onBody={onBody} onScroll={follow} />
         </ResizablePanel>
-        <ResizableHandle aria-label={t('notes.resizeSplit')} className={
+        <ResizableHandle
+          aria-label={t('notes.resizeSplit')}
+          className={
             wide
               ? undefined
               : 'h-px w-full after:inset-x-0 after:inset-y-auto after:top-1/2 after:left-0 after:h-1 after:w-full after:translate-x-0 after:-translate-y-1/2'
-          } />
+          }
+        />
         <ResizablePanel id="note-preview" minSize={120}>
           <div ref={preview} aria-label={t('notes.preview')} role="region" className="h-full overflow-y-auto px-3 py-1">
             <Preview body={body} />
@@ -190,7 +193,10 @@ export function NoteEditor({ id, onBack, onDeleted, onDirtyChange, confirmDiscar
     }
   }, [id, show])
 
-  const dirty = loaded === undefined ? id === undefined && (title !== '' || body !== '') : title !== loaded.title || body !== loaded.body
+  const dirty =
+    loaded === undefined
+      ? id === undefined && (title !== '' || body !== '')
+      : title !== loaded.title || body !== loaded.body
   useEffect(() => {
     onDirtyChange(dirty)
   }, [dirty, onDirtyChange])

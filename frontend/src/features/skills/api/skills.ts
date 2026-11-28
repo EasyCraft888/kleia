@@ -1,5 +1,10 @@
 import { Events } from '@wailsio/runtime'
-import type { SkillDetail, SkillDraft, SkillFileText, SkillView } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
+import type {
+  SkillDetail,
+  SkillDraft,
+  SkillFileText,
+  SkillView,
+} from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import * as SkillsService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/skillsservice'
 
 // A refusal rejects with an error code (skills.not_found, skills.invalid_name…).

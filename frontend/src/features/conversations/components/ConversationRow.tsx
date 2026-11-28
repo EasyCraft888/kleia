@@ -20,7 +20,15 @@ export interface ConversationRowProps {
 }
 
 /** 30px row: truncated title, tainted icon, time or relative day, actions. */
-export function ConversationRow({ conversation, active, now, onOpen, onPin, onRename, onDelete }: ConversationRowProps) {
+export function ConversationRow({
+  conversation,
+  active,
+  now,
+  onOpen,
+  onPin,
+  onRename,
+  onDelete,
+}: ConversationRowProps) {
   const { t, i18n } = useTranslation()
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)

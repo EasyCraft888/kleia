@@ -12,7 +12,8 @@ const badgeVariants = cva(
         outline: 'border border-border text-foreground',
         accent: 'bg-brand-100 text-brand-800',
         'accent-outline': 'border border-primary text-primary',
-        count: 'min-w-[15px] justify-center rounded-full bg-primary px-[3px] text-[10px] font-semibold leading-[15px] text-primary-foreground',
+        count:
+          'min-w-[15px] justify-center rounded-full bg-primary px-[3px] text-[10px] font-semibold leading-[15px] text-primary-foreground',
       },
     },
     defaultVariants: { variant: 'default' },

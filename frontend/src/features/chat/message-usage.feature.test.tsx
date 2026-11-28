@@ -98,7 +98,10 @@ const firstLine = (): HTMLElement => {
   return line
 }
 const lines = () => screen.queryAllByRole('group', { name: /Usage of this answer|Consommation de cette réponse/ })
-const detail = () => within(firstLine()).getAllByRole('listitem').map((li) => text(li))
+const detail = () =>
+  within(firstLine())
+    .getAllByRole('listitem')
+    .map((li) => text(li))
 
 describeFeature(feature, ({ Scenario, ScenarioOutline }) => {
   ScenarioOutline('an answer shows its tokens and cost in the active locale', ({ Given, When, Then }, variables) => {

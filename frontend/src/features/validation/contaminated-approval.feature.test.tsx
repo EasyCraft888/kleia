@@ -11,7 +11,11 @@ import { ValidationDialog } from './components/ValidationDialog'
 const feature = await loadFeature('./contaminated-approval.feature')
 
 /** A call in a contaminated conversation, as the core sends it (ADR 0079). */
-function tainted(tool: string, reason: string, scopes: string[] = ['once', 'conversation', 'defaults']): PendingApproval {
+function tainted(
+  tool: string,
+  reason: string,
+  scopes: string[] = ['once', 'conversation', 'defaults'],
+): PendingApproval {
   return {
     id: 'a1',
     conversation: 'c1',
@@ -105,13 +109,15 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       expect(where).toHaveTextContent(b)
     })
     And('the warning says the tool will run without asking, even in contaminated conversations', () => {
-      expect(screen.getByRole('status')).toHaveTextContent(/without asking from now on, even in contaminated conversations/)
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /without asking from now on, even in contaminated conversations/,
+      )
     })
     When('I click {string}', click)
     Then('the validation is answered {string}, even in contaminated conversations, for {string}', answeredAlways)
   })
 
-  Scenario('always, for the user\'s defaults', ({ Given, When, And, Then }) => {
+  Scenario("always, for the user's defaults", ({ Given, When, And, Then }) => {
     Given('a pending validation of {string} in a contaminated conversation', pendingWrite)
     When('I choose {string}', choose)
     And('I choose {string} and click {string}', chooseAndClick)
@@ -119,9 +125,12 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   })
 
   Scenario('the strict rule hides "always"', ({ Given, Then, And }) => {
-    Given('a pending validation of {string} in a contaminated conversation offered "once" only', (_ctx, tool: string) => {
-      render(dialog([tainted(tool, 'contaminated', ['once'])]))
-    })
+    Given(
+      'a pending validation of {string} in a contaminated conversation offered "once" only',
+      (_ctx, tool: string) => {
+        render(dialog([tainted(tool, 'contaminated', ['once'])]))
+      },
+    )
     Then('a warning says the conversation contains external content', warns)
     And('the only choice reads {string}', (_ctx, a: string) => {
       const group = screen.getByLabelText('Scope')
@@ -140,24 +149,35 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   })
 
   Scenario('a call outside its constraints shows both the taint and the constraints', ({ Given, Then, And }) => {
-    Given('a pending validation of {string}, outside its constraints, in a contaminated conversation', (_ctx, tool: string) => {
-      render(dialog([tainted(tool, 'constraint')]))
-    })
+    Given(
+      'a pending validation of {string}, outside its constraints, in a contaminated conversation',
+      (_ctx, tool: string) => {
+        render(dialog([tainted(tool, 'constraint')]))
+      },
+    )
     Then('the reason says the conversation contains external content', taintReason)
     And('the reason says the call is outside the constraints of {string}', (_ctx, tool: string) => {
-      expect(screen.getByRole('dialog')).toHaveAccessibleDescription(new RegExp(`outside the folders, accounts or recipients .*${tool}`))
+      expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+        new RegExp(`outside the folders, accounts or recipients .*${tool}`),
+      )
     })
   })
 
-  Scenario('a permission request in a contaminated conversation offers "this time" and "always"', ({ Given, Then, When, And }) => {
-    Given('a pending request for {string} at {string} in a contaminated conversation', (_ctx, tool: string, level: string) => {
-      render(dialog([taintedRequest(tool, level)]))
-    })
-    Then('a warning says the conversation contains external content', warns)
-    When('I choose {string}', choose)
-    And('I choose {string} and click {string}', chooseAndClick)
-    Then('the validation is answered {string}, even in contaminated conversations, for {string}', answeredAlways)
-  })
+  Scenario(
+    'a permission request in a contaminated conversation offers "this time" and "always"',
+    ({ Given, Then, When, And }) => {
+      Given(
+        'a pending request for {string} at {string} in a contaminated conversation',
+        (_ctx, tool: string, level: string) => {
+          render(dialog([taintedRequest(tool, level)]))
+        },
+      )
+      Then('a warning says the conversation contains external content', warns)
+      When('I choose {string}', choose)
+      And('I choose {string} and click {string}', chooseAndClick)
+      Then('the validation is answered {string}, even in contaminated conversations, for {string}', answeredAlways)
+    },
+  )
 
   Scenario(
     'a permission asked at "Ask before each call" keeps its usual choices, behind the warning',

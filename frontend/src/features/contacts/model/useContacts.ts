@@ -97,7 +97,18 @@ export function useContacts(): ContactsState {
   const refresh = useCallback(() => {
     setRound((n) => n + 1)
   }, [])
-  return { sources, groups, filter: { ...filter, text }, setAccount, setGroup, setText: setTextNow, page, failure, loading: answered !== asked, refresh }
+  return {
+    sources,
+    groups,
+    filter: { ...filter, text },
+    setAccount,
+    setGroup,
+    setText: setTextNow,
+    page,
+    failure,
+    loading: answered !== asked,
+    refresh,
+  }
 }
 
 export interface ContactState {

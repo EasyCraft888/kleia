@@ -1,4 +1,19 @@
-import { Bell, BookUser, CalendarDays, CircleDollarSign, FileText, Folder, Globe, LifeBuoy, Mail, Plus, Puzzle, Search, Settings, SquareCheck } from 'lucide-react'
+import {
+  Bell,
+  BookUser,
+  CalendarDays,
+  CircleDollarSign,
+  FileText,
+  Folder,
+  Globe,
+  LifeBuoy,
+  Mail,
+  Plus,
+  Puzzle,
+  Search,
+  Settings,
+  SquareCheck,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { Badge } from '@/shared/ui/badge'
@@ -28,10 +43,7 @@ export interface PluginEntry {
 
 /** A view of the right panel or of the central area opened from the sidebar. */
 export type SidebarView =
-  | { kind: 'module'; id: ModuleId }
-  | { kind: 'costs' }
-  | { kind: 'settings' }
-  | { kind: 'help'; target?: string }
+  { kind: 'module'; id: ModuleId } | { kind: 'costs' } | { kind: 'settings' } | { kind: 'help'; target?: string }
 
 export interface SidebarProps {
   pendingValidations: number
@@ -80,7 +92,10 @@ export function Sidebar({
     pendingValidations > 0 ? t('shell.notificationsPending', { count: pendingValidations }) : t('shell.notifications')
 
   return (
-    <nav aria-label={t('shell.sidebar')} className="flex h-full w-[248px] flex-none flex-col border-r bg-card text-[13px]">
+    <nav
+      aria-label={t('shell.sidebar')}
+      className="flex h-full w-[248px] flex-none flex-col border-r bg-card text-[13px]"
+    >
       <div className="flex h-[52px] flex-none items-center gap-0.5 border-b pr-2 pl-4">
         <div className="mr-auto text-[17px] font-semibold tracking-[-0.02em]">{t('shell.desk')}</div>
         {bell ?? (
@@ -164,7 +179,9 @@ export function Sidebar({
           icon={<CircleDollarSign aria-hidden />}
           label={t('shell.costs')}
           active={isActive(active, { kind: 'costs' })}
-          trailing={monthCost === undefined ? undefined : <span className="text-[11px] text-muted-foreground">{monthCost}</span>}
+          trailing={
+            monthCost === undefined ? undefined : <span className="text-[11px] text-muted-foreground">{monthCost}</span>
+          }
           onClick={() => {
             onOpen({ kind: 'costs' })
           }}

@@ -83,8 +83,15 @@ docs(E1-7): first ADRs
 ## Before opening a pull request
 
 ```sh
+task fmt     # Go (golangci-lint) and frontend (Prettier)
 task check
 ```
+
+`task lint` fails on unformatted frontend code, on an unused frontend file
+or dependency (knip; `pnpm --dir frontend run knip:exports` lists unused
+exports without failing), on a feature folder that breaks the
+`api/`/`components/`/`model/` layout (`kleia/feature-structure`), and when
+`go.mod`/`go.sum` are not tidy.
 
 CI (`.github/workflows/ci.yml`) runs lint, tests and build on Linux, macOS
 and Windows, `govulncheck` (`task vulncheck`), then builds this site. Each

@@ -10,7 +10,8 @@ const COST_FLOOR = 0.01
 /** "≈ 1,200 tokens" / "≈ 1 200 tokens", in the locale of the interface. */
 export function useTokenCount(): (tokens: number) => string {
   const { t, i18n } = useTranslation()
-  return (tokens) => t('chat.estimate.tokens', { count: tokens, tokens: new Intl.NumberFormat(i18n.language).format(tokens) })
+  return (tokens) =>
+    t('chat.estimate.tokens', { count: tokens, tokens: new Intl.NumberFormat(i18n.language).format(tokens) })
 }
 
 /**
@@ -30,7 +31,10 @@ export function EstimateLine({ estimate, className }: { estimate: MessageEstimat
     line = t('chat.estimate.withCost', { tokens, cost })
   }
   return (
-    <span title={t('chat.estimate.hint')} className={cn('font-mono text-[11px] whitespace-nowrap text-muted-foreground', className)}>
+    <span
+      title={t('chat.estimate.hint')}
+      className={cn('font-mono text-[11px] whitespace-nowrap text-muted-foreground', className)}
+    >
       {line}
     </span>
   )
@@ -46,7 +50,11 @@ export function EstimateLine({ estimate, className }: { estimate: MessageEstimat
 export function WindowWarning({ shown }: { shown: boolean }) {
   const { t } = useTranslation()
   return (
-    <p aria-live="polite" aria-atomic className={cn('items-center gap-1 px-3 pt-2 text-[12px] text-primary', shown ? 'flex' : 'sr-only')}>
+    <p
+      aria-live="polite"
+      aria-atomic
+      className={cn('items-center gap-1 px-3 pt-2 text-[12px] text-primary', shown ? 'flex' : 'sr-only')}
+    >
       {shown && (
         <>
           <TriangleAlert aria-hidden className="size-3 flex-none" />

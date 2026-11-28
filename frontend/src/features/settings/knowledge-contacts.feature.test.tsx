@@ -55,7 +55,16 @@ const backend = vi.hoisted(() => {
     knowledge: {
       Get: () =>
         Promise.resolve({
-          scopes: [{ id: 'default', name: 'Default', default: true, sources: [], emails: state.emails, contacts: state.contacts }],
+          scopes: [
+            {
+              id: 'default',
+              name: 'Default',
+              default: true,
+              sources: [],
+              emails: state.emails,
+              contacts: state.contacts,
+            },
+          ],
           providers: [{ id: 'lmstudio', remote: false }],
           embedder: { provider: 'lmstudio', model: 'nomic-embed-text', dimensions: 768 },
           store: { kind: '', url: '', collection: '', trusted: false, remote: false, consentedAt: '', error: '' },
@@ -131,7 +140,12 @@ const dialog = (name: string) => screen.getByRole('dialog', { name })
 const byRule = (a: Rule, b: Rule) => `${a.Dimension}=${a.Value}`.localeCompare(`${b.Dimension}=${b.Value}`)
 
 /** The one source saved through `call`, with exactly the rules of the table. */
-function savedExactly(call: string, kind: string, account: string, table: Record<'rule' | 'dimension' | 'value', string>[]) {
+function savedExactly(
+  call: string,
+  kind: string,
+  account: string,
+  table: Record<'rule' | 'dimension' | 'value', string>[],
+) {
   const saved = calls(call)
   expect(saved).toHaveLength(1)
   const [id, source] = saved[0] as [string, ScopeSource]
@@ -212,37 +226,57 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     )
   })
 
-  Scenario('a contact source shows what it keeps and its progress, and can be removed', ({ Given, And, When, Then }) => {
-    Given('the scope "Default" holds the contacts of {string}, only the group {string}', (_ctx, account: string, group: string) => {
-      backend.state.contacts = [{ account, include: [{ dimension: 'group', value: `people.s:grp-${group}` }], exclude: [] }]
-    })
-    And('the indexer has indexed {int} of the {int} contacts of {string}', (_ctx, done: number, total: number, account: string) => {
-      backend.state.progress = { state: 'indexing', files: 0, done: 0, accounts: [{ kind: 'contact', account, total, done }] }
-    })
-    When('I open the section "Semantic search"', openSection)
-    Then('the contact source of {string} keeps {string}', async (_ctx, account: string, group: string) => {
-      await waitFor(() => {
-        expect(row(account, group)).toBeVisible()
+  Scenario(
+    'a contact source shows what it keeps and its progress, and can be removed',
+    ({ Given, And, When, Then }) => {
+      Given(
+        'the scope "Default" holds the contacts of {string}, only the group {string}',
+        (_ctx, account: string, group: string) => {
+          backend.state.contacts = [
+            { account, include: [{ dimension: 'group', value: `people.s:grp-${group}` }], exclude: [] },
+          ]
+        },
+      )
+      And(
+        'the indexer has indexed {int} of the {int} contacts of {string}',
+        (_ctx, done: number, total: number, account: string) => {
+          backend.state.progress = {
+            state: 'indexing',
+            files: 0,
+            done: 0,
+            accounts: [{ kind: 'contact', account, total, done }],
+          }
+        },
+      )
+      When('I open the section "Semantic search"', openSection)
+      Then('the contact source of {string} keeps {string}', async (_ctx, account: string, group: string) => {
+        await waitFor(() => {
+          expect(row(account, group)).toBeVisible()
+        })
       })
-    })
-    And('it shows {string}', (_ctx, text: string) => {
-      expect(within(row('people', 'Family')).getByText(text)).toBeVisible()
-    })
-    When('I remove the contacts of {string}', async (_ctx, account: string) => {
-      await userEvent.click(within(scopeArticle('Default')).getByRole('button', { name: `Remove the contacts of ${account}` }))
-    })
-    Then('the contact source of {string} is removed from the scope "Default"', async (_ctx, account: string) => {
-      await waitFor(() => {
-        expect(calls('removeContact')).toHaveLength(1)
+      And('it shows {string}', (_ctx, text: string) => {
+        expect(within(row('people', 'Family')).getByText(text)).toBeVisible()
       })
-      const [id, source] = calls('removeContact')[0] as [string, ScopeSource]
-      expect(id).toBe('default')
-      expect(source).toMatchObject({ Kind: 'contact', Ref: account })
-      await waitFor(() => {
-        expect(within(scopeArticle('Default')).queryByRole('button', { name: `Remove the contacts of ${account}` })).toBeNull()
+      When('I remove the contacts of {string}', async (_ctx, account: string) => {
+        await userEvent.click(
+          within(scopeArticle('Default')).getByRole('button', { name: `Remove the contacts of ${account}` }),
+        )
       })
-    })
-  })
+      Then('the contact source of {string} is removed from the scope "Default"', async (_ctx, account: string) => {
+        await waitFor(() => {
+          expect(calls('removeContact')).toHaveLength(1)
+        })
+        const [id, source] = calls('removeContact')[0] as [string, ScopeSource]
+        expect(id).toBe('default')
+        expect(source).toMatchObject({ Kind: 'contact', Ref: account })
+        await waitFor(() => {
+          expect(
+            within(scopeArticle('Default')).queryByRole('button', { name: `Remove the contacts of ${account}` }),
+          ).toBeNull()
+        })
+      })
+    },
+  )
 
   Scenario('an email source includes a contact and excludes a group, picked by their names', ({ When, And, Then }) => {
     When('I open "Add emails" in the scope "Default" and pick the account {string}', async (_ctx, account: string) => {
@@ -276,41 +310,54 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     )
   })
 
-  Scenario('an email source shows the names of its contacts, and a rule that no longer resolves', ({ Given, And, When, Then }) => {
-    Given(
-      'the scope "Default" holds the emails of {string} including the contacts {string} and {string}',
-      (_ctx, account: string, a: string, b: string) => {
-        backend.state.emails = [
-          {
-            account,
-            include: [
-              { dimension: 'contact', value: a },
-              { dimension: 'contact', value: b },
-            ],
-            exclude: [],
-          },
-        ]
-      },
-    )
-    And('the last pass could not resolve a contact rule of {string}', (_ctx, account: string) => {
-      backend.state.progress = {
-        state: 'idle',
-        files: 0,
-        done: 0,
-        failures: [{ kind: 'email', account, code: 'knowledge.contact_unresolved', rule: 'people.s:gone', dimension: 'contact' }],
-      }
-    })
-    When('I open the section "Semantic search"', openSection)
-    Then('it says {string}', async (_ctx, text: string) => {
-      expect(await within(scopeArticle('Default')).findByText(text)).toBeVisible()
-    })
-    When('I edit the emails of {string}', async (_ctx, account: string) => {
-      await userEvent.click(within(scopeArticle('Default')).getByRole('button', { name: `Edit the emails of ${account}` }))
-    })
-    Then('the included contacts are {string} and {string}', async (_ctx, a: string, b: string) => {
-      const edit = screen.getByRole('dialog', { name: /Edit the emails of/ })
-      expect(await within(edit).findByText(a)).toBeVisible()
-      expect(await within(edit).findByText(b)).toBeVisible()
-    })
-  })
+  Scenario(
+    'an email source shows the names of its contacts, and a rule that no longer resolves',
+    ({ Given, And, When, Then }) => {
+      Given(
+        'the scope "Default" holds the emails of {string} including the contacts {string} and {string}',
+        (_ctx, account: string, a: string, b: string) => {
+          backend.state.emails = [
+            {
+              account,
+              include: [
+                { dimension: 'contact', value: a },
+                { dimension: 'contact', value: b },
+              ],
+              exclude: [],
+            },
+          ]
+        },
+      )
+      And('the last pass could not resolve a contact rule of {string}', (_ctx, account: string) => {
+        backend.state.progress = {
+          state: 'idle',
+          files: 0,
+          done: 0,
+          failures: [
+            {
+              kind: 'email',
+              account,
+              code: 'knowledge.contact_unresolved',
+              rule: 'people.s:gone',
+              dimension: 'contact',
+            },
+          ],
+        }
+      })
+      When('I open the section "Semantic search"', openSection)
+      Then('it says {string}', async (_ctx, text: string) => {
+        expect(await within(scopeArticle('Default')).findByText(text)).toBeVisible()
+      })
+      When('I edit the emails of {string}', async (_ctx, account: string) => {
+        await userEvent.click(
+          within(scopeArticle('Default')).getByRole('button', { name: `Edit the emails of ${account}` }),
+        )
+      })
+      Then('the included contacts are {string} and {string}', async (_ctx, a: string, b: string) => {
+        const edit = screen.getByRole('dialog', { name: /Edit the emails of/ })
+        expect(await within(edit).findByText(a)).toBeVisible()
+        expect(await within(edit).findByText(b)).toBeVisible()
+      })
+    },
+  )
 })

@@ -33,7 +33,14 @@ const backend = vi.hoisted(() => {
     createdAt: '2026-11-27T09:00:00Z',
     updatedAt: '2026-11-27T09:00:00Z',
   })
-  const conversation = { id: 'c1', title: 'Kick-off', pinned: false, tainted: false, project: 'p1', updatedAt: '2026-11-27T10:00:00Z' }
+  const conversation = {
+    id: 'c1',
+    title: 'Kick-off',
+    pinned: false,
+    tainted: false,
+    project: 'p1',
+    updatedAt: '2026-11-27T10:00:00Z',
+  }
   return {
     listeners: new Map<string, () => void>(),
     calls: [] as unknown[][],
@@ -64,7 +71,12 @@ const backend = vi.hoisted(() => {
       Conversations: (): Promise<unknown[]> => Promise.resolve([conversation]),
       CreateConversation: () => Promise.resolve(conversation),
       MoveConversation: (): Promise<unknown> =>
-        Promise.resolve({ droppedRules: ['files.*'], droppedGrants: null, modelChanged: false, modelError: 'model.not_configured' }),
+        Promise.resolve({
+          droppedRules: ['files.*'],
+          droppedGrants: null,
+          modelChanged: false,
+          modelError: 'model.not_configured',
+        }),
     },
   }
 })
@@ -170,7 +182,9 @@ describe('ConversationProject', () => {
     expect(status).toHaveTextContent('Moved out of the project.')
     expect(status).toHaveTextContent('Rules looser than the project allows were removed: files.*.')
     expect(status).toHaveTextContent('The conversation keeps its model: the project’s could not be selected.')
-    expect(within(status).getByRole('alert')).toHaveTextContent('No model is configured. Add a provider in the settings.')
+    expect(within(status).getByRole('alert')).toHaveTextContent(
+      'No model is configured. Add a provider in the settings.',
+    )
   })
 
   it('offers no archived project, and says when there is no other', async () => {
@@ -199,7 +213,9 @@ describe('DeleteProjectDialog', () => {
     backend.service.Conversations = () => Promise.resolve(conversations)
     backend.service.Delete = (...args: unknown[]) => {
       backend.calls.push(['Delete', ...args])
-      conversations = [{ id: 'c1', title: 'Kick-off', pinned: false, tainted: false, updatedAt: '2026-11-27T10:00:00Z' }]
+      conversations = [
+        { id: 'c1', title: 'Kick-off', pinned: false, tainted: false, updatedAt: '2026-11-27T10:00:00Z' },
+      ]
       return Promise.reject(new Error('project.not_empty', { cause: { code: 'project.not_empty' } }))
     }
     renderInLocale(<ProjectHeader projectId="p1" onDeleted={() => undefined} />, 'en')
@@ -232,9 +248,20 @@ describe('a project that cannot be shown', () => {
 
 describe('ProjectsNav', () => {
   it('unfolds "Archived" when it holds the open project', () => {
-    const archived = { ...backend.row('p1', 'Acme'), archived: true, folders: [], createdAt: new Date(), updatedAt: new Date() }
+    const archived = {
+      ...backend.row('p1', 'Acme'),
+      archived: true,
+      folders: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }
     renderInLocale(
-      <ProjectsNav projects={[archived]} activeProjectId="p1" onOpenProject={() => undefined} renderConversations={() => null} />,
+      <ProjectsNav
+        projects={[archived]}
+        activeProjectId="p1"
+        onOpenProject={() => undefined}
+        renderConversations={() => null}
+      />,
       'en',
     )
     expect(screen.getByRole('list', { name: 'Archived projects' })).toBeInTheDocument()

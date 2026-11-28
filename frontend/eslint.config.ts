@@ -5,6 +5,7 @@ import { defineConfig } from 'eslint/config'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 import featureBoundaries from './eslint-rules/feature-boundaries'
+import featureStructure from './eslint-rules/feature-structure'
 import noLiteralUiText from './eslint-rules/no-literal-ui-text'
 
 const srcRoot = path.join(import.meta.dirname, 'src')
@@ -40,11 +41,21 @@ export default defineConfig(
     linterOptions: { reportUnusedDisableDirectives: 'error' },
   },
   {
-    // Feature architecture: app → features → shared, bindings only inside api/.
+    // Feature architecture: app → features → shared, bindings only inside api/,
+    // and one folder layout per feature.
     files: ['src/**/*.{ts,tsx}'],
-    plugins: { kleia: { rules: { 'feature-boundaries': featureBoundaries, 'no-literal-ui-text': noLiteralUiText } } },
+    plugins: {
+      kleia: {
+        rules: {
+          'feature-boundaries': featureBoundaries,
+          'feature-structure': featureStructure,
+          'no-literal-ui-text': noLiteralUiText,
+        },
+      },
+    },
     rules: {
       'kleia/feature-boundaries': ['error', { root: srcRoot }],
+      'kleia/feature-structure': ['error', { root: srcRoot }],
       // Logs go through the shared logger, which incognito can silence (E15-4).
       'no-console': 'error',
     },

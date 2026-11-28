@@ -24,7 +24,12 @@ export async function openChat(id: string): Promise<ChatState> {
  * files (E17-8). skill, unless '', is a skill invoked from the composer
  * (E18-8).
  */
-export async function sendMessage(id: string, text: string, attachments: AttachmentRef[] = [], skill = ''): Promise<void> {
+export async function sendMessage(
+  id: string,
+  text: string,
+  attachments: AttachmentRef[] = [],
+  skill = '',
+): Promise<void> {
   await ChatService.Send(id, text, skill, attachments)
 }
 
@@ -78,7 +83,12 @@ export async function removeAttachment(id: string, name: string): Promise<void> 
  * conversation's when `selected`), its calls, tokens and cost. Nothing is
  * sent. `conversationId` is '' before the first message.
  */
-export async function estimateSummary(conversationId: string, id: string, name: string, selected = false): Promise<SummaryEstimate> {
+export async function estimateSummary(
+  conversationId: string,
+  id: string,
+  name: string,
+  selected = false,
+): Promise<SummaryEstimate> {
   return ChatService.EstimateSummary(conversationId, id, name, selected)
 }
 
@@ -89,7 +99,11 @@ export async function estimateSummary(conversationId: string, id: string, name: 
  * message, its input cost, and whether it may exceed the context window.
  * Nothing is sent.
  */
-export async function estimateMessage(conversationId: string, text: string, attachments: AttachmentRef[]): Promise<MessageEstimate> {
+export async function estimateMessage(
+  conversationId: string,
+  text: string,
+  attachments: AttachmentRef[],
+): Promise<MessageEstimate> {
   return ChatService.EstimateMessage(conversationId, text, attachments)
 }
 
@@ -124,9 +138,16 @@ function asSummary(data: unknown): SummaryProgress | undefined {
   }
   switch (state) {
     case 'running':
-      return { id, name, state, done: typeof done === 'number' ? done : 0, total: typeof total === 'number' ? total : 0 }
+      return {
+        id,
+        name,
+        state,
+        done: typeof done === 'number' ? done : 0,
+        total: typeof total === 'number' ? total : 0,
+      }
     case 'done': {
-      const chunks = typeof derived === 'object' && derived !== null ? (derived as Record<string, unknown>)['chunks'] : undefined
+      const chunks =
+        typeof derived === 'object' && derived !== null ? (derived as Record<string, unknown>)['chunks'] : undefined
       return { id, name, state, chunks: typeof chunks === 'number' ? chunks : 0 }
     }
     case 'cancelled':
@@ -205,7 +226,12 @@ export async function selectedModel(conversationId: string | undefined): Promise
  * result is the attachment or the code of its refusal. The content decides
  * the media type, not `mediaType`.
  */
-export async function attachBytes(name: string, mediaType: string, data: Uint8Array, accepted: string[]): Promise<AttachResult> {
+export async function attachBytes(
+  name: string,
+  mediaType: string,
+  data: Uint8Array,
+  accepted: string[],
+): Promise<AttachResult> {
   return ChatService.AttachBytes(name, mediaType, toBase64(data), accepted)
 }
 

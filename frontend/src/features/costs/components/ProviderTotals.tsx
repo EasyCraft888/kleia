@@ -27,7 +27,13 @@ function ProviderCard({ provider, money }: { provider: CostProvider; money: (amo
 }
 
 /** One card per provider, by decreasing cost. */
-export function ProviderTotals({ providers, money }: { providers: readonly CostProvider[]; money: (amount: number) => string }) {
+export function ProviderTotals({
+  providers,
+  money,
+}: {
+  providers: readonly CostProvider[]
+  money: (amount: number) => string
+}) {
   const { t } = useTranslation()
   return (
     <section className="flex flex-col gap-2">

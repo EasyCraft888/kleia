@@ -4,9 +4,7 @@ import { parseEntries, type NoteSummary } from './data'
 
 /** Every note, without its body, as the views share them. */
 export type NotesState =
-  | { status: 'loading' }
-  | { status: 'loaded'; notes: NoteSummary[] }
-  | { status: 'failed'; error: unknown }
+  { status: 'loading' } | { status: 'loaded'; notes: NoteSummary[] } | { status: 'failed'; error: unknown }
 
 // One copy of the list of notes for every mounted view (side panel, its
 // editor): it is fetched when the first view mounts, then again on each

@@ -28,10 +28,12 @@ const api = vi.hoisted((): Backend => ({
   limitsHold: undefined,
 }))
 
-vi.mock('../api/chat', () => ({ attachmentLimits: async () => {
-  await api.limitsHold
-  return api.limits
-} }))
+vi.mock('../api/chat', () => ({
+  attachmentLimits: async () => {
+    await api.limitsHold
+    return api.limits
+  },
+}))
 vi.mock('../api/dictation', () => ({
   dictationReady: () => (api.readyError === undefined ? Promise.resolve() : Promise.reject(api.readyError)),
   transcribeDictation: () => {
@@ -46,7 +48,9 @@ vi.mock('../api/recorder', () => ({
     return {
       stop: () => {
         api.stopped++
-        return api.stopError === undefined ? Promise.resolve({ data: new Uint8Array([1]), mimeType: 'audio/webm' }) : Promise.reject(api.stopError)
+        return api.stopError === undefined
+          ? Promise.resolve({ data: new Uint8Array([1]), mimeType: 'audio/webm' })
+          : Promise.reject(api.stopError)
       },
       cancel: () => {
         api.cancelled++
@@ -171,7 +175,10 @@ describe('useDictation', () => {
       result.current.start()
     })
     await settle()
-    expect(result.current.message).toEqual({ kind: 'error', error: { code: 'transcription.not_configured', params: {} } })
+    expect(result.current.message).toEqual({
+      kind: 'error',
+      error: { code: 'transcription.not_configured', params: {} },
+    })
     expect(result.current.state.step).toBe('idle')
     // The microphone is never opened: nothing is recorded.
     expect(api.opened).toBe(0)

@@ -105,7 +105,10 @@ export function InstructionsSection({ project, onChanged }: ProjectSectionProps)
         </div>
       </div>
       {missing && (
-        <p role="status" className="flex items-start gap-2 rounded-md bg-brand-100 px-3 py-2 text-[13px] text-brand-800">
+        <p
+          role="status"
+          className="flex items-start gap-2 rounded-md bg-brand-100 px-3 py-2 text-[13px] text-brand-800"
+        >
           <TriangleAlert aria-hidden className="mt-0.5 size-4 flex-none" />
           {t('projects.instructions.modelMissing')}
         </p>

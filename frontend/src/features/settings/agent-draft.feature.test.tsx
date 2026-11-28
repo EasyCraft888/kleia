@@ -89,33 +89,36 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
   })
 
   Background(({ Given, And }) => {
-    Given("the catalog's agents in the settings:", (_ctx, table: Record<'agent' | 'description' | 'standard' | 'enabled', string>[]) => {
-      backend.state.calls = []
-      backend.state.draft = () => Promise.reject(new Error('no draft scripted'))
-      backend.state.view = {
-        providers: [
-          { id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: true, keyRequired: true },
-          { id: 'openai', kind: 'openai', local: false, models: [], configured: true, keyRequired: true },
-        ],
-        defaultModel: '',
-        permissions: [],
-        allowedFolders: [],
-        notifications: { native: true, sources: {} },
-        budget: { monthlyLimit: 0, currency: 'EUR' },
-        subAgents: {
-          maxParallel: 3,
-          agents: table.map((row) => ({
-            name: row.agent,
-            description: row.description,
-            standard: row.standard === 'yes',
-            enabled: row.enabled === 'yes',
-          })),
-          tools: [],
-        },
-        language: '',
-        safeMode: false,
-      }
-    })
+    Given(
+      "the catalog's agents in the settings:",
+      (_ctx, table: Record<'agent' | 'description' | 'standard' | 'enabled', string>[]) => {
+        backend.state.calls = []
+        backend.state.draft = () => Promise.reject(new Error('no draft scripted'))
+        backend.state.view = {
+          providers: [
+            { id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: true, keyRequired: true },
+            { id: 'openai', kind: 'openai', local: false, models: [], configured: true, keyRequired: true },
+          ],
+          defaultModel: '',
+          permissions: [],
+          allowedFolders: [],
+          notifications: { native: true, sources: {} },
+          budget: { monthlyLimit: 0, currency: 'EUR' },
+          subAgents: {
+            maxParallel: 3,
+            agents: table.map((row) => ({
+              name: row.agent,
+              description: row.description,
+              standard: row.standard === 'yes',
+              enabled: row.enabled === 'yes',
+            })),
+            tools: [],
+          },
+          language: '',
+          safeMode: false,
+        }
+      },
+    )
     And('the tools a sub-agent may get:', (_ctx, table: Record<'tool' | 'description', string>[]) => {
       ;(backend.state.view['subAgents'] as Record<string, unknown>)['tools'] = table.map((row) => ({
         name: row.tool,
@@ -180,10 +183,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
       const draft = profileOf(onlyRow(table))
       backend.state.draft = () => Promise.resolve(draft)
     })
-    When(
-      'I draft with help, in a new agent of the section {string}, the agent described as {string}',
-      draftWithHelp,
-    )
+    When('I draft with help, in a new agent of the section {string}, the agent described as {string}', draftWithHelp)
     Then('the backend is asked for a draft of {string}', async (_ctx, description: string) => {
       await waitFor(() => {
         expect(calls('draft')).toEqual([description])
@@ -228,10 +228,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     Given('the backend is still writing the draft', () => {
       backend.state.draft = () => new Promise(() => undefined)
     })
-    When(
-      'I draft with help, in a new agent of the section {string}, the agent described as {string}',
-      draftWithHelp,
-    )
+    When('I draft with help, in a new agent of the section {string}, the agent described as {string}', draftWithHelp)
     Then('the dialog {string} shows the button {string}, disabled', async (_ctx, title: string, label: string) => {
       const dialog = await screen.findByRole('dialog', { name: title })
       expect(await within(dialog).findByRole('button', { name: label })).toBeDisabled()
@@ -244,10 +241,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     Given('the backend refuses to draft with the code {string}', (_ctx, code: string) => {
       backend.state.draft = () => Promise.reject(new Error(code, { cause: { code, params: {} } }))
     })
-    When(
-      'I draft with help, in a new agent of the section {string}, the agent described as {string}',
-      draftWithHelp,
-    )
+    When('I draft with help, in a new agent of the section {string}, the agent described as {string}', draftWithHelp)
     Then('the error {string} is shown', async (_ctx, text: string) => {
       await waitFor(() => {
         expect(screen.getAllByRole('alert').some((a) => a.textContent.includes(text))).toBe(true)
@@ -257,10 +251,13 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
   })
 
   Scenario('Cancel closes the dialog and leaves the editor as it was', ({ Given, When, Then, And }) => {
-    Given('I typed the name {string} in a new agent of the section {string}', async (_ctx, name: string, section: string) => {
-      await openNewAgent(section)
-      await userEvent.type(textbox('Name'), name)
-    })
+    Given(
+      'I typed the name {string} in a new agent of the section {string}',
+      async (_ctx, name: string, section: string) => {
+        await openNewAgent(section)
+        await userEvent.type(textbox('Name'), name)
+      },
+    )
     When('I describe with help the agent as {string}, then cancel', async (_ctx, description: string) => {
       const dialog = await describeWithHelp(description)
       await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))

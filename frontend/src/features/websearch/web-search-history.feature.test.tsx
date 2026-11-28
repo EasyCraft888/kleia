@@ -281,21 +281,24 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
     )
     And('the user opened the web search history', open)
     When('the user expands the search {string}', expand)
-    Then('the search {string} shows the results, in order', async (_ctx, query: string, rows: Record<string, string>[]) => {
-      const results = within(await entry(query)).getByRole('list', { name: 'Web search results' })
-      const cards = within(results).getAllByRole('listitem')
-      expect(cards).toHaveLength(rows.length)
-      cards.forEach((shownCard, i) => {
-        const row = rows[i] ?? {}
-        const card = within(shownCard)
-        expect(card.getByText(cell(row, 'title'))).toBeVisible()
-        const host = cell(row, 'host')
-        if (host !== '') {
-          expect(card.getByText(host)).toBeVisible()
-        }
-        expect(card.getByText(cell(row, 'snippet'))).toBeVisible()
-      })
-    })
+    Then(
+      'the search {string} shows the results, in order',
+      async (_ctx, query: string, rows: Record<string, string>[]) => {
+        const results = within(await entry(query)).getByRole('list', { name: 'Web search results' })
+        const cards = within(results).getAllByRole('listitem')
+        expect(cards).toHaveLength(rows.length)
+        cards.forEach((shownCard, i) => {
+          const row = rows[i] ?? {}
+          const card = within(shownCard)
+          expect(card.getByText(cell(row, 'title'))).toBeVisible()
+          const host = cell(row, 'host')
+          if (host !== '') {
+            expect(card.getByText(host)).toBeVisible()
+          }
+          expect(card.getByText(cell(row, 'snippet'))).toBeVisible()
+        })
+      },
+    )
     And('{string} is shown as plain text, not as a link', (_ctx, title: string) => {
       expect(screen.getByText(title)).toBeVisible()
       expect(screen.queryByRole('link', { name: title })).toBeNull()

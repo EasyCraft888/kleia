@@ -28,7 +28,10 @@ export function CommandDialog({ title, description, children, shouldFilter = tru
       <DialogContent className="top-[20%] translate-y-0 p-0">
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">{description}</DialogDescription>
-        <Command shouldFilter={shouldFilter} className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground">
+        <Command
+          shouldFilter={shouldFilter}
+          className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
+        >
           {children}
         </Command>
       </DialogContent>
@@ -42,7 +45,10 @@ export function CommandInput({ className, ...props }: ComponentProps<typeof Comm
       <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <CommandPrimitive.Input
         data-slot="command-input"
-        className={cn('flex h-10 w-full bg-transparent text-[14px] outline-none placeholder:text-muted-foreground', className)}
+        className={cn(
+          'flex h-10 w-full bg-transparent text-[14px] outline-none placeholder:text-muted-foreground',
+          className,
+        )}
         {...props}
       />
     </div>
@@ -60,11 +66,15 @@ export function CommandList({ className, ...props }: ComponentProps<typeof Comma
 }
 
 export function CommandEmpty(props: ComponentProps<typeof CommandPrimitive.Empty>) {
-  return <CommandPrimitive.Empty data-slot="command-empty" className="py-6 text-center text-muted-foreground" {...props} />
+  return (
+    <CommandPrimitive.Empty data-slot="command-empty" className="py-6 text-center text-muted-foreground" {...props} />
+  )
 }
 
 export function CommandGroup({ className, ...props }: ComponentProps<typeof CommandPrimitive.Group>) {
-  return <CommandPrimitive.Group data-slot="command-group" className={cn('overflow-hidden py-1', className)} {...props} />
+  return (
+    <CommandPrimitive.Group data-slot="command-group" className={cn('overflow-hidden py-1', className)} {...props} />
+  )
 }
 
 export function CommandItem({ className, ...props }: ComponentProps<typeof CommandPrimitive.Item>) {

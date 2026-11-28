@@ -22,9 +22,7 @@ describe('HelpPanel', () => {
       'aria-current',
       'page',
     )
-    expect(within(contents).getByRole('button', { name: 'Bienvenue dans Kleia' })).not.toHaveAttribute(
-      'aria-current',
-    )
+    expect(within(contents).getByRole('button', { name: 'Bienvenue dans Kleia' })).not.toHaveAttribute('aria-current')
   })
 
   it('shows the English guide when the interface is in English', () => {

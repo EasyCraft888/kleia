@@ -14,7 +14,9 @@ const search = (data: unknown): ToolCall => ({
 
 describe('renderToolResult', () => {
   it('shows the cards of a web search with valid data', () => {
-    const view = renderToolResult(search({ results: [{ title: 'Go', url: 'https://example.org', snippet: 'A guide.' }] }))
+    const view = renderToolResult(
+      search({ results: [{ title: 'Go', url: 'https://example.org', snippet: 'A guide.' }] }),
+    )
     render(<>{view}</>)
     expect(screen.getByRole('link', { name: 'Go' })).toBeVisible()
   })

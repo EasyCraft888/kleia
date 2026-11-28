@@ -149,7 +149,10 @@ const backend = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice', () => backend.conversations)
+vi.mock(
+  '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice',
+  () => backend.conversations,
+)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/projectservice', () => backend.projectService)
 vi.mock(
   '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationsettingsservice',
@@ -234,7 +237,9 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       await user.click(await within(sidebar()).findByRole('button', { name: `Show the conversations of ${name}` }))
     }
     await user.click(await within(sidebar()).findByRole('button', { name: row(title) }))
-    const toggle = screen.getAllByRole('button', { name: 'Conversation settings' }).find((b) => b.hasAttribute('aria-pressed'))
+    const toggle = screen
+      .getAllByRole('button', { name: 'Conversation settings' })
+      .find((b) => b.hasAttribute('aria-pressed'))
     if (toggle === undefined) throw new Error('no conversation panel toggle')
     await user.click(toggle)
     // In jsdom (no layout), a click inside the resizable side panel never
@@ -379,7 +384,10 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     And('{string} is the active conversation', async (_ctx, title: string) => {
       const name = backend.state.projects[0]?.name ?? ''
       await waitFor(() => {
-        expect(within(projectGroup(name)).getByRole('button', { name: row(title) })).toHaveAttribute('aria-current', 'page')
+        expect(within(projectGroup(name)).getByRole('button', { name: row(title) })).toHaveAttribute(
+          'aria-current',
+          'page',
+        )
       })
     })
   })

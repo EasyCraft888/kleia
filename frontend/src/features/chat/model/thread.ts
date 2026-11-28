@@ -295,7 +295,12 @@ export function toAttachment(a: AttachmentInfo): Attachment {
     out.lines = Math.round(lines)
   }
   if (a.overflow != null) {
-    out.overflow = { size: a.overflow.size, limit: a.overflow.limit, lines: a.overflow.lines, keptLines: a.overflow.keptLines }
+    out.overflow = {
+      size: a.overflow.size,
+      limit: a.overflow.limit,
+      lines: a.overflow.lines,
+      keptLines: a.overflow.keptLines,
+    }
   }
   const derived = toDerived(a.derived)
   if (derived !== undefined) {
@@ -392,7 +397,10 @@ function parseArgs(raw: unknown): unknown {
 export function apply(thread: Thread, event: AgentEvent, now: number = Date.now()): Thread {
   switch (event.kind) {
     case 'text':
-      return withLastAssistant({ ...thread, running: true }, (turn) => ({ ...turn, text: turn.text + (event.text ?? '') }))
+      return withLastAssistant({ ...thread, running: true }, (turn) => ({
+        ...turn,
+        text: turn.text + (event.text ?? ''),
+      }))
     case 'tool_call_started': {
       const call = event.toolCall
       if (call == null) {
@@ -491,7 +499,9 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
     case 'contaminated':
       return { ...thread, tainted: true }
     case 'notice':
-      return event.notice == null ? thread : { ...thread, notice: { code: event.notice.code, params: params(event.notice.params) } }
+      return event.notice == null
+        ? thread
+        : { ...thread, notice: { code: event.notice.code, params: params(event.notice.params) } }
     case 'finished': {
       const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: false }
       if (event.error == null) {

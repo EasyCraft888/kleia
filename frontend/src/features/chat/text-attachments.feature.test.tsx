@@ -27,7 +27,12 @@ const backend = vi.hoisted(() => {
   }
   // Each step is a test and mock calls are cleared between tests: the calls
   // are recorded here.
-  const calls = { sent: [] as unknown[][], removed: [] as string[], summarized: [] as string[], cancelled: [] as string[] }
+  const calls = {
+    sent: [] as unknown[][],
+    removed: [] as string[],
+    summarized: [] as string[],
+    cancelled: [] as string[],
+  }
   return {
     listeners,
     state,
@@ -39,7 +44,14 @@ const backend = vi.hoisted(() => {
     },
     chat: {
       Open: vi.fn(() =>
-        Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: state.messages, currency: 'EUR' }),
+        Promise.resolve({
+          id: 'c1',
+          title: '',
+          tainted: false,
+          running: false,
+          messages: state.messages,
+          currency: 'EUR',
+        }),
       ),
       Send: vi.fn((...args: unknown[]) => {
         calls.sent.push(args)
@@ -67,7 +79,12 @@ const backend = vi.hoisted(() => {
     },
     models: {
       Selection: vi.fn(() =>
-        Promise.resolve({ provider: 'p', model: 'm', local: false, capabilities: { reads: [], maxImageBytes: 0, maxImages: 0 } }),
+        Promise.resolve({
+          provider: 'p',
+          model: 'm',
+          local: false,
+          capabilities: { reads: [], maxImageBytes: 0, maxImages: 0 },
+        }),
       ),
     },
   }
@@ -113,7 +130,12 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
 
   let rerender: (id: string) => void = () => undefined
   const view = (id: string) => (
-    <ChatView conversationId={id} createConversation={() => Promise.resolve('c9')} onConversationCreated={vi.fn()} onShowSources={vi.fn()} />
+    <ChatView
+      conversationId={id}
+      createConversation={() => Promise.resolve('c9')}
+      onConversationCreated={vi.fn()}
+      onShowSources={vi.fn()}
+    />
   )
   const open = async (locale?: 'fr') => {
     if (locale === undefined) {
@@ -187,7 +209,13 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       expect(card(name)).toHaveTextContent(shown)
     })
   }
-  const estimate = (model: string, local: boolean, cost: number, priced = true, provider = local ? 'ollama' : 'anthropic') => ({
+  const estimate = (
+    model: string,
+    local: boolean,
+    cost: number,
+    priced = true,
+    provider = local ? 'ollama' : 'anthropic',
+  ) => ({
     provider,
     model,
     local,
@@ -215,16 +243,19 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
-  Scenario('a text over the budget offers three choices, and blocks sending until one is made', ({ Given, When, Then, And }) => {
-    Given('an open conversation whose model reads no images', opens)
-    When('I attach {string}, a text of {int} lines over the budget of {int} bytes, {int} of which fit', attachLong)
-    Then('the chip {string} reads {string}', reads)
-    And('the chip {string} offers {string}, {string} and {string}, in that order, from the keyboard', offers)
-    And('{string} is disabled, with the hint {string}', (_ctx, _name: string, hint: string) => {
-      expect(send()).toBeDisabled()
-      expect(send()).toHaveAccessibleDescription(hint)
-    })
-  })
+  Scenario(
+    'a text over the budget offers three choices, and blocks sending until one is made',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation whose model reads no images', opens)
+      When('I attach {string}, a text of {int} lines over the budget of {int} bytes, {int} of which fit', attachLong)
+      Then('the chip {string} reads {string}', reads)
+      And('the chip {string} offers {string}, {string} and {string}, in that order, from the keyboard', offers)
+      And('{string} is disabled, with the hint {string}', (_ctx, _name: string, hint: string) => {
+        expect(send()).toBeDisabled()
+        expect(send()).toHaveAccessibleDescription(hint)
+      })
+    },
+  )
 
   Scenario('Send truncated shows on the chip, then on the card of the sent message', ({ Given, When, Then, And }) => {
     Given('an open conversation whose model reads no images', opens)
@@ -241,58 +272,64 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     And('the card of {string} in the thread reads {string}', cardReads)
   })
 
-  Scenario('Summarize shows its estimate and its progress, can be cancelled, then is sent', ({ Given, When, Then, And }) => {
-    Given('an open conversation whose model reads no images', opens)
-    And(
-      'summarizing costs {int} input tokens with the remote model {string}, at {int} euro cents',
-      (_ctx, _tokens: number, model: string, cents: number) => {
-        backend.state.estimate = estimate(model, false, cents / 100)
-      },
-    )
-    When('I attach {string}, a text of {int} lines over the budget of {int} bytes, {int} of which fit', attachLong)
-    And('I choose {string}', choose)
-    Then('the chip {string} reads {string}', reads)
-    And('{string} is disabled', () => {
-      expect(send()).toBeDisabled()
-    })
-    When('I confirm with {string}', choose)
-    And('the summary of {string} reaches step {int} of {int}', (_ctx, name: string, done: number, total: number) => {
-      expect(backend.calls.summarized).toEqual([`id-${name}`])
-      progress(name, { state: 'running', done, total })
-    })
-    Then('the chip {string} shows the progress {string}', reads)
-    And('the attachments announce {string}', (_ctx, text: string) => {
-      const region = document.querySelector('[aria-live="polite"]')
-      expect(region).toHaveTextContent(text)
-    })
-    When('I cancel with {string}', choose)
-    Then('the summary of {string} is cancelled', (_ctx, name: string) => {
-      expect(backend.calls.cancelled).toEqual([`id-${name}`])
-    })
-    When('the backend tells the summary of {string} was cancelled', (_ctx, name: string) => {
-      progress(name, { state: 'cancelled', done: 0, total: 0 })
-    })
-    Then('the chip {string} offers {string}, {string} and {string}, in that order, from the keyboard', offers)
-    When('I summarize again and confirm with {string}', async (_ctx, name: string) => {
-      await choose(undefined, name)
-      await choose(undefined, name)
-    })
-    And('the summary of {string} is done from {int} chunks', (_ctx, name: string, chunks: number) => {
-      progress(name, { state: 'done', done: 0, total: 0, derived: { mode: 'summary', chunks } })
-    })
-    Then('the chip {string} says {string}', reads)
-    When('I click {string}', async () => {
-      await user.click(send())
-    })
-    Then('the message is sent with {string} and the choice {string}', sentWith)
-    And('the card of {string} in the thread reads {string}', cardReads)
-  })
+  Scenario(
+    'Summarize shows its estimate and its progress, can be cancelled, then is sent',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation whose model reads no images', opens)
+      And(
+        'summarizing costs {int} input tokens with the remote model {string}, at {int} euro cents',
+        (_ctx, _tokens: number, model: string, cents: number) => {
+          backend.state.estimate = estimate(model, false, cents / 100)
+        },
+      )
+      When('I attach {string}, a text of {int} lines over the budget of {int} bytes, {int} of which fit', attachLong)
+      And('I choose {string}', choose)
+      Then('the chip {string} reads {string}', reads)
+      And('{string} is disabled', () => {
+        expect(send()).toBeDisabled()
+      })
+      When('I confirm with {string}', choose)
+      And('the summary of {string} reaches step {int} of {int}', (_ctx, name: string, done: number, total: number) => {
+        expect(backend.calls.summarized).toEqual([`id-${name}`])
+        progress(name, { state: 'running', done, total })
+      })
+      Then('the chip {string} shows the progress {string}', reads)
+      And('the attachments announce {string}', (_ctx, text: string) => {
+        const region = document.querySelector('[aria-live="polite"]')
+        expect(region).toHaveTextContent(text)
+      })
+      When('I cancel with {string}', choose)
+      Then('the summary of {string} is cancelled', (_ctx, name: string) => {
+        expect(backend.calls.cancelled).toEqual([`id-${name}`])
+      })
+      When('the backend tells the summary of {string} was cancelled', (_ctx, name: string) => {
+        progress(name, { state: 'cancelled', done: 0, total: 0 })
+      })
+      Then('the chip {string} offers {string}, {string} and {string}, in that order, from the keyboard', offers)
+      When('I summarize again and confirm with {string}', async (_ctx, name: string) => {
+        await choose(undefined, name)
+        await choose(undefined, name)
+      })
+      And('the summary of {string} is done from {int} chunks', (_ctx, name: string, chunks: number) => {
+        progress(name, { state: 'done', done: 0, total: 0, derived: { mode: 'summary', chunks } })
+      })
+      Then('the chip {string} says {string}', reads)
+      When('I click {string}', async () => {
+        await user.click(send())
+      })
+      Then('the message is sent with {string} and the choice {string}', sentWith)
+      And('the card of {string} in the thread reads {string}', cardReads)
+    },
+  )
 
   Scenario('a local model summarizes for free', ({ Given, When, Then, And }) => {
     Given('an open conversation whose model reads no images', opens)
-    And('summarizing costs {int} input tokens with the local model {string}', (_ctx, _tokens: number, model: string) => {
-      backend.state.estimate = estimate(model, true, 0)
-    })
+    And(
+      'summarizing costs {int} input tokens with the local model {string}',
+      (_ctx, _tokens: number, model: string) => {
+        backend.state.estimate = estimate(model, true, 0)
+      },
+    )
     When('I attach {string}, a text of {int} lines over the budget of {int} bytes, {int} of which fit', attachLong)
     And('I choose {string}', choose)
     Then('the chip {string} reads {string}', reads)
@@ -300,9 +337,12 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
 
   Scenario('a failed summary shows its code, and the choices again', ({ Given, When, Then, And }) => {
     Given('an open conversation whose model reads no images', opens)
-    And('summarizing costs {int} input tokens with the local model {string}', (_ctx, _tokens: number, model: string) => {
-      backend.state.estimate = estimate(model, true, 0)
-    })
+    And(
+      'summarizing costs {int} input tokens with the local model {string}',
+      (_ctx, _tokens: number, model: string) => {
+        backend.state.estimate = estimate(model, true, 0)
+      },
+    )
     When('I attach {string}, a text of {int} lines over the budget of {int} bytes, {int} of which fit', attachLong)
     And('I choose {string}', choose)
     And('I confirm with {string}', choose)
@@ -365,10 +405,13 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         await screen.findByText('Read them')
       },
     )
-    Then('the card of {string} in the thread reads {string} and {string}', async (_ctx, name: string, a: string, b: string) => {
-      await cardReads(undefined, name, a)
-      expect(card(name)).toHaveTextContent(b)
-    })
+    Then(
+      'the card of {string} in the thread reads {string} and {string}',
+      async (_ctx, name: string, a: string, b: string) => {
+        await cardReads(undefined, name, a)
+        expect(card(name)).toHaveTextContent(b)
+      },
+    )
     And('the card of {string} in the thread reads {string}', cardReads)
   })
 
@@ -378,12 +421,15 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
     When('I attach {string}, a text of {int} lines over the budget of {int} bytes, {int} of which fit', attachLong)
     Then('the chip {string} offers {string}, {string} and {string}, in that order, from the keyboard', offers)
-    And('the chip {string} shows the buttons {string}, {string} and {string}', (_ctx, name: string, a: string, b: string, c: string) => {
-      const labels = within(chip(name))
-        .getAllByRole('button')
-        .map((button) => button.textContent)
-      expect(labels).toEqual([a, b, c])
-    })
+    And(
+      'the chip {string} shows the buttons {string}, {string} and {string}',
+      (_ctx, name: string, a: string, b: string, c: string) => {
+        const labels = within(chip(name))
+          .getAllByRole('button')
+          .map((button) => button.textContent)
+        expect(labels).toEqual([a, b, c])
+      },
+    )
     When('I choose {string}', choose)
     Then('the chip {string} reads {string}', reads)
   })
@@ -421,41 +467,47 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
 
   Scenario('a remote model missing from the price grid has an unknown cost', ({ Given, When, Then, And }) => {
     Given('an open conversation whose model reads no images', opens)
-    And('summarizing costs {int} input tokens with the unpriced remote model {string}', (_ctx, _tokens: number, model: string) => {
-      backend.state.estimate = estimate(model, false, 0, false, 'openrouter')
-    })
+    And(
+      'summarizing costs {int} input tokens with the unpriced remote model {string}',
+      (_ctx, _tokens: number, model: string) => {
+        backend.state.estimate = estimate(model, false, 0, false, 'openrouter')
+      },
+    )
     When('I attach {string}, a text of {int} lines over the budget of {int} bytes, {int} of which fit', attachLong)
     And('I choose {string}', choose)
     Then('the chip {string} reads {string}', reads)
   })
 
-  Scenario("when the local model fails, the user may retry with the conversation's model, at its own estimate", ({ Given, When, Then, And }) => {
-    Given('an open conversation whose model reads no images', opens)
-    And(
-      'summarizing costs {int} input tokens with the local model {string}, or at {int} euro cents with {string}',
-      (_ctx, _tokens: number, local: string, cents: number, remote: string) => {
-        backend.state.estimate = estimate(local, true, 0)
-        backend.state.fallback = estimate(remote, false, cents / 100)
-      },
-    )
-    When('I attach {string}, a text of {int} lines over the budget of {int} bytes, {int} of which fit', attachLong)
-    And('I choose {string}', choose)
-    And('I confirm with {string}', choose)
-    And('the summary of {string} fails with {string}', (_ctx, name: string, code: string) => {
-      progress(name, { state: 'failed', done: 0, total: 0, error: { code, params: { name } } })
-    })
-    Then('the chip {string} offers {string}', async (_ctx, name: string, button: string) => {
-      expect(await within(chip(name)).findByRole('button', { name: button })).toBeInTheDocument()
-    })
-    When('I choose {string}', choose)
-    Then('the chip {string} reads {string}', reads)
-    When('I confirm with {string}', choose)
-    Then("the summary is made by the conversation's model", async () => {
-      await waitFor(() => {
-        expect(backend.calls.summarized).toEqual(['id-server.log', 'id-server.log (selected)'])
+  Scenario(
+    "when the local model fails, the user may retry with the conversation's model, at its own estimate",
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation whose model reads no images', opens)
+      And(
+        'summarizing costs {int} input tokens with the local model {string}, or at {int} euro cents with {string}',
+        (_ctx, _tokens: number, local: string, cents: number, remote: string) => {
+          backend.state.estimate = estimate(local, true, 0)
+          backend.state.fallback = estimate(remote, false, cents / 100)
+        },
+      )
+      When('I attach {string}, a text of {int} lines over the budget of {int} bytes, {int} of which fit', attachLong)
+      And('I choose {string}', choose)
+      And('I confirm with {string}', choose)
+      And('the summary of {string} fails with {string}', (_ctx, name: string, code: string) => {
+        progress(name, { state: 'failed', done: 0, total: 0, error: { code, params: { name } } })
       })
-    })
-  })
+      Then('the chip {string} offers {string}', async (_ctx, name: string, button: string) => {
+        expect(await within(chip(name)).findByRole('button', { name: button })).toBeInTheDocument()
+      })
+      When('I choose {string}', choose)
+      Then('the chip {string} reads {string}', reads)
+      When('I confirm with {string}', choose)
+      Then("the summary is made by the conversation's model", async () => {
+        await waitFor(() => {
+          expect(backend.calls.summarized).toEqual(['id-server.log', 'id-server.log (selected)'])
+        })
+      })
+    },
+  )
 
   Scenario('opening another conversation cancels a summary being made', ({ Given, When, Then, And }) => {
     Given('an open conversation whose model reads no images', opens)

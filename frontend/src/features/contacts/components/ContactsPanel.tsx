@@ -104,7 +104,9 @@ function Filters({ state }: { state: ContactsState }) {
             <option value="">{t('contacts.panel.allGroups')}</option>
             {shown.map((g) => (
               <option key={g.ref} value={g.ref}>
-                {several && filter.account === '' ? t('contacts.panel.groupOption', { group: g.name, account: g.account }) : g.name}
+                {several && filter.account === ''
+                  ? t('contacts.panel.groupOption', { group: g.name, account: g.account })
+                  : g.name}
               </option>
             ))}
           </select>
@@ -159,7 +161,9 @@ function ContactList({
                 {c.account}
               </Badge>
             </span>
-            {c.organization !== '' && <span className="truncate text-[12px] text-muted-foreground">{c.organization}</span>}
+            {c.organization !== '' && (
+              <span className="truncate text-[12px] text-muted-foreground">{c.organization}</span>
+            )}
             {c.email !== '' && <span className="truncate text-[12px] text-muted-foreground">{c.email}</span>}
           </button>
         </li>
@@ -207,7 +211,9 @@ function Listing({
           <ContactList contacts={contacts} onOpen={onOpen} focused={focused} />
         ) : (
           !allFailed && (
-            <p className="p-4 text-muted-foreground">{filtered ? t('contacts.panel.noMatch') : t('contacts.panel.empty')}</p>
+            <p className="p-4 text-muted-foreground">
+              {filtered ? t('contacts.panel.noMatch') : t('contacts.panel.empty')}
+            </p>
           )
         )}
         {page.truncated && <p className="p-4 text-[12px] text-muted-foreground">{t('contacts.panel.truncated')}</p>}

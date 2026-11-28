@@ -30,7 +30,8 @@ function ResultCard({ result }: { result: WebSearchResult }) {
           onClick={(event) => {
             open(event, url.href)
           }}
-          className="font-medium text-primary hover:underline">
+          className="font-medium text-primary hover:underline"
+        >
           {result.title}
         </a>
       )}

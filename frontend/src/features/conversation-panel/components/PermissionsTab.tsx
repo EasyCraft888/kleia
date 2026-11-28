@@ -98,9 +98,7 @@ export function PermissionsTab({ conversationId }: { conversationId: string }) {
     resetPermissions(conversationId).then(reload).catch(setError)
   }
   const saveGrants = (grants: GrantView[]) =>
-    setContaminatedGrants(conversationId, grants)
-      .then(settings.reload)
-      .catch(setError)
+    setContaminatedGrants(conversationId, grants).then(settings.reload).catch(setError)
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start gap-2">

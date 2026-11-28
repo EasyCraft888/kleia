@@ -26,12 +26,7 @@ import {
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
-import {
-  resolveLanguage,
-  systemLanguages,
-  useTranslation,
-  type LanguagePreference,
-} from '@/shared/i18n'
+import { resolveLanguage, systemLanguages, useTranslation, type LanguagePreference } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import { saveLanguagePreference, showLanguage } from '../api/language'
 import { pickFolder, saveModuleConfig, saveSettings } from '../api/settings'

@@ -46,7 +46,9 @@ const backend = vi.hoisted(() => {
     },
     conversations: {
       List: () =>
-        Promise.resolve([{ id: 'c1', title: 'My notes', pinned: false, tainted: false, updatedAt: '2026-11-22T09:00:00Z' }]),
+        Promise.resolve([
+          { id: 'c1', title: 'My notes', pinned: false, tainted: false, updatedAt: '2026-11-22T09:00:00Z' },
+        ]),
       Search: () => Promise.resolve([]),
     },
     chat: {
@@ -59,7 +61,11 @@ const backend = vi.hoisted(() => {
           currency: 'EUR',
           messages: [
             { role: 'user', text: 'Look at my notes' },
-            { role: 'assistant', text: 'Here they are.', toolCalls: state.toolCall === undefined ? [] : [state.toolCall] },
+            {
+              role: 'assistant',
+              text: 'Here they are.',
+              toolCalls: state.toolCall === undefined ? [] : [state.toolCall],
+            },
           ],
         }),
       Send: () => Promise.resolve(),
@@ -113,7 +119,10 @@ const backend = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice', () => backend.conversations)
+vi.mock(
+  '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice',
+  () => backend.conversations,
+)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/chatservice', () => backend.chat)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/notesservice', () => backend.notes)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/preferencesservice', () => ({
@@ -507,7 +516,10 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     )
     When('I open the conversation', openConversation)
     Then('the block {string} is folded and says {string}', async (_ctx, name: string, text: string) => {
-      expect(await screen.findByRole('button', { name: `Details of ${name}` })).toHaveAttribute('aria-expanded', 'false')
+      expect(await screen.findByRole('button', { name: `Details of ${name}` })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      )
       expect(within(thread()).getByText(text)).toBeVisible()
     })
     When('I click {string} under the scratchpad', async (_ctx, name: string) => {

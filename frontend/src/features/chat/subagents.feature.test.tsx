@@ -23,7 +23,8 @@ const backend = vi.hoisted(() => {
       })
     },
     service: {
-      Open: () => Promise.resolve({ id: 'c1', title: 'x', tainted: false, running: false, messages: [], currency: 'EUR' }),
+      Open: () =>
+        Promise.resolve({ id: 'c1', title: 'x', tainted: false, running: false, messages: [], currency: 'EUR' }),
       Send: () => Promise.resolve(),
       Cancel: () => Promise.resolve(true),
       CancelSubAgent: (conversation: string, callId: string) => {
@@ -99,7 +100,13 @@ const delegateOn = async (model: string | undefined, ...names: string[]) => {
 const asks = (name: string, tool: string) => {
   backend.emit({
     kind: 'approval_requested',
-    approval: { id: approvalId(name), tool, callId: callId(name), chain: ['agent:agent', `subagent:${name}`], scopes: ['once'] },
+    approval: {
+      id: approvalId(name),
+      tool,
+      callId: callId(name),
+      chain: ['agent:agent', `subagent:${name}`],
+      scopes: ['once'],
+    },
   })
 }
 
@@ -136,25 +143,28 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   }
 
-  Scenario('a delegate block stays running until its sub-agent ends, then shows its answer', ({ Given, Then, When }) => {
-    Given('an open conversation where the assistant delegated to {string}', (_ctx, name: string) => delegate(name))
-    Then('the delegate block of {string} stays {string}', shows)
-    When('the sub-agent {string} ends with the answer {string}', (_ctx, name: string, answer: string) => {
-      act(() => {
-        backend.emit({
-          kind: 'subagent_ended',
-          subAgent: { callId: callId(name), name, status: 'success', result: answer, untrusted: false },
+  Scenario(
+    'a delegate block stays running until its sub-agent ends, then shows its answer',
+    ({ Given, Then, When }) => {
+      Given('an open conversation where the assistant delegated to {string}', (_ctx, name: string) => delegate(name))
+      Then('the delegate block of {string} stays {string}', shows)
+      When('the sub-agent {string} ends with the answer {string}', (_ctx, name: string, answer: string) => {
+        act(() => {
+          backend.emit({
+            kind: 'subagent_ended',
+            subAgent: { callId: callId(name), name, status: 'success', result: answer, untrusted: false },
+          })
         })
       })
-    })
-    Then('the delegate block of {string} shows {string}', shows)
-    When('I expand the delegate block of {string}', async (_ctx, name: string) => {
-      await userEvent.click(within(block(name)).getByRole('button', { name: /^Details of/ }))
-    })
-    Then('the result {string} is shown', (_ctx, text: string) => {
-      expect(screen.getByText(text)).toBeVisible()
-    })
-  })
+      Then('the delegate block of {string} shows {string}', shows)
+      When('I expand the delegate block of {string}', async (_ctx, name: string) => {
+        await userEvent.click(within(block(name)).getByRole('button', { name: /^Details of/ }))
+      })
+      Then('the result {string} is shown', (_ctx, text: string) => {
+        expect(screen.getByText(text)).toBeVisible()
+      })
+    },
+  )
 
   Scenario('a confirmation asked by a sub-agent lands on its delegate block', ({ Given, When, Then }) => {
     Given('an open conversation where the assistant delegated to {string}', (_ctx, name: string) => delegate(name))
@@ -172,32 +182,38 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     Then('the delegate block of {string} is {string} again', shows)
   })
 
-  Scenario('two sub-agents asking for the same tool each mark their own delegate block', ({ Given, When, Then, And }) => {
-    Given(
-      'an open conversation where the assistant delegated to {string} and {string}',
-      (_ctx, a: string, b: string) => delegate(a, b),
-    )
-    When('the sub-agents {string} then {string} ask to confirm {string}', (_ctx, first: string, second: string, tool: string) => {
-      act(() => {
-        asks(first, tool)
-        asks(second, tool)
+  Scenario(
+    'two sub-agents asking for the same tool each mark their own delegate block',
+    ({ Given, When, Then, And }) => {
+      Given(
+        'an open conversation where the assistant delegated to {string} and {string}',
+        (_ctx, a: string, b: string) => delegate(a, b),
+      )
+      When(
+        'the sub-agents {string} then {string} ask to confirm {string}',
+        (_ctx, first: string, second: string, tool: string) => {
+          act(() => {
+            asks(first, tool)
+            asks(second, tool)
+          })
+        },
+      )
+      Then(
+        'the delegate blocks of {string} and {string} both show {string}',
+        async (_ctx, a: string, b: string, status: string) => {
+          await shows(_ctx, a, status)
+          await shows(_ctx, b, status)
+        },
+      )
+      When('the confirmation of {string} is answered', (_ctx, name: string) => {
+        act(() => {
+          backend.emit({ kind: 'approval_resolved', approval: { id: approvalId(name), verdict: 'approved' } })
+        })
       })
-    })
-    Then(
-      'the delegate blocks of {string} and {string} both show {string}',
-      async (_ctx, a: string, b: string, status: string) => {
-        await shows(_ctx, a, status)
-        await shows(_ctx, b, status)
-      },
-    )
-    When('the confirmation of {string} is answered', (_ctx, name: string) => {
-      act(() => {
-        backend.emit({ kind: 'approval_resolved', approval: { id: approvalId(name), verdict: 'approved' } })
-      })
-    })
-    Then('the delegate block of {string} shows {string}', shows)
-    And('the delegate block of {string} still shows {string}', shows)
-  })
+      Then('the delegate block of {string} shows {string}', shows)
+      And('the delegate block of {string} still shows {string}', shows)
+    },
+  )
 
   Scenario('a sub-agent stopped because the answer ended says so on its delegate block', ({ Given, When, Then }) => {
     Given('an open conversation where the assistant delegated to {string}', (_ctx, name: string) => delegate(name))
@@ -218,22 +234,25 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     Then('the delegate block of {string} shows {string}', shows)
   })
 
-  Scenario('while it works, the delegate block shows the sub-agent\'s name, model, step and a Cancel button', ({ Given, Then, And }) => {
-    Given('an open conversation where the assistant delegated to {string} on {string}', delegatedOn)
-    Then(
-      'the delegate block of {string} reads {string}, {string} and {string}',
-      async (_ctx, name: string, a: string, b: string, c: string) => {
-        await waitFor(() => {
-          for (const text of [a, b, c]) {
-            expect(within(block(name)).getByText(text)).toBeVisible()
-          }
-        })
-      },
-    )
-    And('the delegate block of {string} offers the button {string}', (_ctx, name: string, label: string) => {
-      expect(within(block(name)).getByRole('button', { name: label })).toBeVisible()
-    })
-  })
+  Scenario(
+    "while it works, the delegate block shows the sub-agent's name, model, step and a Cancel button",
+    ({ Given, Then, And }) => {
+      Given('an open conversation where the assistant delegated to {string} on {string}', delegatedOn)
+      Then(
+        'the delegate block of {string} reads {string}, {string} and {string}',
+        async (_ctx, name: string, a: string, b: string, c: string) => {
+          await waitFor(() => {
+            for (const text of [a, b, c]) {
+              expect(within(block(name)).getByText(text)).toBeVisible()
+            }
+          })
+        },
+      )
+      And('the delegate block of {string} offers the button {string}', (_ctx, name: string, label: string) => {
+        expect(within(block(name)).getByRole('button', { name: label })).toBeVisible()
+      })
+    },
+  )
 
   Scenario('the step of a sub-agent follows its calls and its confirmations', ({ Given, When, Then }) => {
     Given('an open conversation where the assistant delegated to {string} on {string}', delegatedOn)
@@ -268,31 +287,34 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     )
   })
 
-  Scenario('a sub-agent cancelled by the user says so, without its model, step or Cancel button', ({ Given, When, Then, And }) => {
-    Given('an open conversation where the assistant delegated to {string} on {string}', delegatedOn)
-    When('the sub-agent {string} ends cancelled by the user', (_ctx, name: string) => {
-      act(() => {
-        backend.emit({
-          kind: 'subagent_ended',
-          subAgent: {
-            callId: callId(name),
-            name,
-            status: 'cancelled',
-            untrusted: false,
-            error: { code: 'subagent.cancelled_by_user' },
-          },
+  Scenario(
+    'a sub-agent cancelled by the user says so, without its model, step or Cancel button',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation where the assistant delegated to {string} on {string}', delegatedOn)
+      When('the sub-agent {string} ends cancelled by the user', (_ctx, name: string) => {
+        act(() => {
+          backend.emit({
+            kind: 'subagent_ended',
+            subAgent: {
+              callId: callId(name),
+              name,
+              status: 'cancelled',
+              untrusted: false,
+              error: { code: 'subagent.cancelled_by_user' },
+            },
+          })
         })
       })
-    })
-    Then('the delegate block of {string} shows {string}', shows)
-    And(
-      'the delegate block of {string} no longer shows {string}, a step or a Cancel button',
-      (_ctx, name: string, model: string) => {
-        const b = within(block(name))
-        expect(b.queryByText(model)).toBeNull()
-        expect(b.queryByText('Thinking')).toBeNull()
-        expect(b.queryByRole('button', { name: /^Cancel sub-agent/ })).toBeNull()
-      },
-    )
-  })
+      Then('the delegate block of {string} shows {string}', shows)
+      And(
+        'the delegate block of {string} no longer shows {string}, a step or a Cancel button',
+        (_ctx, name: string, model: string) => {
+          const b = within(block(name))
+          expect(b.queryByText(model)).toBeNull()
+          expect(b.queryByText('Thinking')).toBeNull()
+          expect(b.queryByRole('button', { name: /^Cancel sub-agent/ })).toBeNull()
+        },
+      )
+    },
+  )
 })

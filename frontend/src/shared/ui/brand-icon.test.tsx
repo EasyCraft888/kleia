@@ -19,7 +19,23 @@ describe('providerBrand', () => {
 
 describe('mcpServerBrand', () => {
   it('knows the branded servers of the MCP catalog', () => {
-    for (const id of ['notion', 'github', 'linear', 'hubspot', 'airtable', 'stripe', 'atlassian', 'clickup', 'asana', 'miro', 'calendly', 'intercom', 'paypal', 'n8n', 'slack']) {
+    for (const id of [
+      'notion',
+      'github',
+      'linear',
+      'hubspot',
+      'airtable',
+      'stripe',
+      'atlassian',
+      'clickup',
+      'asana',
+      'miro',
+      'calendly',
+      'intercom',
+      'paypal',
+      'n8n',
+      'slack',
+    ]) {
       expect(mcpServerBrand(id)).toBe(id)
     }
   })

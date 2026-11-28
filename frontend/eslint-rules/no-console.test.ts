@@ -15,13 +15,24 @@ async function ruleIds(file: string, code: string): Promise<string[]> {
 const TIMEOUT = 60_000
 
 describe('no-console', () => {
-  it('forbids console.* in the sources', async () => {
-    const ids = await ruleIds('src/features/chat/model/useQuestions.ts', "console.error('x')\n")
-    expect(ids).toContain('no-console')
-  }, TIMEOUT)
+  it(
+    'forbids console.* in the sources',
+    async () => {
+      const ids = await ruleIds('src/features/chat/model/useQuestions.ts', "console.error('x')\n")
+      expect(ids).toContain('no-console')
+    },
+    TIMEOUT,
+  )
 
-  it('accepts the shared logger', async () => {
-    const ids = await ruleIds('src/features/chat/model/useQuestions.ts', "import { logger } from '@/shared/logging'\nlogger.error('x')\n")
-    expect(ids).not.toContain('no-console')
-  }, TIMEOUT)
+  it(
+    'accepts the shared logger',
+    async () => {
+      const ids = await ruleIds(
+        'src/features/chat/model/useQuestions.ts',
+        "import { logger } from '@/shared/logging'\nlogger.error('x')\n",
+      )
+      expect(ids).not.toContain('no-console')
+    },
+    TIMEOUT,
+  )
 })

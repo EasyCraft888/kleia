@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ComponentType,
-  type ReactNode,
-} from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
 import { ResponsiveContainer } from 'recharts'
 import { cn } from '@/shared/lib/cn'
 
@@ -21,8 +13,7 @@ const THEMES = { light: '', dark: '.dark' } as const
 export type ChartConfig = Record<
   string,
   { label?: ReactNode; icon?: ComponentType } & (
-    | { color?: string; theme?: never }
-    | { color?: never; theme: Record<keyof typeof THEMES, string> }
+    { color?: string; theme?: never } | { color?: never; theme: Record<keyof typeof THEMES, string> }
   )
 >
 
@@ -64,7 +55,7 @@ export function ChartContainer({
       data-chart={chartId}
       ref={ref}
       className={cn(
-        "flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-surface]:outline-hidden",
+        'flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-surface]:outline-hidden',
         className,
       )}
       {...props}

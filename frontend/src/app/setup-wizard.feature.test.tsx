@@ -55,7 +55,9 @@ const starts = async () => {
 
 const wizardShown = async () => {
   await screen.findByRole('heading', { level: 1, name: 'Set up Kleia' })
-  expect(within(screen.getByRole('main')).getByRole('heading', { level: 2, name: 'Your conversation model' })).toBeVisible()
+  expect(
+    within(screen.getByRole('main')).getByRole('heading', { level: 2, name: 'Your conversation model' }),
+  ).toBeVisible()
 }
 
 const wizardHidden = async () => {

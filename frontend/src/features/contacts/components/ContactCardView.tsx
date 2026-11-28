@@ -62,7 +62,9 @@ function Body({ contact }: { contact: ContactCard }) {
   return (
     <>
       <div className="flex flex-col gap-0.5">
-        <h2 ref={heading} tabIndex={-1} className="text-[15px] font-semibold break-words outline-none">{contact.name === '' ? t('contacts.panel.unnamed') : contact.name}</h2>
+        <h2 ref={heading} tabIndex={-1} className="text-[15px] font-semibold break-words outline-none">
+          {contact.name === '' ? t('contacts.panel.unnamed') : contact.name}
+        </h2>
         {contact.nickname !== '' && <p className="text-[12px] text-muted-foreground">{contact.nickname}</p>}
         {role !== '' && <p className="text-[13px]">{role}</p>}
       </div>
@@ -151,7 +153,9 @@ export function ContactCardView({ contactRef, onBack }: { contactRef: string; on
           <ErrorMessage error={failure} />
         </p>
       )}
-      {failure === undefined && contact === undefined && <p className="text-muted-foreground">{t('contacts.panel.loading')}</p>}
+      {failure === undefined && contact === undefined && (
+        <p className="text-muted-foreground">{t('contacts.panel.loading')}</p>
+      )}
       {contact !== undefined && <Body contact={contact} />}
     </div>
   )

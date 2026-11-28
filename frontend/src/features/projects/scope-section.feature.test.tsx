@@ -94,10 +94,13 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
 
   Scenario('pick a scope for the project, then go back to the default', ({ When, Then }) => {
     When('I open the Scope section of the project', openSection)
-    Then('the project scope picker offers {string}, {string} and {string}', async (_ctx: unknown, ...names: string[]) => {
-      const options = within(await picker()).getAllByRole('option')
-      expect(options.map((o) => o.textContent)).toEqual(names)
-    })
+    Then(
+      'the project scope picker offers {string}, {string} and {string}',
+      async (_ctx: unknown, ...names: string[]) => {
+        const options = within(await picker()).getAllByRole('option')
+        expect(options.map((o) => o.textContent)).toEqual(names)
+      },
+    )
     When('I pick the project scope {string}', async (_ctx, name: string) => {
       await user.selectOptions(await picker(), name)
     })

@@ -17,7 +17,11 @@ interface Info {
 }
 
 const backend = vi.hoisted(() => {
-  const state: { messages: unknown[]; running: boolean; refuse: unknown } = { messages: [], running: false, refuse: undefined }
+  const state: { messages: unknown[]; running: boolean; refuse: unknown } = {
+    messages: [],
+    running: false,
+    refuse: undefined,
+  }
   // Each step is a test and mock calls are cleared between tests: the calls
   // are recorded here.
   const calls = { opened: [] as string[], saved: [] as string[], cancelled: [] as string[] }
@@ -28,7 +32,14 @@ const backend = vi.hoisted(() => {
     calls,
     chat: {
       Open: vi.fn(() =>
-        Promise.resolve({ id: 'c1', title: '', tainted: false, running: state.running, messages: state.messages, currency: 'EUR' }),
+        Promise.resolve({
+          id: 'c1',
+          title: '',
+          tainted: false,
+          running: state.running,
+          messages: state.messages,
+          currency: 'EUR',
+        }),
       ),
       Cancel: vi.fn((id: string) => {
         calls.cancelled.push(id)
@@ -46,7 +57,12 @@ const backend = vi.hoisted(() => {
     },
     models: {
       Selection: vi.fn(() =>
-        Promise.resolve({ provider: 'p', model: 'm', local: false, capabilities: { reads: ['image'], maxImageBytes: 0, maxImages: 0 } }),
+        Promise.resolve({
+          provider: 'p',
+          model: 'm',
+          local: false,
+          capabilities: { reads: ['image'], maxImageBytes: 0, maxImages: 0 },
+        }),
       ),
     },
   }
@@ -93,7 +109,14 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       { role: 'assistant', text: 'Seen.' },
     ]
     backend.state.running = options.running ?? false
-    const view = <ChatView conversationId="c1" createConversation={() => Promise.resolve('c1')} onConversationCreated={vi.fn()} onShowSources={vi.fn()} />
+    const view = (
+      <ChatView
+        conversationId="c1"
+        createConversation={() => Promise.resolve('c1')}
+        onConversationCreated={vi.fn()}
+        onShowSources={vi.fn()}
+      />
+    )
     if (options.locale === undefined) {
       render(view)
     } else {
@@ -101,7 +124,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     }
     await screen.findByText(text)
   }
-  const threeFiles = (_ctx: unknown, text: string, a: string, b: string, c: string) => reopen(text, [info(a), info(b), info(c)])
+  const threeFiles = (_ctx: unknown, text: string, a: string, b: string, c: string) =>
+    reopen(text, [info(a), info(b), info(c)])
   const goneFiles = (_ctx: unknown, text: string, a: string, b: string) =>
     reopen(text, [info(a, { available: false }), info(b, { available: false })])
   const thread = () => screen.getByRole('region', { name: 'Conversation' })
@@ -152,26 +176,43 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         expect(list.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       }
     })
-    And('the images {string} and {string} are thumbnails from the attachment route, loaded lazily', (_ctx, a: string, b: string) => {
-      const images = thumbnails().querySelectorAll('img')
-      expect([...images].map((i) => i.getAttribute('src'))).toEqual([url(a), url(b)])
-      for (const image of images) {
-        expect(image).toHaveAttribute('loading', 'lazy')
-      }
-    })
+    And(
+      'the images {string} and {string} are thumbnails from the attachment route, loaded lazily',
+      (_ctx, a: string, b: string) => {
+        const images = thumbnails().querySelectorAll('img')
+        expect([...images].map((i) => i.getAttribute('src'))).toEqual([url(a), url(b)])
+        for (const image of images) {
+          expect(image).toHaveAttribute('loading', 'lazy')
+        }
+      },
+    )
     And('the thumbnail buttons are named {string} and {string}', (_ctx, a: string, b: string) => {
-      expect(within(thumbnails()).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([a, b])
+      expect(
+        within(thumbnails())
+          .getAllByRole('button')
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual([a, b])
     })
-    And('the file {string} is a card with the icon of the kind {string}, its name and {string}', (_ctx, name: string, kind: string, size: string) => {
-      const item = card(name)
-      expect(item.querySelector(`[data-kind="${kind}"]`)).not.toBeNull()
-      expect(item.querySelector('img')).toBeNull()
-      expect(within(item).getByText(name)).toBeVisible()
-      expect(item).toHaveTextContent(size)
-    })
-    And('the buttons of the card {string} are named {string} and {string}', (_ctx, name: string, open: string, save: string) => {
-      expect(within(card(name)).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([open, save])
-    })
+    And(
+      'the file {string} is a card with the icon of the kind {string}, its name and {string}',
+      (_ctx, name: string, kind: string, size: string) => {
+        const item = card(name)
+        expect(item.querySelector(`[data-kind="${kind}"]`)).not.toBeNull()
+        expect(item.querySelector('img')).toBeNull()
+        expect(within(item).getByText(name)).toBeVisible()
+        expect(item).toHaveTextContent(size)
+      },
+    )
+    And(
+      'the buttons of the card {string} are named {string} and {string}',
+      (_ctx, name: string, open: string, save: string) => {
+        expect(
+          within(card(name))
+            .getAllByRole('button')
+            .map((b) => b.getAttribute('aria-label')),
+        ).toEqual([open, save])
+      },
+    )
   })
 
   Scenario('a card shows the page count or the duration when known', ({ Given, Then, And }) => {
@@ -184,36 +225,40 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     And('the card {string} reads {string}', cardReads)
   })
 
-  Scenario('a thumbnail opens the image in the lightbox, with previous and next among the images', ({ Given, When, Then, And }) => {
-    Given('a reopened conversation whose turn {string} holds {string}, {string} and {string}', threeFiles)
-    When('I click the thumbnail {string}', async (_ctx, name: string) => {
-      await user.click(within(thumbnails()).getByRole('button', { name: `Open image ${name}` }))
-    })
-    Then('the lightbox shows the full image {string}, from the attachment route, with its name', showsImage)
-    And('{string} is announced', announced)
-    When('I click {string}', async (_ctx, label: string) => {
-      await user.click(within(lightbox()).getByRole('button', { name: label }))
-    })
-    Then('the lightbox shows {string}', showsImage)
-    And('the position {string} is announced', announced)
-    When('I go back with {string}', async (_ctx, label: string) => {
-      await user.click(within(lightbox()).getByRole('button', { name: label }))
-    })
-    Then('the lightbox is back on {string}', showsImage)
-    When('I press the Right arrow key', async () => {
-      await user.keyboard('{ArrowRight}')
-    })
-    Then('the lightbox has moved to {string}', showsImage)
-    When('I press the Left arrow key', async () => {
-      await user.keyboard('{ArrowLeft}')
-    })
-    Then('the lightbox has moved back to {string}', showsImage)
-  })
+  Scenario(
+    'a thumbnail opens the image in the lightbox, with previous and next among the images',
+    ({ Given, When, Then, And }) => {
+      Given('a reopened conversation whose turn {string} holds {string}, {string} and {string}', threeFiles)
+      When('I click the thumbnail {string}', async (_ctx, name: string) => {
+        await user.click(within(thumbnails()).getByRole('button', { name: `Open image ${name}` }))
+      })
+      Then('the lightbox shows the full image {string}, from the attachment route, with its name', showsImage)
+      And('{string} is announced', announced)
+      When('I click {string}', async (_ctx, label: string) => {
+        await user.click(within(lightbox()).getByRole('button', { name: label }))
+      })
+      Then('the lightbox shows {string}', showsImage)
+      And('the position {string} is announced', announced)
+      When('I go back with {string}', async (_ctx, label: string) => {
+        await user.click(within(lightbox()).getByRole('button', { name: label }))
+      })
+      Then('the lightbox is back on {string}', showsImage)
+      When('I press the Right arrow key', async () => {
+        await user.keyboard('{ArrowRight}')
+      })
+      Then('the lightbox has moved to {string}', showsImage)
+      When('I press the Left arrow key', async () => {
+        await user.keyboard('{ArrowLeft}')
+      })
+      Then('the lightbox has moved back to {string}', showsImage)
+    },
+  )
 
   Scenario('Esc closes the lightbox and does not stop the agent', ({ Given, When, Then, And }) => {
     Given(
       'a reopened conversation whose turn {string} holds {string}, {string} and {string}, while the agent runs',
-      (_ctx, text: string, a: string, b: string, c: string) => reopen(text, [info(a), info(b), info(c)], { running: true }),
+      (_ctx, text: string, a: string, b: string, c: string) =>
+        reopen(text, [info(a), info(b), info(c)], { running: true }),
     )
     When('I click the thumbnail {string}', async (_ctx, name: string) => {
       await user.click(within(thumbnails()).getByRole('button', { name: `Open image ${name}` }))
@@ -343,7 +388,9 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   Scenario('a thumbnail whose image does not load reads "File no longer available"', ({ Given, When, Then }) => {
     Given('a reopened conversation whose turn {string} holds {string}, {string} and {string}', threeFiles)
     When('the image of {string} fails to load', (_ctx, name: string) => {
-      const image = within(thumbnails()).getByRole('button', { name: `Open image ${name}` }).querySelector('img')
+      const image = within(thumbnails())
+        .getByRole('button', { name: `Open image ${name}` })
+        .querySelector('img')
       if (image === null) {
         throw new Error(`no thumbnail ${name}`)
       }

@@ -16,7 +16,12 @@ describe('contactChangeOf', () => {
       fields: ['jobTitle', 'emails'],
       replacesList: true,
     })
-    expect(contactChangeOf('contacts.update', null)).toMatchObject({ name: '', account: '', fields: [], replacesList: false })
+    expect(contactChangeOf('contacts.update', null)).toMatchObject({
+      name: '',
+      account: '',
+      fields: [],
+      replacesList: false,
+    })
   })
 
   it('follows the form of a creation edited since it was prepared', () => {

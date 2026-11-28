@@ -154,7 +154,7 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
     Then('the working folders {string} are saved', saved)
   })
 
-  Scenario('a folder outside the allowed folders is refused in the user\'s language', ({ Given, And, When, Then }) => {
+  Scenario("a folder outside the allowed folders is refused in the user's language", ({ Given, And, When, Then }) => {
     Given('the project "Acme" works in {string}', worksIn)
     And('Kleia refuses the folder {string} as not allowed', (_ctx, folder: string) => {
       backend.state.refused.set(folder, 'project.folder_not_allowed')
@@ -166,24 +166,27 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
     })
     And('the section "Working folders" lists {string}', lists)
   })
-  Scenario('a saved folder no longer inside the allowed folders is marked, so the user removes it', ({ Given, And, When, Then }) => {
-    Given('the project "Acme" works in "/Users/claire/Work/acme" and "/Users/claire/Old"', () => {
-      worksIn(undefined, '/Users/claire/Work/acme" and "/Users/claire/Old')
-    })
-    And('{string} is no longer inside the folders the user allows', (_ctx, folder: string) => {
-      backend.state.outside = [folder]
-    })
-    When('the user opens the project "Acme"', open)
-    Then('the working folder {string} is marked {string}', async (_ctx, folder: string, mark: string) => {
-      const item = within(section()).getByText(folder).closest('li')
-      if (item === null) throw new Error(`no item for ${folder}`)
-      expect(await within(item).findByText(mark)).toBeTruthy()
-    })
-    And('the working folder {string} is not marked', (_ctx, folder: string) => {
-      const item = within(section()).getByText(folder).closest('li')
-      expect(item?.textContent).toBe(folder)
-    })
-  })
+  Scenario(
+    'a saved folder no longer inside the allowed folders is marked, so the user removes it',
+    ({ Given, And, When, Then }) => {
+      Given('the project "Acme" works in "/Users/claire/Work/acme" and "/Users/claire/Old"', () => {
+        worksIn(undefined, '/Users/claire/Work/acme" and "/Users/claire/Old')
+      })
+      And('{string} is no longer inside the folders the user allows', (_ctx, folder: string) => {
+        backend.state.outside = [folder]
+      })
+      When('the user opens the project "Acme"', open)
+      Then('the working folder {string} is marked {string}', async (_ctx, folder: string, mark: string) => {
+        const item = within(section()).getByText(folder).closest('li')
+        if (item === null) throw new Error(`no item for ${folder}`)
+        expect(await within(item).findByText(mark)).toBeTruthy()
+      })
+      And('the working folder {string} is not marked', (_ctx, folder: string) => {
+        const item = within(section()).getByText(folder).closest('li')
+        expect(item?.textContent).toBe(folder)
+      })
+    },
+  )
 
   Scenario('while the folder picker is open, a second one cannot be opened', ({ Given, And, When, Then }) => {
     const addButton = () => within(section()).getByRole('button', { name: 'Add a folder…' })

@@ -147,7 +147,13 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
     Given(
       'Kleia holds the skill {string} described {string} with the instructions {string} and the file {string}',
       (_ctx, name: string, description: string, instructions: string, path: string) => {
-        backend.state.skills.set(name, { name, description, version: '', instructions, files: [{ path, content: 'x' }] })
+        backend.state.skills.set(name, {
+          name,
+          description,
+          version: '',
+          instructions,
+          files: [{ path, content: 'x' }],
+        })
       },
     )
     And('the user opened the skills', open)
@@ -181,12 +187,9 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
 
   Scenario('a refusal is shown next to its field', ({ Given, When, Then, And }) => {
     Given('Kleia holds no skill', noSkill)
-    And(
-      'saving a skill fails with the code {string} for the field {string}',
-      (_ctx, code: string, field: string) => {
-        backend.state.failure = { code, field }
-      },
-    )
+    And('saving a skill fails with the code {string} for the field {string}', (_ctx, code: string, field: string) => {
+      backend.state.failure = { code, field }
+    })
     And('the user opened the skills', open)
     When('the user clicks {string}', click)
     And(

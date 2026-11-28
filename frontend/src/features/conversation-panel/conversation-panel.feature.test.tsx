@@ -309,12 +309,15 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     And('{string} is not marked', (_ctx, tool: string) => {
       expect(within(screen.getByRole('listitem', { name: tool })).queryByText(/^Your default/)).toBeNull()
     })
-    And('for {string} the levels {string} and {string} cannot be chosen', (_ctx, tool: string, a: string, b: string) => {
-      const group = screen.getByRole('radiogroup', { name: `Level of ${tool}` })
-      expect(within(group).getByRole('radio', { name: a })).toBeDisabled()
-      expect(within(group).getByRole('radio', { name: b })).toBeDisabled()
-      expect(within(group).getByRole('radio', { name: 'Forbidden' })).toBeEnabled()
-    })
+    And(
+      'for {string} the levels {string} and {string} cannot be chosen',
+      (_ctx, tool: string, a: string, b: string) => {
+        const group = screen.getByRole('radiogroup', { name: `Level of ${tool}` })
+        expect(within(group).getByRole('radio', { name: a })).toBeDisabled()
+        expect(within(group).getByRole('radio', { name: b })).toBeDisabled()
+        expect(within(group).getByRole('radio', { name: 'Forbidden' })).toBeEnabled()
+      },
+    )
     When('I set {string} to {string}', setLevel)
     Then('{string} of {string} is saved at {string}', async (_ctx, tool: string, id: string, level: string) => {
       await waitFor(() => {

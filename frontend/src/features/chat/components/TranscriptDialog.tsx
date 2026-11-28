@@ -66,11 +66,17 @@ export function TranscriptDialog({ conversationId, attachment, onClose }: Transc
         }
       }}
     >
-      <DialogContent aria-describedby={undefined} closeLabel={t('chat.attachments.transcript.close')} className="sm:max-w-xl">
+      <DialogContent
+        aria-describedby={undefined}
+        closeLabel={t('chat.attachments.transcript.close')}
+        className="sm:max-w-xl"
+      >
         <DialogHeader className="border-b px-4 py-3 pr-12">
           <DialogTitle className="flex min-w-0 items-baseline gap-2 text-[14px]">
             <span className="truncate">{attachment?.name}</span>
-            {seconds !== undefined && <span className="flex-none font-normal text-muted-foreground">{formatDuration(seconds)}</span>}
+            {seconds !== undefined && (
+              <span className="flex-none font-normal text-muted-foreground">{formatDuration(seconds)}</span>
+            )}
           </DialogTitle>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px]">

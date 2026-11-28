@@ -39,7 +39,10 @@ export async function startRecording(): Promise<Recording> {
   let recorder: MediaRecorder
   try {
     const mimeType = supportedType()
-    recorder = new MediaRecorder(stream, { ...(mimeType === undefined ? {} : { mimeType }), audioBitsPerSecond: AUDIO_BITS_PER_SECOND })
+    recorder = new MediaRecorder(stream, {
+      ...(mimeType === undefined ? {} : { mimeType }),
+      audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
+    })
     recorder.start()
   } catch (error) {
     release(stream)

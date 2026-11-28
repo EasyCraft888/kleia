@@ -16,7 +16,10 @@ describe('the sub-agent row of a delegate block', () => {
   it('is absent while the delegate call awaits its own confirmation, or has not returned', () => {
     renderInLocale(
       <>
-        <ToolCallBlock call={delegate({ status: 'awaiting', approval: { id: 'a', prior: 'running' } })} onCancelSubAgent={() => undefined} />
+        <ToolCallBlock
+          call={delegate({ status: 'awaiting', approval: { id: 'a', prior: 'running' } })}
+          onCancelSubAgent={() => undefined}
+        />
         <ToolCallBlock call={delegate({})} onCancelSubAgent={() => undefined} />
       </>,
       'en',
@@ -27,7 +30,10 @@ describe('the sub-agent row of a delegate block', () => {
 
   it('shows once the sub-agent started, and while it awaits a confirmation', () => {
     const data = { name: 'research', state: 'running', model: 'openai/gpt' }
-    renderInLocale(<ToolCallBlock call={delegate({ status: 'awaiting', data })} onCancelSubAgent={() => undefined} />, 'en')
+    renderInLocale(
+      <ToolCallBlock call={delegate({ status: 'awaiting', data })} onCancelSubAgent={() => undefined} />,
+      'en',
+    )
     expect(screen.getByRole('button', { name: 'Cancel sub-agent research' })).toBeVisible()
     expect(screen.getByText('Awaiting your confirmation')).toBeVisible()
   })

@@ -190,7 +190,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
     )
   })
 
-  Scenario('an account is added from a form generated from the kind\'s schema', ({ When, And, Then }) => {
+  Scenario("an account is added from a form generated from the kind's schema", ({ When, And, Then }) => {
     When('I open the Emails page', openPage)
     And(
       'I add the account {string} with the username {string}, the password {string} and the IMAP and SMTP host {string}',
@@ -221,43 +221,40 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
     })
   })
 
-  Scenario(
-    'an account is edited without changing its name or sending its password back',
-    ({ When, And, Then }) => {
-      When('I open the Emails page', openPage)
-      And('I edit the account {string}', async (_ctx, id: string) => {
-        await userEvent.click(within(row(id)).getByRole('button', { name: 'Edit' }))
-      })
-      Then('its name is read-only, with the help {string}', (_ctx, help: string) => {
-        const name = within(form()).getByLabelText('Name')
-        expect(name).toHaveValue('work')
-        expect(name instanceof HTMLInputElement && (name.readOnly || name.disabled)).toBe(true)
-        expect(name).toHaveAccessibleDescription(expect.stringContaining(help))
-      })
-      And('its password shows {string} with a {string} button', (_ctx, text: string, button: string) => {
-        expect(within(form()).getByText(text)).toBeVisible()
-        expect(within(form()).getByRole('button', { name: button })).toBeVisible()
-      })
-      When('I change its username to {string} and save', async (_ctx, username: string) => {
-        const input = within(form()).getByLabelText('Username')
-        await userEvent.clear(input)
-        await userEvent.type(input, username)
-        await userEvent.click(within(form()).getByRole('button', { name: 'Save' }))
-      })
-      Then(
-        'the account {string} is updated with the username {string} and no password',
-        async (_ctx, id: string, username: string) => {
-          await waitFor(() => {
-            expect(calls('UpdateAccount')).toHaveLength(1)
-          })
-          const [module, sentId, config] = lastCall('UpdateAccount')
-          expect([module, sentId]).toEqual(['email', id])
-          expect(config).toMatchObject({ username })
-          expect((config as Record<string, unknown>)['password']).toBeUndefined()
-        },
-      )
-    },
-  )
+  Scenario('an account is edited without changing its name or sending its password back', ({ When, And, Then }) => {
+    When('I open the Emails page', openPage)
+    And('I edit the account {string}', async (_ctx, id: string) => {
+      await userEvent.click(within(row(id)).getByRole('button', { name: 'Edit' }))
+    })
+    Then('its name is read-only, with the help {string}', (_ctx, help: string) => {
+      const name = within(form()).getByLabelText('Name')
+      expect(name).toHaveValue('work')
+      expect(name instanceof HTMLInputElement && (name.readOnly || name.disabled)).toBe(true)
+      expect(name).toHaveAccessibleDescription(expect.stringContaining(help))
+    })
+    And('its password shows {string} with a {string} button', (_ctx, text: string, button: string) => {
+      expect(within(form()).getByText(text)).toBeVisible()
+      expect(within(form()).getByRole('button', { name: button })).toBeVisible()
+    })
+    When('I change its username to {string} and save', async (_ctx, username: string) => {
+      const input = within(form()).getByLabelText('Username')
+      await userEvent.clear(input)
+      await userEvent.type(input, username)
+      await userEvent.click(within(form()).getByRole('button', { name: 'Save' }))
+    })
+    Then(
+      'the account {string} is updated with the username {string} and no password',
+      async (_ctx, id: string, username: string) => {
+        await waitFor(() => {
+          expect(calls('UpdateAccount')).toHaveLength(1)
+        })
+        const [module, sentId, config] = lastCall('UpdateAccount')
+        expect([module, sentId]).toEqual(['email', id])
+        expect(config).toMatchObject({ username })
+        expect((config as Record<string, unknown>)['password']).toBeUndefined()
+      },
+    )
+  })
 
   Scenario('removing an account asks for a confirmation that names it', ({ When, And, Then }) => {
     When('I open the Emails page', openPage)
@@ -293,16 +290,19 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
     })
   })
 
-  ScenarioOutline('a typed account name is converted into one the backend accepts', ({ When, And, Then }, variables) => {
-    When('I open the Emails page', openPage)
-    And('I start adding an account named "<typed>"', async () => {
-      await userEvent.click(within(accounts()).getByRole('button', { name: 'Add an account' }))
-      await userEvent.type(within(form()).getByLabelText('Name'), String(variables['typed']))
-    })
-    Then('the name reads "<name>"', () => {
-      expect(within(form()).getByLabelText('Name')).toHaveValue(String(variables['name']))
-    })
-  })
+  ScenarioOutline(
+    'a typed account name is converted into one the backend accepts',
+    ({ When, And, Then }, variables) => {
+      When('I open the Emails page', openPage)
+      And('I start adding an account named "<typed>"', async () => {
+        await userEvent.click(within(accounts()).getByRole('button', { name: 'Add an account' }))
+        await userEvent.type(within(form()).getByLabelText('Name'), String(variables['typed']))
+      })
+      Then('the name reads "<name>"', () => {
+        expect(within(form()).getByLabelText('Name')).toHaveValue(String(variables['name']))
+      })
+    },
+  )
 
   Scenario('the connection test shows one result per side and saves nothing', ({ Given, When, And, Then }) => {
     Given(
@@ -326,14 +326,17 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
     And('I click {string}', async (_ctx, name: string) => {
       await userEvent.click(within(form()).getByRole('button', { name }))
     })
-    Then('the connection of {string} is tested with the password {string}', async (_ctx, id: string, password: string) => {
-      await waitFor(() => {
-        expect(calls('TestAccount')).toHaveLength(1)
-      })
-      const [module, sentId, kind, config] = lastCall('TestAccount')
-      expect([module, sentId, kind]).toEqual(['email', id, 'imap_smtp'])
-      expect(config).toMatchObject({ password })
-    })
+    Then(
+      'the connection of {string} is tested with the password {string}',
+      async (_ctx, id: string, password: string) => {
+        await waitFor(() => {
+          expect(calls('TestAccount')).toHaveLength(1)
+        })
+        const [module, sentId, kind, config] = lastCall('TestAccount')
+        expect([module, sentId, kind]).toEqual(['email', id, 'imap_smtp'])
+        expect(config).toMatchObject({ password })
+      },
+    )
     const says = async (_ctx: unknown, label: string, outcome: string) => {
       await waitFor(() => {
         expect(line(label)).toHaveTextContent(outcome)

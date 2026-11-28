@@ -15,7 +15,10 @@ export function CalendarView({ change }: CalendarViewProps) {
   const { t } = useTranslation()
   const tr = t as unknown as (key: string, params: Record<string, string>) => string
   return (
-    <section className="flex flex-col gap-2 rounded-md border bg-background p-3 text-[13px]" aria-label={t('validation.calendar.title')}>
+    <section
+      className="flex flex-col gap-2 rounded-md border bg-background p-3 text-[13px]"
+      aria-label={t('validation.calendar.title')}
+    >
       <p className="m-0 flex gap-2 font-medium">
         <CalendarDays aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         {tr(eventSentenceKey(change), { title: change.title })}

@@ -52,7 +52,14 @@ const backend = vi.hoisted(() => {
         return Promise.resolve({ files: path === undefined ? [] : [{ path, exists: true }], attachments: [] })
       },
       Preview: (path: string) =>
-        Promise.resolve({ path, name: path.slice(path.lastIndexOf('/') + 1), size: 5, content: 'Plans', truncated: false, downloaded: false }),
+        Promise.resolve({
+          path,
+          name: path.slice(path.lastIndexOf('/') + 1),
+          size: 5,
+          content: 'Plans',
+          truncated: false,
+          downloaded: false,
+        }),
     },
     settings: {
       Get: () => Promise.resolve({ permissions: [], instructions: '', custom: true, scope: '', scopeMissing: false }),
@@ -71,7 +78,10 @@ const backend = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice', () => backend.conversations)
+vi.mock(
+  '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice',
+  () => backend.conversations,
+)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/chatservice', () => backend.chat)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/filesservice', () => backend.files)
 vi.mock(

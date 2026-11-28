@@ -35,7 +35,8 @@ const backend = vi.hoisted(() => {
       },
     },
     chat: {
-      Open: () => Promise.resolve({ id: 'c1', title: '', tainted: false, running: true, messages: [], currency: 'EUR' }),
+      Open: () =>
+        Promise.resolve({ id: 'c1', title: '', tainted: false, running: true, messages: [], currency: 'EUR' }),
       Send: () => Promise.resolve(),
       Cancel: () => Promise.resolve(true),
     },
@@ -256,13 +257,16 @@ describeFeature(feature, ({ Background, Scenario }) => {
       },
     )
     When('the conversation is open', open)
-    And('I type {string} in the text area {string} and click {string}', async (_ctx, text: string, field: string, button: string) => {
-      const area = within(card()).getByRole('textbox', { name: field })
-      expect(area.tagName).toBe('TEXTAREA')
-      expect(area).toHaveAttribute('placeholder', 'Dietary needs, access…')
-      await userEvent.type(area, text)
-      await userEvent.click(within(card()).getByRole('button', { name: button }))
-    })
+    And(
+      'I type {string} in the text area {string} and click {string}',
+      async (_ctx, text: string, field: string, button: string) => {
+        const area = within(card()).getByRole('textbox', { name: field })
+        expect(area.tagName).toBe('TEXTAREA')
+        expect(area).toHaveAttribute('placeholder', 'Dietary needs, access…')
+        await userEvent.type(area, text)
+        await userEvent.click(within(card()).getByRole('button', { name: button }))
+      },
+    )
     Then('the question is answered "accept" with {"notes": "No nuts"}', async () => {
       await waitFor(() => {
         expect(backend.state.answers).toEqual([['q2', 'accept', { notes: 'No nuts' }]])

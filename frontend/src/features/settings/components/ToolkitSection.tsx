@@ -24,7 +24,10 @@ const CAPABILITY_KEYS = {
   embedding: 'settings.toolkit.capability.embedding',
 } as const
 
-const HEALTH_KEYS: Record<ToolkitHealth, 'settings.toolkit.checking' | 'settings.toolkit.answers' | 'settings.toolkit.silent'> = {
+const HEALTH_KEYS: Record<
+  ToolkitHealth,
+  'settings.toolkit.checking' | 'settings.toolkit.answers' | 'settings.toolkit.silent'
+> = {
   checking: 'settings.toolkit.checking',
   answers: 'settings.toolkit.answers',
   silent: 'settings.toolkit.silent',

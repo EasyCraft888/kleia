@@ -174,14 +174,17 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   })
 
   Scenario('the sub-agent in the call chain is translated', ({ Given, Then }) => {
-    Given('a pending validation of "notes.create" asked by the sub-agent {string}, shown in "fr"', (_ctx, name: string) => {
-      renderInLocale(
-        <TooltipProvider>
-          <ValidationDialog queue={[subagentNote(name)]} onAnswer={() => undefined} />
-        </TooltipProvider>,
-        'fr',
-      )
-    })
+    Given(
+      'a pending validation of "notes.create" asked by the sub-agent {string}, shown in "fr"',
+      (_ctx, name: string) => {
+        renderInLocale(
+          <TooltipProvider>
+            <ValidationDialog queue={[subagentNote(name)]} onAnswer={() => undefined} />
+          </TooltipProvider>,
+          'fr',
+        )
+      },
+    )
     Then('the call chain reads {string}, {string} then {string}', chainReads)
   })
 
@@ -634,7 +637,9 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       pendingScript(script, { explaining: true })
     })
     Then('the summary says it is being written', () => {
-      expect(within(summaryRegion()).getByRole('status')).toHaveTextContent(sourceText('validation.command.summaryLoading'))
+      expect(within(summaryRegion()).getByRole('status')).toHaveTextContent(
+        sourceText('validation.command.summaryLoading'),
+      )
     })
     And('{string} is enabled', (_ctx, name: string) => {
       expect(screen.getByRole('button', { name })).toBeEnabled()
@@ -642,12 +647,9 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   })
 
   Scenario('without a summary, the script is shown alone', ({ Given, Then }) => {
-    Given(
-      'a pending script {string} sandboxed by {string} with the network {string}',
-      (_ctx, script: string) => {
-        pendingScript(script)
-      },
-    )
+    Given('a pending script {string} sandboxed by {string} with the network {string}', (_ctx, script: string) => {
+      pendingScript(script)
+    })
     Then('no summary is shown', () => {
       expect(screen.queryByRole('region', { name: sourceText('validation.command.summary') })).toBeNull()
     })
@@ -658,7 +660,9 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       show([approval({ tool, args: { path: '/tmp/a.txt' }, reason: 'constraint', chain: ['agent:agent'] })])
     })
     Then('the reason says the action is outside what the permissions set for {string}', (_ctx, tool: string) => {
-      const reason = sourceText('validation.reason.constraint').replace(/<[^>]+>/g, '').replace('{{tool}}', tool)
+      const reason = sourceText('validation.reason.constraint')
+        .replace(/<[^>]+>/g, '')
+        .replace('{{tool}}', tool)
       expect(screen.getByRole('dialog')).toHaveAccessibleDescription(new RegExp(reason))
     })
     And('{string} can be chosen', (_ctx, name: string) => {

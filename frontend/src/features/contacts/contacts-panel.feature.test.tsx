@@ -26,7 +26,6 @@ interface HeldContact {
 // What a contact's notes hold in the fake: the card must never show it.
 const NOTES = 'SECRET-NOTES'
 
-
 // Kleia's side: the Sources, List and Get methods of the ContactsService
 // binding, and the system's OpenURL.
 const backend = vi.hoisted(() => {
@@ -41,7 +40,8 @@ const backend = vi.hoisted(() => {
     const cause = { code, params: {} }
     return Promise.reject(new Error(code, { cause }))
   }
-  const accounts = () => [...new Set([...state.contacts.map((c) => c.account), ...state.failures.map((f) => f.account)])].sort()
+  const accounts = () =>
+    [...new Set([...state.contacts.map((c) => c.account), ...state.failures.map((f) => f.account)])].sort()
   const groupRef = (account: string, group: string) => `${account}.0000000000000000:${group}`
   return {
     state,
@@ -69,7 +69,10 @@ const backend = vi.hoisted(() => {
           ...new Map(
             state.contacts
               .filter((c) => read.includes(c.account) && c.group !== '')
-              .map((c) => [groupRef(c.account, c.group), { ref: groupRef(c.account, c.group), name: c.group, account: c.account }]),
+              .map((c) => [
+                groupRef(c.account, c.group),
+                { ref: groupRef(c.account, c.group), name: c.group, account: c.account },
+              ]),
           ).values(),
         ]
         return Promise.resolve({ contacts, groups, errors: failing, truncated: false })
@@ -202,7 +205,12 @@ async function lists(_ctx: unknown, table: Record<string, string>[]) {
 
 async function alertSays(_ctx: unknown, text: string) {
   await waitFor(() => {
-    expect(screen.getAllByRole('alert').map((a) => a.textContent).join(' ')).toContain(text)
+    expect(
+      screen
+        .getAllByRole('alert')
+        .map((a) => a.textContent)
+        .join(' '),
+    ).toContain(text)
   })
 }
 
@@ -268,7 +276,9 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
     Then('the panel lists, in order:', lists)
     When('the user picks the group {string}', async (_ctx, option: string) => {
       await waitFor(() => {
-        expect(within(screen.getByRole('combobox', { name: 'Group' })).queryByRole('option', { name: 'Team' })).toBeNull()
+        expect(
+          within(screen.getByRole('combobox', { name: 'Group' })).queryByRole('option', { name: 'Team' }),
+        ).toBeNull()
       })
       await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Group' }), option)
     })
@@ -337,21 +347,24 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
     And('the list holds only {string}', holdsOnly)
   })
 
-  Scenario('a search matching none of the contacts read says so beside a failing source', ({ Given, And, When, Then }) => {
-    Given('the contacts sources hold:', hold)
-    And('the source {string} fails with the code {string}', (_ctx, account: string, code: string) => {
-      backend.state.failures.push({ account, error: { code, params: { account } } })
-    })
-    And('the user opened the contacts panel in {string}', openPanel)
-    When('the user searches {string}', async (_ctx, text: string) => {
-      await screen.findByRole('list', { name: 'Contacts' })
-      await userEvent.type(screen.getByRole('searchbox', { name: 'Search the contacts' }), text)
-    })
-    Then('the alert says {string}', alertSays)
-    And('the panel says {string}', async (_ctx, text: string) => {
-      expect(await screen.findByText(text)).toBeVisible()
-    })
-  })
+  Scenario(
+    'a search matching none of the contacts read says so beside a failing source',
+    ({ Given, And, When, Then }) => {
+      Given('the contacts sources hold:', hold)
+      And('the source {string} fails with the code {string}', (_ctx, account: string, code: string) => {
+        backend.state.failures.push({ account, error: { code, params: { account } } })
+      })
+      And('the user opened the contacts panel in {string}', openPanel)
+      When('the user searches {string}', async (_ctx, text: string) => {
+        await screen.findByRole('list', { name: 'Contacts' })
+        await userEvent.type(screen.getByRole('searchbox', { name: 'Search the contacts' }), text)
+      })
+      Then('the alert says {string}', alertSays)
+      And('the panel says {string}', async (_ctx, text: string) => {
+        expect(await screen.findByText(text)).toBeVisible()
+      })
+    },
+  )
 
   Scenario('a contact gone since the listing says so on its card', ({ Given, And, When, Then }) => {
     Given('the contacts sources hold:', hold)

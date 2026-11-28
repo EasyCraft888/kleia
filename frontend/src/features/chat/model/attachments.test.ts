@@ -47,7 +47,14 @@ vi.mock('../api/chat', () => api)
 const image: Attachment = { id: 'i', name: 'a.png', mediaType: 'image/png', size: 3, kind: 'image', available: true }
 const text: Attachment = { id: 't', name: 'n.md', mediaType: 'text/plain', size: 3, kind: 'text', available: true }
 const pdf: Attachment = { id: 'p', name: 'r.pdf', mediaType: 'application/pdf', size: 3, kind: 'pdf', available: true }
-const office: Attachment = { id: 'o', name: 'l.docx', mediaType: 'application/octet-stream', size: 3, kind: 'office', available: true }
+const office: Attachment = {
+  id: 'o',
+  name: 'l.docx',
+  mediaType: 'application/octet-stream',
+  size: 3,
+  kind: 'office',
+  available: true,
+}
 const audio: Attachment = { id: 'a', name: 'm.mp3', mediaType: 'audio/mpeg', size: 3, kind: 'audio', available: true }
 const overflow = { size: 3000, limit: 1024, lines: 300, keptLines: 102 }
 
@@ -76,13 +83,19 @@ describe('chip warnings', () => {
         : { key: '1', state: 'ready', attachment: audio, transcription }
     expect(blocked([chip()], [])).toBe(true)
     expect(blocked([chip({ step: 'running', percent: 40 })], [])).toBe(true)
-    expect(blocked([chip({ step: 'failed', error: { code: 'transcription.not_configured', params: {} } })], [])).toBe(true)
+    expect(blocked([chip({ step: 'failed', error: { code: 'transcription.not_configured', params: {} } })], [])).toBe(
+      true,
+    )
     expect(blocked([chip({ step: 'done' })], [])).toBe(false)
     expect(untranscribed({ key: '2', state: 'ready', attachment: text })).toBe(false)
   })
 
   it('drops the overflow of a PDF the model reads natively', () => {
-    const long: Chip = { key: '1', state: 'ready', attachment: { ...pdf, overflow, derived: { mode: 'truncated', lines: 102 } } }
+    const long: Chip = {
+      key: '1',
+      state: 'ready',
+      attachment: { ...pdf, overflow, derived: { mode: 'truncated', lines: 102 } },
+    }
     const textChip: Chip = { key: '2', state: 'ready', attachment: { ...text, overflow } }
     const chips = [long, textChip]
     expect(readNatively(chips, [])).toBe(chips)
@@ -108,13 +121,25 @@ describe('chip warnings', () => {
     const long: Chip = { key: '1', state: 'ready', attachment: { ...text, overflow } }
     expect(undecided(long)).toBe(true)
     expect(blocked([long], [])).toBe(true)
-    const truncated: Chip = { key: '1', state: 'ready', attachment: { ...text, overflow, derived: { mode: 'truncated', lines: 102 } } }
+    const truncated: Chip = {
+      key: '1',
+      state: 'ready',
+      attachment: { ...text, overflow, derived: { mode: 'truncated', lines: 102 } },
+    }
     expect(blocked([truncated], [])).toBe(false)
     const running: Chip = { ...truncated, summary: { step: 'running', done: 1, total: 3, local: true } }
     expect(blocked([running], [])).toBe(true)
     expect(toRef(text)).toEqual({ id: 't', name: 'n.md' })
-    expect(toRef({ ...text, derived: { mode: 'truncated', lines: 2 } })).toEqual({ id: 't', name: 'n.md', overflow: 'truncate' })
-    expect(toRef({ ...text, derived: { mode: 'summary', chunks: 2 } })).toEqual({ id: 't', name: 'n.md', overflow: 'summary' })
+    expect(toRef({ ...text, derived: { mode: 'truncated', lines: 2 } })).toEqual({
+      id: 't',
+      name: 'n.md',
+      overflow: 'truncate',
+    })
+    expect(toRef({ ...text, derived: { mode: 'summary', chunks: 2 } })).toEqual({
+      id: 't',
+      name: 'n.md',
+      overflow: 'summary',
+    })
   })
 
   it('gives a chip the overflow of a refused send', () => {
@@ -136,7 +161,9 @@ describe('chip warnings', () => {
       state: 'ready',
       attachment: { ...image, kind: 'text' },
     })
-    const error = { code: 'attachment.unreadable', params: { name: 'z' } } as unknown as NonNullable<AttachResult['error']>
+    const error = { code: 'attachment.unreadable', params: { name: 'z' } } as unknown as NonNullable<
+      AttachResult['error']
+    >
     expect(toChip('k', { name: 'z', error })).toEqual({
       key: 'k',
       state: 'error',
@@ -254,7 +281,9 @@ describe('useAttachments', () => {
       { name: 'a.png', attachment: image },
       { name: 'n.md', attachment: text },
     ])
-    const { result, rerender, unmount } = renderHook(({ scope }) => useAttachments(scope), { initialProps: { scope: 'c1' } })
+    const { result, rerender, unmount } = renderHook(({ scope }) => useAttachments(scope), {
+      initialProps: { scope: 'c1' },
+    })
     act(() => {
       result.current.pick()
     })

@@ -377,7 +377,7 @@ describeFeature(feature, ({ Background, Scenario }) => {
     )
   })
 
-  Scenario('the account\'s name is converted as it is typed, and the sign-in waits for it', ({ When, And, Then }) => {
+  Scenario("the account's name is converted as it is typed, and the sign-in waits for it", ({ When, And, Then }) => {
     When('I open the Emails page', openPage)
     And('I start adding a {string} account with no name', async (_ctx, kind: string) => {
       await startAdding(kind, '')
@@ -457,48 +457,51 @@ describeFeature(feature, ({ Background, Scenario }) => {
     })
   })
 
-  Scenario('an Outlook account signs in with Microsoft, with no client secret to type', ({ Given, When, And, Then }) => {
-    Given('the Emails module also offers the kind {string}', (_ctx, kind: string) => {
-      const [email] = backend.state.modules as { accountKinds: Record<string, unknown> }[]
-      if (email === undefined) {
-        throw new Error('no Emails module offered')
-      }
-      email.accountKinds[kind] = kinds[kind]
-    })
-    And("Microsoft's sign-in, through the backend, answers with the address {string}", (_ctx, address: string) => {
-      backend.state.connect.address = address
-    })
-    And(
-      'I opened the Emails page and started adding an {string} account {string} with the client ID {string}',
-      async (_ctx, kind: string, id: string, clientId: string) => {
-        await openPage()
-        await userEvent.click(within(accounts()).getByRole('button', { name: 'Add an account' }))
-        const picker = within(form()).getByRole('combobox', { name: 'Kind' })
-        picker.focus()
-        await userEvent.keyboard('{Enter}')
-        await userEvent.click(await screen.findByRole('option', { name: kind }))
-        await userEvent.type(within(form()).getByLabelText('Name'), id)
-        await userEvent.type(within(form()).getByLabelText('Client ID'), clientId)
-      },
-    )
-    When('I click {string}', click)
-    Then(
-      'the backend is asked to sign {string} in, of kind {string}, with the client ID {string} and no client secret',
-      async (_ctx, id: string, kind: string, clientId: string) => {
-        await waitFor(() => {
-          expect(calls('ConnectAccount')).toHaveLength(1)
-        })
-        const [module, sentId, sentKind, config] = lastCall('ConnectAccount')
-        expect([module, sentId, sentKind]).toEqual(['email', id, kind])
-        expect(config).toMatchObject({ clientId })
-        expect(config).not.toHaveProperty('clientsecret')
-      },
-    )
-    And('the form shows {string}', shows)
-    And('the form has no {string} field', (_ctx, label: string) => {
-      expect(within(form()).queryByLabelText(label)).toBeNull()
-    })
-  })
+  Scenario(
+    'an Outlook account signs in with Microsoft, with no client secret to type',
+    ({ Given, When, And, Then }) => {
+      Given('the Emails module also offers the kind {string}', (_ctx, kind: string) => {
+        const [email] = backend.state.modules as { accountKinds: Record<string, unknown> }[]
+        if (email === undefined) {
+          throw new Error('no Emails module offered')
+        }
+        email.accountKinds[kind] = kinds[kind]
+      })
+      And("Microsoft's sign-in, through the backend, answers with the address {string}", (_ctx, address: string) => {
+        backend.state.connect.address = address
+      })
+      And(
+        'I opened the Emails page and started adding an {string} account {string} with the client ID {string}',
+        async (_ctx, kind: string, id: string, clientId: string) => {
+          await openPage()
+          await userEvent.click(within(accounts()).getByRole('button', { name: 'Add an account' }))
+          const picker = within(form()).getByRole('combobox', { name: 'Kind' })
+          picker.focus()
+          await userEvent.keyboard('{Enter}')
+          await userEvent.click(await screen.findByRole('option', { name: kind }))
+          await userEvent.type(within(form()).getByLabelText('Name'), id)
+          await userEvent.type(within(form()).getByLabelText('Client ID'), clientId)
+        },
+      )
+      When('I click {string}', click)
+      Then(
+        'the backend is asked to sign {string} in, of kind {string}, with the client ID {string} and no client secret',
+        async (_ctx, id: string, kind: string, clientId: string) => {
+          await waitFor(() => {
+            expect(calls('ConnectAccount')).toHaveLength(1)
+          })
+          const [module, sentId, sentKind, config] = lastCall('ConnectAccount')
+          expect([module, sentId, sentKind]).toEqual(['email', id, kind])
+          expect(config).toMatchObject({ clientId })
+          expect(config).not.toHaveProperty('clientsecret')
+        },
+      )
+      And('the form shows {string}', shows)
+      And('the form has no {string} field', (_ctx, label: string) => {
+        expect(within(form()).queryByLabelText(label)).toBeNull()
+      })
+    },
+  )
 
   Scenario(
     'an Apple Mail account explains the permission, connects to Mail and saves the Mail account picked',

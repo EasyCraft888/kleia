@@ -109,7 +109,8 @@ export function replyToOf(
   }
   const raw = details?.['replyDate'] ?? ''
   const at = new Date(raw)
-  const date = raw === '' || Number.isNaN(at.getTime()) ? raw : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(at)
+  const date =
+    raw === '' || Number.isNaN(at.getTime()) ? raw : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(at)
   return { from: from ?? '', subject: subject ?? '', date }
 }
 

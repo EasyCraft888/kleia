@@ -160,10 +160,7 @@ export function parseHelpTarget(value: string): HelpTarget {
   return target
 }
 
-export type HelpLink =
-  | { kind: 'page'; target: HelpTarget }
-  | { kind: 'external'; url: string }
-  | { kind: 'unknown' }
+export type HelpLink = { kind: 'page'; target: HelpTarget } | { kind: 'external'; url: string } | { kind: 'unknown' }
 
 const PAGE_LINK = /^(?:\.\/)?([a-z0-9-]+)\.md(?:#(.*))?$/
 const EXTERNAL_LINK = /^(?:https?:|mailto:)/i

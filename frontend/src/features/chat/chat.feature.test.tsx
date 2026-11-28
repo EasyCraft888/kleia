@@ -19,7 +19,9 @@ const backend = vi.hoisted(() => {
       })
     },
     service: {
-      Open: vi.fn(() => Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: [], currency: 'EUR' })),
+      Open: vi.fn(() =>
+        Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: [], currency: 'EUR' }),
+      ),
       Send: vi.fn(() => Promise.resolve()),
       Cancel: vi.fn((id: string) => {
         cancelled.push(id)
@@ -45,7 +47,14 @@ vi.mock('@wailsio/runtime', async (importOriginal) => ({
 
 const feature = await loadFeature('./chat.feature')
 
-const view = <ChatView conversationId="c1" createConversation={() => Promise.resolve('c1')} onConversationCreated={vi.fn()} onShowSources={vi.fn()} />
+const view = (
+  <ChatView
+    conversationId="c1"
+    createConversation={() => Promise.resolve('c1')}
+    onConversationCreated={vi.fn()}
+    onShowSources={vi.fn()}
+  />
+)
 
 describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   let user: UserEvent

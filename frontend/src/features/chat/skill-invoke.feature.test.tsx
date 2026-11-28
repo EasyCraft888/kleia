@@ -62,7 +62,12 @@ describeFeature(feature, ({ Background, BeforeEachScenario, Scenario }) => {
     When('the user types {string} in the composer', type)
     Then('the skill menu offers {string}', (_ctx, names: string) => {
       const options = screen.getAllByRole('option').map((o) => o.textContent.split('About')[0])
-      expect(options.join(', ')).toBe(names.split(', ').map((n) => `/${n}`).join(', '))
+      expect(options.join(', ')).toBe(
+        names
+          .split(', ')
+          .map((n) => `/${n}`)
+          .join(', '),
+      )
     })
   })
 

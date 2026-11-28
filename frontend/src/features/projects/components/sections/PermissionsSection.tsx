@@ -99,7 +99,9 @@ export function PermissionsSection({ project, onChanged }: ProjectSectionProps) 
           <ErrorMessage error={error} />
         </p>
       )}
-      {data?.tools.length === 0 && <p className="text-[13px] text-muted-foreground">{t('projects.permissions.noTools')}</p>}
+      {data?.tools.length === 0 && (
+        <p className="text-[13px] text-muted-foreground">{t('projects.permissions.noTools')}</p>
+      )}
       {byModule(data?.tools ?? []).map(([module, tools]) => (
         <section key={module} aria-label={moduleName(module)} className="flex flex-col gap-1">
           <h3 className="pt-1 text-[13px] font-semibold">{moduleName(module)}</h3>
@@ -108,7 +110,9 @@ export function PermissionsSection({ project, onChanged }: ProjectSectionProps) 
               <li key={tool.tool} aria-label={tool.tool} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
                 <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{tool.tool}</span>
                 {tool.differs && (
-                  <Badge variant="accent">{t('projects.permissions.differs', { level: levelName(tool.defaultLevel) })}</Badge>
+                  <Badge variant="accent">
+                    {t('projects.permissions.differs', { level: levelName(tool.defaultLevel) })}
+                  </Badge>
                 )}
                 {tool.level !== 'forbidden' && kindsOf(tool.kinds).length > 0 && (
                   <ConstraintsToggle

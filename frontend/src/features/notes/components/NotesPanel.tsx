@@ -27,9 +27,7 @@ type Open = { kind: 'list' } | { kind: 'new' } | { kind: 'note'; id: string }
  * the editor of one note. Unsaved changes are never dropped without asking.
  */
 export function NotesPanel({ request, onGuardChange }: NotesPanelProps) {
-  const [open, setOpen] = useState<Open>(
-    request === undefined ? { kind: 'list' } : { kind: 'note', id: request.id },
-  )
+  const [open, setOpen] = useState<Open>(request === undefined ? { kind: 'list' } : { kind: 'note', id: request.id })
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState<(() => void) | undefined>(undefined)
 

@@ -45,7 +45,9 @@ const backend = vi.hoisted(() => {
       CreateSubAgent: (profile: { name: string }) => {
         const refusal = state.refuseCreate
         if (refusal?.name === profile.name) {
-          return Promise.reject(new Error(refusal.code, { cause: { code: refusal.code, params: { name: profile.name } } }))
+          return Promise.reject(
+            new Error(refusal.code, { cause: { code: refusal.code, params: { name: profile.name } } }),
+          )
         }
         state.calls.push(['create', profile])
         agents().push({ ...profile, standard: false, enabled: true })
@@ -104,33 +106,36 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
   })
 
   Background(({ Given, And }) => {
-    Given("the catalog's agents in the settings:", (_ctx, table: Record<'agent' | 'description' | 'standard' | 'enabled', string>[]) => {
-      backend.state.calls = []
-      backend.state.refuseCreate = undefined
-      backend.state.view = {
-        providers: [
-          { id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: true, keyRequired: true },
-          { id: 'openai', kind: 'openai', local: false, models: [], configured: true, keyRequired: true },
-        ],
-        defaultModel: '',
-        permissions: [],
-        allowedFolders: [],
-        notifications: { native: true, sources: {} },
-        budget: { monthlyLimit: 0, currency: 'EUR' },
-        subAgents: {
-          maxParallel: 3,
-          agents: table.map((row) => ({
-            name: row.agent,
-            description: row.description,
-            standard: row.standard === 'yes',
-            enabled: row.enabled === 'yes',
-          })),
-          tools: [],
-        },
-        language: '',
-        safeMode: false,
-      }
-    })
+    Given(
+      "the catalog's agents in the settings:",
+      (_ctx, table: Record<'agent' | 'description' | 'standard' | 'enabled', string>[]) => {
+        backend.state.calls = []
+        backend.state.refuseCreate = undefined
+        backend.state.view = {
+          providers: [
+            { id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: true, keyRequired: true },
+            { id: 'openai', kind: 'openai', local: false, models: [], configured: true, keyRequired: true },
+          ],
+          defaultModel: '',
+          permissions: [],
+          allowedFolders: [],
+          notifications: { native: true, sources: {} },
+          budget: { monthlyLimit: 0, currency: 'EUR' },
+          subAgents: {
+            maxParallel: 3,
+            agents: table.map((row) => ({
+              name: row.agent,
+              description: row.description,
+              standard: row.standard === 'yes',
+              enabled: row.enabled === 'yes',
+            })),
+            tools: [],
+          },
+          language: '',
+          safeMode: false,
+        }
+      },
+    )
     And('the tools a sub-agent may get:', (_ctx, table: Record<'tool' | 'description', string>[]) => {
       ;(backend.state.view['subAgents'] as Record<string, unknown>)['tools'] = table.map((row) => ({
         name: row.tool,
@@ -207,7 +212,10 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
         })
         const row = agentRow(name)
         expect(within(row).getByText(mark)).toBeVisible()
-        expect(within(row).getByRole('switch', { name: `Enable the agent ${name}` })).toHaveAttribute('aria-checked', 'true')
+        expect(within(row).getByRole('switch', { name: `Enable the agent ${name}` })).toHaveAttribute(
+          'aria-checked',
+          'true',
+        )
       },
     )
   })
@@ -281,28 +289,31 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     })
   })
 
-  Scenario("an agent file in error shows its message; a standard agent can only be switched", ({ Given, When, Then, And }) => {
-    Given("the user's agent file {string} in error with the code {string}", (_ctx, name: string, code: string) => {
-      subAgents().agents.push({ name, description: '', standard: false, enabled: true, error: { code } })
-    })
-    When('I open the section {string}', openSection)
-    Then(
-      'the row {string} shows {string} with the buttons {string} and {string}',
-      async (_ctx, name: string, message: string, edit: string, remove: string) => {
-        await waitFor(() => {
-          expect(agentRow(name)).toHaveTextContent(message)
-        })
+  Scenario(
+    'an agent file in error shows its message; a standard agent can only be switched',
+    ({ Given, When, Then, And }) => {
+      Given("the user's agent file {string} in error with the code {string}", (_ctx, name: string, code: string) => {
+        subAgents().agents.push({ name, description: '', standard: false, enabled: true, error: { code } })
+      })
+      When('I open the section {string}', openSection)
+      Then(
+        'the row {string} shows {string} with the buttons {string} and {string}',
+        async (_ctx, name: string, message: string, edit: string, remove: string) => {
+          await waitFor(() => {
+            expect(agentRow(name)).toHaveTextContent(message)
+          })
+          const row = agentRow(name)
+          expect(within(row).getByRole('button', { name: edit })).toBeVisible()
+          expect(within(row).getByRole('button', { name: remove })).toBeVisible()
+        },
+      )
+      And('the row {string} has its switch and no button to edit or delete it', (_ctx, name: string) => {
         const row = agentRow(name)
-        expect(within(row).getByRole('button', { name: edit })).toBeVisible()
-        expect(within(row).getByRole('button', { name: remove })).toBeVisible()
-      },
-    )
-    And('the row {string} has its switch and no button to edit or delete it', (_ctx, name: string) => {
-      const row = agentRow(name)
-      expect(within(row).getByRole('switch', { name: `Enable the agent ${name}` })).toBeVisible()
-      expect(within(row).queryAllByRole('button')).toEqual([])
-    })
-  })
+        expect(within(row).getByRole('switch', { name: `Enable the agent ${name}` })).toBeVisible()
+        expect(within(row).queryAllByRole('button')).toEqual([])
+      })
+    },
+  )
 
   Scenario('a save the backend refuses shows its message from the error code', ({ Given, When, Then }) => {
     Given(

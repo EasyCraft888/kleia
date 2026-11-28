@@ -11,7 +11,8 @@ export function isTranscribed(kind: AttachmentKind): boolean {
  * The transcription of an audio or a video, on its chip (E17-13): running
  * (its percent), done, cancelled, or failed (its error).
  */
-export type TranscriptionStep = { step: 'running'; percent: number } | { step: 'done' } | { step: 'cancelled' } | { step: 'failed'; error: AppError }
+export type TranscriptionStep =
+  { step: 'running'; percent: number } | { step: 'done' } | { step: 'cancelled' } | { step: 'failed'; error: AppError }
 
 /** Kinds a model must read natively (ModelEntry.capabilities.reads), with their warning. */
 export const NATIVE_ONLY = ['image'] as const
@@ -43,7 +44,14 @@ export type SummaryStep =
  */
 export type Chip =
   | { key: string; state: 'loading'; name: string }
-  | { key: string; state: 'ready'; attachment: Attachment; summary?: SummaryStep; pasted?: string; transcription?: TranscriptionStep }
+  | {
+      key: string
+      state: 'ready'
+      attachment: Attachment
+      summary?: SummaryStep
+      pasted?: string
+      transcription?: TranscriptionStep
+    }
   | { key: string; state: 'error'; name: string; error: AppError }
 
 /** Why an attached file cannot be sent as things stand. */
@@ -76,7 +84,11 @@ export function readNatively(chips: readonly Chip[], reads: readonly string[] | 
     return chips
   }
   return chips.map((c) => {
-    if (c.state !== 'ready' || c.attachment.kind !== 'pdf' || (c.attachment.overflow === undefined && c.attachment.derived === undefined)) {
+    if (
+      c.state !== 'ready' ||
+      c.attachment.kind !== 'pdf' ||
+      (c.attachment.overflow === undefined && c.attachment.derived === undefined)
+    ) {
       return c
     }
     const attachment = { ...c.attachment }
@@ -106,7 +118,11 @@ export function flagged(chips: readonly Chip[], reads: readonly string[] | undef
 
 /** A text over the text budget the user has not chosen for yet, or being summarized. */
 export function undecided(chip: Chip): boolean {
-  return chip.state === 'ready' && chip.attachment.overflow !== undefined && (chip.attachment.derived === undefined || chip.summary !== undefined)
+  return (
+    chip.state === 'ready' &&
+    chip.attachment.overflow !== undefined &&
+    (chip.attachment.derived === undefined || chip.summary !== undefined)
+  )
 }
 
 /** An audio or a video whose transcript is not made yet: sending waits for it, or for its removal. */

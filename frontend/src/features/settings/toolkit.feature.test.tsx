@@ -98,7 +98,10 @@ const backend = vi.hoisted(() => {
 })
 
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/toolkitservice', () => backend.toolkit)
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/transcriptionservice', () => backend.transcription)
+vi.mock(
+  '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/transcriptionservice',
+  () => backend.transcription,
+)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/knowledgeservice', () => backend.knowledge)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice', () => backend.settings)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice', () => backend.models)
@@ -217,12 +220,9 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       backend.state.healthNow = { answers: false }
     })
     When('I open the section "Kleia toolkit"', openToolkit)
-    Then(
-      'the status says "The toolkit does not answer: check that it is running and its address."',
-      async () => {
-        await statusSays('The toolkit does not answer: check that it is running and its address.')
-      },
-    )
+    Then('the status says "The toolkit does not answer: check that it is running and its address."', async () => {
+      await statusSays('The toolkit does not answer: check that it is running and its address.')
+    })
   })
 
   Scenario('an address on this computer is saved with no question', ({ Given, When, And, Then }) => {
@@ -321,7 +321,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   })
 
   Scenario(
-    'transcription on a toolkit off this computer asks the consent under the toolkit\'s name',
+    "transcription on a toolkit off this computer asks the consent under the toolkit's name",
     ({ Given, When, And, Then }) => {
       Given('the transcription section offers the Kleia toolkit on another computer', () => {
         backend.state.toolkitOffer = { id: 'kleia_toolkit', remote: true }
@@ -352,7 +352,9 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'Kleia toolkit')
       await userEvent.type(screen.getByRole('spinbutton', { name: 'Vector size' }), '8')
       await userEvent.click(screen.getByRole('button', { name: 'Change the engine' }))
-      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Change and reindex' }))
+      await userEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Change and reindex' }),
+      )
     })
     Then('the embedder is saved with the provider "kleia_toolkit", no model and 8 dimensions', async () => {
       await waitFor(() => {

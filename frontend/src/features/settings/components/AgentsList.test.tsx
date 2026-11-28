@@ -6,7 +6,15 @@ import { renderInLocale } from '@/shared/i18n/testing'
 import type { AgentProfileView } from '../api/settings'
 import { AgentsList } from './AgentsList'
 
-const mine = { name: 'digest', description: 'Digests.', standard: false, enabled: true, tools: [], model: '', prompt: 'Go.' }
+const mine = {
+  name: 'digest',
+  description: 'Digests.',
+  standard: false,
+  enabled: true,
+  tools: [],
+  model: '',
+  prompt: 'Go.',
+}
 const draft = (): Promise<AgentProfileView> => new Promise(() => undefined)
 
 describe('"Write with help" in the agent editor (E39-4)', () => {
@@ -30,7 +38,9 @@ describe('"Write with help" in the agent editor (E39-4)', () => {
 
   it('is not offered when editing one of the user agents', async () => {
     list()
-    await userEvent.click(screen.getByRole('button', { name: en.settings.subagents.edit.replace('{{name}}', 'digest') }))
+    await userEvent.click(
+      screen.getByRole('button', { name: en.settings.subagents.edit.replace('{{name}}', 'digest') }),
+    )
     expect(screen.getByRole('textbox', { name: en.settings.subagents.name })).toHaveValue('digest')
     expect(screen.queryByRole('button', { name: en.settings.subagents.writeWithHelp })).toBeNull()
   })

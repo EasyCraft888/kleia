@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import {
-  getKnowledge,
-  IndexerState,
-  onKnowledgeProgress,
-  type KnowledgeView,
-  type Progress,
-} from '../api/knowledge'
+import { getKnowledge, IndexerState, onKnowledgeProgress, type KnowledgeView, type Progress } from '../api/knowledge'
 
 export interface KnowledgeState {
   view: KnowledgeView | undefined

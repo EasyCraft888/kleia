@@ -102,7 +102,10 @@ export function errorMessage(translator: Translator, error: AppError): string {
     // The variant a parameter names (errors.<code>§<value>), when it has one.
     const named = CONTEXT_PARAMS[error.code]
     const context = named === undefined ? undefined : error.params[named]
-    return translator.t(key, context !== undefined && translator.exists(`${key}§${context}`) ? { ...params, context } : params)
+    return translator.t(
+      key,
+      context !== undefined && translator.exists(`${key}§${context}`) ? { ...params, context } : params,
+    )
   }
   logger.error(`errors: no translation for the code "${error.code}"`, error.params)
   return translator.t('errors.unknown', { code: error.code })
@@ -159,7 +162,11 @@ const PLURAL_PARAMS: Readonly<Record<string, string>> = {
   'dictation.too_long': 'limit',
 }
 
-function withCount(code: string, raw: Record<string, string>, params: Record<string, string>): Record<string, string | number> {
+function withCount(
+  code: string,
+  raw: Record<string, string>,
+  params: Record<string, string>,
+): Record<string, string | number> {
   const name = PLURAL_PARAMS[code]
   const count = name === undefined ? undefined : Number(raw[name])
   return count === undefined || !Number.isFinite(count) ? params : { ...params, count }
@@ -168,7 +175,9 @@ function withCount(code: string, raw: Record<string, string>, params: Record<str
 function formatParam(translator: Translator, format: ParamFormat, value: string): string {
   if (format === 'bytes') {
     const bytes = Number(value)
-    return value.trim() === '' || !Number.isFinite(bytes) ? value : formatBytes(bytes, translator.locale, { binary: true })
+    return value.trim() === '' || !Number.isFinite(bytes)
+      ? value
+      : formatBytes(bytes, translator.locale, { binary: true })
   }
   // A document type under the name the Documents section lists it by (E38-9).
   const key = format === 'documentType' ? `documents.types.${value}` : `attachmentKinds.${value}`

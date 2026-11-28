@@ -3,20 +3,28 @@ import { IndexerState, type KnowledgeView } from '../api/knowledge'
 import { leavesFor } from './kleiaContent'
 
 const view = (over: Partial<KnowledgeView>): KnowledgeView => ({
-    scopes: [],
-    providers: [
-      { id: 'openai', remote: true },
-      { id: 'lmstudio', remote: false },
-    ],
-    embedder: { provider: 'lmstudio', model: 'm', dimensions: 8 },
-    progress: { state: IndexerState.Idle, files: 0, done: 0 },
-    store: { kind: '', url: '', collection: '', trusted: false, remote: false, consentedAt: '', error: '' },
-    toolkit: { id: 'kleia_toolkit', remote: false },
-    ...over,
-  })
+  scopes: [],
+  providers: [
+    { id: 'openai', remote: true },
+    { id: 'lmstudio', remote: false },
+  ],
+  embedder: { provider: 'lmstudio', model: 'm', dimensions: 8 },
+  progress: { state: IndexerState.Idle, files: 0, done: 0 },
+  store: { kind: '', url: '', collection: '', trusted: false, remote: false, consentedAt: '', error: '' },
+  toolkit: { id: 'kleia_toolkit', remote: false },
+  ...over,
+})
 
 // remote is what the backend sends: ports.LeavesMachine of the URL, not trusted.
-const qdrant = (url: string, trusted: boolean, remote: boolean) => ({ kind: 'qdrant', url, collection: 'k', trusted, remote, consentedAt: '', error: '' })
+const qdrant = (url: string, trusted: boolean, remote: boolean) => ({
+  kind: 'qdrant',
+  url,
+  collection: 'k',
+  trusted,
+  remote,
+  consentedAt: '',
+  error: '',
+})
 
 describe('leavesFor', () => {
   it.each([
@@ -25,7 +33,10 @@ describe('leavesFor', () => {
     ['a remote provider', view({ embedder: { provider: 'openai', model: 'm', dimensions: 8 } }), 'openai'],
     [
       'a remote toolkit',
-      view({ embedder: { provider: 'kleia_toolkit', model: '', dimensions: 8 }, toolkit: { id: 'kleia_toolkit', remote: true } }),
+      view({
+        embedder: { provider: 'kleia_toolkit', model: '', dimensions: 8 },
+        toolkit: { id: 'kleia_toolkit', remote: true },
+      }),
       'kleia_toolkit',
     ],
     ['a local toolkit', view({ embedder: { provider: 'kleia_toolkit', model: '', dimensions: 8 } }), undefined],

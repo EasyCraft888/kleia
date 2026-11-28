@@ -29,7 +29,9 @@ describe('stripRemoteCSS', () => {
 
 describe('sanitizeEmailHtml', () => {
   it('keeps the head styles and the body', () => {
-    const doc = parse(sanitizeEmailHtml('<html><head><style>p { color: red }</style></head><body><p>Hi</p></body></html>'))
+    const doc = parse(
+      sanitizeEmailHtml('<html><head><style>p { color: red }</style></head><body><p>Hi</p></body></html>'),
+    )
     expect(doc.querySelector('style')?.textContent).toContain('color: red')
     expect(doc.body.textContent).toBe('Hi')
   })
@@ -58,7 +60,10 @@ describe('sanitizeEmailHtml against CSS and SVG references', () => {
   it.each([
     ['an escaped url in a style element', '<style>p{background:u\\72l(https://evil.test/x)}</style><p>x</p>'],
     ['an escaped @import in a style element', '<style>@\\69mport "https://evil.test/a.css";</style><p>x</p>'],
-    ['image-set in a style element', '<style>p{background-image:image-set("https://evil.test/x.png" 1x)}</style><p>x</p>'],
+    [
+      'image-set in a style element',
+      '<style>p{background-image:image-set("https://evil.test/x.png" 1x)}</style><p>x</p>',
+    ],
     ['an @import in an svg style', '<svg><style>@import "https://evil.test/a.css";</style></svg>'],
     ['an escaped url in a style attribute', '<p style="background:u\\rl(https://evil.test/x)">x</p>'],
     ['image-set in a style attribute', `<p style="background-image:image-set('https://evil.test/x.png' 1x)">x</p>`],

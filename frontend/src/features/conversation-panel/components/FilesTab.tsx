@@ -33,7 +33,11 @@ export function FilesTab({ conversationId, onOpenFile }: FilesTabProps) {
   useEffect(() => onConversationChanged(reload), [reload])
 
   if (data === undefined) {
-    return error === undefined ? <p className="text-muted-foreground">{t('conversationPanel.loading')}</p> : <Failure error={error} />
+    return error === undefined ? (
+      <p className="text-muted-foreground">{t('conversationPanel.loading')}</p>
+    ) : (
+      <Failure error={error} />
+    )
   }
   return (
     <div className="flex flex-col gap-5">

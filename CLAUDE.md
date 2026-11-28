@@ -22,8 +22,8 @@ task test                  # Go (-race) + frontend tests
 task test:acceptance       # Go Gherkin scenarios (features/)
 go test ./internal/acceptance/ -godog.tags=@E2-5   # one ticket's scenarios
 KLEIA_ACCEPTANCE_SHARDS=1 go test ./internal/acceptance/  # no parallel shards (debugging)
-task lint                  # golangci-lint (+ hex boundaries) + typecheck + ESLint
-task fmt                   # format Go
+task lint                  # golangci-lint (+ hex boundaries, go mod tidy) + typecheck + ESLint + Prettier check + knip
+task fmt                   # format Go (golangci-lint) and frontend (Prettier)
 task dev                   # run the app with hot reload
 task docs:build            # docs site; fails on a dead link
 task vulncheck             # govulncheck (needs the network)
@@ -42,8 +42,10 @@ pnpm --dir frontend test   # frontend tests only
 - Frontend: `app/` (shell), `features/<name>/` (imported only through its
   `index.ts`, never from another feature), `shared/` (imports neither
   `features` nor `app`). Wails bindings/runtime only inside an `api/` folder.
-  Enforced by the ESLint rule `kleia/feature-boundaries`
-  (`frontend/eslint-rules`).
+  A feature folder is kebab-case, keeps only `index.ts` and tests at its
+  root, and its code in `api/`, `components/` or `model/` (one subfolder at
+  most). Enforced by the ESLint rules `kleia/feature-boundaries` and
+  `kleia/feature-structure` (`frontend/eslint-rules`).
 - UI stack: Tailwind, shadcn/ui copied into `frontend/src/shared/ui`, Lucide
   icons (see epic E7).
 

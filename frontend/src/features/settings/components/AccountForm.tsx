@@ -194,7 +194,11 @@ export function AccountForm({ module, kinds, taken, account, onSave, onTest, onC
               setConfig(connection.changed(next))
             }}
             widgets={accountWidgets}
-          errors={fieldErrors.map((f) => ({ instancePath: f.instancePath, keyword: f.keyword, params: f.params ?? {} }))}
+            errors={fieldErrors.map((f) => ({
+              instancePath: f.instancePath,
+              keyword: f.keyword,
+              params: f.params ?? {},
+            }))}
             secrets={Object.fromEntries(Object.entries(account?.secrets ?? {}).map(([k, v]) => [k, v === true]))}
             labelKey={`modules.${module}.kinds.${kind}.fields`}
           />

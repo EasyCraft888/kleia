@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { AUDIO_BITS_PER_SECOND, autoStopSeconds, formatElapsed, limitMinutes, microphoneProblem, recordingLimitSeconds, spaced } from './dictation'
+import {
+  AUDIO_BITS_PER_SECOND,
+  autoStopSeconds,
+  formatElapsed,
+  limitMinutes,
+  microphoneProblem,
+  recordingLimitSeconds,
+  spaced,
+} from './dictation'
 
 describe('the rules of the dictation', () => {
   it('stops a recording at the duration limit, or sooner at the size limit', () => {

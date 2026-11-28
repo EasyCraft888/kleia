@@ -39,7 +39,14 @@ const backend = vi.hoisted(() => {
     },
     chat: {
       Open: vi.fn(() =>
-        Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: state.messages, currency: 'EUR' }),
+        Promise.resolve({
+          id: 'c1',
+          title: '',
+          tainted: false,
+          running: false,
+          messages: state.messages,
+          currency: 'EUR',
+        }),
       ),
       Send: vi.fn(() => Promise.resolve()),
       Cancel: vi.fn(() => Promise.resolve(true)),
@@ -70,7 +77,12 @@ const backend = vi.hoisted(() => {
     },
     models: {
       Selection: vi.fn(() =>
-        Promise.resolve({ provider: 'p', model: 'm', local: false, capabilities: { reads: [], maxImageBytes: 0, maxImages: 0 } }),
+        Promise.resolve({
+          provider: 'p',
+          model: 'm',
+          local: false,
+          capabilities: { reads: [], maxImageBytes: 0, maxImages: 0 },
+        }),
       ),
     },
   }
@@ -124,7 +136,12 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
   })
 
   const view = () => (
-    <ChatView conversationId="c1" createConversation={() => Promise.resolve('c9')} onConversationCreated={vi.fn()} onShowSources={vi.fn()} />
+    <ChatView
+      conversationId="c1"
+      createConversation={() => Promise.resolve('c9')}
+      onConversationCreated={vi.fn()}
+      onShowSources={vi.fn()}
+    />
   )
   const open = async (locale?: Locale) => {
     if (locale === undefined) {
@@ -219,19 +236,22 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     return found
   }
 
-  ScenarioOutline('an attached recording or video is transcribed on its chip, and Send waits for it (<file>)', ({ Given, When, Then, And }, variables) => {
-    const file = () => String(variables['file'])
-    Given('an open conversation', opens)
-    And('I attached "<file>", <description>', () => attach(media(file())))
-    When('the transcription of "<file>" reaches 40%', () => {
-      progress(file(), { state: 'running', percent: 40 })
-    })
-    Then('the chip "<file>" shows "Transcribing… 40%"', () => shows(undefined, file(), 'Transcribing… 40%'))
-    And('the transcription of "<file>" was started once, for this conversation', () => {
-      expect(backend.calls.transcribed).toEqual([`c1/id-${file()}`])
-    })
-    And('"Send" is disabled', sendDisabled)
-  })
+  ScenarioOutline(
+    'an attached recording or video is transcribed on its chip, and Send waits for it (<file>)',
+    ({ Given, When, Then, And }, variables) => {
+      const file = () => String(variables['file'])
+      Given('an open conversation', opens)
+      And('I attached "<file>", <description>', () => attach(media(file())))
+      When('the transcription of "<file>" reaches 40%', () => {
+        progress(file(), { state: 'running', percent: 40 })
+      })
+      Then('the chip "<file>" shows "Transcribing… 40%"', () => shows(undefined, file(), 'Transcribing… 40%'))
+      And('the transcription of "<file>" was started once, for this conversation', () => {
+        expect(backend.calls.transcribed).toEqual([`c1/id-${file()}`])
+      })
+      And('"Send" is disabled', sendDisabled)
+    },
+  )
 
   Scenario('a transcribed recording shows its duration on its chip, and can be sent', ({ Given, When, Then, And }) => {
     Given('an open conversation', opens)
@@ -249,72 +269,82 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
 
   Scenario('the transcription can be cancelled from its chip', ({ Given, When, Then, And }) => {
     Given('an open conversation', opens)
-    And('I attached {string}, an MP3 file, whose transcription reached {int}%', async (_ctx, name: string, percent: number) => {
-      await attach(media(name))
-      progress(name, { state: 'running', percent })
-    })
+    And(
+      'I attached {string}, an MP3 file, whose transcription reached {int}%',
+      async (_ctx, name: string, percent: number) => {
+        await attach(media(name))
+        progress(name, { state: 'running', percent })
+      },
+    )
     When('I choose {string} on the chip {string}', chooseOnChip)
     Then('the transcription of {string} is cancelled', (_ctx, name: string) => {
       expect(backend.calls.cancelled).toEqual([`id-${name}`])
     })
   })
 
-  ScenarioOutline('a transcription that stopped offers Retry only when retrying can help (<outcome>)', ({ Given, When, Then, And }, variables) => {
-    Given('an open conversation', opens)
-    And('I attached {string}, an MP3 file', attached)
-    When('the transcription of "memo.mp3" <outcome>', () => {
-      const outcome = String(variables['outcome'])
-      const code = /^fails with "(.+)"$/.exec(outcome)?.[1]
-      if (code === undefined) {
-        progress('memo.mp3', { state: 'cancelled' })
-      } else {
-        failure('memo.mp3', code)
-      }
-    })
-    Then('the chip "memo.mp3" <offers> "Retry"', async () => {
-      const item = chip('memo.mp3')
-      if (variables['offers'] === 'offers') {
-        expect(await within(item).findByRole('button', { name: startingWith('Retry') })).toBeEnabled()
-      } else {
-        // The chip has settled on its failure before Retry is looked for.
-        await within(item).findByRole('alert')
-        expect(within(item).queryByRole('button', { name: startingWith('Retry') })).toBeNull()
-      }
-    })
-    And('the chip "memo.mp3" offers "Remove memo.mp3"', () => offers(undefined, 'memo.mp3', 'Remove memo.mp3'))
-    And('"Send" is disabled', sendDisabled)
-  })
+  ScenarioOutline(
+    'a transcription that stopped offers Retry only when retrying can help (<outcome>)',
+    ({ Given, When, Then, And }, variables) => {
+      Given('an open conversation', opens)
+      And('I attached {string}, an MP3 file', attached)
+      When('the transcription of "memo.mp3" <outcome>', () => {
+        const outcome = String(variables['outcome'])
+        const code = /^fails with "(.+)"$/.exec(outcome)?.[1]
+        if (code === undefined) {
+          progress('memo.mp3', { state: 'cancelled' })
+        } else {
+          failure('memo.mp3', code)
+        }
+      })
+      Then('the chip "memo.mp3" <offers> "Retry"', async () => {
+        const item = chip('memo.mp3')
+        if (variables['offers'] === 'offers') {
+          expect(await within(item).findByRole('button', { name: startingWith('Retry') })).toBeEnabled()
+        } else {
+          // The chip has settled on its failure before Retry is looked for.
+          await within(item).findByRole('alert')
+          expect(within(item).queryByRole('button', { name: startingWith('Retry') })).toBeNull()
+        }
+      })
+      And('the chip "memo.mp3" offers "Remove memo.mp3"', () => offers(undefined, 'memo.mp3', 'Remove memo.mp3'))
+      And('"Send" is disabled', sendDisabled)
+    },
+  )
 
-  ScenarioOutline('a failed transcription shows the message of its code (<code>, <locale>)', ({ Given, When, Then, And }, variables) => {
-    const locale = () => String(variables['locale'])
-    const code = () => String(variables['code'])
-    Given('an open conversation, in "<locale>"', () => opensIn(undefined, locale()))
-    And('I attached {string}, an MP3 file', attached)
-    When('the transcription of "memo.mp3" fails with "<code>"', () => {
-      failure('memo.mp3', code())
-    })
-    Then('the chip "memo.mp3" alerts the "<locale>" message of "<code>"', async () => {
-      const lng = locale()
-      if (!isLocale(lng)) {
-        throw new Error(`unknown locale ${lng}`)
-      }
-      const i18n = createI18n(lng)
-      // The code has its own message, in this locale: never the fallback.
-      expect(i18n.exists(errorKey(code()))).toBe(true)
-      const params: Record<string, string> = {
-        'transcription.unavailable': {},
-        'transcription.not_configured': {},
-        'attachment.audio_unreadable': { name: 'memo.mp3' },
-        'transcription.language_unsupported': { language: 'xx' },
-        'attachment.too_long': { name: 'memo.mp3', limit: '60' },
-      }[code()] ?? {}
-      const message = errorMessage(
-        { t: (key, values) => untyped(i18n.t)(key, values), exists: (key) => i18n.exists(key), locale: lng },
-        { code: code(), params },
-      )
-      expect(await within(chip('memo.mp3')).findByRole('alert')).toHaveTextContent(message)
-    })
-  })
+  ScenarioOutline(
+    'a failed transcription shows the message of its code (<code>, <locale>)',
+    ({ Given, When, Then, And }, variables) => {
+      const locale = () => String(variables['locale'])
+      const code = () => String(variables['code'])
+      Given('an open conversation, in "<locale>"', () => opensIn(undefined, locale()))
+      And('I attached {string}, an MP3 file', attached)
+      When('the transcription of "memo.mp3" fails with "<code>"', () => {
+        failure('memo.mp3', code())
+      })
+      Then('the chip "memo.mp3" alerts the "<locale>" message of "<code>"', async () => {
+        const lng = locale()
+        if (!isLocale(lng)) {
+          throw new Error(`unknown locale ${lng}`)
+        }
+        const i18n = createI18n(lng)
+        // The code has its own message, in this locale: never the fallback.
+        expect(i18n.exists(errorKey(code()))).toBe(true)
+        const params: Record<string, string> =
+          {
+            'transcription.unavailable': {},
+            'transcription.not_configured': {},
+            'attachment.audio_unreadable': { name: 'memo.mp3' },
+            'transcription.language_unsupported': { language: 'xx' },
+            'attachment.too_long': { name: 'memo.mp3', limit: '60' },
+          }[code()] ?? {}
+        const message = errorMessage(
+          { t: (key, values) => untyped(i18n.t)(key, values), exists: (key) => i18n.exists(key), locale: lng },
+          { code: code(), params },
+        )
+        expect(await within(chip('memo.mp3')).findByRole('alert')).toHaveTextContent(message)
+      })
+    },
+  )
 
   Scenario('Retry starts the transcription again', ({ Given, When, Then, And }) => {
     Given('an open conversation', opens)
@@ -351,32 +381,42 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     },
   )
 
-  Scenario('the card of a sent recording shows its duration and its transcript, read-only', ({ Given, When, Then, And }) => {
-    Given('a reopened conversation whose turn {string} holds {string} of {int} seconds', (_ctx, text: string, name: string, seconds: number) =>
-      reopen(text, [media(name, { available: true, durationSeconds: seconds })]),
-    )
-    When('I choose {string} on the card {string}', async (_ctx, label: string, name: string) => {
-      await user.click(cardButton(name, label))
-    })
-    Then('the transcript of {string} is asked for, in this conversation', (_ctx, name: string) => {
-      expect(backend.calls.transcripts).toEqual([`c1/id-${name}`])
-    })
-    And('a dialog titled {string} and {string} shows the lines:', async (_ctx, name: string, duration: string, table: Record<string, string>[]) => {
-      const dialog = await screen.findByRole('dialog')
-      const title = within(dialog).getByRole('heading')
-      expect(title).toHaveTextContent(name)
-      expect(title).toHaveTextContent(duration)
-      for (const row of table) {
-        const line = row['line'] ?? ''
-        expect(await within(dialog).findByText(line, { normalizer: (s) => s.trim().replace(/\s+/g, ' ') })).toBeVisible()
-      }
-    })
-    And('the dialog offers nothing to edit or copy', () => {
-      const dialog = screen.getByRole('dialog')
-      expect(within(dialog).queryByRole('textbox')).toBeNull()
-      expect(within(dialog).queryByRole('button', { name: /copy|copier/i })).toBeNull()
-    })
-  })
+  Scenario(
+    'the card of a sent recording shows its duration and its transcript, read-only',
+    ({ Given, When, Then, And }) => {
+      Given(
+        'a reopened conversation whose turn {string} holds {string} of {int} seconds',
+        (_ctx, text: string, name: string, seconds: number) =>
+          reopen(text, [media(name, { available: true, durationSeconds: seconds })]),
+      )
+      When('I choose {string} on the card {string}', async (_ctx, label: string, name: string) => {
+        await user.click(cardButton(name, label))
+      })
+      Then('the transcript of {string} is asked for, in this conversation', (_ctx, name: string) => {
+        expect(backend.calls.transcripts).toEqual([`c1/id-${name}`])
+      })
+      And(
+        'a dialog titled {string} and {string} shows the lines:',
+        async (_ctx, name: string, duration: string, table: Record<string, string>[]) => {
+          const dialog = await screen.findByRole('dialog')
+          const title = within(dialog).getByRole('heading')
+          expect(title).toHaveTextContent(name)
+          expect(title).toHaveTextContent(duration)
+          for (const row of table) {
+            const line = row['line'] ?? ''
+            expect(
+              await within(dialog).findByText(line, { normalizer: (s) => s.trim().replace(/\s+/g, ' ') }),
+            ).toBeVisible()
+          }
+        },
+      )
+      And('the dialog offers nothing to edit or copy', () => {
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).queryByRole('textbox')).toBeNull()
+        expect(within(dialog).queryByRole('button', { name: /copy|copier/i })).toBeNull()
+      })
+    },
+  )
 
   Scenario('the progress on the chip is translated', ({ Given, When, Then, And }) => {
     Given('an open conversation, in {string}', opensIn)

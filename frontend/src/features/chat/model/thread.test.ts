@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { apply, delegateModel, EMPTY, fromState, progress, reopenedDelegate, sent, toAttachment, toolStatus, waitedNames, type ToolCall } from './thread'
+import {
+  apply,
+  delegateModel,
+  EMPTY,
+  fromState,
+  progress,
+  reopenedDelegate,
+  sent,
+  toAttachment,
+  toolStatus,
+  waitedNames,
+  type ToolCall,
+} from './thread'
 
 const ev = (kind: string, extra: object = {}) => ({ conversation: 'c', kind, ...extra })
 
@@ -22,10 +34,16 @@ describe('thread', () => {
     let t = sent(EMPTY, 'send it', new Date())
     t = apply(t, ev('tool_call_started', { toolCall: { id: '1', name: 'email.send', args: '{"to":"a"}' } }), 1000)
     expect(progress(t)).toEqual({ step: 1, activity: 'email.send' })
-    t = apply(t, ev('approval_requested', { approval: { id: 'a', tool: 'email.send', callId: '1', chain: ['agent:agent'] } }))
+    t = apply(
+      t,
+      ev('approval_requested', { approval: { id: 'a', tool: 'email.send', callId: '1', chain: ['agent:agent'] } }),
+    )
     expect(t.turns[1]?.toolCalls[0]).toMatchObject({ status: 'awaiting', args: { to: 'a' } })
     t = apply(t, ev('approval_resolved', { approval: { id: 'a', verdict: 'rejected' } }))
-    t = apply(t, ev('tool_call_finished', { toolCall: { id: '1', name: 'email.send', status: 'rejected', durationMs: 400 } }))
+    t = apply(
+      t,
+      ev('tool_call_finished', { toolCall: { id: '1', name: 'email.send', status: 'rejected', durationMs: 400 } }),
+    )
     expect(t.turns[1]?.toolCalls[0]).toMatchObject({ status: 'refused', durationMs: 400 })
     t = apply(t, ev('text', { text: 'Not sent.' }))
     expect(progress(t)).toEqual({ step: 2, activity: 'writing' })
@@ -105,7 +123,14 @@ describe('thread', () => {
   })
 
   it('keeps the attachments of a message being sent', () => {
-    const png = { id: 'i', name: 'photo.png', mediaType: 'image/png', size: 300, kind: 'image' as const, available: true }
+    const png = {
+      id: 'i',
+      name: 'photo.png',
+      mediaType: 'image/png',
+      size: 300,
+      kind: 'image' as const,
+      available: true,
+    }
     expect(sent(EMPTY, '', new Date(), [png]).turns[0]?.attachments).toEqual([png])
     expect(sent(EMPTY, 'hi', new Date()).turns[0]?.attachments).toBeUndefined()
   })
@@ -117,7 +142,13 @@ describe('thread', () => {
       tainted: false,
       running: false,
       currency: 'EUR',
-      messages: [{ role: 'user', text: '', attachments: [{ id: 'x', name: 'x.3d', mediaType: 'model/3d', size: 1, kind: 'model', available: true }] }],
+      messages: [
+        {
+          role: 'user',
+          text: '',
+          attachments: [{ id: 'x', name: 'x.3d', mediaType: 'model/3d', size: 1, kind: 'model', available: true }],
+        },
+      ],
     })
     expect(t.turns[0]?.attachments?.[0]?.kind).toBe('text')
   })
@@ -135,14 +166,31 @@ describe('thread', () => {
           text: '',
           attachments: [
             { id: 'p', name: 'r.pdf', mediaType: 'application/pdf', size: 1, kind: 'pdf', available: false, pages: 12 },
-            { id: 'a', name: 't.mp3', mediaType: 'audio/mpeg', size: 1, kind: 'audio', available: true, durationSeconds: 65.5, pages: 0 },
+            {
+              id: 'a',
+              name: 't.mp3',
+              mediaType: 'audio/mpeg',
+              size: 1,
+              kind: 'audio',
+              available: true,
+              durationSeconds: 65.5,
+              pages: 0,
+            },
           ],
         },
       ],
     })
     expect(t.turns[0]?.attachments).toEqual([
       { id: 'p', name: 'r.pdf', mediaType: 'application/pdf', size: 1, kind: 'pdf', available: false, pages: 12 },
-      { id: 'a', name: 't.mp3', mediaType: 'audio/mpeg', size: 1, kind: 'audio', available: true, durationSeconds: 65.5 },
+      {
+        id: 'a',
+        name: 't.mp3',
+        mediaType: 'audio/mpeg',
+        size: 1,
+        kind: 'audio',
+        available: true,
+        durationSeconds: 65.5,
+      },
     ])
   })
 })
@@ -150,9 +198,15 @@ describe('thread', () => {
 describe('toAttachment', () => {
   it('keeps the cut sheets of a spreadsheet, and only valid ones (E17-11)', () => {
     const info = { id: 's', name: 's.xlsx', mediaType: 'application/zip', size: 3, kind: 'office', available: true }
-    expect(toAttachment({ ...info, sheets: [{ sheet: 'Sales', shown: 1000, total: 5000 }, { sheet: 'Bad', shown: 0, total: 2 }] }).sheets).toEqual([
-      { sheet: 'Sales', shown: 1000, total: 5000 },
-    ])
+    expect(
+      toAttachment({
+        ...info,
+        sheets: [
+          { sheet: 'Sales', shown: 1000, total: 5000 },
+          { sheet: 'Bad', shown: 0, total: 2 },
+        ],
+      }).sheets,
+    ).toEqual([{ sheet: 'Sales', shown: 1000, total: 5000 }])
     expect(toAttachment({ ...info, sheets: null }).sheets).toBeUndefined()
     expect(toAttachment({ ...info, sheets: [{ sheet: 'Bad', shown: 3, total: -1 }] }).sheets).toBeUndefined()
   })
@@ -171,7 +225,8 @@ describe('toAttachment', () => {
       }
       return t
     }
-    const call = (t: ReturnType<typeof delegated>, id: string) => t.turns.flatMap((x) => x.toolCalls).find((c) => c.id === id)
+    const call = (t: ReturnType<typeof delegated>, id: string) =>
+      t.turns.flatMap((x) => x.toolCalls).find((c) => c.id === id)
 
     it('keeps a delegate block running, then applies its end in any turn, after the answer finished', () => {
       let t = delegated('minutes')
@@ -195,14 +250,40 @@ describe('toAttachment', () => {
       expect(t.turns[1]?.usage).toEqual([
         { inputTokens: 1, outputTokens: 2, cost: 0.1, priced: true, local: false, skillTokens: 0, callId: 'd-minutes' },
       ])
-      expect(apply(t, ev('subagent_ended', { subAgent: { callId: 'nope', name: 'x', status: 'success', untrusted: false } }))).toEqual(t)
+      expect(
+        apply(
+          t,
+          ev('subagent_ended', { subAgent: { callId: 'nope', name: 'x', status: 'success', untrusted: false } }),
+        ),
+      ).toEqual(t)
     })
 
     it('reads a stop from its code and a failure from its status', () => {
       let t = delegated('a', 'b', 'c')
-      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'd-a', name: 'a', status: 'cancelled', untrusted: false, error: { code: 'subagent.stopped' } } }))
-      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'd-b', name: 'b', status: 'failed', untrusted: false, error: { code: 'model.failed' } } }))
-      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'd-c', name: 'c', status: 'timeout', untrusted: false, error: { code: 'tool.timeout' } } }))
+      t = apply(
+        t,
+        ev('subagent_ended', {
+          subAgent: {
+            callId: 'd-a',
+            name: 'a',
+            status: 'cancelled',
+            untrusted: false,
+            error: { code: 'subagent.stopped' },
+          },
+        }),
+      )
+      t = apply(
+        t,
+        ev('subagent_ended', {
+          subAgent: { callId: 'd-b', name: 'b', status: 'failed', untrusted: false, error: { code: 'model.failed' } },
+        }),
+      )
+      t = apply(
+        t,
+        ev('subagent_ended', {
+          subAgent: { callId: 'd-c', name: 'c', status: 'timeout', untrusted: false, error: { code: 'tool.timeout' } },
+        }),
+      )
       expect(call(t, 'd-a')).toMatchObject({ status: 'stopped', error: { code: 'subagent.stopped' } })
       expect(call(t, 'd-b')).toMatchObject({ status: 'error', error: { code: 'model.failed' } })
       expect(call(t, 'd-c')).toMatchObject({ status: 'error', error: { code: 'tool.timeout' } })
@@ -212,10 +293,18 @@ describe('toAttachment', () => {
       let t = delegated('minutes', 'summary')
       const asks = (name: string) =>
         ev('approval_requested', {
-          approval: { id: `a-${name}`, tool: 'notes.create', callId: `d-${name}`, chain: ['agent:agent', `subagent:${name}`] },
+          approval: {
+            id: `a-${name}`,
+            tool: 'notes.create',
+            callId: `d-${name}`,
+            chain: ['agent:agent', `subagent:${name}`],
+          },
         })
       t = apply(apply(t, asks('summary')), asks('minutes'))
-      expect(call(t, 'd-minutes')).toMatchObject({ status: 'awaiting', approval: { id: 'a-minutes', prior: 'running' } })
+      expect(call(t, 'd-minutes')).toMatchObject({
+        status: 'awaiting',
+        approval: { id: 'a-minutes', prior: 'running' },
+      })
       expect(call(t, 'd-summary')?.status).toBe('awaiting')
       // A sub-agent's request leaves the delegate block's name as is.
       expect(call(t, 'd-summary')?.chain).toBeUndefined()
@@ -225,7 +314,9 @@ describe('toAttachment', () => {
       expect(call(t, 'd-minutes')?.status).toBe('awaiting')
       // Unknown ids change nothing.
       expect(apply(t, ev('approval_resolved', { approval: { id: 'nope', verdict: 'approved' } }))).toEqual(t)
-      expect(apply(t, ev('approval_requested', { approval: { id: 'x', tool: 'notes.create', callId: 'nope' } }))).toEqual(t)
+      expect(
+        apply(t, ev('approval_requested', { approval: { id: 'x', tool: 'notes.create', callId: 'nope' } })),
+      ).toEqual(t)
       expect(apply(t, ev('approval_requested', { approval: { id: 'x', tool: 'notes.create' } }))).toEqual(t)
     })
 
@@ -272,28 +363,60 @@ describe('toAttachment', () => {
           },
         ],
       })
-      expect(t.turns[0]?.toolCalls[0]).toMatchObject({ status: 'stopped', error: { code: 'subagent.stopped_answer_ended' } })
+      expect(t.turns[0]?.toolCalls[0]).toMatchObject({
+        status: 'stopped',
+        error: { code: 'subagent.stopped_answer_ended' },
+      })
     })
 
     it('keeps the end of a sub-agent that arrives before its delegate call finished', () => {
       let t = sent(EMPTY, 'go', new Date())
       t = apply(t, ev('tool_call_started', { toolCall: { id: 'd', name: 'core.delegate', args: { name: 'r' } } }))
-      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'd', name: 'r', status: 'success', result: 'Done.', untrusted: false } }))
+      t = apply(
+        t,
+        ev('subagent_ended', {
+          subAgent: { callId: 'd', name: 'r', status: 'success', result: 'Done.', untrusted: false },
+        }),
+      )
       t = apply(
         t,
         ev('tool_call_finished', {
-          toolCall: { id: 'd', name: 'core.delegate', status: 'success', result: 'sub-agent r started', durationMs: 5, data: { name: 'r', state: 'running' } },
+          toolCall: {
+            id: 'd',
+            name: 'core.delegate',
+            status: 'success',
+            result: 'sub-agent r started',
+            durationMs: 5,
+            data: { name: 'r', state: 'running' },
+          },
         }),
       )
       expect(call(t, 'd')).toMatchObject({ status: 'success', result: 'Done.', outcome: 'success', durationMs: 5 })
       // A stop that came first stays a stop.
       t = sent(t, 'again', new Date())
       t = apply(t, ev('tool_call_started', { toolCall: { id: 'e', name: 'core.delegate', args: { name: 's' } } }))
-      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'e', name: 's', status: 'cancelled', untrusted: false, error: { code: 'subagent.stopped_answer_ended' } } }))
+      t = apply(
+        t,
+        ev('subagent_ended', {
+          subAgent: {
+            callId: 'e',
+            name: 's',
+            status: 'cancelled',
+            untrusted: false,
+            error: { code: 'subagent.stopped_answer_ended' },
+          },
+        }),
+      )
       t = apply(
         t,
         ev('tool_call_finished', {
-          toolCall: { id: 'e', name: 'core.delegate', status: 'success', result: 'sub-agent s started', data: { name: 's', state: 'running' } },
+          toolCall: {
+            id: 'e',
+            name: 'core.delegate',
+            status: 'success',
+            result: 'sub-agent s started',
+            data: { name: 's', state: 'running' },
+          },
         }),
       )
       expect(call(t, 'e')).toMatchObject({ status: 'stopped', error: { code: 'subagent.stopped_answer_ended' } })
@@ -306,7 +429,13 @@ describe('toAttachment', () => {
       t = apply(
         t,
         ev('tool_call_finished', {
-          toolCall: { id: 'd', name: 'core.delegate', status: 'success', result: 'sub-agent r started', data: { name: 'r', state: 'running' } },
+          toolCall: {
+            id: 'd',
+            name: 'core.delegate',
+            status: 'success',
+            result: 'sub-agent r started',
+            data: { name: 'r', state: 'running' },
+          },
         }),
       )
       expect(call(t, 'd')).toMatchObject({
@@ -329,7 +458,18 @@ describe('toAttachment', () => {
       expect(apply(t, ev('subagent_step', { step: { callId: 'nope', name: 'x', tool: 'a' } }))).toEqual(t)
       expect(apply(t, ev('subagent_step', {}))).toEqual(t)
       t = apply(t, ev('subagent_step', { step: { callId: 'd-research', name: 'research', tool: 'web.search' } }))
-      t = apply(t, ev('subagent_ended', { subAgent: { callId: 'd-research', name: 'research', status: 'cancelled', untrusted: false, error: { code: 'subagent.cancelled_by_user' } } }))
+      t = apply(
+        t,
+        ev('subagent_ended', {
+          subAgent: {
+            callId: 'd-research',
+            name: 'research',
+            status: 'cancelled',
+            untrusted: false,
+            error: { code: 'subagent.cancelled_by_user' },
+          },
+        }),
+      )
       expect(call(t, 'd-research')).toMatchObject({ status: 'stopped', error: { code: 'subagent.cancelled_by_user' } })
       expect(call(t, 'd-research')?.step).toBeUndefined()
     })
@@ -346,7 +486,13 @@ describe('toAttachment', () => {
             role: 'assistant',
             text: '',
             toolCalls: [
-              { id: 'old', name: 'core.delegate', args: { name: 'a' }, status: 'success', data: { name: 'a', state: 'running' } },
+              {
+                id: 'old',
+                name: 'core.delegate',
+                args: { name: 'a' },
+                status: 'success',
+                data: { name: 'a', state: 'running' },
+              },
               {
                 id: 'new',
                 name: 'core.delegate',
@@ -363,7 +509,9 @@ describe('toAttachment', () => {
       expect(recent?.step).toBeUndefined()
       expect(old === undefined ? 'missing' : delegateModel(old)).toBeUndefined()
       expect(recent === undefined ? undefined : delegateModel(recent)).toBe('openai/gpt')
-      expect(delegateModel({ id: 'x', name: 'core.delegate', args: {}, status: 'running', data: 'garbage' })).toBeUndefined()
+      expect(
+        delegateModel({ id: 'x', name: 'core.delegate', args: {}, status: 'running', data: 'garbage' }),
+      ).toBeUndefined()
     })
 
     it('names the sub-agents a wait waits for', () => {

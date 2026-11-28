@@ -24,7 +24,8 @@ const backend = vi.hoisted(() => {
       l()
     })
   }
-  const sorted = () => [...rows].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt))
+  const sorted = () =>
+    [...rows].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt))
   return {
     listeners,
     reset() {
@@ -34,14 +35,26 @@ const backend = vi.hoisted(() => {
     },
     add(title: string, tainted = false) {
       next++
-      rows.push({ id: `c${String(next)}`, title, pinned: false, tainted, updatedAt: new Date(2026, 10, 21, 9, next).toISOString() })
+      rows.push({
+        id: `c${String(next)}`,
+        title,
+        pinned: false,
+        tainted,
+        updatedAt: new Date(2026, 10, 21, 9, next).toISOString(),
+      })
     },
     service: {
       List: () => Promise.resolve(sorted()),
       Search: (q: string) => Promise.resolve(sorted().filter((r) => r.title.toLowerCase().includes(q.toLowerCase()))),
       Create: () => {
         next++
-        const row = { id: `c${String(next)}`, title: '', pinned: false, tainted: false, updatedAt: new Date().toISOString() }
+        const row = {
+          id: `c${String(next)}`,
+          title: '',
+          pinned: false,
+          tainted: false,
+          updatedAt: new Date().toISOString(),
+        }
         rows.push(row)
         changed()
         return Promise.resolve(row)

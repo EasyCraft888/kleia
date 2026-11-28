@@ -32,7 +32,9 @@ export function InboxList({ messages, onOpen }: InboxListProps) {
             <span className="flex items-center gap-1.5">
               <Badge variant="outline">{m.account}</Badge>
               {!m.seen && <Badge variant="accent">{t('email.unread')}</Badge>}
-              {m.hasAttachments && <Paperclip aria-label={t('email.hasAttachments')} className="size-3.5 text-muted-foreground" />}
+              {m.hasAttachments && (
+                <Paperclip aria-label={t('email.hasAttachments')} className="size-3.5 text-muted-foreground" />
+              )}
             </span>
           </button>
         </li>

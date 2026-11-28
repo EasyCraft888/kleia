@@ -52,9 +52,7 @@ export function MemoryList() {
           <ErrorMessage error={error} />
         </p>
       )}
-      {memories?.length === 0 && (
-        <p className="text-muted-foreground">{t('memory.empty')}</p>
-      )}
+      {memories?.length === 0 && <p className="text-muted-foreground">{t('memory.empty')}</p>}
       {memories !== undefined && memories.length > 0 && (
         <ul className="flex flex-col divide-y rounded-md border">
           {memories.map((m) => (

@@ -3,7 +3,13 @@ import * as ResizablePrimitive from 'react-resizable-panels'
 import { cn } from '@/shared/lib/cn'
 
 export function ResizablePanelGroup({ className, ...props }: ComponentProps<typeof ResizablePrimitive.Group>) {
-  return <ResizablePrimitive.Group data-slot="resizable-panel-group" className={cn('flex size-full', className)} {...props} />
+  return (
+    <ResizablePrimitive.Group
+      data-slot="resizable-panel-group"
+      className={cn('flex size-full', className)}
+      {...props}
+    />
+  )
 }
 
 export function ResizablePanel(props: ComponentProps<typeof ResizablePrimitive.Panel>) {

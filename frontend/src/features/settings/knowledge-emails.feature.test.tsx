@@ -410,40 +410,37 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
         backend.state.emails = [{ account, include: [{ dimension: 'folder', value: 'INBOX' }], exclude: [] }]
       })
       When('I open the section "Semantic search"', openSection)
-      And('the indexer reports {int} of {int} emails done for {string}', (_ctx, done: number, total: number, account: string) => {
-        emit('knowledge:progress', {
-          state: 'indexing',
-          files: 0,
-          done: 0,
-          accounts: [{ kind: 'email', account, total, done }],
-        })
-      })
+      And(
+        'the indexer reports {int} of {int} emails done for {string}',
+        (_ctx, done: number, total: number, account: string) => {
+          emit('knowledge:progress', {
+            state: 'indexing',
+            files: 0,
+            done: 0,
+            accounts: [{ kind: 'email', account, total, done }],
+          })
+        },
+      )
       Then('the email source {string} shows {string}', async (_ctx, account: string, text: string) => {
         await waitFor(() => {
           expect(within(emailRow(account)).getByText(text)).toBeVisible()
         })
       })
-      When(
-        'the indexer reports that {string} failed with the code {string}',
-        (_ctx, account: string, code: string) => {
-          emit('knowledge:progress', {
-            state: 'idle',
-            files: 0,
-            done: 0,
-            accounts: [{ kind: 'email', account, total: 40, done: 12 }],
-            failures: [{ kind: 'email', account, code }],
-          })
-        },
-      )
-      Then(
-        'the email source {string} shows {string} with "Reconnect"',
-        async (_ctx, account: string, text: string) => {
-          await waitFor(() => {
-            expect(within(emailRow(account)).getByText(text)).toBeVisible()
-          })
-          expect(within(emailRow(account)).getByRole('button', { name: 'Reconnect' })).toBeVisible()
-        },
-      )
+      When('the indexer reports that {string} failed with the code {string}', (_ctx, account: string, code: string) => {
+        emit('knowledge:progress', {
+          state: 'idle',
+          files: 0,
+          done: 0,
+          accounts: [{ kind: 'email', account, total: 40, done: 12 }],
+          failures: [{ kind: 'email', account, code }],
+        })
+      })
+      Then('the email source {string} shows {string} with "Reconnect"', async (_ctx, account: string, text: string) => {
+        await waitFor(() => {
+          expect(within(emailRow(account)).getByText(text)).toBeVisible()
+        })
+        expect(within(emailRow(account)).getByRole('button', { name: 'Reconnect' })).toBeVisible()
+      })
       When('I click "Reconnect" on the email source {string}', async (_ctx, account: string) => {
         await userEvent.click(within(emailRow(account)).getByRole('button', { name: 'Reconnect' }))
       })

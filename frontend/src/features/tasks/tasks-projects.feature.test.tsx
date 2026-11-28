@@ -77,7 +77,11 @@ describeFeature(feature, ({ Background, BeforeEachScenario, Scenario, ScenarioOu
       ]
     })
     And('the tasks are', (_ctx, rows: { id: string; title: string; project: string }[]) => {
-      backend.state.tasks = rows.map((r) => ({ id: r.id, title: r.title, project: r.project === '' ? '' : idOf(r.project) }))
+      backend.state.tasks = rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        project: r.project === '' ? '' : idOf(r.project),
+      }))
     })
   })
 

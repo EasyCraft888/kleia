@@ -50,7 +50,11 @@ function ProjectItem({
           className="inline-flex size-6 flex-none cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent"
           onClick={onToggle}
         >
-          {unfolded ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronRight aria-hidden className="size-3.5" />}
+          {unfolded ? (
+            <ChevronDown aria-hidden className="size-3.5" />
+          ) : (
+            <ChevronRight aria-hidden className="size-3.5" />
+          )}
         </button>
         <button
           type="button"
@@ -133,8 +137,7 @@ export function ProjectsNav({
   )
   const live = projects.filter((p) => !p.archived)
   const archived = projects.filter((p) => p.archived)
-  const archivedOpen =
-    archivedToggled ?? archived.some((p) => p.id === activeProjectId || p.id === currentProjectId)
+  const archivedOpen = archivedToggled ?? archived.some((p) => p.id === activeProjectId || p.id === currentProjectId)
 
   return (
     <section aria-labelledby={label} className="flex flex-col gap-px">
@@ -186,7 +189,11 @@ export function ProjectsNav({
               setArchivedToggled(!archivedOpen)
             }}
           >
-            {archivedOpen ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronRight aria-hidden className="size-3.5" />}
+            {archivedOpen ? (
+              <ChevronDown aria-hidden className="size-3.5" />
+            ) : (
+              <ChevronRight aria-hidden className="size-3.5" />
+            )}
             {t('projects.sidebar.archived', { count: archived.length })}
           </button>
           {archivedOpen && (

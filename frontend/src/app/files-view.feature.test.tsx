@@ -25,7 +25,9 @@ const backend = vi.hoisted(() => {
     },
     conversations: {
       List: () =>
-        Promise.resolve([{ id: 'c1', title: 'Budget files', pinned: false, tainted: false, updatedAt: '2026-11-21T09:00:00Z' }]),
+        Promise.resolve([
+          { id: 'c1', title: 'Budget files', pinned: false, tainted: false, updatedAt: '2026-11-21T09:00:00Z' },
+        ]),
       Search: () => Promise.resolve([]),
     },
     chat: {
@@ -38,7 +40,11 @@ const backend = vi.hoisted(() => {
           currency: 'EUR',
           messages: [
             { role: 'user', text: 'Find my files' },
-            { role: 'assistant', text: 'Here they are.', toolCalls: state.toolCall === undefined ? [] : [state.toolCall] },
+            {
+              role: 'assistant',
+              text: 'Here they are.',
+              toolCalls: state.toolCall === undefined ? [] : [state.toolCall],
+            },
           ],
         }),
       Send: () => Promise.resolve(),
@@ -65,7 +71,10 @@ const backend = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice', () => backend.conversations)
+vi.mock(
+  '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice',
+  () => backend.conversations,
+)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/chatservice', () => backend.chat)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/filesservice', () => backend.files)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/preferencesservice', () => ({
@@ -196,17 +205,20 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   })
 
   Scenario('a Markdown file previews rendered, its source one click away', ({ Given, When, Then }) => {
-    Given('a conversation where the assistant read the file {string} reading {string}', (_ctx, name: string, content: string) => {
-      const path = `/Users/me/Documents/${name}`
-      backend.state.toolCall = {
-        id: 't1',
-        name: 'files.read',
-        args: { path },
-        status: 'success',
-        result: content,
-        data: { path, size: content.length, content, truncated: false, downloaded: false },
-      }
-    })
+    Given(
+      'a conversation where the assistant read the file {string} reading {string}',
+      (_ctx, name: string, content: string) => {
+        const path = `/Users/me/Documents/${name}`
+        backend.state.toolCall = {
+          id: 't1',
+          name: 'files.read',
+          args: { path },
+          status: 'success',
+          result: content,
+          data: { path, size: content.length, content, truncated: false, downloaded: false },
+        }
+      },
+    )
     When('I open the conversation', openConversation)
     Then('the preview of {string} shows {string} in bold', async (_ctx, name: string, text: string) => {
       const preview = await screen.findByRole('figure', { name: `Preview of ${name}` })

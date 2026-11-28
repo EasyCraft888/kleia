@@ -113,7 +113,9 @@ export function SkillEditor({ original, onSaved, onCancel }: SkillEditorProps) {
       }}
     >
       <DialogContent className="max-h-[90vh] gap-3 overflow-y-auto p-5 sm:max-w-2xl">
-        <DialogTitle>{original === undefined ? t('skills.editor.createTitle') : t('skills.editor.editTitle')}</DialogTitle>
+        <DialogTitle>
+          {original === undefined ? t('skills.editor.createTitle') : t('skills.editor.editTitle')}
+        </DialogTitle>
         <div className="flex flex-col gap-1">
           <Label htmlFor={`${ids}-name`}>{t('skills.editor.name')}</Label>
           <Input

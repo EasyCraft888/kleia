@@ -134,9 +134,7 @@ export function ToolCallBlock({ call, view, onCancelSubAgent }: ToolCallBlockPro
       <span className="flex-none [&_svg]:size-3.5">{ICONS[call.status]}</span>
       <span className="font-semibold">{name}</span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{previewArgs(call.args)}</span>
-      <span className={cn('flex-none font-sans text-[12px]', accent && 'text-primary')}>
-        {t(statusKey(call))}
-      </span>
+      <span className={cn('flex-none font-sans text-[12px]', accent && 'text-primary')}>{t(statusKey(call))}</span>
       {elapsed !== undefined && (
         <span className="flex-none text-muted-foreground">{formatSeconds(elapsed, i18n.language)}</span>
       )}

@@ -45,7 +45,10 @@ const backend = vi.hoisted(() => ({
 }))
 
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/projectservice', () => backend.service)
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationsettingsservice', () => backend.settings)
+vi.mock(
+  '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationsettingsservice',
+  () => backend.settings,
+)
 vi.mock('@wailsio/runtime', () => ({ Events: { On: () => () => undefined } }))
 
 const feature = await loadFeature('./project-permissions.feature')
@@ -75,7 +78,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
   }
   const shown = 'the project page shows its Permissions section'
 
-  Scenario('the section marks a tool the project sets apart from the user\'s default', ({ When, Then, And }) => {
+  Scenario("the section marks a tool the project sets apart from the user's default", ({ When, Then, And }) => {
     When(shown, shows)
     Then('{string} reads {string}', (_ctx, tool: string, text: string) => {
       expect(screen.getByRole('listitem', { name: tool })).toHaveTextContent(text)
@@ -91,14 +94,14 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
       const row = screen.getByRole('listitem', { name: tool })
       await userEvent.click(within(row).getByRole('radio', { name: level }))
     })
-    Then('the project\'s level of {string} is saved as {string}', async (_ctx, tool: string, level: string) => {
+    Then("the project's level of {string} is saved as {string}", async (_ctx, tool: string, level: string) => {
       await waitFor(() => {
         expect(backend.calls).toContainEqual(['SetToolLevel', 'p1', tool, level])
       })
     })
   })
 
-  Scenario('a level looser than the user\'s cannot be chosen', ({ When, Then }) => {
+  Scenario("a level looser than the user's cannot be chosen", ({ When, Then }) => {
     When(shown, shows)
     Then('{string} cannot be chosen for {string}', (_ctx, level: string, tool: string) => {
       const row = screen.getByRole('listitem', { name: tool })

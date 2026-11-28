@@ -3,7 +3,13 @@ import { toAppError, type AppError } from '@/shared/errors'
 import { attachmentLimits } from '../api/chat'
 import { dictationReady, transcribeDictation, type PendingTranscription } from '../api/dictation'
 import { startRecording, type Recording } from '../api/recorder'
-import { autoStopSeconds, limitMinutes, microphoneProblem, recordingLimitSeconds, type MicrophoneProblem } from './dictation'
+import {
+  autoStopSeconds,
+  limitMinutes,
+  microphoneProblem,
+  recordingLimitSeconds,
+  type MicrophoneProblem,
+} from './dictation'
 
 /** Where a dictation is. */
 export type DictationState =
@@ -126,7 +132,9 @@ export function useDictation({ scope, onText }: DictationOptions): Dictation {
                 return
               }
               typeIn.current(text.trim())
-              setMessage(limitSeconds === undefined ? undefined : { kind: 'limit', minutes: limitMinutes(limitSeconds) })
+              setMessage(
+                limitSeconds === undefined ? undefined : { kind: 'limit', minutes: limitMinutes(limitSeconds) },
+              )
             },
             (error: unknown) => {
               failed({ kind: 'error', error: toAppError(error) })
@@ -171,9 +179,12 @@ export function useDictation({ scope, onText }: DictationOptions): Dictation {
         const seconds = recordingLimitSeconds(known?.maxAudioSeconds ?? 0, known?.maxFileBytes ?? 0)
         // Stopped before the limit, so that the decoder does not find it a little over.
         const left = autoStopSeconds(seconds) * 1000 - (Date.now() - opened)
-        limit.current = setTimeout(() => {
-          finish(seconds)
-        }, Math.max(0, left))
+        limit.current = setTimeout(
+          () => {
+            finish(seconds)
+          },
+          Math.max(0, left),
+        )
       })
     },
     [finish],

@@ -70,7 +70,9 @@ function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
             </option>
           ))}
           {!offered && (
-            <option value={view.provider}>{t('settings.transcription.unavailable', { provider: view.provider })}</option>
+            <option value={view.provider}>
+              {t('settings.transcription.unavailable', { provider: view.provider })}
+            </option>
           )}
         </select>
       </label>

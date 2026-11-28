@@ -31,7 +31,13 @@ describe('the result view of the scratchpad tools', () => {
   })
 
   it('opens the saved note again from its button', async () => {
-    create.mockResolvedValueOnce({ id: 'n7', title: 't', created: pad.updated, updated: pad.updated, body: pad.content })
+    create.mockResolvedValueOnce({
+      id: 'n7',
+      title: 't',
+      created: pad.updated,
+      updated: pad.updated,
+      body: pad.content,
+    })
     const onOpen = vi.fn()
     renderInLocale(<>{scratchpadResultViews({ onOpen })['scratchpad.read']?.(pad)}</>, 'en')
     await userEvent.click(screen.getByRole('button', { name: 'Save as note' }))

@@ -56,7 +56,11 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     expect((await screen.findByText(text)).tagName).toBe('STRONG')
   }
   const stream = () => {
-    const ui = <Markdown onOpenLink={() => undefined} streaming>{answer}</Markdown>
+    const ui = (
+      <Markdown onOpenLink={() => undefined} streaming>
+        {answer}
+      </Markdown>
+    )
     if (view === undefined) {
       view = render(ui)
     } else {

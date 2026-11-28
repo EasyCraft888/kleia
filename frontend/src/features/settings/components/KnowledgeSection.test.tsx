@@ -85,7 +85,7 @@ it('reports a failed connection test, translated, and switches back to this comp
   await userEvent.click(within(group).getByRole('button', { name: 'Test the connection' }))
   expect(
     await within(group).findByText(
-      'The collection “notes” already exists on the server and is not Kleia\'s. Choose another collection name.',
+      "The collection “notes” already exists on the server and is not Kleia's. Choose another collection name.",
     ),
   ).toBeVisible()
   expect(api.testStore).toHaveBeenCalledWith({
@@ -129,7 +129,13 @@ it('saves the store before its key, and leaves the key unsaved when the store is
   expect(api.setStoreKey).not.toHaveBeenCalled()
 })
 
-const WORK_EMAILS = { id: 'default', name: 'Default', default: true, sources: [], emails: [{ account: 'work', include: [], exclude: [] }] }
+const WORK_EMAILS = {
+  id: 'default',
+  name: 'Default',
+  default: true,
+  sources: [],
+  emails: [{ account: 'work', include: [], exclude: [] }],
+}
 
 it('names the emails in the switch confirmations once email sources exist', async () => {
   api.scopes = [WORK_EMAILS]
@@ -154,7 +160,9 @@ it('names the emails in the switch confirmations once email sources exist', asyn
   await userEvent.click(within(group).getByRole('button', { name: 'Change the store' }))
   dialog = screen.getByRole('dialog', { name: 'Index everything again?' })
   expect(within(dialog).queryByText(/emails is sent to/)).toBeNull()
-  expect(within(dialog).getByText('Your indexed emails are indexed again too, read from their mail servers.')).toBeVisible()
+  expect(
+    within(dialog).getByText('Your indexed emails are indexed again too, read from their mail servers.'),
+  ).toBeVisible()
   api.scopes = []
 })
 

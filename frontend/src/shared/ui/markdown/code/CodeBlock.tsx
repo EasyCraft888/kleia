@@ -126,7 +126,12 @@ export function CodeBlock({ code, language = '', complete = true, actions }: Cod
         </span>
       </div>
       <pre
-        className={cn('md-code-body', wrap && 'md-code-wrap', numbered && 'md-code-numbered', collapsed && 'md-code-collapsed')}
+        className={cn(
+          'md-code-body',
+          wrap && 'md-code-wrap',
+          numbered && 'md-code-numbered',
+          collapsed && 'md-code-collapsed',
+        )}
         data-highlighted={tokens === undefined ? undefined : ''}
       >
         <code>

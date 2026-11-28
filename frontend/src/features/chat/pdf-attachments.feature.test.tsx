@@ -36,7 +36,14 @@ const backend = vi.hoisted(() => {
     },
     chat: {
       Open: vi.fn(() =>
-        Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: state.messages, currency: 'EUR' }),
+        Promise.resolve({
+          id: 'c1',
+          title: '',
+          tainted: false,
+          running: false,
+          messages: state.messages,
+          currency: 'EUR',
+        }),
       ),
       Send: vi.fn(() => Promise.resolve()),
       Cancel: vi.fn(() => Promise.resolve(true)),
@@ -45,7 +52,12 @@ const backend = vi.hoisted(() => {
     },
     models: {
       Selection: vi.fn(() =>
-        Promise.resolve({ provider: 'p', model: 'm', local: false, capabilities: { reads: state.reads, maxImageBytes: 0, maxImages: 0 } }),
+        Promise.resolve({
+          provider: 'p',
+          model: 'm',
+          local: false,
+          capabilities: { reads: state.reads, maxImageBytes: 0, maxImages: 0 },
+        }),
       ),
     },
   }
@@ -83,7 +95,12 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   const open = async (reads: string[], locale?: 'fr') => {
     backend.state.reads = reads
     const view = (
-      <ChatView conversationId="c1" createConversation={() => Promise.resolve('c9')} onConversationCreated={vi.fn()} onShowSources={vi.fn()} />
+      <ChatView
+        conversationId="c1"
+        createConversation={() => Promise.resolve('c9')}
+        onConversationCreated={vi.fn()}
+        onShowSources={vi.fn()}
+      />
     )
     if (locale === undefined) {
       render(view)
@@ -141,17 +158,21 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   }
 
-  Scenario('the chip of a PDF shows its page count, and it can be sent to a model that reads no PDF', ({ Given, When, Then, And }) => {
-    Given('an open conversation whose model reads no PDF', opensBlind)
-    When('I attach {string}, a PDF of {int} bytes and {int} pages', (_ctx, name: string, size: number, pages: number) =>
-      attach({ name, attachment: pdf(name, size, { pages }) }),
-    )
-    Then('the chip {string} shows {string} and no warning', (_ctx, name: string, detail: string) => {
-      expect(chip(name)).toHaveTextContent(detail)
-      expect(within(chip(name)).queryByRole('status')).toBeNull()
-    })
-    And('{string} is enabled', sendEnabled)
-  })
+  Scenario(
+    'the chip of a PDF shows its page count, and it can be sent to a model that reads no PDF',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation whose model reads no PDF', opensBlind)
+      When(
+        'I attach {string}, a PDF of {int} bytes and {int} pages',
+        (_ctx, name: string, size: number, pages: number) => attach({ name, attachment: pdf(name, size, { pages }) }),
+      )
+      Then('the chip {string} shows {string} and no warning', (_ctx, name: string, detail: string) => {
+        expect(chip(name)).toHaveTextContent(detail)
+        expect(within(chip(name)).queryByRole('status')).toBeNull()
+      })
+      And('{string} is enabled', sendEnabled)
+    },
+  )
 
   Scenario('a PDF without selectable text warns until the model reads PDFs', ({ Given, When, Then, And }) => {
     Given('an open conversation whose model reads no PDF', opensBlind)
@@ -171,8 +192,13 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
 
   Scenario('the text budget does not apply to a PDF the model reads natively', ({ Given, When, Then, And }) => {
     Given('an open conversation whose model reads PDFs', opensReading)
-    When('I attach {string}, a PDF of {int} pages whose text is over the budget of {int} bytes', (_ctx, name: string, pages: number, limit: number) =>
-      attach({ name, attachment: pdf(name, 54, { pages, overflow: { size: 3483, limit, lines: 299, keptLines: 88 } }) }),
+    When(
+      'I attach {string}, a PDF of {int} pages whose text is over the budget of {int} bytes',
+      (_ctx, name: string, pages: number, limit: number) =>
+        attach({
+          name,
+          attachment: pdf(name, 54, { pages, overflow: { size: 3483, limit, lines: 299, keptLines: 88 } }),
+        }),
     )
     Then('the chip {string} offers no choice', (_ctx, name: string) => {
       expect(within(chip(name)).queryByRole('button', { name: `Send truncated: ${name}` })).toBeNull()
@@ -196,11 +222,14 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   })
 
   Scenario('the card of a sent PDF shows its page count', ({ Given, Then }) => {
-    Given('an open conversation whose turn {string} holds {string} of {int} pages', async (_ctx, text: string, name: string, pages: number) => {
-      backend.state.messages = [{ role: 'user', text, attachments: [pdf(name, 1200, { pages, available: true })] }]
-      await opensBlind()
-      await screen.findByText(text)
-    })
+    Given(
+      'an open conversation whose turn {string} holds {string} of {int} pages',
+      async (_ctx, text: string, name: string, pages: number) => {
+        backend.state.messages = [{ role: 'user', text, attachments: [pdf(name, 1200, { pages, available: true })] }]
+        await opensBlind()
+        await screen.findByText(text)
+      },
+    )
     Then('the card {string} reads {string}', (_ctx, name: string, detail: string) => {
       const card = screen.getByTitle(name).closest('li')
       expect(card).toHaveTextContent(detail)

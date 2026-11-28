@@ -74,9 +74,7 @@ export function ConnectWidget(props: WidgetProps) {
           {tr(key(c.signedIn ? 'signInAgain' : 'connect'))}
         </Button>
         {!ctx.named && <p className="text-[12px] text-muted-foreground">{t('settings.accounts.nameFirst')}</p>}
-        {i18n.exists(key('permission')) && (
-          <p className="text-[12px] text-muted-foreground">{tr(key('permission'))}</p>
-        )}
+        {i18n.exists(key('permission')) && <p className="text-[12px] text-muted-foreground">{tr(key('permission'))}</p>}
       </div>
       {c.error !== undefined && (
         <p className="text-[12px] text-primary">

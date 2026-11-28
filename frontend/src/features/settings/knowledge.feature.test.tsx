@@ -86,14 +86,18 @@ const backend = vi.hoisted(() => {
         state.calls.push(['create', args])
         const name = String(args[0]).trim()
         return name === ''
-          ? Promise.reject(new Error('knowledge.invalid_scope_name', { cause: { code: 'knowledge.invalid_scope_name' } }))
+          ? Promise.reject(
+              new Error('knowledge.invalid_scope_name', { cause: { code: 'knowledge.invalid_scope_name' } }),
+            )
           : Promise.resolve({ id: 'new', name, default: false, sources: [] })
       },
       RenameScope: record('rename'),
       DeleteScope: (...args: unknown[]) => {
         state.calls.push(['delete', args])
         return args[0] === 'default'
-          ? Promise.reject(new Error('knowledge.default_scope_locked', { cause: { code: 'knowledge.default_scope_locked' } }))
+          ? Promise.reject(
+              new Error('knowledge.default_scope_locked', { cause: { code: 'knowledge.default_scope_locked' } }),
+            )
           : Promise.resolve()
       },
       ExcludePaths: record('exclude'),
@@ -191,7 +195,12 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
 
   Background(({ Given, And }) => {
     Given('the indexed sources:', (_ctx, table: Record<'path' | 'kind' | 'files' | 'chunks', string>[]) => {
-      backend.state.sources = table.map((r) => ({ path: r.path, kind: r.kind, files: Number(r.files), chunks: Number(r.chunks) }))
+      backend.state.sources = table.map((r) => ({
+        path: r.path,
+        kind: r.kind,
+        files: Number(r.files),
+        chunks: Number(r.chunks),
+      }))
     })
     And('the configured providers "openai" (remote) and "lmstudio" (local)', () => {
       backend.state.providers = [
@@ -391,39 +400,33 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
 
   const sizeField = () => screen.getByRole('spinbutton', { name: 'Vector size' })
 
-  Scenario(
-    "testing a provider's model shows its size and fills the empty size field",
-    ({ Given, When, And, Then }) => {
-      Given('the provider answers the test with vectors of 1536 values', () => {
-        backend.state.test = { dimensions: 1536 }
-      })
-      When('I open the section "Semantic search"', openSection)
-      And('I choose "With a provider"', async () => {
-        await userEvent.click(screen.getByRole('radio', { name: 'With a provider' }))
-      })
-      And(
-        'I choose the provider "openai" and the model "text-embedding-3-small", leaving the size empty',
-        async () => {
-          await chooseProvider('openai', 'text-embedding-3-small', '')
-        },
-      )
-      And('I click "Test"', async () => {
-        await userEvent.click(screen.getByRole('button', { name: 'Test' }))
-      })
-      Then('the section shows "This model gives vectors of 1536 values."', async () => {
-        expect(await screen.findByText('This model gives vectors of 1536 values.')).toBeVisible()
-      })
-      And('the size field shows 1536', () => {
-        expect(sizeField()).toHaveValue(1536)
-      })
-      And('the embedder "openai" / "text-embedding-3-small" / 0 was tested', () => {
-        expect(calls('testEmbedder')).toEqual([[{ provider: 'openai', model: 'text-embedding-3-small', dimensions: 0 }]])
-      })
-      And('the embedder is not saved yet', () => {
-        expect(calls('setEmbedder')).toEqual([])
-      })
-    },
-  )
+  Scenario("testing a provider's model shows its size and fills the empty size field", ({ Given, When, And, Then }) => {
+    Given('the provider answers the test with vectors of 1536 values', () => {
+      backend.state.test = { dimensions: 1536 }
+    })
+    When('I open the section "Semantic search"', openSection)
+    And('I choose "With a provider"', async () => {
+      await userEvent.click(screen.getByRole('radio', { name: 'With a provider' }))
+    })
+    And('I choose the provider "openai" and the model "text-embedding-3-small", leaving the size empty', async () => {
+      await chooseProvider('openai', 'text-embedding-3-small', '')
+    })
+    And('I click "Test"', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    })
+    Then('the section shows "This model gives vectors of 1536 values."', async () => {
+      expect(await screen.findByText('This model gives vectors of 1536 values.')).toBeVisible()
+    })
+    And('the size field shows 1536', () => {
+      expect(sizeField()).toHaveValue(1536)
+    })
+    And('the embedder "openai" / "text-embedding-3-small" / 0 was tested', () => {
+      expect(calls('testEmbedder')).toEqual([[{ provider: 'openai', model: 'text-embedding-3-small', dimensions: 0 }]])
+    })
+    And('the embedder is not saved yet', () => {
+      expect(calls('setEmbedder')).toEqual([])
+    })
+  })
 
   Scenario(
     'a model whose size differs from the size given shows the translated refusal',
@@ -479,46 +482,43 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
   }
   const reindexDialog = () => screen.getByRole('dialog', { name: 'Index everything again?' })
 
-  Scenario(
-    'choosing a Qdrant on another host asks the consent and announces a full reindex',
-    ({ When, And, Then }) => {
-      When('I open the section "Semantic search"', openSection)
-      And('I choose the vector store "Qdrant"', chooseQdrant)
-      And(
-        'I enter the address "https://qdrant.example.com:6333", the API key "qd-secret-4711" and the collection "notes"',
-        async () => {
-          await enterStore('https://qdrant.example.com:6333', 'qd-secret-4711', 'notes')
-        },
-      )
-      And('I click "Change the store"', async () => {
-        await clickInStore('Change the store')
-      })
-      Then(
-        'the dialog "Index everything again?" says "The content of your indexed files is sent to qdrant.example.com."',
-        () => {
-          expect(within(reindexDialog()).getByText(`${LEAVES} qdrant.example.com.`)).toBeVisible()
-        },
-      )
-      And('the store is not saved yet', () => {
-        expect(calls('setStore')).toEqual([])
-        expect(calls('setStoreKey')).toEqual([])
-      })
-      When('I click "Change and reindex"', async () => {
-        await userEvent.click(within(reindexDialog()).getByRole('button', { name: 'Change and reindex' }))
-      })
-      Then(
-        'the store "https://qdrant.example.com:6333" / "notes", not trusted, is saved with the key "qd-secret-4711"',
-        async () => {
-          await waitFor(() => {
-            expect(calls('setStore')).toEqual([
-              [{ kind: 'qdrant', url: 'https://qdrant.example.com:6333', collection: 'notes', trusted: false }],
-            ])
-          })
-          expect(calls('setStoreKey')).toEqual([['qd-secret-4711']])
-        },
-      )
-    },
-  )
+  Scenario('choosing a Qdrant on another host asks the consent and announces a full reindex', ({ When, And, Then }) => {
+    When('I open the section "Semantic search"', openSection)
+    And('I choose the vector store "Qdrant"', chooseQdrant)
+    And(
+      'I enter the address "https://qdrant.example.com:6333", the API key "qd-secret-4711" and the collection "notes"',
+      async () => {
+        await enterStore('https://qdrant.example.com:6333', 'qd-secret-4711', 'notes')
+      },
+    )
+    And('I click "Change the store"', async () => {
+      await clickInStore('Change the store')
+    })
+    Then(
+      'the dialog "Index everything again?" says "The content of your indexed files is sent to qdrant.example.com."',
+      () => {
+        expect(within(reindexDialog()).getByText(`${LEAVES} qdrant.example.com.`)).toBeVisible()
+      },
+    )
+    And('the store is not saved yet', () => {
+      expect(calls('setStore')).toEqual([])
+      expect(calls('setStoreKey')).toEqual([])
+    })
+    When('I click "Change and reindex"', async () => {
+      await userEvent.click(within(reindexDialog()).getByRole('button', { name: 'Change and reindex' }))
+    })
+    Then(
+      'the store "https://qdrant.example.com:6333" / "notes", not trusted, is saved with the key "qd-secret-4711"',
+      async () => {
+        await waitFor(() => {
+          expect(calls('setStore')).toEqual([
+            [{ kind: 'qdrant', url: 'https://qdrant.example.com:6333', collection: 'notes', trusted: false }],
+          ])
+        })
+        expect(calls('setStoreKey')).toEqual([['qd-secret-4711']])
+      },
+    )
+  })
 
   ScenarioOutline(
     'a Qdrant on this computer or marked trusted announces the reindex without asking the consent',
@@ -593,14 +593,11 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
       expect(within(group).getByRole('radio', { name: 'On this computer (default)' })).not.toBeChecked()
       expect(within(group).getByRole('radio', { name: 'Qdrant' })).toBeChecked()
     })
-    And(
-      'the vector store shows "The knowledge server is not answering. Check its address and try again."',
-      () => {
-        expect(
-          within(storeGroup()).getByText('The knowledge server is not answering. Check its address and try again.'),
-        ).toBeVisible()
-      },
-    )
+    And('the vector store shows "The knowledge server is not answering. Check its address and try again."', () => {
+      expect(
+        within(storeGroup()).getByText('The knowledge server is not answering. Check its address and try again.'),
+      ).toBeVisible()
+    })
   })
   const scopeArticle = (name: string) => screen.getByRole('article', { name })
   const workScope = (path: string) => {
@@ -621,19 +618,22 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     And('the scope "Work" lists the source "/Users/me/Projects"', () => {
       expect(within(scopeArticle('Work')).getByText('/Users/me/Projects')).toBeVisible()
     })
-    And('only files, folders, the notes, the conversations, the memory, contacts and emails are offered as sources', () => {
-      for (const name of ['Default', 'Work']) {
-        const scope = within(scopeArticle(name))
-        expect(scope.getAllByRole('button', { name: /^Add/ }).map((b) => b.textContent)).toEqual([
-          'Add files or folders',
-          'Add the notes',
-          'Add the conversations',
-          'Add the memory',
-          'Add contacts',
-          'Add emails',
-        ])
-      }
-    })
+    And(
+      'only files, folders, the notes, the conversations, the memory, contacts and emails are offered as sources',
+      () => {
+        for (const name of ['Default', 'Work']) {
+          const scope = within(scopeArticle(name))
+          expect(scope.getAllByRole('button', { name: /^Add/ }).map((b) => b.textContent)).toEqual([
+            'Add files or folders',
+            'Add the notes',
+            'Add the conversations',
+            'Add the memory',
+            'Add contacts',
+            'Add emails',
+          ])
+        }
+      },
+    )
   })
 
   Scenario('create a scope', ({ When, And, Then }) => {
@@ -772,35 +772,32 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     })
   }
 
-  Scenario(
-    'the notes are added to a scope at once, with no reference and no rule',
-    ({ Given, And, When, Then }) => {
-      Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
-      And('the scope "Work" holds the notes', () => {
-        backend.state.scopes = [
-          { id: 'work', name: 'Work', default: false, sources: [{ path: '', kind: 'note', files: 3, chunks: 5 }] },
-        ]
-      })
-      When('I open the section "Semantic search"', openSection)
-      And('I click "Add the notes" in the scope "Default"', async () => {
-        await clickAddNotes('Default')
-      })
-      Then('the notes are added to the scope "Default", without a picker nor a confirmation', async () => {
-        await notesAdded('default')
-        expect(calls('choose')).toEqual([])
-        expect(calls('add')).toEqual([])
-        expect(screen.queryByRole('dialog')).toBeNull()
-      })
-      And('the scope "Work" lists the source "Notes", with no folder to exclude', () => {
-        const work = within(scopeArticle('Work'))
-        expect(work.getByText('Notes')).toBeVisible()
-        expect(work.queryByRole('button', { name: /^Exclude a folder from/ })).toBeNull()
-      })
-      And('the scope "Work" does not offer "Add the notes" again', () => {
-        expect(within(scopeArticle('Work')).queryByRole('button', { name: 'Add the notes' })).toBeNull()
-      })
-    },
-  )
+  Scenario('the notes are added to a scope at once, with no reference and no rule', ({ Given, And, When, Then }) => {
+    Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
+    And('the scope "Work" holds the notes', () => {
+      backend.state.scopes = [
+        { id: 'work', name: 'Work', default: false, sources: [{ path: '', kind: 'note', files: 3, chunks: 5 }] },
+      ]
+    })
+    When('I open the section "Semantic search"', openSection)
+    And('I click "Add the notes" in the scope "Default"', async () => {
+      await clickAddNotes('Default')
+    })
+    Then('the notes are added to the scope "Default", without a picker nor a confirmation', async () => {
+      await notesAdded('default')
+      expect(calls('choose')).toEqual([])
+      expect(calls('add')).toEqual([])
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    And('the scope "Work" lists the source "Notes", with no folder to exclude', () => {
+      const work = within(scopeArticle('Work'))
+      expect(work.getByText('Notes')).toBeVisible()
+      expect(work.queryByRole('button', { name: /^Exclude a folder from/ })).toBeNull()
+    })
+    And('the scope "Work" does not offer "Add the notes" again', () => {
+      expect(within(scopeArticle('Work')).queryByRole('button', { name: 'Add the notes' })).toBeNull()
+    })
+  })
 
   Scenario(
     'adding the notes while the embedder is remote asks for a confirmation first',
@@ -985,13 +982,12 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
       And('I click "Add the conversations" in the scope "Default"', async () => {
         await clickAddConversations('Default')
       })
-      Then(
-        'the dialog "Add your conversations?" says "Your conversations leave for qdrant.example.com."',
-        async () => {
-          expect(await screen.findByRole('dialog', { name: 'Add your conversations?' })).toBeVisible()
-          expect(within(conversationsDialog()).getByText('Your conversations leave for qdrant.example.com.')).toBeVisible()
-        },
-      )
+      Then('the dialog "Add your conversations?" says "Your conversations leave for qdrant.example.com."', async () => {
+        expect(await screen.findByRole('dialog', { name: 'Add your conversations?' })).toBeVisible()
+        expect(
+          within(conversationsDialog()).getByText('Your conversations leave for qdrant.example.com.'),
+        ).toBeVisible()
+      })
       And('the conversations are not added yet', () => {
         expect(calls('addKind')).toEqual([])
       })
@@ -1009,35 +1005,32 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     })
   }
 
-  Scenario(
-    'the memory is added to a scope at once, with no reference and no rule',
-    ({ Given, And, When, Then }) => {
-      Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
-      And('the scope "Work" holds the memory', () => {
-        backend.state.scopes = [
-          { id: 'work', name: 'Work', default: false, sources: [{ path: '', kind: 'memory', files: 4, chunks: 4 }] },
-        ]
-      })
-      When('I open the section "Semantic search"', openSection)
-      And('I click "Add the memory" in the scope "Default"', async () => {
-        await clickAddMemory('Default')
-      })
-      Then('the memory is added to the scope "Default", without a picker nor a confirmation', async () => {
-        await memoryAdded('default')
-        expect(calls('choose')).toEqual([])
-        expect(calls('add')).toEqual([])
-        expect(screen.queryByRole('dialog')).toBeNull()
-      })
-      And('the scope "Work" lists the source "Memory", with no folder to exclude', () => {
-        const work = within(scopeArticle('Work'))
-        expect(work.getByText('Memory')).toBeVisible()
-        expect(work.queryByRole('button', { name: /^Exclude a folder from/ })).toBeNull()
-      })
-      And('the scope "Work" does not offer "Add the memory" again', () => {
-        expect(within(scopeArticle('Work')).queryByRole('button', { name: 'Add the memory' })).toBeNull()
-      })
-    },
-  )
+  Scenario('the memory is added to a scope at once, with no reference and no rule', ({ Given, And, When, Then }) => {
+    Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
+    And('the scope "Work" holds the memory', () => {
+      backend.state.scopes = [
+        { id: 'work', name: 'Work', default: false, sources: [{ path: '', kind: 'memory', files: 4, chunks: 4 }] },
+      ]
+    })
+    When('I open the section "Semantic search"', openSection)
+    And('I click "Add the memory" in the scope "Default"', async () => {
+      await clickAddMemory('Default')
+    })
+    Then('the memory is added to the scope "Default", without a picker nor a confirmation', async () => {
+      await memoryAdded('default')
+      expect(calls('choose')).toEqual([])
+      expect(calls('add')).toEqual([])
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    And('the scope "Work" lists the source "Memory", with no folder to exclude', () => {
+      const work = within(scopeArticle('Work'))
+      expect(work.getByText('Memory')).toBeVisible()
+      expect(work.queryByRole('button', { name: /^Exclude a folder from/ })).toBeNull()
+    })
+    And('the scope "Work" does not offer "Add the memory" again', () => {
+      expect(within(scopeArticle('Work')).queryByRole('button', { name: 'Add the memory' })).toBeNull()
+    })
+  })
 
   Scenario(
     'adding the memory while the embedder is remote asks for a confirmation first',

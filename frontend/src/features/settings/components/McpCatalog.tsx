@@ -101,9 +101,7 @@ function PresetDialog({
         }}
       >
         {preset.remote && <Warning text={t('settings.mcp.remote')} />}
-        {preset.runtimeMissing && runtime !== '' && (
-          <Warning text={text.runtimeMissing(runtime)} />
-        )}
+        {preset.runtimeMissing && runtime !== '' && <Warning text={text.runtimeMissing(runtime)} />}
         {preset.oauth && !preset.needsClient && (
           <p className="text-muted-foreground">{t('settings.mcp.catalog.oauthNoInput', { name })}</p>
         )}

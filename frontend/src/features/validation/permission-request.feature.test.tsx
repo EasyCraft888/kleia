@@ -11,7 +11,13 @@ import { ValidationDialog } from './components/ValidationDialog'
 const feature = await loadFeature('./permission-request.feature')
 
 /** A permissions.request as the backend sends it (internal/command/permissions.go). */
-function request(tool: string, level: string, folders: string[], reason: string, aboveCeiling = false): PendingApproval {
+function request(
+  tool: string,
+  level: string,
+  folders: string[],
+  reason: string,
+  aboveCeiling = false,
+): PendingApproval {
   return {
     id: 'p1',
     conversation: 'c1',
@@ -64,11 +70,11 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     expect(answers).toEqual([{ id: 'p1', answer: { verdict, scope } }])
   }
 
-  Scenario('the request shows the tool, the level, the bounds and the model\'s reason', ({ Given, Then, And }) => {
+  Scenario("the request shows the tool, the level, the bounds and the model's reason", ({ Given, Then, And }) => {
     Given(given, pending)
     Then('the dialog is titled {string}', titled)
     And('the request reads {string}, {string} and {string}', reads)
-    And('the reason {string} is marked as the assistant\'s words', (_ctx, reason: string) => {
+    And("the reason {string} is marked as the assistant's words", (_ctx, reason: string) => {
       const quote = screen.getByText(reason).closest('figure')
       expect(quote).not.toBeNull()
       expect(quote).toHaveTextContent(/The assistant’s words, not Kleia’s/)
@@ -103,8 +109,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
-  Scenario('a request above the user\'s rules cannot be granted for the conversation', ({ Given, Then, When }) => {
-    Given('a pending request for {string} at {string} above the user\'s rules', (_ctx, tool: string, level: string) => {
+  Scenario("a request above the user's rules cannot be granted for the conversation", ({ Given, Then, When }) => {
+    Given("a pending request for {string} at {string} above the user's rules", (_ctx, tool: string, level: string) => {
       render(dialog([request(tool, level, [], 'many notes to take', true)]))
     })
     Then('{string} is disabled', (_ctx, name: string) => {
@@ -115,7 +121,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       await userEvent.hover(item.parentElement ?? item)
       ;(item.parentElement ?? item).focus()
     })
-    Then('the dialog explains that the user\'s own rules are stricter for this tool', async () => {
+    Then("the dialog explains that the user's own rules are stricter for this tool", async () => {
       expect((await screen.findAllByText(/your own rules are stricter for this tool/))[0]).toBeInTheDocument()
     })
   })

@@ -130,18 +130,21 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
     And('the switch {string} is off', async (ctx, name: string) => isState(ctx, name, 'off'))
   })
 
-  Scenario('a calendar sign-in refused shows its own message and the switch stays off', ({ Given, When, Then, And }) => {
-    Given('Kleia has the connected accounts', has)
-    And('turning on the calendar of {string} fails with the code {string}', (_ctx, id: string, code: string) => {
-      backend.state.failures.set(id, code)
-    })
-    And('the user opened Settings › Calendar', open)
-    When('the user turns on the switch {string}', click)
-    Then('the error {string} is shown', async (_ctx, message: string) => {
-      expect(await screen.findByRole('alert')).toHaveTextContent(message)
-    })
-    And('the switch {string} is off', async (ctx, name: string) => isState(ctx, name, 'off'))
-  })
+  Scenario(
+    'a calendar sign-in refused shows its own message and the switch stays off',
+    ({ Given, When, Then, And }) => {
+      Given('Kleia has the connected accounts', has)
+      And('turning on the calendar of {string} fails with the code {string}', (_ctx, id: string, code: string) => {
+        backend.state.failures.set(id, code)
+      })
+      And('the user opened Settings › Calendar', open)
+      When('the user turns on the switch {string}', click)
+      Then('the error {string} is shown', async (_ctx, message: string) => {
+        expect(await screen.findByRole('alert')).toHaveTextContent(message)
+      })
+      And('the switch {string} is off', async (ctx, name: string) => isState(ctx, name, 'off'))
+    },
+  )
 
   Scenario('without a connected account, the section says so', ({ Given, When, Then }) => {
     Given('Kleia has no connected Gmail or Outlook account', () => {

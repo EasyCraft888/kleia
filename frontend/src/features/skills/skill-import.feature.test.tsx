@@ -98,10 +98,7 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
   }
 
   Scenario('review then import', ({ Given, When, Then, And }) => {
-    Given(
-      'the picked skill is {string} from {string} with the instructions {string} and the files {string}',
-      picked,
-    )
+    Given('the picked skill is {string} from {string} with the instructions {string} and the files {string}', picked)
     And('the user opened the skills', open)
     When('the user clicks {string}', click)
     Then(
@@ -130,10 +127,7 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
   })
 
   Scenario('cancelling the review discards it', ({ Given, When, Then, And }) => {
-    Given(
-      'the picked skill is {string} from {string} with the instructions {string} and the files {string}',
-      picked,
-    )
+    Given('the picked skill is {string} from {string} with the instructions {string} and the files {string}', picked)
     And('the user opened the skills', open)
     When('the user clicks {string}', click)
     And('the user confirms with {string}', confirm)

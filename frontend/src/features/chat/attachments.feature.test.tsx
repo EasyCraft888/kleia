@@ -32,11 +32,15 @@ const backend = vi.hoisted(() => {
       })
     },
     chat: {
-      Open: vi.fn(() => Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: [], currency: 'EUR' })),
+      Open: vi.fn(() =>
+        Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: [], currency: 'EUR' }),
+      ),
       Send: vi.fn((...args: unknown[]) => {
         calls.sent.push(args)
         // A failed binding call: a RuntimeError whose cause is the payload.
-        return state.refuse === undefined ? Promise.resolve() : Promise.reject(new Error('refused', { cause: state.refuse }))
+        return state.refuse === undefined
+          ? Promise.resolve()
+          : Promise.reject(new Error('refused', { cause: state.refuse }))
       }),
       Cancel: vi.fn(() => Promise.resolve(true)),
       PickFiles: vi.fn((batch: string, accepted: string[]) => {
@@ -50,7 +54,12 @@ const backend = vi.hoisted(() => {
     },
     models: {
       Selection: vi.fn(() =>
-        Promise.resolve({ provider: 'p', model: 'm', local: false, capabilities: { reads: state.reads, maxImageBytes: 0, maxImages: 0 } }),
+        Promise.resolve({
+          provider: 'p',
+          model: 'm',
+          local: false,
+          capabilities: { reads: state.reads, maxImageBytes: 0, maxImages: 0 },
+        }),
       ),
     },
   }
@@ -74,7 +83,10 @@ const feature = await loadFeature('./attachments.feature')
 
 // The app around the chat: the user can open another conversation, or the
 // settings (the chat unmounts).
-const app: { open: (id: string | undefined) => void; leave: () => void } = { open: () => undefined, leave: () => undefined }
+const app: { open: (id: string | undefined) => void; leave: () => void } = {
+  open: () => undefined,
+  leave: () => undefined,
+}
 
 function Harness({ initial }: { initial: string | undefined }) {
   const [id, setId] = useState(initial)
@@ -86,14 +98,22 @@ function Harness({ initial }: { initial: string | undefined }) {
     }
   }, [])
   return shown ? (
-    <ChatView conversationId={id} createConversation={() => Promise.resolve('c9')} onConversationCreated={setId} onShowSources={vi.fn()} />
+    <ChatView
+      conversationId={id}
+      createConversation={() => Promise.resolve('c9')}
+      onConversationCreated={setId}
+      onShowSources={vi.fn()}
+    />
   ) : null
 }
 
 const KINDS: Record<string, string> = { image: 'image/png', text: 'text/plain; charset=utf-8', pdf: 'application/pdf' }
 
 function attachedFile(name: string, kind: string, size: number): Result {
-  return { name, attachment: { id: `id-${name}`, name, mediaType: KINDS[kind] ?? 'application/octet-stream', size, kind } }
+  return {
+    name,
+    attachment: { id: `id-${name}`, name, mediaType: KINDS[kind] ?? 'application/octet-stream', size, kind },
+  }
 }
 
 describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
@@ -130,7 +150,10 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     }
     return item
   }
-  const chipNames = () => within(screen.getByRole('list', { name: 'Attachments' })).getAllByRole('listitem').map((i) => i.querySelector('[title]')?.getAttribute('title'))
+  const chipNames = () =>
+    within(screen.getByRole('list', { name: 'Attachments' }))
+      .getAllByRole('listitem')
+      .map((i) => i.querySelector('[title]')?.getAttribute('title'))
   const attachButton = () => screen.getByRole('button', { name: /^(Attach files|Joindre des fichiers)$/ })
   const attach = async (...results: Result[]) => {
     backend.state.next = Promise.resolve(results)
@@ -202,7 +225,10 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       'the chip {string} shows a thumbnail from the attachment route, the name {string} and {string}',
       (_ctx, name: string, shown: string, size: string) => {
         const item = chip(name)
-        expect(item.querySelector('img')).toHaveAttribute('src', `/attachments/id-${name}?name=${encodeURIComponent(name)}`)
+        expect(item.querySelector('img')).toHaveAttribute(
+          'src',
+          `/attachments/id-${name}?name=${encodeURIComponent(name)}`,
+        )
         expect(within(item).getByText(shown)).toHaveAttribute('title', name)
         expect(item).toHaveTextContent(size)
         // Above the text field.
@@ -210,13 +236,16 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         expect(item.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       },
     )
-    And('the chip {string} shows the icon of the kind {string}, the name {string} and {string}', (_ctx, name: string, kind: string, shown: string, size: string) => {
-      const item = chip(name)
-      expect(item.querySelector('img')).toBeNull()
-      expect(item.querySelector(`[data-kind="${kind}"]`)).not.toBeNull()
-      expect(within(item).getByText(shown)).toBeVisible()
-      expect(item).toHaveTextContent(size)
-    })
+    And(
+      'the chip {string} shows the icon of the kind {string}, the name {string} and {string}',
+      (_ctx, name: string, kind: string, shown: string, size: string) => {
+        const item = chip(name)
+        expect(item.querySelector('img')).toBeNull()
+        expect(item.querySelector(`[data-kind="${kind}"]`)).not.toBeNull()
+        expect(within(item).getByText(shown)).toBeVisible()
+        expect(item).toHaveTextContent(size)
+      },
+    )
     And('each chip has a {string} button named after its file', removeButtons)
   })
 
@@ -233,10 +262,13 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         backend.emit('attachments:picking', { batch, names: [name] })
       })
     })
-    Then('the chip {string} is shown as loading, and {string} is announced', (_ctx, name: string, announced: string) => {
-      expect(chip(name)).toHaveAttribute('aria-busy', 'true')
-      expect(screen.getByText(announced)).toHaveAttribute('aria-live', 'polite')
-    })
+    Then(
+      'the chip {string} is shown as loading, and {string} is announced',
+      (_ctx, name: string, announced: string) => {
+        expect(chip(name)).toHaveAttribute('aria-busy', 'true')
+        expect(screen.getByText(announced)).toHaveAttribute('aria-live', 'polite')
+      },
+    )
     And('{string} is disabled', sendDisabled)
     And('the {string} button is disabled until the files are registered', (_ctx, name: string) => {
       expect(screen.getByRole('button', { name })).toBeDisabled()
@@ -262,7 +294,10 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     When(
       'I attach {string}, {word} of {int} bytes, and {string}, refused with {string}',
       (_ctx, a: string, kind: string, size: number, b: string, code: string) =>
-        attach(attachedFile(a, kind, size), { name: b, error: { code, params: { name: b, size: '40000000', limit: '33554432' } } }),
+        attach(attachedFile(a, kind, size), {
+          name: b,
+          error: { code, params: { name: b, size: '40000000', limit: '33554432' } },
+        }),
     )
     Then('the chip {string} reads {string}', (_ctx, name: string, text: string) => {
       expect(within(chip(name)).getByRole('alert')).toHaveTextContent(text)
@@ -270,20 +305,23 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     And('the chip {string} shows {string}', showsSize)
   })
 
-  Scenario('Send is enabled with attachments and no text, and sending clears the chips', ({ Given, When, Then, And }) => {
-    Given('an open conversation whose model reads images', opensReading)
-    When('I attach {string}, {word} of {int} bytes', attachOne)
-    Then('{string} is enabled', sendEnabled)
-    When('I click {string}', async () => {
-      await user.click(send())
-    })
-    Then('the message is sent with no text and the attachment {string}', async (_ctx, name: string) => {
-      await waitFor(() => {
-        expect(backend.calls.sent).toEqual([['c1', '', '', [{ id: `id-${name}`, name }]]])
+  Scenario(
+    'Send is enabled with attachments and no text, and sending clears the chips',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation whose model reads images', opensReading)
+      When('I attach {string}, {word} of {int} bytes', attachOne)
+      Then('{string} is enabled', sendEnabled)
+      When('I click {string}', async () => {
+        await user.click(send())
       })
-    })
-    And('the composer shows no attachment', noChips)
-  })
+      Then('the message is sent with no text and the attachment {string}', async (_ctx, name: string) => {
+        await waitFor(() => {
+          expect(backend.calls.sent).toEqual([['c1', '', '', [{ id: `id-${name}`, name }]]])
+        })
+      })
+      And('the composer shows no attachment', noChips)
+    },
+  )
 
   Scenario('Remove frees the file, from the keyboard', ({ Given, When, Then, And }) => {
     Given('an open conversation whose model reads images', opensReading)

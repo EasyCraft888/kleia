@@ -35,7 +35,13 @@ describe('eventChangeOf', () => {
   })
 
   it('keeps the prepared event of an update, whatever the form holds', () => {
-    const details = { eventTitle: 'Sync', eventStart: 'soon', eventCalendar: 'Work', eventRecurring: 'true', apply: 'series' }
+    const details = {
+      eventTitle: 'Sync',
+      eventStart: 'soon',
+      eventCalendar: 'Work',
+      eventRecurring: 'true',
+      apply: 'series',
+    }
     const args = { id: 'work:s', apply: 'series', patch: { title: 'Sync 2' } }
     const change = eventChangeOf('calendar.update', details, 'en', { prepared: args, current: { ...args, title: 'x' } })
     expect(change).toMatchObject({ title: 'Sync', start: 'soon', movesSeriesTime: false })
@@ -44,7 +50,11 @@ describe('eventChangeOf', () => {
 
   it('says a series moved in time keeps its first date', () => {
     const details = { eventTitle: 'Sync', eventRecurring: 'true', apply: 'series' }
-    const args = { id: 'work:s', apply: 'series', patch: { start: '2026-11-30T09:00:00+01:00', end: '2026-11-30T09:30:00+01:00' } }
+    const args = {
+      id: 'work:s',
+      apply: 'series',
+      patch: { start: '2026-11-30T09:00:00+01:00', end: '2026-11-30T09:30:00+01:00' },
+    }
     const change = eventChangeOf('calendar.update', details, 'en', { prepared: args, current: args })
     expect(change?.movesSeriesTime).toBe(true)
     expect(change && eventSentenceKey(change)).toBe('validation.calendar.updateSeriesTime')

@@ -120,7 +120,11 @@ it('edits a source in the same dialog: its rules filled in, replaced in place', 
 
 it('keeps the dialog open with the refusal of the backend', async () => {
   api.replaceEmailSource.mockImplementationOnce(() =>
-    Promise.reject(new Error('knowledge.unknown_account', { cause: { code: 'knowledge.unknown_account', params: { account: 'work' } } })),
+    Promise.reject(
+      new Error('knowledge.unknown_account', {
+        cause: { code: 'knowledge.unknown_account', params: { account: 'work' } },
+      }),
+    ),
   )
   const onSaved = renderSources()
   await userEvent.click(screen.getByRole('button', { name: 'Edit the emails of work' }))
@@ -136,7 +140,9 @@ it('keeps the dialog open with the refusal of the backend', async () => {
 
 it('shows why the folders of an account cannot be read', async () => {
   api.emailFolders.mockImplementationOnce(() =>
-    Promise.reject(new Error('email.unreachable', { cause: { code: 'email.unreachable', params: { account: 'work' } } })),
+    Promise.reject(
+      new Error('email.unreachable', { cause: { code: 'email.unreachable', params: { account: 'work' } } }),
+    ),
   )
   renderSources(view({}, []))
   await userEvent.click(screen.getByRole('button', { name: 'Add emails' }))
@@ -161,7 +167,9 @@ it('names every destination when both the embedder and the store are remote, and
   await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   const confirmation = await screen.findByRole('alertdialog')
   expect(within(confirmation).getByText('The content of your indexed emails is sent to Kleia toolkit.')).toBeVisible()
-  expect(within(confirmation).getByText('The content of your indexed emails is sent to qdrant.example.com.')).toBeVisible()
+  expect(
+    within(confirmation).getByText('The content of your indexed emails is sent to qdrant.example.com.'),
+  ).toBeVisible()
   await userEvent.click(within(confirmation).getByRole('button', { name: 'Send and index' }))
   await waitFor(() => {
     expect(onSaved).toHaveBeenCalledOnce()
@@ -186,7 +194,9 @@ it('names a remote document module with its consent, which reads the attachments
   await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   const confirmation = await screen.findByRole('alertdialog')
   expect(
-    within(confirmation).getByText('The attachments of your indexed emails are sent to cloud_ocr, which reads your documents.'),
+    within(confirmation).getByText(
+      'The attachments of your indexed emails are sent to cloud_ocr, which reads your documents.',
+    ),
   ).toBeVisible()
   expect(within(confirmation).queryByText(/The content of your indexed emails/)).toBeNull()
   await userEvent.click(within(confirmation).getByRole('button', { name: 'Send and index' }))

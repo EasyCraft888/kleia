@@ -85,7 +85,10 @@ function useDerivedText(): (attachment: Attachment) => string {
       return ''
     }
     return derived.mode === 'truncated'
-      ? t('chat.attachments.overflow.truncated', { count: derived.lines, lines: formatNumber(derived.lines, i18n.language) })
+      ? t('chat.attachments.overflow.truncated', {
+          count: derived.lines,
+          lines: formatNumber(derived.lines, i18n.language),
+        })
       : t('chat.attachments.overflow.summarized')
   }
 }
@@ -115,7 +118,9 @@ function useStepText(): (attachment: Attachment, overflow: TextOverflow, summary
     if (attachment.derived !== undefined) {
       return derivedText(attachment)
     }
-    return t('chat.attachments.overflow.notice', { limit: formatBytes(overflow.limit, i18n.language, { binary: true }) })
+    return t('chat.attachments.overflow.notice', {
+      limit: formatBytes(overflow.limit, i18n.language, { binary: true }),
+    })
   }
 }
 
@@ -174,7 +179,11 @@ export function OverflowChoice({ attachment, overflow, summary, actions }: Overf
           actions.onSummarize(overflow)
         }}
       />
-      <Choice label={t('chat.attachments.overflow.removeChoice')} name={t('chat.attachments.remove', { name })} onClick={actions.onRemove} />
+      <Choice
+        label={t('chat.attachments.overflow.removeChoice')}
+        name={t('chat.attachments.remove', { name })}
+        onClick={actions.onRemove}
+      />
     </Row>
   )
   switch (summary?.step) {

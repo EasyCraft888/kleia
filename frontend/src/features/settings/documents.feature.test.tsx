@@ -248,13 +248,10 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     ({ When, And, Then }) => {
       When('I open the section "Documents"', openSection)
       And('I add the module {string} to the type {string}', addModule)
-      Then(
-        'the dialog "Documents leave this computer" says the documents of the indexed folders are sent too',
-        () => {
-          const dialog = screen.getByRole('dialog', { name: 'Documents leave this computer' })
-          expect(dialog).toHaveTextContent(/indexed folders/)
-        },
-      )
+      Then('the dialog "Documents leave this computer" says the documents of the indexed folders are sent too', () => {
+        const dialog = screen.getByRole('dialog', { name: 'Documents leave this computer' })
+        expect(dialog).toHaveTextContent(/indexed folders/)
+      })
     },
   )
 })

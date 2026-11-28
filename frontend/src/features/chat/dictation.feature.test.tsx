@@ -15,7 +15,8 @@ interface Recorded {
 }
 
 /** How the transcription of the dictation answers. */
-type Answer = { kind: 'text'; text: string } | { kind: 'pending' } | { kind: 'fail'; code: string; params: Record<string, string> }
+type Answer =
+  { kind: 'text'; text: string } | { kind: 'pending' } | { kind: 'fail'; code: string; params: Record<string, string> }
 
 const backend = vi.hoisted(() => {
   const listeners = new Map<string, Set<(event: { data: unknown }) => void>>()
@@ -32,7 +33,10 @@ const backend = vi.hoisted(() => {
     startError: undefined,
     maxAudioSeconds: 3600,
     // The start of a WebM file, as MediaRecorder writes it, then some sound.
-    recorded: { data: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 7, 7, 7]), mimeType: 'audio/webm;codecs=opus' },
+    recorded: {
+      data: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 7, 7, 7]),
+      mimeType: 'audio/webm;codecs=opus',
+    },
   }
   // Each step is a test and mock calls are cleared between tests: the calls
   // are recorded here, in order.
@@ -55,7 +59,9 @@ const backend = vi.hoisted(() => {
       })
     },
     chat: {
-      Open: vi.fn((id: string) => Promise.resolve({ id, title: '', tainted: false, running: false, messages: [], currency: 'EUR' })),
+      Open: vi.fn((id: string) =>
+        Promise.resolve({ id, title: '', tainted: false, running: false, messages: [], currency: 'EUR' }),
+      ),
       Send: vi.fn(() => {
         calls.sent++
         return Promise.resolve()
@@ -65,12 +71,22 @@ const backend = vi.hoisted(() => {
         return Promise.resolve(true)
       }),
       AttachmentLimits: vi.fn(() =>
-        Promise.resolve({ pasteTextChars: 5000, maxFileBytes: 32 << 20, maxMessageBytes: 64 << 20, maxAudioSeconds: state.maxAudioSeconds }),
+        Promise.resolve({
+          pasteTextChars: 5000,
+          maxFileBytes: 32 << 20,
+          maxMessageBytes: 64 << 20,
+          maxAudioSeconds: state.maxAudioSeconds,
+        }),
       ),
     },
     models: {
       Selection: vi.fn(() =>
-        Promise.resolve({ provider: 'p', model: 'm', local: false, capabilities: { reads: [], maxImageBytes: 0, maxImages: 0 } }),
+        Promise.resolve({
+          provider: 'p',
+          model: 'm',
+          local: false,
+          capabilities: { reads: [], maxImageBytes: 0, maxImages: 0 },
+        }),
       ),
     },
     // The recorder of the webview (getUserMedia + MediaRecorder), a double.
@@ -105,7 +121,9 @@ vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/dictation
     Ready: () => {
       backend.calls.order.push('transcription checked')
       const code = backend.state.notReady
-      return code === undefined ? Promise.resolve() : Promise.reject(new Error('refused', { cause: { code, params: {} } }))
+      return code === undefined
+        ? Promise.resolve()
+        : Promise.reject(new Error('refused', { cause: { code, params: {} } }))
     },
     Transcribe: (data: string | null) => {
       backend.calls.transcribed.push(data ?? '')
@@ -133,10 +151,10 @@ vi.mock('@wailsio/runtime', async (importOriginal) => {
     // Any other binding never settles, as in test/setup.ts.
     Call: { ...runtime.Call, ByID: () => new runtime.CancellablePromise(() => undefined) },
     Events: {
-    On: (name: string, listener: (event: { data: unknown }) => void) => {
-      const set = backend.listeners.get(name) ?? new Set()
-      set.add(listener)
-      backend.listeners.set(name, set)
+      On: (name: string, listener: (event: { data: unknown }) => void) => {
+        const set = backend.listeners.get(name) ?? new Set()
+        set.add(listener)
+        backend.listeners.set(name, set)
         return () => set.delete(listener)
       },
     },
@@ -152,8 +170,14 @@ const AGENT = 'agent:event'
 
 /** The operating system the webview reports, as Wails and the browser tell it. */
 const SYSTEMS: Record<string, { os: string; userAgent: string }> = {
-  macOS: { os: 'darwin', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_1) AppleWebKit/605.1.15 (KHTML, like Gecko)' },
-  Windows: { os: 'windows', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Edg/131.0' },
+  macOS: {
+    os: 'darwin',
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_1) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+  },
+  Windows: {
+    os: 'windows',
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Edg/131.0',
+  },
 }
 
 function base64(bytes: Uint8Array): string {
@@ -202,7 +226,16 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
   const startClock = () => {
     vi.useFakeTimers({
       now: REFERENCE,
-      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'],
+      toFake: [
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'Date',
+        'performance',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+      ],
     })
     clock = true
   }
@@ -238,7 +271,12 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
   }
 
   const view = (conversationId: string) => (
-    <ChatView conversationId={conversationId} createConversation={() => Promise.resolve('c9')} onConversationCreated={vi.fn()} onShowSources={vi.fn()} />
+    <ChatView
+      conversationId={conversationId}
+      createConversation={() => Promise.resolve('c9')}
+      onConversationCreated={vi.fn()}
+      onShowSources={vi.fn()}
+    />
   )
   const open = async (lng?: Locale) => {
     locale = lng
@@ -269,7 +307,8 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
     await open()
   }
 
-  const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /^(Message to the assistant|Message à l'assistant)$/ })
+  const field = () =>
+    screen.getByRole<HTMLTextAreaElement>('textbox', { name: /^(Message to the assistant|Message à l'assistant)$/ })
   const button = (name: string) => screen.getByRole('button', { name })
   const typedWithCursorAfter = async (_ctx: unknown, text: string, before: string) => {
     await user.type(field(), text)
@@ -457,23 +496,29 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
     And('the message field reads {string}', reads)
   })
 
-  ScenarioOutline('a microphone that cannot be used is explained (<error> on <os>)', ({ Given, When, Then, And }, variables) => {
-    Given('an open conversation, on <os>', () => opensOn(undefined, String(variables['os'])))
-    And('the microphone fails with "<error>"', () => {
-      backend.state.startError = String(variables['error'])
-    })
-    When('I choose "Dictate"', () => choose(undefined, 'Dictate'))
-    Then('the composer alerts "<explanation>"', () => alerts(undefined, String(variables['explanation'])))
-    And('nothing is transcribed yet', nothingTranscribed)
-  })
+  ScenarioOutline(
+    'a microphone that cannot be used is explained (<error> on <os>)',
+    ({ Given, When, Then, And }, variables) => {
+      Given('an open conversation, on <os>', () => opensOn(undefined, String(variables['os'])))
+      And('the microphone fails with "<error>"', () => {
+        backend.state.startError = String(variables['error'])
+      })
+      When('I choose "Dictate"', () => choose(undefined, 'Dictate'))
+      Then('the composer alerts "<explanation>"', () => alerts(undefined, String(variables['explanation'])))
+      And('nothing is transcribed yet', nothingTranscribed)
+    },
+  )
 
-  Scenario('with no transcription provider chosen, Dictate records nothing and points to the settings', ({ Given, When, Then, And }) => {
-    Given('an open conversation, with no transcription provider chosen', opensNotConfigured)
-    When('I choose {string}', choose)
-    Then('the composer alerts {string}', alerts)
-    And('the microphone was not opened', microphoneNotOpened)
-    And('{string} is enabled', () => dictateIs('enabled'))
-  })
+  Scenario(
+    'with no transcription provider chosen, Dictate records nothing and points to the settings',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation, with no transcription provider chosen', opensNotConfigured)
+      When('I choose {string}', choose)
+      Then('the composer alerts {string}', alerts)
+      And('the microphone was not opened', microphoneNotOpened)
+      And('{string} is enabled', () => dictateIs('enabled'))
+    },
+  )
 
   ScenarioOutline('Dictate is <state> while <situation>', ({ Given, When, Then }, variables) => {
     Given('an open conversation', opens)
@@ -513,30 +558,33 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
     And('the composer shows {string}', shows)
   })
 
-  ScenarioOutline('a dictation that fails shows the message of its code (<code>, <locale>)', ({ Given, When, Then, And }, variables) => {
-    const code = () => String(variables['code'])
-    const params = (): Record<string, string> => (code() === 'dictation.too_long' ? { limit: '60' } : {})
-    Given('an open conversation, in "<locale>"', () => opensIn(undefined, String(variables['locale'])))
-    And('I am dictating "meet at noon"', () => dictating(undefined, 'meet at noon'))
-    When('the transcription of the dictation fails with "<code>"', async () => {
-      backend.state.answer = { kind: 'fail', code: code(), params: params() }
-      await choose(undefined, locale === 'fr' ? 'Arrêter la dictée' : 'Stop dictation')
-    })
-    Then('the composer alerts the "<locale>" message of "<code>"', async () => {
-      const lng = String(variables['locale'])
-      if (!isLocale(lng)) {
-        throw new Error(`unknown locale ${lng}`)
-      }
-      const i18n = createI18n(lng)
-      // The code has its own message, in this locale: never the fallback.
-      expect(i18n.exists(errorKey(code()))).toBe(true)
-      const message = errorMessage(
-        { t: (key, values) => untyped(i18n.t)(key, values), exists: (key) => i18n.exists(key), locale: lng },
-        { code: code(), params: params() },
-      )
-      await alerts(undefined, message)
-    })
-  })
+  ScenarioOutline(
+    'a dictation that fails shows the message of its code (<code>, <locale>)',
+    ({ Given, When, Then, And }, variables) => {
+      const code = () => String(variables['code'])
+      const params = (): Record<string, string> => (code() === 'dictation.too_long' ? { limit: '60' } : {})
+      Given('an open conversation, in "<locale>"', () => opensIn(undefined, String(variables['locale'])))
+      And('I am dictating "meet at noon"', () => dictating(undefined, 'meet at noon'))
+      When('the transcription of the dictation fails with "<code>"', async () => {
+        backend.state.answer = { kind: 'fail', code: code(), params: params() }
+        await choose(undefined, locale === 'fr' ? 'Arrêter la dictée' : 'Stop dictation')
+      })
+      Then('the composer alerts the "<locale>" message of "<code>"', async () => {
+        const lng = String(variables['locale'])
+        if (!isLocale(lng)) {
+          throw new Error(`unknown locale ${lng}`)
+        }
+        const i18n = createI18n(lng)
+        // The code has its own message, in this locale: never the fallback.
+        expect(i18n.exists(errorKey(code()))).toBe(true)
+        const message = errorMessage(
+          { t: (key, values) => untyped(i18n.t)(key, values), exists: (key) => i18n.exists(key), locale: lng },
+          { code: code(), params: params() },
+        )
+        await alerts(undefined, message)
+      })
+    },
+  )
 
   Scenario('switching to another conversation cancels the dictation', ({ Given, When, Then, And }) => {
     Given('an open conversation', opens)
@@ -561,4 +609,3 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
     })
   })
 })
-

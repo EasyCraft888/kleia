@@ -41,7 +41,21 @@ const SECURE_KEYS = [
 
 /** Tags and attributes Mermaid's own label sanitiser must drop: they load. */
 const LABEL_PURIFY = {
-  FORBID_TAGS: ['style', 'img', 'image', 'picture', 'source', 'video', 'audio', 'iframe', 'object', 'embed', 'link', 'use', 'a'],
+  FORBID_TAGS: [
+    'style',
+    'img',
+    'image',
+    'picture',
+    'source',
+    'video',
+    'audio',
+    'iframe',
+    'object',
+    'embed',
+    'link',
+    'use',
+    'a',
+  ],
   FORBID_ATTR: ['style', 'src', 'srcset', 'href', 'xlink:href', 'poster', 'background'],
 }
 

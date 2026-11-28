@@ -22,7 +22,13 @@ function page(over: Partial<ModuleView>) {
 
 describe('ModulePage of a privileged module (E13-1)', () => {
   it('says it runs programs, and which are not installed', () => {
-    page({ privileged: true, programs: [{ name: 'gh', installed: false }, { name: 'git', installed: true }] })
+    page({
+      privileged: true,
+      programs: [
+        { name: 'gh', installed: false },
+        { name: 'git', installed: true },
+      ],
+    })
     expect(screen.getByText(en.settings.modules.privileged)).toBeInTheDocument()
     expect(screen.getByText(en.settings.modules.programMissing.replace('{{program}}', 'gh'))).toBeInTheDocument()
     expect(screen.getByText(en.settings.modules.programInstalled.replace('{{program}}', 'git'))).toBeInTheDocument()
@@ -76,7 +82,10 @@ describe('ModulePage of the calendar module with the kinds a user adds (E29-4)',
       accountKinds: {
         google: { schema: { type: 'object', properties: {} }, available: false },
         caldav,
-        ics: { schema: { type: 'object', required: ['path'], properties: { path: { type: 'string' } } }, available: true },
+        ics: {
+          schema: { type: 'object', required: ['path'], properties: { path: { type: 'string' } } },
+          available: true,
+        },
       },
     })
     await userEvent.click(screen.getByRole('button', { name: en.settings.accounts.add }))
@@ -89,7 +98,10 @@ describe('ModulePage of the calendar module with the kinds a user adds (E29-4)',
 })
 
 describe('ModulePage of the calendar module as one section of sources (E29-7)', () => {
-  const ics = { schema: { type: 'object', required: ['path'], properties: { path: { type: 'string' } } }, available: true }
+  const ics = {
+    schema: { type: 'object', required: ['path'], properties: { path: { type: 'string' } } },
+    available: true,
+  }
 
   it('names its accounts the calendar sources and says what can be added', () => {
     page({
@@ -131,7 +143,10 @@ describe('ModulePage of the contacts module with the kinds a user adds (E28-4)',
       accountKinds: {
         google: { schema: { type: 'object', properties: {} }, available: false },
         carddav,
-        vcf: { schema: { type: 'object', required: ['path'], properties: { path: { type: 'string' } } }, available: true },
+        vcf: {
+          schema: { type: 'object', required: ['path'], properties: { path: { type: 'string' } } },
+          available: true,
+        },
       },
     })
     await userEvent.click(screen.getByRole('button', { name: en.settings.accounts.add }))
@@ -150,7 +165,12 @@ describe('ModulePage of the contacts module as one section of sources (E28-7)', 
   it('lists every source with its kind and its address', () => {
     page({
       id: 'contacts',
-      accountKinds: { google: kind(false), apple_contacts: kind(true), outlook_classic: kind(false), carddav: kind(true) },
+      accountKinds: {
+        google: kind(false),
+        apple_contacts: kind(true),
+        outlook_classic: kind(false),
+        carddav: kind(true),
+      },
       accounts: [
         { id: 'perso', kind: 'google', config: { address: 'alice@gmail.test' } },
         { id: 'mac', kind: 'apple_contacts', config: { address: 'Contacts' } },

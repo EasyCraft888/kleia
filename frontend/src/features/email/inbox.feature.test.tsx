@@ -203,8 +203,11 @@ const elements = (doc: Document) => [...doc.querySelectorAll('*')]
 const forbidden: Record<string, (doc: Document, srcdoc: string) => string[]> = {
   script: (doc) => [...doc.querySelectorAll('script')].map((s) => s.outerHTML),
   'event handler': (doc) =>
-    elements(doc).flatMap((el) => [...el.attributes].filter((a) => a.name.toLowerCase().startsWith('on')).map((a) => `${el.tagName} ${a.name}`)),
-  'meta refresh': (doc) => [...doc.querySelectorAll('meta[http-equiv]')].filter((m) => !isCSP(m)).map((m) => m.outerHTML),
+    elements(doc).flatMap((el) =>
+      [...el.attributes].filter((a) => a.name.toLowerCase().startsWith('on')).map((a) => `${el.tagName} ${a.name}`),
+    ),
+  'meta refresh': (doc) =>
+    [...doc.querySelectorAll('meta[http-equiv]')].filter((m) => !isCSP(m)).map((m) => m.outerHTML),
   base: (doc) => [...doc.querySelectorAll('base')].map((b) => b.outerHTML),
   'remote image': (doc) =>
     elements(doc).flatMap((el) =>
@@ -219,11 +222,15 @@ const forbidden: Record<string, (doc: Document, srcdoc: string) => string[]> = {
       ...[...doc.querySelectorAll('style')].map((s) => s.textContent),
       ...elements(doc).map((el) => el.getAttribute('style') ?? ''),
     ]
-    return styles.flatMap((css) => [...css.matchAll(/url\(\s*['"]?([^'")]*)/gi)].map((m) => m[1] ?? '').filter((u) => !isData(u)))
+    return styles.flatMap((css) =>
+      [...css.matchAll(/url\(\s*['"]?([^'")]*)/gi)].map((m) => m[1] ?? '').filter((u) => !isData(u)),
+    )
   },
   'link address': (doc) =>
     elements(doc).flatMap((el) =>
-      ['href', 'xlink:href', 'action', 'formaction'].filter((name) => el.hasAttribute(name)).map((name) => `${el.tagName} ${name}`),
+      ['href', 'xlink:href', 'action', 'formaction']
+        .filter((name) => el.hasAttribute(name))
+        .map((name) => `${el.tagName} ${name}`),
     ),
 }
 
@@ -442,14 +449,17 @@ describeFeature(feature, ({ Background, Scenario }) => {
     And('no message is listed', noMessage)
   })
 
-  Scenario('an account that does not answer is named in a banner, the others are listed', ({ Given, When, Then, And }) => {
-    Given('the account {string} does not answer, with the code {string}', failing)
-    When('I open the email panel in {string}', open)
-    Then('a banner names the account {string}', async (_ctx, account: string) => {
-      expect(text(await screen.findByRole('alert'))).toContain(account)
-    })
-    And('the inbox lists, in order:', inbox)
-  })
+  Scenario(
+    'an account that does not answer is named in a banner, the others are listed',
+    ({ Given, When, Then, And }) => {
+      Given('the account {string} does not answer, with the code {string}', failing)
+      When('I open the email panel in {string}', open)
+      Then('a banner names the account {string}', async (_ctx, account: string) => {
+        expect(text(await screen.findByRole('alert'))).toContain(account)
+      })
+      And('the inbox lists, in order:', inbox)
+    },
+  )
 
   Scenario('when every account fails, an error is shown with a way to refresh', ({ Given, And, When, Then }) => {
     Given('the account {string} does not answer, with the code {string}', failing)

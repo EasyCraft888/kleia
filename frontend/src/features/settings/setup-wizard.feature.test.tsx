@@ -33,9 +33,19 @@ const backend = vi.hoisted(() => {
   const types = ['pdf', 'image', 'office', 'other']
   return {
     state,
-    setup: { Status: () => Promise.resolve({ needed: true, completed: false, missing: [] }), Complete: record('complete') },
+    setup: {
+      Status: () => Promise.resolve({ needed: true, completed: false, missing: [] }),
+      Complete: record('complete'),
+    },
     toolkit: {
-      View: () => Promise.resolve({ url: '', defaultURL: 'http://127.0.0.1:8765', trusted: false, remote: false, capabilities: [] }),
+      View: () =>
+        Promise.resolve({
+          url: '',
+          defaultURL: 'http://127.0.0.1:8765',
+          trusted: false,
+          remote: false,
+          capabilities: [],
+        }),
       Health: () => Promise.resolve({ answers: state.answers }),
       Set: record('setToolkit'),
     },
@@ -85,7 +95,9 @@ const backend = vi.hoisted(() => {
     settings: {
       Get: () =>
         Promise.resolve({
-          providers: [{ id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: false, keyRequired: true }],
+          providers: [
+            { id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: false, keyRequired: true },
+          ],
           defaultModel: '',
           permissions: [],
           allowedFolders: [],
@@ -104,7 +116,10 @@ const backend = vi.hoisted(() => {
 
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/setupservice', () => backend.setup)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/toolkitservice', () => backend.toolkit)
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/transcriptionservice', () => backend.transcription)
+vi.mock(
+  '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/transcriptionservice',
+  () => backend.transcription,
+)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/knowledgeservice', () => backend.knowledge)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/documentsservice', () => backend.documents)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice', () => backend.settings)
@@ -114,7 +129,9 @@ const feature = await loadFeature('./setup-wizard.feature')
 
 const calls = (name: string) => backend.state.calls.filter(([n]) => n === name).map(([, args]) => args)
 const choiceCalls = () =>
-  backend.state.calls.filter(([n]) => ['setProvider', 'setRoutes', 'consent', 'setEmbedder', 'testEmbedder'].includes(n))
+  backend.state.calls.filter(([n]) =>
+    ['setProvider', 'setRoutes', 'consent', 'setEmbedder', 'testEmbedder'].includes(n),
+  )
 
 // What the wizard and the settings ask of the app, recorded (a vi.fn is
 // cleared between the steps of a scenario).
@@ -263,7 +280,10 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       Then('no dialog asks for a consent', () => {
         expect(screen.queryByRole('dialog')).toBeNull()
       })
-      And('the transcription is saved with the provider "kleia_toolkit" and no model', transcriptionSaved('kleia_toolkit', ''))
+      And(
+        'the transcription is saved with the provider "kleia_toolkit" and no model',
+        transcriptionSaved('kleia_toolkit', ''),
+      )
       And('every document type is saved with the module "kleia_toolkit"', routesSaved('kleia_toolkit'))
       And(
         'the embedder is tested then saved with the provider "kleia_toolkit", no model and 8 dimensions',
@@ -317,7 +337,10 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         await choose('Skip: not configured', 'Semantic search')
       })
       And('I click "Finish"', click('Finish'))
-      Then('the transcription is saved with the provider "kleia_toolkit" and no model', transcriptionSaved('kleia_toolkit', ''))
+      Then(
+        'the transcription is saved with the provider "kleia_toolkit" and no model',
+        transcriptionSaved('kleia_toolkit', ''),
+      )
       And('every document type is saved with the module "kleia_toolkit"', routesSaved('kleia_toolkit'))
       And('no embedder is saved', () => {
         expect(calls('setEmbedder')).toEqual([])
@@ -341,14 +364,21 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       'the dialog "Content leaves this computer" shows the consent "The sound of your recordings and of your dictation is sent to openai."',
       async () => {
         const dialog = await screen.findByRole('dialog', { name: 'Content leaves this computer' })
-        expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+        expect(
+          within(dialog)
+            .getAllByRole('listitem')
+            .map((li) => li.textContent),
+        ).toEqual([
           'The sound of your recordings and of your dictation is sent to openai. The picture of a video stays on this computer.',
         ])
       },
     )
     And('no capability choice is saved', noChoice)
     When('I click "Send and finish" in the dialog', clickInDialog('Send and finish'))
-    Then('the transcription is saved with the provider "openai" and the model "whisper-1"', transcriptionSaved('openai', 'whisper-1'))
+    Then(
+      'the transcription is saved with the provider "openai" and the model "whisper-1"',
+      transcriptionSaved('openai', 'whisper-1'),
+    )
     And('the setup is recorded as completed', completed)
   })
 
@@ -404,25 +434,28 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     )
   })
 
-  Scenario('a refused choice shows its translated code and does not complete the setup', ({ Given, When, Then, And }) => {
-    Given('the Kleia toolkit does not answer', answers(false))
-    And('the transcription service refuses the choice with "settings.unknown_provider" for "openai"', () => {
-      backend.state.transcriptionRefusal = { code: 'settings.unknown_provider', params: { id: 'openai' } }
-    })
-    When('the setup wizard opens and I click "Next"', openCapabilities)
-    And('I choose "openai" for "Transcription" with the model "whisper-1"', async () => {
-      await choose('openai', 'Transcription', 'whisper-1')
-    })
-    And('I click "Finish"', click('Finish'))
-    And('I click "Send and finish" in the dialog', clickInDialog('Send and finish'))
-    Then('the wizard shows "The provider “openai” is not configured."', async () => {
-      expect(await screen.findByText('The provider “openai” is not configured.')).toBeVisible()
-    })
-    And('the setup is not recorded as completed', () => {
-      notCompleted()
-      expect(asked.done).toBe(0)
-    })
-  })
+  Scenario(
+    'a refused choice shows its translated code and does not complete the setup',
+    ({ Given, When, Then, And }) => {
+      Given('the Kleia toolkit does not answer', answers(false))
+      And('the transcription service refuses the choice with "settings.unknown_provider" for "openai"', () => {
+        backend.state.transcriptionRefusal = { code: 'settings.unknown_provider', params: { id: 'openai' } }
+      })
+      When('the setup wizard opens and I click "Next"', openCapabilities)
+      And('I choose "openai" for "Transcription" with the model "whisper-1"', async () => {
+        await choose('openai', 'Transcription', 'whisper-1')
+      })
+      And('I click "Finish"', click('Finish'))
+      And('I click "Send and finish" in the dialog', clickInDialog('Send and finish'))
+      Then('the wizard shows "The provider “openai” is not configured."', async () => {
+        expect(await screen.findByText('The provider “openai” is not configured.')).toBeVisible()
+      })
+      And('the setup is not recorded as completed', () => {
+        notCompleted()
+        expect(asked.done).toBe(0)
+      })
+    },
+  )
 
   Scenario('the wizard speaks French', ({ Given, When, Then }) => {
     Given('the Kleia toolkit answers on this computer', answers(true))

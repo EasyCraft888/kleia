@@ -51,7 +51,11 @@ function Row({ entry, now, onOpen }: { entry: NotificationEntry; now: Date; onOp
             {formatListDate(new Date(entry.at), now, i18n.language)}
           </span>
           {!entry.read && (
-            <span role="img" aria-label={t('notifications.unread')} className="size-[7px] flex-none rounded-full bg-primary" />
+            <span
+              role="img"
+              aria-label={t('notifications.unread')}
+              className="size-[7px] flex-none rounded-full bg-primary"
+            />
           )}
         </div>
         {text.body !== '' && <div className="truncate text-[12px] text-foreground/66">{text.body}</div>}
@@ -110,11 +114,15 @@ export function NotificationCenter({
             }}
           >
             <ToggleGroupItem value="all">{t('notifications.all')}</ToggleGroupItem>
-            <ToggleGroupItem value="validations">{t('notifications.validations', { count: pendingValidations })}</ToggleGroupItem>
+            <ToggleGroupItem value="validations">
+              {t('notifications.validations', { count: pendingValidations })}
+            </ToggleGroupItem>
           </ToggleGroup>
         </div>
         <ul className="max-h-[420px] overflow-y-auto border-t">
-          {shown.length === 0 && <li className="px-4 py-6 text-center text-muted-foreground">{t('notifications.empty')}</li>}
+          {shown.length === 0 && (
+            <li className="px-4 py-6 text-center text-muted-foreground">{t('notifications.empty')}</li>
+          )}
           {shown.map((entry) => (
             <Row
               key={entry.id}

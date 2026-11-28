@@ -9,7 +9,12 @@ import type { PastedFile } from './useAttachments'
 export const DEFAULT_PASTE_TEXT_CHARS = 5000
 
 /** The limits until Kleia tells its settings: the sizes are checked by Kleia when it is not known here. */
-const DEFAULT_LIMITS: ComposerLimits = { pasteTextChars: DEFAULT_PASTE_TEXT_CHARS, maxFileBytes: 0, maxMessageBytes: 0, maxAudioSeconds: 0 }
+const DEFAULT_LIMITS: ComposerLimits = {
+  pasteTextChars: DEFAULT_PASTE_TEXT_CHARS,
+  maxFileBytes: 0,
+  maxMessageBytes: 0,
+  maxAudioSeconds: 0,
+}
 
 const TEXT_TYPE = 'text/plain; charset=utf-8'
 
@@ -82,7 +87,9 @@ export function usePaste({ chips, paste, insert }: PasteTarget): PasteHandlers {
   const onPaste = useCallback(
     (event: ClipboardEvent<HTMLTextAreaElement>) => {
       const { files, text } = readClipboard(event.clipboardData)
-      const long = text !== '' && isLongText(text, limits.current.pasteTextChars > 0 ? limits.current.pasteTextChars : DEFAULT_PASTE_TEXT_CHARS)
+      const long =
+        text !== '' &&
+        isLongText(text, limits.current.pasteTextChars > 0 ? limits.current.pasteTextChars : DEFAULT_PASTE_TEXT_CHARS)
       const fresh = refresh()
       if (files.length === 0 && !long) {
         // A short text: the field pastes it, as before.
@@ -98,7 +105,9 @@ export function usePaste({ chips, paste, insert }: PasteTarget): PasteHandlers {
       const pasted: PastedFile[] = files.map((file) => ({
         // Named before it is read: an image after its declared type.
         name: named(
-          isUnnamedImage(file) ? t('chat.attachments.pastedImage', { time }) + imageExtension(new Uint8Array(), file.type) : file.name,
+          isUnnamedImage(file)
+            ? t('chat.attachments.pastedImage', { time }) + imageExtension(new Uint8Array(), file.type)
+            : file.name,
         ),
         mediaType: file.type,
         size: file.size,

@@ -28,7 +28,9 @@ export async function saveSetup(
 ): Promise<void> {
   const t = choices.transcription
   if (changed(current.transcription, t)) {
-    await setTranscriptionProvider(t.provider === '' ? { provider: '', model: '' } : { provider: t.provider, model: t.model.trim() })
+    await setTranscriptionProvider(
+      t.provider === '' ? { provider: '', model: '' } : { provider: t.provider, model: t.model.trim() },
+    )
   }
   const d = choices.document_analysis
   if (d.provider !== KEEP && changed(current.document_analysis, d)) {

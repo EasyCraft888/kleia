@@ -35,7 +35,14 @@ const backend = vi.hoisted(() => {
     },
     chat: {
       Open: vi.fn(() =>
-        Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: state.messages, currency: 'EUR' }),
+        Promise.resolve({
+          id: 'c1',
+          title: '',
+          tainted: false,
+          running: false,
+          messages: state.messages,
+          currency: 'EUR',
+        }),
       ),
       Send: vi.fn(() => Promise.resolve()),
       Cancel: vi.fn(() => Promise.resolve(true)),
@@ -54,7 +61,11 @@ const backend = vi.hoisted(() => {
     },
     models: {
       Selection: vi.fn(() =>
-        Promise.resolve({ ...state.model, local: false, capabilities: { reads: ['image'], maxImageBytes: 0, maxImages: 0 } }),
+        Promise.resolve({
+          ...state.model,
+          local: false,
+          capabilities: { reads: ['image'], maxImageBytes: 0, maxImages: 0 },
+        }),
       ),
     },
   }
@@ -101,7 +112,12 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
       throw new Error(locale)
     }
     renderInLocale(
-      <ChatView conversationId="c1" createConversation={() => Promise.resolve('c1')} onConversationCreated={vi.fn()} onShowSources={vi.fn()} />,
+      <ChatView
+        conversationId="c1"
+        createConversation={() => Promise.resolve('c1')}
+        onConversationCreated={vi.fn()}
+        onShowSources={vi.fn()}
+      />,
       locale,
     )
     await waitFor(() => {
@@ -145,12 +161,17 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     await user.type(screen.getByRole('textbox'), text)
   }
 
-  ScenarioOutline('a chip shows the estimated tokens of its file, in the active locale', ({ Given, When, Then, And }, variables) => {
-    Given('an open conversation in "<locale>"', (ctx: unknown) => open(ctx, String(variables['locale'])))
-    And('Kleia estimates {string} at {int} tokens', tokensOf)
-    When('I attach the image {string}', attachImage)
-    Then('the chip {string} shows "<tokens>"', (ctx: unknown, name: string) => chipShows(ctx, name, String(variables['tokens'])))
-  })
+  ScenarioOutline(
+    'a chip shows the estimated tokens of its file, in the active locale',
+    ({ Given, When, Then, And }, variables) => {
+      Given('an open conversation in "<locale>"', (ctx: unknown) => open(ctx, String(variables['locale'])))
+      And('Kleia estimates {string} at {int} tokens', tokensOf)
+      When('I attach the image {string}', attachImage)
+      Then('the chip {string} shows "<tokens>"', (ctx: unknown, name: string) =>
+        chipShows(ctx, name, String(variables['tokens'])),
+      )
+    },
+  )
 
   Scenario('the composer shows the total of the message and its estimated input cost', ({ Given, When, Then, And }) => {
     Given('an open conversation in {string}', open)
@@ -215,10 +236,13 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
 
   Scenario('the estimate follows the choice made on a text over the budget', ({ Given, When, Then, And }) => {
     Given('an open conversation in {string}', open)
-    And('Kleia estimates {string} at {int} tokens, and at {int} tokens truncated', (_ctx, name: string, whole: number, truncated: number) => {
-      backend.state.tokens[name] = whole
-      backend.state.tokens[`${name}:truncate`] = truncated
-    })
+    And(
+      'Kleia estimates {string} at {int} tokens, and at {int} tokens truncated',
+      (_ctx, name: string, whole: number, truncated: number) => {
+        backend.state.tokens[name] = whole
+        backend.state.tokens[`${name}:truncate`] = truncated
+      },
+    )
     When('I attach {string}, a text over the budget', (_ctx, name: string) =>
       attach({
         id: `id-${name}`,
@@ -242,21 +266,24 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     And('the chip {string} shows {string}', chipShows)
   })
 
-  ScenarioOutline('a message that may exceed the context window is warned about, and can still be sent', ({ Given, When, Then, And }, variables) => {
-    Given('an open conversation in "<locale>"', (ctx: unknown) => open(ctx, String(variables['locale'])))
-    And("Kleia estimates the message beyond the model's context window", () => {
-      backend.state.message = { ...backend.state.message, tokens: 210000, exceedsWindow: true }
-    })
-    When('I type "<text>"', (ctx: unknown) => type(ctx, String(variables['text'])))
-    Then('the composer warns "<warning>"', async () => {
-      const warning = await screen.findByText(String(variables['warning']))
-      // Announced: in the live region, mounted with the composer.
-      expect(warning.closest('[aria-live="polite"]')).not.toBeNull()
-    })
-    And('"<send>" is enabled', () => {
-      expect(screen.getByRole('button', { name: String(variables['send']) })).toBeEnabled()
-    })
-  })
+  ScenarioOutline(
+    'a message that may exceed the context window is warned about, and can still be sent',
+    ({ Given, When, Then, And }, variables) => {
+      Given('an open conversation in "<locale>"', (ctx: unknown) => open(ctx, String(variables['locale'])))
+      And("Kleia estimates the message beyond the model's context window", () => {
+        backend.state.message = { ...backend.state.message, tokens: 210000, exceedsWindow: true }
+      })
+      When('I type "<text>"', (ctx: unknown) => type(ctx, String(variables['text'])))
+      Then('the composer warns "<warning>"', async () => {
+        const warning = await screen.findByText(String(variables['warning']))
+        // Announced: in the live region, mounted with the composer.
+        expect(warning.closest('[aria-live="polite"]')).not.toBeNull()
+      })
+      And('"<send>" is enabled', () => {
+        expect(screen.getByRole('button', { name: String(variables['send']) })).toBeEnabled()
+      })
+    },
+  )
 
   Scenario("the usage of an answer keeps the provider's real counts", ({ Given, When, Then, And }) => {
     Given(
@@ -264,7 +291,11 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
       async (ctx, locale: string, input: number, output: number, cost: number) => {
         backend.state.messages = [
           { role: 'user', text: 'Question' },
-          { role: 'assistant', text: 'Answer', usage: [{ inputTokens: input, outputTokens: output, cost, priced: true, local: false }] },
+          {
+            role: 'assistant',
+            text: 'Answer',
+            usage: [{ inputTokens: input, outputTokens: output, cost, priced: true, local: false }],
+          },
         ]
         await open(ctx, locale)
         await screen.findByText('Answer')

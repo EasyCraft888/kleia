@@ -88,7 +88,11 @@ describeFeature(feature, ({ Background, BeforeEachScenario, Scenario, ScenarioOu
       ]
     })
     And('the notes are', (_ctx, rows: { id: string; title: string; project: string }[]) => {
-      backend.state.notes = rows.map((r) => ({ id: r.id, title: r.title, project: r.project === '' ? '' : idOf(r.project) }))
+      backend.state.notes = rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        project: r.project === '' ? '' : idOf(r.project),
+      }))
     })
   })
 

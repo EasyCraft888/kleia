@@ -1,49 +1,35 @@
-import { PanelRight } from "lucide-react";
-import type { ReactNode } from "react";
-import { useTranslation } from "@/shared/i18n";
-import { Button } from "@/shared/ui/button";
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@/shared/ui/resizable";
+import { PanelRight } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useTranslation } from '@/shared/i18n'
+import { Button } from '@/shared/ui/button'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/shared/ui/resizable'
 
 export interface ShellProps {
-  sidebar: ReactNode;
+  sidebar: ReactNode
   /** Conversation header content (title, model selector, usage). */
-  header?: ReactNode;
+  header?: ReactNode
   /** Central area. */
-  children: ReactNode;
+  children: ReactNode
   /** Right panel, or undefined when it is closed. */
-  panel?: ReactNode;
-  onOpenPanel: () => void;
+  panel?: ReactNode
+  onOpenPanel: () => void
   /** Shown above everything, on every screen (the incognito indicator). */
-  banner?: ReactNode;
+  banner?: ReactNode
 }
 
 /**
  * Application frame: sidebar, central area, resizable right panel (not a
  * Sheet: it never covers the conversation). Column headers are 52px.
  */
-export function Shell({
-  sidebar,
-  header,
-  children,
-  panel,
-  onOpenPanel,
-  banner,
-}: ShellProps) {
-  const { t } = useTranslation();
-  const open = panel !== undefined;
+export function Shell({ sidebar, header, children, panel, onOpenPanel, banner }: ShellProps) {
+  const { t } = useTranslation()
+  const open = panel !== undefined
   return (
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
       {banner}
       <div className="flex min-h-0 flex-1">
         {sidebar}
-        <ResizablePanelGroup
-          orientation="horizontal"
-          className="min-w-0 flex-1"
-        >
+        <ResizablePanelGroup orientation="horizontal" className="min-w-0 flex-1">
           <ResizablePanel id="conversation" minSize={360}>
             <main className="flex h-full min-w-0 flex-col">
               <div className="flex h-[52px] flex-none items-center gap-3 border-b pr-3 pl-5">
@@ -52,7 +38,7 @@ export function Shell({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={t("shell.sidePanel")}
+                    aria-label={t('shell.sidePanel')}
                     className="text-primary"
                     onClick={onOpenPanel}
                   >
@@ -65,13 +51,8 @@ export function Shell({
           </ResizablePanel>
           {open && (
             <>
-              <ResizableHandle aria-label={t("shell.resizePanel")} />
-              <ResizablePanel
-                id="side-panel"
-                defaultSize={360}
-                minSize={280}
-                maxSize={640}
-              >
+              <ResizableHandle aria-label={t('shell.resizePanel')} />
+              <ResizablePanel id="side-panel" defaultSize={360} minSize={280} maxSize={640}>
                 {panel}
               </ResizablePanel>
             </>
@@ -79,5 +60,5 @@ export function Shell({
         </ResizablePanelGroup>
       </div>
     </div>
-  );
+  )
 }

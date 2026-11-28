@@ -121,7 +121,11 @@ export function MermaidBlock({ source, complete }: MermaidBlockProps) {
                 svgCopy.copy(diagram.svg)
               }}
             >
-              {svgCopy.copied ? <Check aria-hidden className="size-3.5" /> : <FileImage aria-hidden className="size-3.5" />}
+              {svgCopy.copied ? (
+                <Check aria-hidden className="size-3.5" />
+              ) : (
+                <FileImage aria-hidden className="size-3.5" />
+              )}
             </button>
           )}
           <button

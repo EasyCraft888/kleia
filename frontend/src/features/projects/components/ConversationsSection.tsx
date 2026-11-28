@@ -101,7 +101,9 @@ export function ConversationsSection({ project, onOpenConversation, now }: Conve
                     className="size-3.5 flex-none text-primary"
                   />
                 )}
-                <span className="text-[11px] text-muted-foreground">{formatListDate(c.updatedAt, today, i18n.language)}</span>
+                <span className="text-[11px] text-muted-foreground">
+                  {formatListDate(c.updatedAt, today, i18n.language)}
+                </span>
               </button>
             </li>
           ))}

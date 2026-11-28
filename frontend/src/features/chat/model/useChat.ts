@@ -128,14 +128,7 @@ export function useChat(
             })
           : Promise.resolve(current)
       return target
-        .then((id) =>
-          sendMessage(
-            id,
-            text,
-            attachments.map(toRef),
-            skill,
-          ),
-        )
+        .then((id) => sendMessage(id, text, attachments.map(toRef), skill))
         .then(
           () => true,
           (error: unknown) => {

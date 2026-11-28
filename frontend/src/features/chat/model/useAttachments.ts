@@ -125,7 +125,9 @@ const BUSY = 'agent.busy'
 
 /** A chip just registered: an audio or a video starts its transcription. */
 function withTranscription(chip: Chip): Chip {
-  return chip.state === 'ready' && isTranscribed(chip.attachment.kind) ? { ...chip, transcription: { step: 'running', percent: 0 } } : chip
+  return chip.state === 'ready' && isTranscribed(chip.attachment.kind)
+    ? { ...chip, transcription: { step: 'running', percent: 0 } }
+    : chip
 }
 
 /** Reads and registers one pasted file, against the ids `held`, which it joins once attached. */
@@ -204,13 +206,17 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
   // The chips of audio and video, running again from 0.
   const restart = useCallback(
     (match: (chip: ReadyChip) => boolean) => {
-      const started = chipsRef.current.filter((c): c is ReadyChip => c.state === 'ready' && isTranscribed(c.attachment.kind) && match(c))
+      const started = chipsRef.current.filter(
+        (c): c is ReadyChip => c.state === 'ready' && isTranscribed(c.attachment.kind) && match(c),
+      )
       if (started.length === 0) {
         return
       }
       const keys = new Set(started.map((c) => c.key))
       setChips((previous) =>
-        previous.map((c) => (c.state === 'ready' && keys.has(c.key) ? { ...c, transcription: { step: 'running', percent: 0 } } : c)),
+        previous.map((c) =>
+          c.state === 'ready' && keys.has(c.key) ? { ...c, transcription: { step: 'running', percent: 0 } } : c,
+        ),
       )
       startTranscriptions(started)
     },
@@ -226,7 +232,9 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
         if (progress.state === 'failed' && toAppError(progress.error).code === BUSY) {
           return
         }
-        setChips((previous) => previous.map((c) => (transcribing(c) && c.attachment.id === progress.id ? transcribed(c, progress) : c)))
+        setChips((previous) =>
+          previous.map((c) => (transcribing(c) && c.attachment.id === progress.id ? transcribed(c, progress) : c)),
+        )
       }),
     [],
   )
@@ -237,7 +245,12 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
       onSummary((progress: SummaryProgress) => {
         setChips((previous) =>
           previous.map((c) => {
-            if (c.state !== 'ready' || c.attachment.id !== progress.id || c.attachment.name !== progress.name || c.summary?.step !== 'running') {
+            if (
+              c.state !== 'ready' ||
+              c.attachment.id !== progress.id ||
+              c.attachment.name !== progress.name ||
+              c.summary?.step !== 'running'
+            ) {
               return c
             }
             const chip = settled(c)
@@ -245,7 +258,10 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
               case 'running':
                 return { ...chip, summary: { ...c.summary, done: progress.done, total: progress.total } }
               case 'done':
-                return { ...chip, attachment: { ...chip.attachment, derived: { mode: 'summary', chunks: progress.chunks } } }
+                return {
+                  ...chip,
+                  attachment: { ...chip.attachment, derived: { mode: 'summary', chunks: progress.chunks } },
+                }
               case 'cancelled':
                 return chip
               case 'failed':
@@ -298,32 +314,36 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
   // files the message already holds; its loading chips are replaced by the
   // outcomes, each completed by `complete`.
   const register = useCallback(
-    (batch: string, run: (accepted: string[]) => Promise<AttachResult[]>, complete: (chip: Chip, index: number) => Chip = (c) => c) => {
-    const at = generation.current
-    pending.current.add(batch)
-    setPickingCount((n) => n + 1)
-    setFailure(undefined)
-    const accepted = attached(chipsRef.current).map((a) => a.id)
-    const ofBatch = (c: Chip) => c.key.startsWith(`${batch}:`)
-    run(accepted)
-      .then((results) => {
-        const fresh = results.map((r, i) => withTranscription(complete(toChip(`${batch}:${String(i)}`, r), i)))
-        if (at !== generation.current) {
-          // Picked for a conversation the user has left.
-          free(attached(fresh))
-          return
-        }
-        setChips((previous) => [...previous.filter((c) => !ofBatch(c)), ...fresh])
-        startTranscriptions(fresh.filter(transcribing))
-      })
-      .catch((error: unknown) => {
-        setFailure(error)
-        setChips((previous) => previous.filter((c) => !ofBatch(c)))
-      })
-      .finally(() => {
-        pending.current.delete(batch)
-        setPickingCount((n) => n - 1)
-      })
+    (
+      batch: string,
+      run: (accepted: string[]) => Promise<AttachResult[]>,
+      complete: (chip: Chip, index: number) => Chip = (c) => c,
+    ) => {
+      const at = generation.current
+      pending.current.add(batch)
+      setPickingCount((n) => n + 1)
+      setFailure(undefined)
+      const accepted = attached(chipsRef.current).map((a) => a.id)
+      const ofBatch = (c: Chip) => c.key.startsWith(`${batch}:`)
+      run(accepted)
+        .then((results) => {
+          const fresh = results.map((r, i) => withTranscription(complete(toChip(`${batch}:${String(i)}`, r), i)))
+          if (at !== generation.current) {
+            // Picked for a conversation the user has left.
+            free(attached(fresh))
+            return
+          }
+          setChips((previous) => [...previous.filter((c) => !ofBatch(c)), ...fresh])
+          startTranscriptions(fresh.filter(transcribing))
+        })
+        .catch((error: unknown) => {
+          setFailure(error)
+          setChips((previous) => previous.filter((c) => !ofBatch(c)))
+        })
+        .finally(() => {
+          pending.current.delete(batch)
+          setPickingCount((n) => n - 1)
+        })
     },
     [startTranscriptions],
   )
@@ -356,7 +376,10 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
       }
       pastes.current++
       const batch = `paste-${String(pastes.current)}`
-      setChips((previous) => [...previous, ...files.map((f, i): Chip => ({ key: `${batch}:${String(i)}`, state: 'loading', name: f.name }))])
+      setChips((previous) => [
+        ...previous,
+        ...files.map((f, i): Chip => ({ key: `${batch}:${String(i)}`, state: 'loading', name: f.name })),
+      ])
       register(
         batch,
         async (accepted) => {
@@ -387,7 +410,9 @@ export function useAttachments(scope: unknown, conversationId = ''): Attachments
         cancelSummary(chip.attachment.id, chip.attachment.name).catch(() => undefined)
       }
       // The run of these bytes goes on for another chip holding them.
-      const shared = chipsRef.current.some((c) => c.key !== key && c.state === 'ready' && c.attachment.id === chip.attachment.id)
+      const shared = chipsRef.current.some(
+        (c) => c.key !== key && c.state === 'ready' && c.attachment.id === chip.attachment.id,
+      )
       if (transcribing(chip) && !shared) {
         cancelTranscription(chip.attachment.id, chip.attachment.name).catch(() => undefined)
       }

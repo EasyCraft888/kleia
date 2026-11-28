@@ -57,7 +57,10 @@ const backend = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/transcriptionservice', () => backend.transcription)
+vi.mock(
+  '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/transcriptionservice',
+  () => backend.transcription,
+)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice', () => backend.settings)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice', () => backend.models)
 
@@ -118,7 +121,9 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
         expect(options.map((o) => o.textContent)).toEqual(['None', 'openai', 'lmstudio'])
       })
       And('the section shows "Recordings you attach and your dictation are transcribed by this choice."', () => {
-        expect(screen.getByText('Recordings you attach and your dictation are transcribed by this choice.')).toBeVisible()
+        expect(
+          screen.getByText('Recordings you attach and your dictation are transcribed by this choice.'),
+        ).toBeVisible()
       })
       And('the section shows "A system ffmpeg was found."', () => {
         expect(screen.getByText('A system ffmpeg was found.')).toBeVisible()
@@ -131,24 +136,39 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     Then('the provider picker shows "None"', () => {
       expect(screen.getByRole('option', { name: 'None' })).toHaveProperty('selected', true)
     })
-    And('the section shows "No provider is chosen: the recordings you attach and your dictation aren’t transcribed."', () => {
-      expect(screen.getByText('No provider is chosen: the recordings you attach and your dictation aren’t transcribed.')).toBeVisible()
-    })
+    And(
+      'the section shows "No provider is chosen: the recordings you attach and your dictation aren’t transcribed."',
+      () => {
+        expect(
+          screen.getByText('No provider is chosen: the recordings you attach and your dictation aren’t transcribed.'),
+        ).toBeVisible()
+      },
+    )
   })
 
-  Scenario('once a provider is chosen, the section no longer says nothing is transcribed', ({ Given, When, Then, And }) => {
-    Given('the transcription choice is "lmstudio" with the model "whisper-large-v3"', () => {
-      backend.state.provider = 'lmstudio'
-      backend.state.model = 'whisper-large-v3'
-    })
-    When('I open the section "Transcription"', openSection)
-    Then('the provider picker shows "lmstudio"', () => {
-      expect(screen.getByRole('option', { name: 'lmstudio' })).toHaveProperty('selected', true)
-    })
-    And('the section does not show "No provider is chosen: the recordings you attach and your dictation aren’t transcribed."', () => {
-      expect(screen.queryByText('No provider is chosen: the recordings you attach and your dictation aren’t transcribed.')).toBeNull()
-    })
-  })
+  Scenario(
+    'once a provider is chosen, the section no longer says nothing is transcribed',
+    ({ Given, When, Then, And }) => {
+      Given('the transcription choice is "lmstudio" with the model "whisper-large-v3"', () => {
+        backend.state.provider = 'lmstudio'
+        backend.state.model = 'whisper-large-v3'
+      })
+      When('I open the section "Transcription"', openSection)
+      Then('the provider picker shows "lmstudio"', () => {
+        expect(screen.getByRole('option', { name: 'lmstudio' })).toHaveProperty('selected', true)
+      })
+      And(
+        'the section does not show "No provider is chosen: the recordings you attach and your dictation aren’t transcribed."',
+        () => {
+          expect(
+            screen.queryByText(
+              'No provider is chosen: the recordings you attach and your dictation aren’t transcribed.',
+            ),
+          ).toBeNull()
+        },
+      )
+    },
+  )
 
   Scenario(
     'choosing a remote provider asks for the consent, which says only the sound is sent',
@@ -243,25 +263,19 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
   })
 
   Scenario('a chosen provider that is no longer configured is shown as unavailable', ({ Given, When, Then, And }) => {
-    Given(
-      'the transcription choice is "gone" with the model "whisper-1", which Kleia cannot transcribe with',
-      () => {
-        backend.state.provider = 'gone'
-        backend.state.model = 'whisper-1'
-        backend.state.unavailable = 'settings.unknown_provider'
-      },
-    )
+    Given('the transcription choice is "gone" with the model "whisper-1", which Kleia cannot transcribe with', () => {
+      backend.state.provider = 'gone'
+      backend.state.model = 'whisper-1'
+      backend.state.unavailable = 'settings.unknown_provider'
+    })
     When('I open the section "Transcription"', openSection)
     Then('the provider picker shows "gone (unavailable)"', () => {
       expect(screen.getByRole('option', { name: 'gone (unavailable)' })).toHaveProperty('selected', true)
     })
-    And(
-      'the section shows "The chosen provider gone can’t transcribe for now: choose a provider again."',
-      () => {
-        expect(
-          screen.getByText('The chosen provider gone can’t transcribe for now: choose a provider again.'),
-        ).toBeVisible()
-      },
-    )
+    And('the section shows "The chosen provider gone can’t transcribe for now: choose a provider again."', () => {
+      expect(
+        screen.getByText('The chosen provider gone can’t transcribe for now: choose a provider again.'),
+      ).toBeVisible()
+    })
   })
 })

@@ -92,19 +92,19 @@ describeFeature(feature, ({ Background, Scenario }) => {
       backend.state.servers = rows.map((r) => {
         const id = r['id'] ?? ''
         return {
-        id: r['id'],
-        name: r['name'],
-        transport: r['transport'],
-        command: r['transport'] === 'stdio' ? `${id}-mcp` : '',
-        args: [],
-        env: [],
-        url: r['transport'] === 'http' ? `https://${id}.example/mcp` : '',
-        headers: [],
-        enabled: true,
-        remote: r['transport'] === 'http',
-        state: r['state'],
-        error: r['error'] === '' ? undefined : { code: r['error'], params: { id: r['id'] } },
-        tools: r['tool'] === '' ? [] : [{ server: 'search-issues', name: r['tool'], description: 'Search' }],
+          id: r['id'],
+          name: r['name'],
+          transport: r['transport'],
+          command: r['transport'] === 'stdio' ? `${id}-mcp` : '',
+          args: [],
+          env: [],
+          url: r['transport'] === 'http' ? `https://${id}.example/mcp` : '',
+          headers: [],
+          enabled: true,
+          remote: r['transport'] === 'http',
+          state: r['state'],
+          error: r['error'] === '' ? undefined : { code: r['error'], params: { id: r['id'] } },
+          tools: r['tool'] === '' ? [] : [{ server: 'search-issues', name: r['tool'], description: 'Search' }],
         }
       })
     })

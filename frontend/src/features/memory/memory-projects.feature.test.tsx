@@ -101,7 +101,11 @@ describeFeature(feature, ({ Background, BeforeEachScenario, Scenario }) => {
       ]
     })
     And('the memories are', (_ctx, rows: { id: string; text: string; project: string }[]) => {
-      backend.state.memories = rows.map((r) => ({ id: r.id, text: r.text, project: r.project === '' ? '' : idOf(r.project) }))
+      backend.state.memories = rows.map((r) => ({
+        id: r.id,
+        text: r.text,
+        project: r.project === '' ? '' : idOf(r.project),
+      }))
     })
   })
 
@@ -127,11 +131,14 @@ describeFeature(feature, ({ Background, BeforeEachScenario, Scenario }) => {
     When('the user moves the memory {string} to {string}', async (_ctx, text: string, to: string) => {
       await user.selectOptions(await screen.findByRole('combobox', { name: `Move to a project: ${text}` }), to)
     })
-    Then('Kleia was asked to move the memory {string} to the project {string}', async (_ctx, id: string, to: string) => {
-      await waitFor(() => {
-        expect(backend.state.moves).toEqual([[id, idOf(to)]])
-      })
-    })
+    Then(
+      'Kleia was asked to move the memory {string} to the project {string}',
+      async (_ctx, id: string, to: string) => {
+        await waitFor(() => {
+          expect(backend.state.moves).toEqual([[id, idOf(to)]])
+        })
+      },
+    )
   })
   const filterOn = async (_ctx: unknown, choice: string) => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Project' }), choice)

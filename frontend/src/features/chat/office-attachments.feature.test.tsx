@@ -37,7 +37,14 @@ const backend = vi.hoisted(() => {
     },
     chat: {
       Open: vi.fn(() =>
-        Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: state.messages, currency: 'EUR' }),
+        Promise.resolve({
+          id: 'c1',
+          title: '',
+          tainted: false,
+          running: false,
+          messages: state.messages,
+          currency: 'EUR',
+        }),
       ),
       Send: vi.fn(() => Promise.resolve()),
       Cancel: vi.fn(() => Promise.resolve(true)),
@@ -46,7 +53,12 @@ const backend = vi.hoisted(() => {
     },
     models: {
       Selection: vi.fn(() =>
-        Promise.resolve({ provider: 'p', model: 'm', local: false, capabilities: { reads: state.reads, maxImageBytes: 0, maxImages: 0 } }),
+        Promise.resolve({
+          provider: 'p',
+          model: 'm',
+          local: false,
+          capabilities: { reads: state.reads, maxImageBytes: 0, maxImages: 0 },
+        }),
       ),
     },
   }
@@ -90,7 +102,12 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
   const open = async (reads: string[], locale?: 'fr') => {
     backend.state.reads = reads
     const view = (
-      <ChatView conversationId="c1" createConversation={() => Promise.resolve('c9')} onConversationCreated={vi.fn()} onShowSources={vi.fn()} />
+      <ChatView
+        conversationId="c1"
+        createConversation={() => Promise.resolve('c9')}
+        onConversationCreated={vi.fn()}
+        onShowSources={vi.fn()}
+      />
     )
     if (locale === undefined) {
       render(view)
@@ -146,13 +163,16 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     And('{string} is enabled', sendEnabled)
   })
 
-  Scenario('a sheet cut to the row limit is told on the chip, without blocking the send', ({ Given, When, Then, And }) => {
-    Given('an open conversation whose model reads no PDF', opensBlind)
-    When('I attach {string}, a workbook whose sheet {string} is cut to {int} of {int} rows', attachCutWorkbook)
-    Then('the chip {string} reads {string}', reads)
-    And('the chip {string} has no warning', noWarning)
-    And('{string} is enabled', sendEnabled)
-  })
+  Scenario(
+    'a sheet cut to the row limit is told on the chip, without blocking the send',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation whose model reads no PDF', opensBlind)
+      When('I attach {string}, a workbook whose sheet {string} is cut to {int} of {int} rows', attachCutWorkbook)
+      Then('the chip {string} reads {string}', reads)
+      And('the chip {string} has no warning', noWarning)
+      And('{string} is enabled', sendEnabled)
+    },
+  )
 
   Scenario('the notice of a cut sheet is translated', ({ Given, When, Then }) => {
     Given('an open conversation whose model reads no PDF, in {string}', opensBlindFr)
@@ -164,7 +184,13 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     Given(
       'an open conversation whose turn {string} holds {string} whose sheet {string} was cut to {int} of {int} rows',
       async (_ctx, text: string, name: string, sheet: string, shown: number, total: number) => {
-        backend.state.messages = [{ role: 'user', text, attachments: [document(name, 4096, { available: true, sheets: [{ sheet, shown, total }] })] }]
+        backend.state.messages = [
+          {
+            role: 'user',
+            text,
+            attachments: [document(name, 4096, { available: true, sheets: [{ sheet, shown, total }] })],
+          },
+        ]
         await opensBlind()
         await screen.findByText(text)
       },
@@ -175,13 +201,18 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     })
   })
 
-  ScenarioOutline('a legacy Office file is refused, asking for the newer format (<format>)', ({ Given, When, Then }, variables) => {
-    Given('an open conversation whose model reads no PDF', opensBlind)
-    When('I attach "<file>", refused as a legacy "<format>" file', () => attachLegacy(undefined, String(variables['file']), String(variables['format'])))
-    Then('the chip "<file>" reads "<message>"', () => {
-      reads(undefined, String(variables['file']), String(variables['message']))
-    })
-  })
+  ScenarioOutline(
+    'a legacy Office file is refused, asking for the newer format (<format>)',
+    ({ Given, When, Then }, variables) => {
+      Given('an open conversation whose model reads no PDF', opensBlind)
+      When('I attach "<file>", refused as a legacy "<format>" file', () =>
+        attachLegacy(undefined, String(variables['file']), String(variables['format'])),
+      )
+      Then('the chip "<file>" reads "<message>"', () => {
+        reads(undefined, String(variables['file']), String(variables['message']))
+      })
+    },
+  )
 
   Scenario('the refusal of a legacy file is translated', ({ Given, When, Then }) => {
     Given('an open conversation whose model reads no PDF, in {string}', opensBlindFr)
@@ -197,15 +228,21 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     Then('the chip {string} reads {string}', reads)
   })
 
-  Scenario('a document no module reads is refused naming its type under its translated name', ({ Given, When, Then }) => {
-    Given('an open conversation whose model reads no PDF', opensBlind)
-    When('I attach {string}, refused because no module reads its type {string}', (_ctx, name: string, type: string) =>
-      attach({ name, error: { code: 'document_analysis.not_configured', params: { type } } }),
-    )
-    Then('the chip {string} names the type {string}, never its code {string}', (_ctx, name: string, label: string, code: string) => {
-      const text = chip(name).textContent
-      expect(text).toContain(label)
-      expect(text.replace(name, '')).not.toContain(code)
-    })
-  })
+  Scenario(
+    'a document no module reads is refused naming its type under its translated name',
+    ({ Given, When, Then }) => {
+      Given('an open conversation whose model reads no PDF', opensBlind)
+      When('I attach {string}, refused because no module reads its type {string}', (_ctx, name: string, type: string) =>
+        attach({ name, error: { code: 'document_analysis.not_configured', params: { type } } }),
+      )
+      Then(
+        'the chip {string} names the type {string}, never its code {string}',
+        (_ctx, name: string, label: string, code: string) => {
+          const text = chip(name).textContent
+          expect(text).toContain(label)
+          expect(text.replace(name, '')).not.toContain(code)
+        },
+      )
+    },
+  )
 })

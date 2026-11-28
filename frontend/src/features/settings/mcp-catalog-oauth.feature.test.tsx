@@ -188,12 +188,15 @@ describeFeature(feature, ({ Background, Scenario }) => {
       await userEvent.type(screen.getByLabelText(label), value)
     })
     And('I confirm with {string}', click)
-    Then('the preset {string} is added with {string} set to {string}', async (_ctx, id: string, name: string, value: string) => {
-      await waitFor(() => {
-        expect(calls('addPreset')).toEqual([[id, { [name]: value }]])
-      })
-      expect(suggested('n8n').querySelector('[data-brand="n8n"]')).not.toBeNull()
-    })
+    Then(
+      'the preset {string} is added with {string} set to {string}',
+      async (_ctx, id: string, name: string, value: string) => {
+        await waitFor(() => {
+          expect(calls('addPreset')).toEqual([[id, { [name]: value }]])
+        })
+        expect(suggested('n8n').querySelector('[data-brand="n8n"]')).not.toBeNull()
+      },
+    )
     And('the sign-in of {string} starts', signInStarts)
   })
 })

@@ -36,9 +36,29 @@ import { providerName } from '@/shared/lib/providers'
 type Paint = 'image' | 'text' | `#${string}`
 
 export type Brand =
-  | 'anthropic' | 'openai' | 'openrouter' | 'lmstudio' | 'ollama' | 'gmail' | 'outlook' | 'appleMail'
-  | 'notion' | 'github' | 'linear' | 'hubspot' | 'airtable' | 'stripe' | 'atlassian' | 'clickup'
-  | 'asana' | 'miro' | 'calendly' | 'intercom' | 'paypal' | 'n8n' | 'slack'
+  | 'anthropic'
+  | 'openai'
+  | 'openrouter'
+  | 'lmstudio'
+  | 'ollama'
+  | 'gmail'
+  | 'outlook'
+  | 'appleMail'
+  | 'notion'
+  | 'github'
+  | 'linear'
+  | 'hubspot'
+  | 'airtable'
+  | 'stripe'
+  | 'atlassian'
+  | 'clickup'
+  | 'asana'
+  | 'miro'
+  | 'calendly'
+  | 'intercom'
+  | 'paypal'
+  | 'n8n'
+  | 'slack'
 
 const BRANDS: Record<Brand, { src: string; paint: Paint }> = {
   anthropic: { src: claude, paint: 'image' },
@@ -134,9 +154,7 @@ export function BrandIcon({ brand, className }: BrandIconProps) {
   }
   const mask = `url("${src}") center / contain no-repeat`
   const style: CSSProperties = { mask, WebkitMask: mask, ...(paint === 'text' ? {} : { backgroundColor: paint }) }
-  return (
-    <span aria-hidden data-brand={brand} className={cn(classes, paint === 'text' && 'bg-current')} style={style} />
-  )
+  return <span aria-hidden data-brand={brand} className={cn(classes, paint === 'text' && 'bg-current')} style={style} />
 }
 
 /** A provider's display name, preceded by its logo when it has one. */

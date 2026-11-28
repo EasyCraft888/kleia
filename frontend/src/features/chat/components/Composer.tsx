@@ -56,7 +56,18 @@ const SLASH = /^\/([a-z0-9-]*)$/
  * and is loaded for the message. Anything else, "/unknown" included, is sent
  * as plain text.
  */
-export function Composer({ running, progress, scope, modelReads, model, conversationId, refusal, skills = [], onSend, onStop }: ComposerProps) {
+export function Composer({
+  running,
+  progress,
+  scope,
+  modelReads,
+  model,
+  conversationId,
+  refusal,
+  skills = [],
+  onSend,
+  onStop,
+}: ComposerProps) {
   const { t } = useTranslation()
   const ids = useId()
   const [text, setText] = useState('')
@@ -74,7 +85,17 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
     setText('')
     setActive(0)
   }
-  const { chips: held, failure, picking, pick, remove, paste, unpaste, send, ...overflow } = useAttachments(scope, conversationId ?? '')
+  const {
+    chips: held,
+    failure,
+    picking,
+    pick,
+    remove,
+    paste,
+    unpaste,
+    send,
+    ...overflow
+  } = useAttachments(scope, conversationId ?? '')
   const attachButton = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   // Where the cursor goes once a text typed in by Kleia is rendered.
@@ -82,24 +103,27 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
   // Types a text in at the cursor, over the selection; at the end when the
   // field was never focused. Through the editing command when the WebView
   // has it, so Undo takes it back; otherwise through the state.
-  const insert = useCallback((value: string) => {
-    const el = field.current
-    if (el === null) {
-      return
-    }
-    const start = el.selectionStart
-    const end = el.selectionEnd
-    el.focus()
-    el.setSelectionRange(start, end)
-    // execCommand is deprecated, but the only way into the field's undo stack.
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- no other API inserts text undoably
-    if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, value)) {
-      return
-    }
-    const current = el.value
-    cursor.current = start + value.length
-    setText(current.slice(0, start) + value + current.slice(end))
-  }, [setText])
+  const insert = useCallback(
+    (value: string) => {
+      const el = field.current
+      if (el === null) {
+        return
+      }
+      const start = el.selectionStart
+      const end = el.selectionEnd
+      el.focus()
+      el.setSelectionRange(start, end)
+      // execCommand is deprecated, but the only way into the field's undo stack.
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- no other API inserts text undoably
+      if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, value)) {
+        return
+      }
+      const current = el.value
+      cursor.current = start + value.length
+      setText(current.slice(0, start) + value + current.slice(end))
+    },
+    [setText],
+  )
   useLayoutEffect(() => {
     const el = field.current
     if (cursor.current === undefined || el === null) {
@@ -119,7 +143,10 @@ export function Composer({ running, progress, scope, modelReads, model, conversa
     [insert],
   )
   const dictation = useDictation({ scope, onText: dictated })
-  const dictating = dictation.state.step === 'starting' || dictation.state.step === 'recording' || dictation.state.step === 'transcribing'
+  const dictating =
+    dictation.state.step === 'starting' ||
+    dictation.state.step === 'recording' ||
+    dictation.state.step === 'transcribing'
   const blockedHint = useId()
   const chips = withRefusal(readNatively(held, modelReads), refusal)
   const files = attached(chips)

@@ -33,7 +33,12 @@ export function DeleteProjectDialog({ open, onOpenChange, ...rest }: DeleteProje
   )
 }
 
-function Question({ project, onOpenChange, onDeleted, onConversationsDeleted }: Omit<DeleteProjectDialogProps, 'open'>) {
+function Question({
+  project,
+  onOpenChange,
+  onDeleted,
+  onConversationsDeleted,
+}: Omit<DeleteProjectDialogProps, 'open'>) {
   const { t } = useTranslation()
   // The ids of its conversations, undefined while counting.
   const [ids, setIds] = useState<readonly string[] | undefined>(undefined)

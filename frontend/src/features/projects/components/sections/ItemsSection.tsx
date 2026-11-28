@@ -13,7 +13,11 @@ function Group({ title, empty, children }: { title: string; empty: boolean; chil
       <h3 id={id} className="text-[13px] font-medium">
         {title}
       </h3>
-      {empty ? <p className="text-[12px] text-muted-foreground">{t('projects.items.none')}</p> : <ul className="flex flex-col gap-0.5">{children}</ul>}
+      {empty ? (
+        <p className="text-[12px] text-muted-foreground">{t('projects.items.none')}</p>
+      ) : (
+        <ul className="flex flex-col gap-0.5">{children}</ul>
+      )}
     </section>
   )
 }

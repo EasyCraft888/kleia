@@ -80,7 +80,9 @@ export function AgentEditor({ agent, tools, models, onSave, onClose, onDraft }: 
     >
       <div className="flex items-center gap-2">
         <h4 className="flex-1 text-[14px] font-semibold">
-          {agent === undefined ? t('settings.subagents.editorNew') : t('settings.subagents.editorEdit', { name: agent.name })}
+          {agent === undefined
+            ? t('settings.subagents.editorNew')
+            : t('settings.subagents.editorEdit', { name: agent.name })}
         </h4>
         {onDraft !== undefined && (
           <Button

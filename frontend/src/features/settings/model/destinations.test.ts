@@ -46,7 +46,10 @@ describe('the destinations of what is indexed', () => {
       { host: 'q.example.com', attachments: false },
     ])
     expect(remoteEmbedder(view({ embedder: { provider: '', model: '', dimensions: 0 } }))).toBeUndefined()
-    const toolkit = view({ embedder: { provider: 'kleia_toolkit', model: '', dimensions: 8 }, toolkit: { id: 'kleia_toolkit', remote: true } })
+    const toolkit = view({
+      embedder: { provider: 'kleia_toolkit', model: '', dimensions: 8 },
+      toolkit: { id: 'kleia_toolkit', remote: true },
+    })
     expect(remoteEmbedder(toolkit)).toBe('kleia_toolkit')
   })
 })

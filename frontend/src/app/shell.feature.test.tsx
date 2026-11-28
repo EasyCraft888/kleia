@@ -258,7 +258,9 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
         expect(item).not.toBeNull()
         if (item !== null) {
           const entry = within(item)
-          expect(entry.queryByRole('link', { name: conversation }) ?? entry.getByRole('button', { name: conversation })).toBeVisible()
+          expect(
+            entry.queryByRole('link', { name: conversation }) ?? entry.getByRole('button', { name: conversation }),
+          ).toBeVisible()
         }
       },
     )

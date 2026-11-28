@@ -54,7 +54,13 @@ export function DictationStatus({ dictation }: DictationStatusProps) {
           <span role="timer" className="font-mono text-muted-foreground tabular-nums">
             {formatElapsed(state.elapsed)}
           </span>
-          <Button size="sm" className="ml-auto h-6 px-2 text-[12px]" aria-label={t('chat.dictation.stop')} aria-keyshortcuts="Escape" onClick={dictation.stop}>
+          <Button
+            size="sm"
+            className="ml-auto h-6 px-2 text-[12px]"
+            aria-label={t('chat.dictation.stop')}
+            aria-keyshortcuts="Escape"
+            onClick={dictation.stop}
+          >
             <Square aria-hidden className="size-3" />
             {t('chat.dictation.stopShort')}
           </Button>

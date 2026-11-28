@@ -348,12 +348,7 @@ function Scope({
         ))}
       </ul>
       <ContactSources view={view} scope={scope} run={run} />
-      <EmailSources
-        view={view}
-        scope={scope}
-        run={run}
-        onReconnect={onReconnect}
-      >
+      <EmailSources view={view} scope={scope} run={run} onReconnect={onReconnect}>
         <Button
           variant="secondary"
           onClick={() => {

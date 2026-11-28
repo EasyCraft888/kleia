@@ -27,10 +27,16 @@ describe('safeHttpUrl', () => {
     expect(safeHttpUrl(link)).not.toBeNull()
   })
 
-  it.each(['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', '/relative', 'not a url', 'mailto:a@b.c', 'http:example.org', 'https:///path'])(
-    'rejects %s',
-    (link) => {
-      expect(safeHttpUrl(link)).toBeNull()
-    },
-  )
+  it.each([
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    'data:text/html,x',
+    '/relative',
+    'not a url',
+    'mailto:a@b.c',
+    'http:example.org',
+    'https:///path',
+  ])('rejects %s', (link) => {
+    expect(safeHttpUrl(link)).toBeNull()
+  })
 })

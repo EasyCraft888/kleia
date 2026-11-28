@@ -73,7 +73,10 @@ describe('draftProblems', () => {
 })
 
 describe('a reply (E10-10)', () => {
-  const thread = { inReplyTo: '<lunch-3@example.test>', references: ['<lunch-1@example.test>', '<lunch-3@example.test>'] }
+  const thread = {
+    inReplyTo: '<lunch-3@example.test>',
+    references: ['<lunch-1@example.test>', '<lunch-3@example.test>'],
+  }
   const reply = { ...proposal, inReplyTo: 'work.s1:v1.7.42.INBOX', thread }
 
   it('keeps the threading and the original in the edited arguments, as proposed', () => {

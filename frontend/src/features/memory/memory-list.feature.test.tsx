@@ -70,7 +70,11 @@ function cell(row: Record<string, string>, column: string): string {
 }
 
 function holds(_ctx: unknown, rows: Record<string, string>[]) {
-  backend.state.memories = rows.map((r) => ({ id: cell(r, 'id'), text: cell(r, 'text'), createdAt: cell(r, 'saved at') }))
+  backend.state.memories = rows.map((r) => ({
+    id: cell(r, 'id'),
+    text: cell(r, 'text'),
+    createdAt: cell(r, 'saved at'),
+  }))
 }
 
 async function open() {
@@ -81,7 +85,9 @@ async function open() {
 /** The row of the list showing this memory. */
 async function row(text: string): Promise<HTMLElement> {
   await screen.findByText(text)
-  const found = screen.getAllByRole('listitem', { hidden: true }).find((item) => within(item).queryByText(text) !== null)
+  const found = screen
+    .getAllByRole('listitem', { hidden: true })
+    .find((item) => within(item).queryByText(text) !== null)
   if (found === undefined) {
     throw new Error(`no row of the list shows ${text}`)
   }

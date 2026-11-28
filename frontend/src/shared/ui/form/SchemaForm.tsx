@@ -150,7 +150,10 @@ export function SchemaForm({
     },
   }
   const ui = useMemo(() => defaultUi(schema, uiSchema), [schema, uiSchema])
-  const allWidgets = useMemo(() => (extraWidgets === undefined ? widgets : { ...widgets, ...extraWidgets }), [extraWidgets])
+  const allWidgets = useMemo(
+    () => (extraWidgets === undefined ? widgets : { ...widgets, ...extraWidgets }),
+    [extraWidgets],
+  )
   const extraErrors = useMemo(
     () =>
       errors.length === 0 ? undefined : toErrorSchema(errors, (e) => keywordMessage(tr, exists, e.keyword, e.params)),

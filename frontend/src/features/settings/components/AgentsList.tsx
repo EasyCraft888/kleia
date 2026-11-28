@@ -92,7 +92,10 @@ export function AgentsList({
           {agents.map((agent) => {
             const on = switched[agent.name] ?? agent.enabled
             return (
-              <li key={`${String(agent.standard)}-${agent.name}`} className="flex items-start gap-3 rounded-md border bg-card px-3 py-2">
+              <li
+                key={`${String(agent.standard)}-${agent.name}`}
+                className="flex items-start gap-3 rounded-md border bg-card px-3 py-2"
+              >
                 <div className="flex flex-1 flex-col gap-0.5">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-[12px]">{agent.name}</span>

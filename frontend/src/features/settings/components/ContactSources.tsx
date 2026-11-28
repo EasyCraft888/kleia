@@ -34,7 +34,8 @@ type Run = (action: () => Promise<unknown>) => Promise<boolean>
 const TOOLKIT = 'kleia_toolkit'
 
 /** The groups of an account: loading, listed, or its failure. */
-type Groups = { state: 'loading' } | { state: 'listed'; groups: KnowledgeContactPickView[] } | { state: 'failed'; failure: unknown }
+type Groups =
+  { state: 'loading' } | { state: 'listed'; groups: KnowledgeContactPickView[] } | { state: 'failed'; failure: unknown }
 
 function useGroups(account: string): Groups | undefined {
   const [answer, setAnswer] = useState<{ account: string; groups: Groups } | undefined>(undefined)
@@ -79,7 +80,10 @@ function GroupPicker({
   value: string[]
   onChange: (refs: string[]) => void
 }) {
-  const names = [...groups.map((g) => ({ ref: g.ref, name: g.name })), ...value.filter((v) => !groups.some((g) => g.ref === v)).map((ref) => ({ ref, name: ref }))]
+  const names = [
+    ...groups.map((g) => ({ ref: g.ref, name: g.name })),
+    ...value.filter((v) => !groups.some((g) => g.ref === v)).map((ref) => ({ ref, name: ref })),
+  ]
   return (
     <fieldset className="flex flex-col gap-1">
       <legend className="mb-1 font-medium">{legend}</legend>
@@ -184,7 +188,9 @@ export function ContactSourceDialog({
         </DialogHeader>
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 font-medium">{t('settings.knowledge.contacts.account')}</legend>
-          {accounts?.length === 0 && <p className="text-muted-foreground">{t('settings.knowledge.contacts.noAccount')}</p>}
+          {accounts?.length === 0 && (
+            <p className="text-muted-foreground">{t('settings.knowledge.contacts.noAccount')}</p>
+          )}
           {accounts?.map((a) => (
             <label key={a.id} className="flex items-center gap-2">
               <input
@@ -202,7 +208,9 @@ export function ContactSourceDialog({
             </label>
           ))}
         </fieldset>
-        {groups?.state === 'loading' && <p className="text-muted-foreground">{t('settings.knowledge.contacts.loadingGroups')}</p>}
+        {groups?.state === 'loading' && (
+          <p className="text-muted-foreground">{t('settings.knowledge.contacts.loadingGroups')}</p>
+        )}
         {groups?.state === 'failed' && (
           <p className="text-primary">
             <ErrorMessage error={groups.failure} />
@@ -318,7 +326,10 @@ export function ContactSources({ view, scope, run }: { view: KnowledgeView; scop
       <h5 className="text-[12px] font-medium text-muted-foreground">{t('settings.knowledge.contacts.title')}</h5>
       <ul className="flex flex-col gap-1">
         {sources.map((s) => (
-          <li key={`${s.account}/${JSON.stringify(s)}`} className="flex flex-col gap-1 rounded-md border bg-card px-3 py-1.5">
+          <li
+            key={`${s.account}/${JSON.stringify(s)}`}
+            className="flex flex-col gap-1 rounded-md border bg-card px-3 py-1.5"
+          >
             <div className="flex items-center gap-2">
               <Contact aria-hidden className="size-4 text-muted-foreground" />
               <span className="font-mono text-[12px]">{s.account}</span>

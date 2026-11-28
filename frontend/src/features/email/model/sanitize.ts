@@ -15,7 +15,17 @@ const SOURCES = ['src', 'srcset', 'background', 'poster', 'lowsrc', 'dynsrc']
 /** Attributes holding an address the browser would navigate or submit to. */
 const ADDRESSES = ['href', 'xlink:href', 'action', 'formaction', 'ping']
 /** SVG presentation attributes that take a url(...) reference. */
-const REFERENCES = ['fill', 'stroke', 'filter', 'mask', 'clip-path', 'marker-start', 'marker-mid', 'marker-end', 'cursor']
+const REFERENCES = [
+  'fill',
+  'stroke',
+  'filter',
+  'mask',
+  'clip-path',
+  'marker-start',
+  'marker-mid',
+  'marker-end',
+  'cursor',
+]
 
 /**
  * CSS the url() rewrite cannot be trusted on: an escape (u\72l, @\69mport),

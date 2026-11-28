@@ -82,7 +82,10 @@ describeFeature(feature, ({ Background, Scenario }) => {
         const http = r['transport'] === 'http'
         // "url" is the address of the instance, typed in clear; the others
         // are tokens, typed masked.
-        const names = (r['input'] ?? '').split(',').map((n) => n.trim()).filter((n) => n !== '')
+        const names = (r['input'] ?? '')
+          .split(',')
+          .map((n) => n.trim())
+          .filter((n) => n !== '')
         const tokens = names.filter((n) => n !== 'url')
         const variables = tokens.map((name) => ({ name, value: '', secret: true }))
         return {
@@ -92,7 +95,9 @@ describeFeature(feature, ({ Background, Scenario }) => {
           added: r['added'] === 'yes',
           remote: http,
           inputs: names.map((name) =>
-            name === 'url' ? { kind: 'url', name, secret: false } : { kind: http ? 'header' : 'env', name, secret: true },
+            name === 'url'
+              ? { kind: 'url', name, secret: false }
+              : { kind: http ? 'header' : 'env', name, secret: true },
           ),
           draft: {
             id: r['id'],
@@ -135,11 +140,14 @@ describeFeature(feature, ({ Background, Scenario }) => {
       expect(screen.getByLabelText(TOKEN)).toHaveAttribute('type', 'password')
     })
     When('I click {string}', click)
-    Then('the preset {string} is added with {string} set to {string}', async (_ctx, id: string, name: string, value: string) => {
-      await waitFor(() => {
-        expect(backend.state.calls).toEqual([['addPreset', [id, { [name]: value }]]])
-      })
-    })
+    Then(
+      'the preset {string} is added with {string} set to {string}',
+      async (_ctx, id: string, name: string, value: string) => {
+        await waitFor(() => {
+          expect(backend.state.calls).toEqual([['addPreset', [id, { [name]: value }]]])
+        })
+      },
+    )
     And('the dialog closes', async () => {
       await waitFor(() => {
         expect(screen.queryByRole('dialog')).toBeNull()

@@ -48,7 +48,11 @@ export function TaskList({ tasks, today, onToggle, onDelete, projects = [], onMo
   return (
     <ul aria-label={t('tasks.list')} className="flex flex-col py-1">
       {tasks.map((task) => (
-        <li key={task.id} aria-label={task.title} className="group flex min-h-8 items-center gap-2.5 px-3 hover:bg-accent">
+        <li
+          key={task.id}
+          aria-label={task.title}
+          className="group flex min-h-8 items-center gap-2.5 px-3 hover:bg-accent"
+        >
           <Checkbox
             checked={task.done}
             aria-label={t('tasks.toggle', { title: task.title })}
@@ -61,7 +65,9 @@ export function TaskList({ tasks, today, onToggle, onDelete, projects = [], onMo
           </span>
           {task.due !== undefined && <Due due={task.due} today={today} done={task.done} />}
           {task.priority !== 'normal' && (
-            <Badge variant={task.priority === 'high' ? 'accent' : 'outline'}>{t(`tasks.priority.${task.priority}`)}</Badge>
+            <Badge variant={task.priority === 'high' ? 'accent' : 'outline'}>
+              {t(`tasks.priority.${task.priority}`)}
+            </Badge>
           )}
           {projects.length > 0 && onMove !== undefined && (
             <MoveToProjectSelect

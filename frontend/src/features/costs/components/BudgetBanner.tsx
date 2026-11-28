@@ -16,7 +16,10 @@ export function BudgetBanner({ budget, money }: BudgetBannerProps) {
   let text: string
   switch (budget.state) {
     case 'warning':
-      text = t('costs.budgetWarning', { ...amounts, percent: formatPercent(budget.spent / budget.limit, i18n.language) })
+      text = t('costs.budgetWarning', {
+        ...amounts,
+        percent: formatPercent(budget.spent / budget.limit, i18n.language),
+      })
       break
     case 'exceeded':
       text = t('costs.budgetExceeded', amounts)

@@ -25,9 +25,13 @@ function Row({ row, money }: { row: CostConversation; money: (amount: number) =>
         </div>
         {top !== undefined && (
           <div className="flex gap-1.5 font-mono text-[11px] text-muted-foreground">
-            <span className="truncate">{t('costs.topModel', { model: top.model, provider: providerName(top.provider) })}</span>
+            <span className="truncate">
+              {t('costs.topModel', { model: top.model, provider: providerName(top.provider) })}
+            </span>
             {others > 0 && (
-              <span title={t('costs.otherModelsLabel', { count: others })}>{t('costs.otherModels', { n: others })}</span>
+              <span title={t('costs.otherModelsLabel', { count: others })}>
+                {t('costs.otherModels', { n: others })}
+              </span>
             )}
           </div>
         )}
@@ -43,7 +47,13 @@ function Row({ row, money }: { row: CostConversation; money: (amount: number) =>
 }
 
 /** One row per conversation, by decreasing cost. */
-export function ConversationTable({ rows, money }: { rows: readonly CostConversation[]; money: (amount: number) => string }) {
+export function ConversationTable({
+  rows,
+  money,
+}: {
+  rows: readonly CostConversation[]
+  money: (amount: number) => string
+}) {
   const { t } = useTranslation()
   return (
     <section className="flex flex-col gap-2">

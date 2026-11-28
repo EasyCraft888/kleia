@@ -32,7 +32,14 @@ const backend = vi.hoisted(() => {
     },
     chat: {
       Open: vi.fn(() =>
-        Promise.resolve({ id: 'c1', title: '', tainted: false, running: state.running, messages: state.messages, currency: 'EUR' }),
+        Promise.resolve({
+          id: 'c1',
+          title: '',
+          tainted: false,
+          running: state.running,
+          messages: state.messages,
+          currency: 'EUR',
+        }),
       ),
       Send: vi.fn((...args: unknown[]) => {
         calls.sent.push(args)
@@ -50,7 +57,12 @@ const backend = vi.hoisted(() => {
     },
     models: {
       Selection: vi.fn(() =>
-        Promise.resolve({ provider: 'p', model: 'm', local: false, capabilities: { reads: ['image'], maxImageBytes: 0, maxImages: 0 } }),
+        Promise.resolve({
+          provider: 'p',
+          model: 'm',
+          local: false,
+          capabilities: { reads: ['image'], maxImageBytes: 0, maxImages: 0 },
+        }),
       ),
     },
   }
@@ -90,14 +102,22 @@ function Harness({ initial }: { initial: string | undefined }) {
     }
   }, [])
   return shown ? (
-    <ChatView conversationId={id} createConversation={() => Promise.resolve('c9')} onConversationCreated={setId} onShowSources={vi.fn()} />
+    <ChatView
+      conversationId={id}
+      createConversation={() => Promise.resolve('c9')}
+      onConversationCreated={setId}
+      onShowSources={vi.fn()}
+    />
   ) : null
 }
 
 const KINDS: Record<string, string> = { image: 'image/png', text: 'text/plain; charset=utf-8' }
 
 function attachedFile(name: string, kind: string, size: number): Result {
-  return { name, attachment: { id: `id-${name}`, name, mediaType: KINDS[kind] ?? 'application/octet-stream', size, kind } }
+  return {
+    name,
+    attachment: { id: `id-${name}`, name, mediaType: KINDS[kind] ?? 'application/octet-stream', size, kind },
+  }
 }
 
 const FILES = ['Files']
@@ -364,38 +384,41 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     })
   })
 
-  Scenario('a dropped folder and an unsupported file are refused, the other files kept', ({ Given, When, Then, And }) => {
-    let finish: (results: Result[]) => void = () => undefined
-    Given('an open conversation', opensConversation)
-    When('I drop {string}, {string} and {string}', (_ctx, a: string, b: string, c: string) => {
-      finish = pendingDrop()
-      dropFiles(a, b, c)
-    })
-    And(
-      '{string} is refused with {string}, {string} with {string} and {string} is an image of {int} bytes',
-      async (_ctx, a: string, ca: string, b: string, cb: string, c: string, size: number) => {
-        await act(async () => {
-          finish([
-            { name: a, error: { code: ca, params: { name: a } } },
-            { name: b, error: { code: cb, params: { name: b, mediaType: 'application/octet-stream' } } },
-            attachedFile(c, 'image', size),
-          ])
-          await Promise.resolve()
+  Scenario(
+    'a dropped folder and an unsupported file are refused, the other files kept',
+    ({ Given, When, Then, And }) => {
+      let finish: (results: Result[]) => void = () => undefined
+      Given('an open conversation', opensConversation)
+      When('I drop {string}, {string} and {string}', (_ctx, a: string, b: string, c: string) => {
+        finish = pendingDrop()
+        dropFiles(a, b, c)
+      })
+      And(
+        '{string} is refused with {string}, {string} with {string} and {string} is an image of {int} bytes',
+        async (_ctx, a: string, ca: string, b: string, cb: string, c: string, size: number) => {
+          await act(async () => {
+            finish([
+              { name: a, error: { code: ca, params: { name: a } } },
+              { name: b, error: { code: cb, params: { name: b, mediaType: 'application/octet-stream' } } },
+              attachedFile(c, 'image', size),
+            ])
+            await Promise.resolve()
+          })
+        },
+      )
+      Then('the chip {string} reads {string}', async (_ctx, name: string, text: string) => {
+        await waitFor(() => {
+          expect(within(chip(name)).getByRole('alert')).toHaveTextContent(text)
         })
-      },
-    )
-    Then('the chip {string} reads {string}', async (_ctx, name: string, text: string) => {
-      await waitFor(() => {
+      })
+      And('the chip {string} reads {string}', (_ctx, name: string, text: string) => {
         expect(within(chip(name)).getByRole('alert')).toHaveTextContent(text)
       })
-    })
-    And('the chip {string} reads {string}', (_ctx, name: string, text: string) => {
-      expect(within(chip(name)).getByRole('alert')).toHaveTextContent(text)
-    })
-    And('the chip {string} shows {string}', (_ctx, name: string, size: string) => {
-      expect(chip(name)).toHaveTextContent(size)
-    })
-  })
+      And('the chip {string} shows {string}', (_ctx, name: string, size: string) => {
+        expect(chip(name)).toHaveTextContent(size)
+      })
+    },
+  )
 
   Scenario('dropping while the agent is running adds the files and sends nothing', ({ Given, When, Then, And }) => {
     Given('an open conversation where the agent is running', async () => {

@@ -39,7 +39,9 @@ const backend = vi.hoisted(() => {
     state,
     calls,
     chat: {
-      Open: vi.fn(() => Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: [], currency: 'EUR' })),
+      Open: vi.fn(() =>
+        Promise.resolve({ id: 'c1', title: '', tainted: false, running: false, messages: [], currency: 'EUR' }),
+      ),
       Send: vi.fn((...args: unknown[]) => {
         calls.sent.push(args)
         return Promise.resolve()
@@ -50,7 +52,11 @@ const backend = vi.hoisted(() => {
         return Promise.resolve(state.respond(name, data) ?? attachedFile(name, data))
       }),
       AttachmentLimits: vi.fn(() =>
-        Promise.resolve({ pasteTextChars: state.pasteTextChars, maxFileBytes: state.maxFileBytes, maxMessageBytes: 64 << 20 }),
+        Promise.resolve({
+          pasteTextChars: state.pasteTextChars,
+          maxFileBytes: state.maxFileBytes,
+          maxMessageBytes: 64 << 20,
+        }),
       ),
       RemoveAttachment: vi.fn((id: string, name: string) => {
         calls.removed.push([id, name])
@@ -59,7 +65,12 @@ const backend = vi.hoisted(() => {
     },
     models: {
       Selection: vi.fn(() =>
-        Promise.resolve({ provider: 'p', model: 'm', local: false, capabilities: { reads: ['image'], maxImageBytes: 0, maxImages: 0 } }),
+        Promise.resolve({
+          provider: 'p',
+          model: 'm',
+          local: false,
+          capabilities: { reads: ['image'], maxImageBytes: 0, maxImages: 0 },
+        }),
       ),
     },
   }
@@ -156,7 +167,14 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     vi.setSystemTime(new Date(2026, 10, 22, hours, minutes))
   }
   const open = async (locale?: 'fr') => {
-    const view = <ChatView conversationId="c1" createConversation={() => Promise.resolve('c1')} onConversationCreated={vi.fn()} onShowSources={vi.fn()} />
+    const view = (
+      <ChatView
+        conversationId="c1"
+        createConversation={() => Promise.resolve('c1')}
+        onConversationCreated={vi.fn()}
+        onShowSources={vi.fn()}
+      />
+    )
     if (locale === undefined) {
       render(view)
     } else {
@@ -218,29 +236,32 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     expect(leftToField).toBe(true)
   }
 
-  Scenario('a pasted screenshot is attached as "Pasted image" with the time of the paste', ({ Given, When, Then, And }) => {
-    Given('an open conversation, at 14:05', async () => {
-      at(14, 5)
-      await opensConversation()
-    })
-    When('I paste a PNG screenshot into the composer', () => {
-      paste([screenshot()])
-      expect(leftToField).toBe(false)
-    })
-    Then('the composer shows {string}', async (_ctx, name: string) => {
-      await shows(name)
-    })
-    And(
-      '{string} is registered with the bytes of the screenshot, with no attachment accepted yet',
-      (_ctx, name: string) => {
-        const call = registered(name)
-        expect(bytesOf(call.data)).toEqual(PNG)
-        expect(call.mediaType).toBe('image/png')
-        expect(call.accepted).toEqual([])
-      },
-    )
-    And('the message field is empty', emptyField)
-  })
+  Scenario(
+    'a pasted screenshot is attached as "Pasted image" with the time of the paste',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation, at 14:05', async () => {
+        at(14, 5)
+        await opensConversation()
+      })
+      When('I paste a PNG screenshot into the composer', () => {
+        paste([screenshot()])
+        expect(leftToField).toBe(false)
+      })
+      Then('the composer shows {string}', async (_ctx, name: string) => {
+        await shows(name)
+      })
+      And(
+        '{string} is registered with the bytes of the screenshot, with no attachment accepted yet',
+        (_ctx, name: string) => {
+          const call = registered(name)
+          expect(bytesOf(call.data)).toEqual(PNG)
+          expect(call.mediaType).toBe('image/png')
+          expect(call.accepted).toEqual([])
+        },
+      )
+      And('the message field is empty', emptyField)
+    },
+  )
 
   Scenario('several images in one paste get distinct names', ({ Given, When, Then, And }) => {
     Given('an open conversation, at 14:05', async () => {
@@ -263,7 +284,13 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     When(
       'I paste the files {string} and {string} copied in the file manager, with their names as text',
       (_ctx, a: string, b: string) => {
-        paste([new File(['%PDF-1.7'], a, { type: 'application/pdf' }), new File([new Uint8Array([0xff, 0xd8, 0xff])], b, { type: 'image/jpeg' })], `${a}\n${b}`)
+        paste(
+          [
+            new File(['%PDF-1.7'], a, { type: 'application/pdf' }),
+            new File([new Uint8Array([0xff, 0xd8, 0xff])], b, { type: 'image/jpeg' }),
+          ],
+          `${a}\n${b}`,
+        )
       },
     )
     Then('the composer shows {string} and {string}', async (_ctx, a: string, b: string) => {
@@ -272,29 +299,35 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     And('the message field is empty', emptyField)
   })
 
-  Scenario('a paste counts the attachments already in the composer, and a refusal shows its error', ({ Given, When, Then, And }) => {
-    Given('an open conversation, at 14:05', async () => {
-      at(14, 5)
-      await opensConversation()
-    })
-    And('the composer holds {string}', async (_ctx, name: string) => {
-      paste([new File(['# notes'], name, { type: 'text/markdown' })])
-      await shows(name)
-    })
-    When(
-      'I paste a PNG screenshot into the composer, refused with {string} for {int} files and a limit of {int}',
-      (_ctx, code: string, count: number, limit: number) => {
-        backend.state.respond = (name) => ({ name, error: { code, params: { count: String(count), limit: String(limit) } } })
-        paste([screenshot()])
-      },
-    )
-    Then('{string} is registered with {string} already accepted', async (_ctx, name: string, accepted: string) => {
-      await waitFor(() => {
-        expect(registered(name).accepted).toEqual([`id-${accepted}`])
+  Scenario(
+    'a paste counts the attachments already in the composer, and a refusal shows its error',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation, at 14:05', async () => {
+        at(14, 5)
+        await opensConversation()
       })
-    })
-    And('the chip {string} reads {string}', reads)
-  })
+      And('the composer holds {string}', async (_ctx, name: string) => {
+        paste([new File(['# notes'], name, { type: 'text/markdown' })])
+        await shows(name)
+      })
+      When(
+        'I paste a PNG screenshot into the composer, refused with {string} for {int} files and a limit of {int}',
+        (_ctx, code: string, count: number, limit: number) => {
+          backend.state.respond = (name) => ({
+            name,
+            error: { code, params: { count: String(count), limit: String(limit) } },
+          })
+          paste([screenshot()])
+        },
+      )
+      Then('{string} is registered with {string} already accepted', async (_ctx, name: string, accepted: string) => {
+        await waitFor(() => {
+          expect(registered(name).accepted).toEqual([`id-${accepted}`])
+        })
+      })
+      And('the chip {string} reads {string}', reads)
+    },
+  )
 
   Scenario('a file that cannot be read is refused on its chip', ({ Given, When, Then }) => {
     Given('an open conversation', opensConversation)
@@ -369,81 +402,100 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     })
   })
 
-  Scenario('a pasted text goes back into the field with "Paste as text", at the cursor', ({ Given, When, Then, And }) => {
-    Given('an open conversation, where a pasted text is attached above {int} characters', async (_ctx, n: number) => {
-      backend.state.pasteTextChars = n
-      await opensConversation()
-    })
-    And('I typed {string} with the cursor after {string}', async (_ctx, text: string, before: string) => {
-      await user.type(field(), text)
-      field().setSelectionRange(before.length, before.length)
-    })
-    When('I paste the text {string} into the composer', (_ctx, text: string) => {
-      paste([], text)
-    })
-    Then('the composer shows {string}', async (_ctx, name: string) => {
-      await shows(name)
-    })
-    And('the message field reads {string}', (_ctx, text: string) => {
-      expect(field()).toHaveValue(text)
-    })
-    When('I choose {string}', async (_ctx, label: string) => {
-      await user.click(screen.getByRole('button', { name: label }))
-    })
-    Then('the composer shows no attachment', () => {
-      expect(screen.queryByRole('list', { name: 'Attachments' })).toBeNull()
-    })
-    And('{string} is freed', (_ctx, name: string) => {
-      expect(backend.calls.removed).toEqual([[`id-${name}`, name]])
-    })
-    And('the message field reads {string}, with the cursor after {string}', (_ctx, text: string, after: string) => {
-      expect(field()).toHaveValue(text)
-      expect(field()).toHaveFocus()
-      expect(field().selectionStart).toBe(text.indexOf(after) + after.length)
-    })
-  })
+  Scenario(
+    'a pasted text goes back into the field with "Paste as text", at the cursor',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation, where a pasted text is attached above {int} characters', async (_ctx, n: number) => {
+        backend.state.pasteTextChars = n
+        await opensConversation()
+      })
+      And('I typed {string} with the cursor after {string}', async (_ctx, text: string, before: string) => {
+        await user.type(field(), text)
+        field().setSelectionRange(before.length, before.length)
+      })
+      When('I paste the text {string} into the composer', (_ctx, text: string) => {
+        paste([], text)
+      })
+      Then('the composer shows {string}', async (_ctx, name: string) => {
+        await shows(name)
+      })
+      And('the message field reads {string}', (_ctx, text: string) => {
+        expect(field()).toHaveValue(text)
+      })
+      When('I choose {string}', async (_ctx, label: string) => {
+        await user.click(screen.getByRole('button', { name: label }))
+      })
+      Then('the composer shows no attachment', () => {
+        expect(screen.queryByRole('list', { name: 'Attachments' })).toBeNull()
+      })
+      And('{string} is freed', (_ctx, name: string) => {
+        expect(backend.calls.removed).toEqual([[`id-${name}`, name]])
+      })
+      And('the message field reads {string}, with the cursor after {string}', (_ctx, text: string, after: string) => {
+        expect(field()).toHaveValue(text)
+        expect(field()).toHaveFocus()
+        expect(field().selectionStart).toBe(text.indexOf(after) + after.length)
+      })
+    },
+  )
 
-  Scenario('a pasted text over the text budget still offers its choices, and "Paste as text"', ({ Given, When, Then, And }) => {
-    Given('an open conversation, where a pasted text is attached above {int} characters', async (_ctx, n: number) => {
-      backend.state.pasteTextChars = n
-      await opensConversation()
-    })
-    When(
-      'I paste a text of {int} characters into the composer, over the text budget of {int} bytes',
-      (_ctx, n: number, limit: number) => {
-        backend.state.respond = (name) => ({
-          name,
-          attachment: { id: `id-${name}`, name, mediaType: 'text/plain; charset=utf-8', size: n, kind: 'text', overflow: { size: n, limit, lines: 1, keptLines: 0 } },
-        })
-        paste([], 'x'.repeat(n))
-      },
-    )
-    Then('the chip {string} reads {string}', reads)
-    And('the chip {string} offers {string}', offers)
-  })
+  Scenario(
+    'a pasted text over the text budget still offers its choices, and "Paste as text"',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation, where a pasted text is attached above {int} characters', async (_ctx, n: number) => {
+        backend.state.pasteTextChars = n
+        await opensConversation()
+      })
+      When(
+        'I paste a text of {int} characters into the composer, over the text budget of {int} bytes',
+        (_ctx, n: number, limit: number) => {
+          backend.state.respond = (name) => ({
+            name,
+            attachment: {
+              id: `id-${name}`,
+              name,
+              mediaType: 'text/plain; charset=utf-8',
+              size: n,
+              kind: 'text',
+              overflow: { size: n, limit, lines: 1, keptLines: 0 },
+            },
+          })
+          paste([], 'x'.repeat(n))
+        },
+      )
+      Then('the chip {string} reads {string}', reads)
+      And('the chip {string} offers {string}', offers)
+    },
+  )
 
-  Scenario('an image and a short text pasted together: the image is attached and the text typed in', ({ Given, When, Then, And }) => {
-    Given('an open conversation, at 14:05', async () => {
-      at(14, 5)
-      await opensConversation()
-    })
-    When('I paste a PNG screenshot and the text {string} into the composer', (_ctx, text: string) => {
-      paste([screenshot()], text)
-    })
-    Then('the composer shows {string}', async (_ctx, name: string) => {
-      await shows(name)
-    })
-    And('the message field reads {string}', (_ctx, text: string) => {
-      expect(field()).toHaveValue(text)
-    })
-  })
+  Scenario(
+    'an image and a short text pasted together: the image is attached and the text typed in',
+    ({ Given, When, Then, And }) => {
+      Given('an open conversation, at 14:05', async () => {
+        at(14, 5)
+        await opensConversation()
+      })
+      When('I paste a PNG screenshot and the text {string} into the composer', (_ctx, text: string) => {
+        paste([screenshot()], text)
+      })
+      Then('the composer shows {string}', async (_ctx, name: string) => {
+        await shows(name)
+      })
+      And('the message field reads {string}', (_ctx, text: string) => {
+        expect(field()).toHaveValue(text)
+      })
+    },
+  )
 
   Scenario('an image and a long text pasted together are both attached', ({ Given, When, Then, And }) => {
-    Given('an open conversation, at 14:05, where a pasted text is attached above {int} characters', async (_ctx, n: number) => {
-      at(14, 5)
-      backend.state.pasteTextChars = n
-      await opensConversation()
-    })
+    Given(
+      'an open conversation, at 14:05, where a pasted text is attached above {int} characters',
+      async (_ctx, n: number) => {
+        at(14, 5)
+        backend.state.pasteTextChars = n
+        await opensConversation()
+      },
+    )
     When('I paste a PNG screenshot and the text {string} into the composer', (_ctx, text: string) => {
       paste([screenshot()], text)
     })
@@ -562,35 +614,38 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
     })
   })
 
-  Scenario('a text typed in by Kleia goes through the editing command, so Undo takes it back', ({ Given, When, Then, And }) => {
-    // Mock calls are cleared between steps: the commands are recorded here.
-    const commands: unknown[][] = []
-    const command = (name: string, ui: boolean, value: string) => {
-      commands.push([name, ui, value])
-      // As the WebView does: the text is inserted at the selection, and the field told.
-      const el = document.activeElement
-      if (name !== 'insertText' || !(el instanceof HTMLTextAreaElement)) {
-        return false
+  Scenario(
+    'a text typed in by Kleia goes through the editing command, so Undo takes it back',
+    ({ Given, When, Then, And }) => {
+      // Mock calls are cleared between steps: the commands are recorded here.
+      const commands: unknown[][] = []
+      const command = (name: string, ui: boolean, value: string) => {
+        commands.push([name, ui, value])
+        // As the WebView does: the text is inserted at the selection, and the field told.
+        const el = document.activeElement
+        if (name !== 'insertText' || !(el instanceof HTMLTextAreaElement)) {
+          return false
+        }
+        el.setRangeText(value, el.selectionStart, el.selectionEnd, 'end')
+        fireEvent.input(el, { target: { value: el.value } })
+        return true
       }
-      el.setRangeText(value, el.selectionStart, el.selectionEnd, 'end')
-      fireEvent.input(el, { target: { value: el.value } })
-      return true
-    }
-    Given('an open conversation, at 14:05, in a WebView with the editing command', async () => {
-      at(14, 5)
-      Object.defineProperty(document, 'execCommand', { value: command, configurable: true })
-      await opensConversation()
-    })
-    When('I paste a PNG screenshot and the text {string} into the composer', (_ctx, text: string) => {
-      paste([screenshot()], text)
-    })
-    Then('{string} is typed in through the editing command', (_ctx, text: string) => {
-      expect(commands).toEqual([['insertText', false, text]])
-    })
-    And('the message field reads {string}', (_ctx, text: string) => {
-      expect(field()).toHaveValue(text)
-    })
-  })
+      Given('an open conversation, at 14:05, in a WebView with the editing command', async () => {
+        at(14, 5)
+        Object.defineProperty(document, 'execCommand', { value: command, configurable: true })
+        await opensConversation()
+      })
+      When('I paste a PNG screenshot and the text {string} into the composer', (_ctx, text: string) => {
+        paste([screenshot()], text)
+      })
+      Then('{string} is typed in through the editing command', (_ctx, text: string) => {
+        expect(commands).toEqual([['insertText', false, text]])
+      })
+      And('the message field reads {string}', (_ctx, text: string) => {
+        expect(field()).toHaveValue(text)
+      })
+    },
+  )
 
   Scenario('the setting is read again when the field gets the focus', ({ Given, When, Then, And }) => {
     Given('an open conversation, where a pasted text is attached above {int} characters', async (_ctx, n: number) => {

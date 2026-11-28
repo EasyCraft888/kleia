@@ -32,7 +32,9 @@ function Body({ message }: { message: Message }) {
         {cc.length > 0 && <Header label={t('email.cc')} value={cc.map(address).join(', ')} />}
         <Header
           label={t('email.date')}
-          value={new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(message.date))}
+          value={new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(
+            new Date(message.date),
+          )}
         />
         <Header label={t('email.account')} value={message.account} />
       </dl>

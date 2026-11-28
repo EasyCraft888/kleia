@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { DocumentModuleState, type DocumentsView } from '../api/documents'
-import { changed, currentChoices, KEEP, offersOf, preselected, takesModel, TOOLKIT, type SetupSections } from './setupChoices'
+import {
+  changed,
+  currentChoices,
+  KEEP,
+  offersOf,
+  preselected,
+  takesModel,
+  TOOLKIT,
+  type SetupSections,
+} from './setupChoices'
 
 const documents = (routes: Record<string, string[]>): DocumentsView => ({
   types: Object.entries(routes).map(([type, modules]) => ({ type, modules })),
@@ -13,7 +22,11 @@ const documents = (routes: Record<string, string[]>): DocumentsView => ({
 const sections = (routes: Record<string, string[]>): SetupSections =>
   ({
     transcription: { provider: 'openai', model: 'whisper-1', providers: null, toolkit: null },
-    knowledge: { embedder: { provider: '', model: '', dimensions: 0 }, providers: [{ id: 'openai', remote: true }], toolkit: null },
+    knowledge: {
+      embedder: { provider: '', model: '', dimensions: 0 },
+      providers: [{ id: 'openai', remote: true }],
+      toolkit: null,
+    },
     documents: documents(routes),
   }) as unknown as SetupSections
 

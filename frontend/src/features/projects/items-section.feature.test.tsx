@@ -79,9 +79,26 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
     Given('the project {string} holds', (_ctx, _name: string, rows: { kind: string; text: string }[]) => {
       const of = (kind: string) => rows.filter((r) => r.kind === kind)
       backend.state.items = {
-        notes: of('note').map((r, i) => ({ id: `n${String(i)}`, title: r.text, created: '2026-11-27T09:00:00Z', updated: '2026-11-27T09:00:00Z', project: 'p1' })),
-        tasks: of('task').map((r, i) => ({ id: `t${String(i)}`, title: r.text, done: false, priority: 'normal', project: 'p1' })),
-        memories: of('memory').map((r, i) => ({ id: String(i), text: r.text, createdAt: '2026-11-27T09:00:00Z', project: 'p1' })),
+        notes: of('note').map((r, i) => ({
+          id: `n${String(i)}`,
+          title: r.text,
+          created: '2026-11-27T09:00:00Z',
+          updated: '2026-11-27T09:00:00Z',
+          project: 'p1',
+        })),
+        tasks: of('task').map((r, i) => ({
+          id: `t${String(i)}`,
+          title: r.text,
+          done: false,
+          priority: 'normal',
+          project: 'p1',
+        })),
+        memories: of('memory').map((r, i) => ({
+          id: String(i),
+          text: r.text,
+          createdAt: '2026-11-27T09:00:00Z',
+          project: 'p1',
+        })),
       }
     })
     When('the user opens the page of the project {string}', open)
@@ -117,7 +134,11 @@ describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
       await screen.findByText('No note, task or memory is attached to this project yet.')
     })
     When('the memory {string} is attached to the project {string}', (_ctx, text: string) => {
-      backend.state.items = { notes: [], tasks: [], memories: [{ id: '1', text, createdAt: '2026-11-27T09:00:00Z', project: 'p1' }] }
+      backend.state.items = {
+        notes: [],
+        tasks: [],
+        memories: [{ id: '1', text, createdAt: '2026-11-27T09:00:00Z', project: 'p1' }],
+      }
       act(() => {
         backend.emit('memories:changed')
       })

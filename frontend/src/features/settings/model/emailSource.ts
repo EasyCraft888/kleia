@@ -27,7 +27,11 @@ export function monthsBefore(today: Date, months: number): string {
 function validDomain(d: string): boolean {
   return (
     d !== '' &&
-    d.split('.').every((label) => label !== '' && !label.startsWith('-') && !label.endsWith('-') && /^[\p{L}\p{Nd}-]+$/u.test(label))
+    d
+      .split('.')
+      .every(
+        (label) => label !== '' && !label.startsWith('-') && !label.endsWith('-') && /^[\p{L}\p{Nd}-]+$/u.test(label),
+      )
   )
 }
 

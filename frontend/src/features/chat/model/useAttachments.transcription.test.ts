@@ -111,7 +111,10 @@ describe('the same bytes attached as two chips', () => {
   it('treats a busy request as still running', async () => {
     transcription.transcribe.mockRejectedValueOnce({ code: 'agent.busy' })
     transcription.transcribe.mockRejectedValueOnce({ code: 'transcription.unavailable' })
-    api.pickFiles.mockResolvedValueOnce([memo('memo.mp3'), { ...memo('other.mp3'), attachment: { ...memo('other.mp3').attachment, id: 'o' } }])
+    api.pickFiles.mockResolvedValueOnce([
+      memo('memo.mp3'),
+      { ...memo('other.mp3'), attachment: { ...memo('other.mp3').attachment, id: 'o' } },
+    ])
     const { result } = renderHook(() => useAttachments('c1', 'c1'))
     act(() => {
       result.current.pick()

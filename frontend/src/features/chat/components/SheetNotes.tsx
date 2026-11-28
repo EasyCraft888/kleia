@@ -18,7 +18,11 @@ export function SheetNotes({ sheets }: { sheets: readonly SheetCut[] | undefined
       {sheets.map((s) => (
         <span key={s.sheet} className="flex items-center gap-1">
           <TableProperties aria-hidden className="size-3 flex-none" />
-          {t('chat.attachments.sheetTruncated', { sheet: s.sheet, shown: number.format(s.shown), total: number.format(s.total) })}
+          {t('chat.attachments.sheetTruncated', {
+            sheet: s.sheet,
+            shown: number.format(s.shown),
+            total: number.format(s.total),
+          })}
         </span>
       ))}
     </span>

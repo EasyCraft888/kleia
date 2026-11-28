@@ -22,7 +22,11 @@ export async function setProjectToolLevel(id: string, tool: string, level: strin
 }
 
 /** Gives one tool constraints in the project (ADR 0079); null removes them. */
-export async function setProjectToolConstraints(id: string, tool: string, constraints: ConstraintsView | null): Promise<void> {
+export async function setProjectToolConstraints(
+  id: string,
+  tool: string,
+  constraints: ConstraintsView | null,
+): Promise<void> {
   await ProjectService.SetToolConstraints(id, tool, constraints)
 }
 

@@ -48,18 +48,15 @@ const selectorShows = async (model: string, tag: string) => {
 
 describeFeature(feature, ({ Background, Scenario, ScenarioOutline }) => {
   Background(({ Given }) => {
-    Given(
-      'the remote model {string} and the local model {string}',
-      (_ctx, remote: string, local: string) => {
-        const entry = (id: string, isLocal: boolean): Entry => {
-          const [provider = '', model = ''] = id.split('/')
-          return { provider, model, local: isLocal }
-        }
-        backend.state.models = [entry(remote, false), entry(local, true)]
-        backend.state.switched.length = 0
-        backend.state.usage = { tokens: 0, cost: 0, currency: 'EUR', unpriced: 0 }
-      },
-    )
+    Given('the remote model {string} and the local model {string}', (_ctx, remote: string, local: string) => {
+      const entry = (id: string, isLocal: boolean): Entry => {
+        const [provider = '', model = ''] = id.split('/')
+        return { provider, model, local: isLocal }
+      }
+      backend.state.models = [entry(remote, false), entry(local, true)]
+      backend.state.switched.length = 0
+      backend.state.usage = { tokens: 0, cost: 0, currency: 'EUR', unpriced: 0 }
+    })
   })
 
   Scenario('change the model of a conversation', ({ Given, When, Then, And }) => {

@@ -59,13 +59,18 @@ function EventRow({ event, day, zone }: { event: CalendarEventItem; day: string;
   const { t, i18n } = useTranslation()
   const at = (instant: string, dated: boolean) => {
     const time = formatTime(instant, zone, i18n.language)
-    return dated ? t('calendar.agenda.dateTime', { date: formatShortDay(instant.slice(0, 10), i18n.language), time }) : time
+    return dated
+      ? t('calendar.agenda.dateTime', { date: formatShortDay(instant.slice(0, 10), i18n.language), time })
+      : time
   }
   const dated = datedEnds(event, day)
   const when = event.allDay
     ? t('calendar.agenda.allDay')
     : t('calendar.agenda.time', { start: at(event.start, dated.start), end: at(event.end, dated.end) })
-  const source = event.calendar === '' ? event.account : t('calendar.agenda.source', { calendar: event.calendar, account: event.account })
+  const source =
+    event.calendar === ''
+      ? event.account
+      : t('calendar.agenda.source', { calendar: event.calendar, account: event.account })
   return (
     <li className="flex gap-3 px-4 py-2">
       <span className="w-28 flex-none text-[12px] text-muted-foreground tabular-nums">{when}</span>

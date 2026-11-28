@@ -34,9 +34,12 @@ const CONFIRM_MS = 1600
 export function useCopy(): { copied: boolean; copy: (text: string) => void } {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => {
-    clearTimeout(timer.current)
-  }, [])
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current)
+    },
+    [],
+  )
   const copy = (text: string) => {
     void copyText(text).then((ok) => {
       if (!ok) {

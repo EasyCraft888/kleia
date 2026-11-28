@@ -225,7 +225,9 @@ export function VectorStore({
             <DialogTitle>{t('settings.knowledge.store.confirmTitle')}</DialogTitle>
             <DialogDescription>{t('settings.knowledge.store.confirmDescription')}</DialogDescription>
           </DialogHeader>
-          {leaves && <p className="text-brand-800">{t('settings.knowledge.store.leaves', { host: hostOf(store.url) })}</p>}
+          {leaves && (
+            <p className="text-brand-800">{t('settings.knowledge.store.leaves', { host: hostOf(store.url) })}</p>
+          )}
           {hasEmailSources(view) && (
             <p className={leaves ? 'text-brand-800' : undefined}>
               {leaves

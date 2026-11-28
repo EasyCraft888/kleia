@@ -97,7 +97,9 @@ export function ConversationProject({ conversationId, projectId, projects }: Con
       {moved !== undefined && (
         <div role="status" className="flex flex-col gap-1 text-[12px] text-muted-foreground">
           <p>
-            {moved.to === '' ? t('projects.move.movedOut') : t('projects.move.moved', { name: destination?.name ?? '' })}
+            {moved.to === ''
+              ? t('projects.move.movedOut')
+              : t('projects.move.moved', { name: destination?.name ?? '' })}
           </p>
           {moved.report.droppedRules.length > 0 && (
             <p>{t('projects.move.droppedRules', { list: moved.report.droppedRules.join(', ') })}</p>
