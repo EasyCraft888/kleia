@@ -134,7 +134,9 @@ func decodeArgs(in, out string, limit time.Duration, codec string) []string {
 	args := []string{
 		"-nostdin", "-hide_banner", "-loglevel", "error", "-y",
 		"-protocol_whitelist", "file", "-i", "file:" + in,
-		"-vn", "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", enc,
+		// 16-bit samples for both codecs: left free, ffmpeg gives FLAC the
+		// decoder's float as 24 bits, about twice the size for no gain.
+		"-vn", "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-sample_fmt", "s16", "-c:a", enc,
 	}
 	if limit > 0 {
 		args = append(args, "-t", strconv.FormatFloat((limit+time.Second).Seconds(), 'f', -1, 64))

@@ -130,7 +130,7 @@ func TestDecodeArgsAreFixedWithTheOutputLast(t *testing.T) {
 	// FLAC for the toolkit: the same sound, another codec and container.
 	wav := strings.Join(decodeArgs("/tmp/in", "/tmp/out", 0, codecWAV), " ")
 	flac := strings.Join(decodeArgs("/tmp/in", "/tmp/out", 0, codecFLAC), " ")
-	for _, want := range []string{"-vn -map 0:a:0 -ac 1 -ar 16000"} {
+	for _, want := range []string{"-vn -map 0:a:0 -ac 1 -ar 16000 -sample_fmt s16"} {
 		if !strings.Contains(wav, want) || !strings.Contains(flac, want) {
 			t.Errorf("both keep %q: %s / %s", want, wav, flac)
 		}

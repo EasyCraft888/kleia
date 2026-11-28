@@ -186,6 +186,8 @@ func (j *jobs) execute(ctx context.Context, q *queue, job Job) (jobResult, error
 // too large to send.
 func (j *jobs) outcome(jobCtx context.Context, q *queue, res jobResult, err error) (JobState, *JobError, jobResult) {
 	switch {
+	// A transcript is not checked against ResultBytes: its size is bounded
+	// by the job's max duration (well under a MiB for the default timeout).
 	case err == nil && res.transcript != nil:
 		return JobSucceeded, nil, res
 	case res.text != nil && (err == nil || errors.Is(err, ports.ErrDocumentNoText)):
