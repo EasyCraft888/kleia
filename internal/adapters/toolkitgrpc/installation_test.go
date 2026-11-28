@@ -8,12 +8,19 @@ import (
 	"testing"
 
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
+	"github.com/easycraft/kleia/internal/gateway"
 )
+
+// canonical tells whether id is what the gateway accepts.
+func canonical(id string) bool {
+	_, err := gateway.ParseInstallation(id)
+	return err == nil
+}
 
 func TestInstallationIDIsWrittenOnceAndKept(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "data", "installation-id")
 	id, err := toolkitgrpc.InstallationID(path)
-	if err != nil || !toolkitgrpc.CanonicalUUID(id) {
+	if err != nil || !canonical(id) {
 		t.Fatalf("first: %q, %v", id, err)
 	}
 	info, err := os.Stat(path)
@@ -51,7 +58,7 @@ func TestInstallationIDReplacesAnInvalidFile(t *testing.T) {
 			t.Fatal(err)
 		}
 		id, err := toolkitgrpc.InstallationID(path)
-		if err != nil || !toolkitgrpc.CanonicalUUID(id) {
+		if err != nil || !canonical(id) {
 			t.Errorf("%q: %q, %v", bad, id, err)
 		}
 		raw, _ := os.ReadFile(path)

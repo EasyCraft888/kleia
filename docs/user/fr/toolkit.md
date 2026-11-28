@@ -89,8 +89,11 @@ lui, Kleia indique « Cette boîte à outils Kleia n'héberge pas d'index
 sémantique ».
 
 La boîte à outils garde **un index par ordinateur** : chaque installation
-de Kleia a son propre identifiant, et l'index d'un ordinateur n'est jamais
-cherché depuis un autre. Un ordinateur réinstallé, ou dont le dossier de
+de Kleia a son propre identifiant, et Kleia ne cherche que dans l'index de
+cet ordinateur. L'identifiant sépare les ordinateurs, ce n'est pas un
+secret : quiconque détient la clé de la boîte à outils pourrait nommer
+l'identifiant d'un autre ordinateur, ne la confiez donc qu'à des personnes
+avec qui vous partageriez le contenu indexé. Un ordinateur réinstallé, ou dont le dossier de
 données de Kleia a été supprimé, démarre un nouvel index : l'ancien reste
 sur le serveur, dans sa collection `kleia-<identifiant>`, jusqu'à ce que
 vous l'y supprimiez.

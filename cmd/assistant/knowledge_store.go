@@ -36,6 +36,7 @@ type storeInputs struct {
 
 // toolkitStoreInputs is the Kleia toolkit's index of s (E45-5): the
 // toolkit's address, and whether the consent its use needs is missing.
+// Its key and trust are not: the index reads them at each call.
 func toolkitStoreInputs(s ports.Settings) storeInputs {
 	return storeInputs{
 		kind: ports.KleiaToolkit, url: s.Toolkit.BaseURL(),
@@ -45,12 +46,13 @@ func toolkitStoreInputs(s ports.Settings) storeInputs {
 
 // indexOf opens the index of the store of s: the Kleia toolkit's through
 // its gateway, refused while the consent its use needs is missing
-// (knowledge.store_consent_required); any other through indexFor.
+// (knowledge.store_consent_required), reading the toolkit's current
+// settings at each call; any other through indexFor.
 func (k *knowledgeEngine) indexOf(s ports.Settings) ports.KnowledgeIndex {
 	if s.Knowledge.Store.Provider != ports.KleiaToolkit {
 		return k.indexFor(s.Knowledge.Store)
 	}
-	return k.toolkit.StoreIndex(s)
+	return k.toolkit.StoreIndex(s, func() ports.ToolkitSettings { return k.settings().Toolkit })
 }
 
 // storeInputsOf is the store of s; the local index has no other input.

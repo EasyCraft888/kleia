@@ -5,6 +5,10 @@ import (
 	"github.com/easycraft/kleia/pkg/toolkitpb"
 )
 
+// MaxMessageSize bounds a message the gateway sends: its server's send
+// limit and the desktop client's receive limit (ADR 0084 § Transport).
+const MaxMessageSize = 64 << 20
+
 // capabilities maps the port's capabilities to the proto's.
 var capabilities = map[ports.Capability]toolkitpb.Capability{
 	ports.CapabilityEmbedding:        toolkitpb.Capability_CAPABILITY_EMBEDDING,

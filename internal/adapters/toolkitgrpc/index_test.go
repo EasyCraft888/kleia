@@ -3,12 +3,16 @@ package toolkitgrpc_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"google.golang.org/grpc/test/bufconn"
+
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc/server"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/gateway"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
@@ -24,6 +28,7 @@ type memIndex struct {
 	src        ports.KnowledgeSource
 	chunks     []ports.KnowledgeChunk
 	upserts    int
+	sources    []ports.KnowledgeSource // what Sources answers
 }
 
 func (m *memIndex) SetModel(context.Context, ports.EmbeddingModel) (bool, error) { return false, nil }
@@ -44,7 +49,7 @@ func (m *memIndex) Search(context.Context, ports.KnowledgeQuery) ([]ports.Knowle
 }
 func (m *memIndex) Forget(context.Context, ports.KnowledgeRef) error { return nil }
 func (m *memIndex) Sources(context.Context) ([]ports.KnowledgeSource, error) {
-	return nil, nil
+	return m.sources, nil
 }
 func (m *memIndex) Check(context.Context) error { return nil }
 
@@ -115,7 +120,7 @@ func TestTheToolkitIndexNeedsTheConsentWhenItLeavesTheMachine(t *testing.T) {
 	var s ports.Settings
 	s.Toolkit = ports.ToolkitSettings{URL: "https://toolkit.example.com"}
 	s.Knowledge.Store.Provider = ports.KleiaToolkit
-	idx := c.StoreIndex(s)
+	idx := c.StoreIndex(s, func() ports.ToolkitSettings { return s.Toolkit })
 	ctx := context.Background()
 	_, err := idx.SetModel(ctx, ports.EmbeddingModel{ID: "m", Dimensions: 4})
 	storeCode(t, "set model", err, errcode.KnowledgeStoreConsentRequired)
@@ -134,8 +139,65 @@ func TestTheToolkitIndexNeedsTheConsentWhenItLeavesTheMachine(t *testing.T) {
 	// The consent given, the call goes on to the gateway, which is not at
 	// that address here.
 	s.Knowledge.Store.ConsentedAt = time.Unix(1, 0)
-	_, err = c.StoreIndex(s).Sources(ctx)
+	_, err = c.StoreIndex(s, func() ports.ToolkitSettings { return s.Toolkit }).Sources(ctx)
 	storeCode(t, "consented", err, errcode.KnowledgeStoreUnreachable)
+}
+
+// The gateway sends up to 64 MiB (ADR 0084 § Transport): a list of
+// sources over gRPC's default 4 MiB is received whole.
+func TestSourcesOverFourMiBAreReceived(t *testing.T) {
+	c, ts, x := withIndex(t, installation)
+	ref := strings.Repeat("r", 1<<10)
+	for i := range 6 << 10 { // 6 MiB of references
+		x.sources = append(x.sources, ports.KnowledgeSource{
+			KnowledgeRef: ports.KnowledgeRef{Kind: "file", Ref: fmt.Sprintf("/%d/%s", i, ref)}, Fingerprint: "f",
+		})
+	}
+	got, err := c.Index(ts).Sources(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(x.sources) {
+		t.Errorf("%d sources, want %d", len(got), len(x.sources))
+	}
+}
+
+// A store index reads the toolkit's settings at each call: a key saved
+// after it was opened goes with its next call, with no new index.
+func TestTheStoreIndexReadsTheToolkitsCurrentKey(t *testing.T) {
+	x := &memIndex{}
+	g := &gateways{lis: map[string]*bufconn.Listener{}}
+	lis := bufconn.Listen(1 << 20)
+	srv := server.New(gateway.New(gateway.Deps{Upstreams: gateway.Upstreams{Index: func(string) (gateway.Index, error) {
+		return x, nil
+	}}, Version: "v-test"}), gateway.SingleKey(gatewayKey))
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+	g.lis["127.0.0.1:8765"] = lis
+	v := &vault{}
+	v.set(gatewayKey)
+	c := toolkitgrpc.New(toolkitgrpc.Options{Dialer: g.Dial, Secrets: v, Installation: installation})
+	t.Cleanup(func() { _ = c.Close() })
+	var (
+		mu sync.Mutex
+		s  ports.Settings
+	)
+	s.Knowledge.Store.Provider = ports.KleiaToolkit
+	idx := c.StoreIndex(s, func() ports.ToolkitSettings {
+		mu.Lock()
+		defer mu.Unlock()
+		return s.Toolkit
+	})
+	ctx := context.Background()
+	if _, err := idx.Sources(ctx); err == nil {
+		t.Fatal("the gateway answered a call with no key")
+	}
+	mu.Lock()
+	s.Toolkit = saved
+	mu.Unlock()
+	if _, err := idx.Sources(ctx); err != nil {
+		t.Errorf("with the key saved since: %v", err)
+	}
 }
 
 func TestTheIndexCallsReachThisInstallationsIndex(t *testing.T) {

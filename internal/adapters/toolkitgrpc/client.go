@@ -174,6 +174,7 @@ func (c *Client) dial(baseURL string) (*grpc.ClientConn, error) {
 		return nil, err
 	}
 	opts := []grpc.DialOption{grpc.WithTransportCredentials(creds)}
+	opts = append(opts, grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(wire.MaxMessageSize))) // the gateway sends up to 64 MiB
 	if c.opts.Dialer != nil {
 		opts = append(opts, grpc.WithContextDialer(c.opts.Dialer))
 	}

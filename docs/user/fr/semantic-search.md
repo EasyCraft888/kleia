@@ -446,8 +446,9 @@ Vous pouvez aussi choisir **Boîte à outils Kleia** : l'index vit avec la
 héberge un. Il n'y a ni adresse, ni clé, ni collection à donner : la
 section montre l'adresse de la boîte à outils (« Utilise la boîte à outils
 Kleia à … »), qui se change dans **Réglages › Boîte à outils Kleia**. La
-boîte à outils garde un index par ordinateur : ce que cet ordinateur indexe
-n'est jamais trouvé depuis un autre. **Tester la connexion** demande à la
+boîte à outils garde un index par ordinateur : Kleia ne cherche que dans
+l'index de cet ordinateur (son identifiant n'est pas un secret, voir
+[la boîte à outils Kleia](toolkit.md#index-semantique)). **Tester la connexion** demande à la
 boîte à outils de vérifier son index, en lecture seule ; une boîte à outils
 qui n'en héberge pas le dit (« Cette boîte à outils Kleia n'héberge pas
 d'index sémantique. »). Une boîte à outils sur un autre ordinateur, non

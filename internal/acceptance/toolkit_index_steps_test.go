@@ -31,8 +31,9 @@ import (
 // Toolkit index steps (E45-5, ADR 0084 § Index): the store "kleia_toolkit"
 // of the semantic search settings service of the E16-8 steps, and the
 // indexer and knowledge.search tool on the index the composition root
-// opens for it (toolkitgrpc.Client.StoreIndex of the saved settings), with
-// the embedder of the E38-14 steps. The client keeps this computer's
+// keeps for it (toolkitgrpc.Client.StoreIndex, reopened when the toolkit's
+// address or the consent changes, reading the toolkit's settings at each
+// call), with the embedder of the E38-14 steps. The client keeps this computer's
 // installation id in the scenario's data folder
 // (toolkitgrpc.InstallationID). The toolkit is the fake gateway of those
 // steps, its Qdrant upstream the fake Qdrant gRPC server of E44-1.
@@ -51,6 +52,12 @@ type toolkitIndexWorld struct {
 
 	other   *toolkitgrpc.Client // another computer
 	otherID string
+
+	// index is this computer's index as the composition root keeps it:
+	// opened for the toolkit's address and consent (opened), reading the
+	// toolkit's current settings at each call.
+	index  *toolkitgrpc.Index
+	opened toolkitStore
 
 	ix        *knowledge.Indexer
 	found     knowledge.Results
@@ -104,11 +111,38 @@ func (f *qdrantFake) collectionNames() []string {
 	return names
 }
 
+// toolkitStore is what the composition root reopens the toolkit's index
+// for: the toolkit's address and whether the consent is missing (and the
+// client, new when Kleia starts again). A key saved, cleared or rebound
+// does not reopen it.
+type toolkitStore struct {
+	client         *toolkitgrpc.Client
+	url            string
+	consentMissing bool
+}
+
+// indexOf is the toolkit's index of client, as the settings now choose it.
+// This computer's index is kept until the toolkit's address or the
+// consent changes, as the composition root keeps it (knowledgeEngine.
+// remember); the other computer's is opened afresh.
+func (w *toolkitIndexWorld) indexOf(client *toolkitgrpc.Client) *toolkitgrpc.Index {
+	s := ksv.store.Current()
+	current := func() ports.ToolkitSettings { return ksv.store.Current().Toolkit }
+	if client != w.client {
+		return client.StoreIndex(s, current)
+	}
+	in := toolkitStore{client: client, url: s.Toolkit.BaseURL(), consentMissing: s.Knowledge.Store.ToolkitConsentMissing(s.Toolkit)}
+	if w.index == nil || in != w.opened {
+		w.index, w.opened = client.StoreIndex(s, current), in
+	}
+	return w.index
+}
+
 // pass runs a pass of the scenario's sources into the toolkit's index of
 // client, as the settings now choose it.
 func (w *toolkitIndexWorld) pass(ctx context.Context, client *toolkitgrpc.Client) *knowledge.Indexer {
 	ix := knowledge.New(knowledge.Deps{
-		Index:     client.StoreIndex(ksv.store.Current()),
+		Index:     w.indexOf(client),
 		Embedder:  tkw.embedderOf,
 		Sources:   func() []scope.FileSource { return scope.FileSources(ksv.store.Current().Knowledge) },
 		Protected: appdirs.In(filepath.Join(ksv.dir, "Kleia")).Protected(),
@@ -121,7 +155,7 @@ func (w *toolkitIndexWorld) pass(ctx context.Context, client *toolkitgrpc.Client
 // search runs knowledge.search for query on the toolkit's index of client.
 func (w *toolkitIndexWorld) search(ctx context.Context, client *toolkitgrpc.Client, query string) (knowledge.Results, error) {
 	search := knowledge.NewSearch(knowledge.SearchDeps{
-		Index: client.StoreIndex(ksv.store.Current()), Embedder: tkw.embedderOf,
+		Index: w.indexOf(client), Embedder: tkw.embedderOf,
 		Scope: func(context.Context) (ports.KnowledgeScope, error) {
 			return scope.Active(ksv.store.Current().Knowledge), nil
 		},
@@ -367,7 +401,7 @@ func initToolkitIndex(sc *godog.ScenarioContext) {
 				return fmt.Errorf("the pass failed with %s", p.Error)
 			}
 		}
-		x := w.client.StoreIndex(ksv.store.Current())
+		x := w.indexOf(w.client)
 		m, err := x.Model(ctx)
 		if err != nil {
 			return fmt.Errorf("the model: %s", described(err))

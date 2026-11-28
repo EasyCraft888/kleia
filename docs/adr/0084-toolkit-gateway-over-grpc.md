@@ -286,7 +286,9 @@ most) configure it, and an invalid one stops the gateway.
   machine, choosing it records the consent, and a new toolkit address
   withdraws it with the other capabilities' (`ports.ToolkitUsers` lists
   `vector_store`); without it, every call is
-  `knowledge.store_consent_required` and nothing is sent.
+  `knowledge.store_consent_required` and nothing is sent. The settings
+  reuse the store's own consent dialog for it: no consent component is
+  shared across the toolkit's capabilities.
 - **Orphans.** A collection whose computer is gone (data folder wiped,
   reinstalled) stays on the server until its operator deletes it.
 

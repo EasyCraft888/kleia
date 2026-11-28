@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+
+	"github.com/easycraft/kleia/internal/gateway"
 )
 
 // InstallationID is this installation's id, kept in path
@@ -19,8 +21,8 @@ import (
 func InstallationID(path string) (string, error) {
 	raw, err := os.ReadFile(path) //nolint:gosec // the path is the data folder's, set by the composition root
 	if err == nil {
-		if id := strings.TrimSpace(string(raw)); canonicalUUID(id) {
-			return id, nil
+		if id, err := gateway.ParseInstallation(strings.TrimSpace(string(raw))); err == nil {
+			return string(id), nil
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("installation id: %w", err)
@@ -30,12 +32,6 @@ func InstallationID(path string) (string, error) {
 		return "", fmt.Errorf("installation id: %w", err)
 	}
 	return id, nil
-}
-
-// canonicalUUID tells whether s is a UUID in its canonical lowercase form.
-func canonicalUUID(s string) bool {
-	u, err := uuid.Parse(s)
-	return err == nil && u.String() == s
 }
 
 // writeInstallation writes id to path, mode 0600, through a temporary file

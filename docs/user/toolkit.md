@@ -83,8 +83,10 @@ start with `KLEIA_TOOLKIT_QDRANT_COLLECTION` (`kleia` by default). Without
 it, Kleia says "This Kleia toolkit does not host a semantic index".
 
 The toolkit keeps **one index per computer**: each installation of Kleia
-has its own id, and the index of one computer is never searched from
-another. A computer reinstalled, or whose Kleia data folder was deleted,
+has its own id, and Kleia searches only this computer's index. The id
+separates computers, it is not a credential: anyone holding the toolkit's
+key could name another computer's id, so give that key only to people you
+would share the indexed content with. A computer reinstalled, or whose Kleia data folder was deleted,
 starts a new index: the old one stays on the server, in its collection
 `kleia-<id>`, until you delete it there.
 

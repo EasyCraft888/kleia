@@ -30,7 +30,7 @@ const maxUpsertBatch = 3 << 20
 // (ports.ErrKnowledgeStoreUnreachable…), so that it is the store's, never
 // the embedder's.
 func (c *Client) Index(t ports.ToolkitSettings) *Index {
-	return &Index{c: c, t: t}
+	return &Index{c: c, t: func() ports.ToolkitSettings { return t }}
 }
 
 // CheckIndex is the store's connection test: the gateway's read-only Check
@@ -43,8 +43,11 @@ func (c *Client) CheckIndex(ctx context.Context, t ports.ToolkitSettings) error 
 // store kind kleia_toolkit, E45-5): while the indexed content would leave
 // the computer for the toolkit with no consent recorded, every call is
 // refused with knowledge.store_consent_required and sends nothing.
-func (c *Client) StoreIndex(s ports.Settings) *Index {
-	x := c.Index(s.Toolkit)
+// Otherwise each call reads the toolkit's settings from current, so that a
+// key saved, cleared or bound to another host after it was opened applies
+// to its next call.
+func (c *Client) StoreIndex(s ports.Settings, current func() ports.ToolkitSettings) *Index {
+	x := &Index{c: c, t: current}
 	if s.Knowledge.Store.ToolkitConsentMissing(s.Toolkit) {
 		x.refused = fmt.Errorf("toolkit: index: %w", errcode.New(errcode.KnowledgeStoreConsentRequired, "id", ports.KleiaToolkit))
 	}
@@ -54,7 +57,9 @@ func (c *Client) StoreIndex(s ports.Settings) *Index {
 // Index is the toolkit's semantic index (ports.KnowledgeIndex).
 type Index struct {
 	c *Client
-	t ports.ToolkitSettings
+	// t is the toolkit's settings, read at each call: its address, trust
+	// and key.
+	t func() ports.ToolkitSettings
 	// refused, when set, is every call's failure: nothing is sent.
 	refused error
 }
@@ -75,7 +80,7 @@ func (x *Index) call(ctx context.Context) (toolkitpb.IndexClient, context.Contex
 		return nil, ctx, nil, fmt.Errorf("toolkit: index: no installation id: %w",
 			errcode.Wrap(errcode.KnowledgeStoreUnreachable, ports.ErrKnowledgeStoreUnreachable))
 	}
-	ctx, conn, release, err := x.c.keyed(ctx, x.t)
+	ctx, conn, release, err := x.c.keyed(ctx, x.t())
 	if err != nil {
 		if _, coded := errcode.As(err); coded {
 			return nil, ctx, nil, fmt.Errorf("toolkit: index: %w: %w", ports.ErrKnowledgeStoreKey, err)

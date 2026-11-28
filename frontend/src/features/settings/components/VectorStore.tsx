@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ErrorMessage } from '@/shared/errors'
+import { ErrorMessage, toAppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import {
@@ -124,11 +124,20 @@ export function VectorStore({
   const leaves = qdrant ? leavesMachine(store.url, store.trusted) : toolkit && view.toolkit?.remote === true
   const host = hostOf(qdrant ? store.url : toolkitAddress)
   // The toolkit's Qdrant refusing the gateway's own key is the server's to
-  // fix: no key to type here.
+  // fix: no key to type here, whether a pass or a test met it.
+  const unauthorized = 'knowledge.store_unauthorized'
   const storeError =
-    state.kind === TOOLKIT && state.error === 'knowledge.store_unauthorized'
+    state.kind === TOOLKIT && state.error === unauthorized
       ? t('settings.knowledge.store.toolkitUnauthorized')
       : undefined
+  const testError =
+    tested !== undefined && 'failure' in tested ? (
+      toolkit && toAppError(tested.failure).code === unauthorized ? (
+        t('settings.knowledge.store.toolkitUnauthorized')
+      ) : (
+        <ErrorMessage error={tested.failure} />
+      )
+    ) : undefined
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 font-semibold">{t('settings.knowledge.store.title')}</legend>
@@ -227,11 +236,7 @@ export function VectorStore({
           aria-live="polite"
           className={cn('ml-6', tested !== undefined && 'failure' in tested ? 'text-primary' : 'text-muted-foreground')}
         >
-          {tested === undefined ? null : 'failure' in tested ? (
-            <ErrorMessage error={tested.failure} />
-          ) : (
-            t('settings.knowledge.store.tested')
-          )}
+          {tested === undefined ? null : (testError ?? t('settings.knowledge.store.tested'))}
         </p>
       )}
       {state.kind !== '' && state.error !== '' && (

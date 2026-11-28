@@ -26,7 +26,7 @@ import (
 )
 
 // MaxSendMsgSize bounds an answer of the gateway.
-const MaxSendMsgSize = 64 << 20
+const MaxSendMsgSize = wire.MaxMessageSize
 
 // maxDimensions bounds the size of a vector the gateway reports.
 const maxDimensions = 1 << 20

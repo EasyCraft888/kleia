@@ -174,3 +174,27 @@ it('says nothing of emails in the switch confirmation without email sources', as
   const dialog = screen.getByRole('dialog', { name: 'Index everything again?' })
   expect(within(dialog).queryByText(/emails/)).toBeNull()
 })
+
+it("asks for no store key when a test of the toolkit's index meets its Qdrant refusing the gateway", async () => {
+  api.store = {
+    kind: 'kleia_toolkit',
+    url: 'http://127.0.0.1:8765',
+    collection: '',
+    trusted: false,
+    consentedAt: '0001-01-01T00:00:00Z',
+    error: '',
+  }
+  api.testStore.mockImplementationOnce(() =>
+    Promise.reject(
+      new Error('knowledge.store_unauthorized', { cause: { code: 'knowledge.store_unauthorized', params: {} } }),
+    ),
+  )
+  render(<KnowledgeSection />)
+  const group = await screen.findByRole('group', { name: 'Vector store' })
+  await userEvent.click(within(group).getByRole('button', { name: 'Test the connection' }))
+  expect(
+    await within(group).findByText(
+      "The toolkit's Qdrant refused the toolkit's own key: its operator must check KLEIA_TOOLKIT_QDRANT_API_KEY on the server.",
+    ),
+  ).toBeVisible()
+})

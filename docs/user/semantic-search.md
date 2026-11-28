@@ -401,8 +401,9 @@ You can also choose **Kleia toolkit**: the index lives with the
 [Kleia toolkit](toolkit.md#the-semantic-index), when its gateway hosts one.
 There is no address, key or collection to give: the section shows the
 toolkit's address ("Uses the Kleia toolkit at …"), changed in **Settings ›
-Kleia toolkit**. The toolkit keeps one index per computer: what this
-computer indexes is never found from another. **Test the connection** asks
+Kleia toolkit**. The toolkit keeps one index per computer: Kleia searches
+only this computer's index (its id is not a credential, see
+[the Kleia toolkit](toolkit.md#the-semantic-index)). **Test the connection** asks
 the toolkit to check its index, reading only; a toolkit that hosts none
 says so ("This Kleia toolkit does not host a semantic index."). A toolkit
 on another computer, not marked trusted, receives the content of every
