@@ -253,9 +253,13 @@ git pull
 docker compose up -d --build
 ```
 
-Sur un serveur, cliquez à nouveau sur **Deploy** sur le service de la
-boîte à outils dans Dokploy : il récupère le dépôt et télécharge à nouveau
-l'image de la passerelle. Avec une étiquette `:sha-…`, remplacez d'abord
+Sur un serveur, attendez que la nouvelle image de la passerelle soit
+publiée, quelques minutes après l'arrivée du changement sur `main` (le
+workflow **Gateway image** du dépôt), puis cliquez à nouveau sur **Deploy**
+sur le service de la boîte à outils dans Dokploy : il récupère le dépôt et
+télécharge à nouveau l'image de la passerelle. Laissez désactivé le
+déploiement automatique de Dokploy à chaque push : il déploierait avant que
+l'image existe et garderait l'ancienne passerelle. Avec une étiquette `:sha-…`, remplacez d'abord
 `KLEIA_TOOLKIT_GATEWAY_IMAGE` par la plus récente.
 
 Les modèles restent téléchargés. Ouvrez ensuite **Réglages › Boîte à outils

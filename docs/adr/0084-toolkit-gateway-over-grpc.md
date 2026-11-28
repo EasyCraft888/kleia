@@ -511,7 +511,10 @@ published. On this computer the stack builds the gateway from Git.
 `main` (its `ci-ok` job gates the run) and pushes the image of the commit
 CI validated, for `linux/amd64` and `linux/arm64`, to the Docker Hub
 repository named by the Actions variable `DOCKERHUB_REPOSITORY`, tagged
-`latest` and `sha-<12 characters>`. The Dockerfile cross-compiles on the
+`sha-<12 characters>`, and `latest` when the commit is still the tip of
+`main` (a re-run of an older CI run never moves `latest` back). The image
+lands a few minutes after the merge: a server deploys once the workflow is
+done, never on a push. The Dockerfile cross-compiles on the
 build platform. A server never builds: `compose.dokploy.yaml` resets the
 gateway's `build`, takes its image from `KLEIA_TOOLKIT_GATEWAY_IMAGE` (no
 default) and pulls it on every deployment (`pull_policy: always`).
@@ -531,8 +534,8 @@ default) and pulls it on every deployment (`pull_policy: always`).
 **Secrets are never defaulted.** Every secret is `${VAR:?}`: a missing one
 stops `docker compose` and names it. On loopback, `task toolkit:up`
 generates `KLEIA_TOOLKIT_REDIS_PASSWORD` into `.env` once and the gateway
-takes no key; on a server, the operator sets the domain, the key and the
-Redis password in Dokploy's Environment tab.
+takes no key; on a server, the operator sets the domain, the key, the
+Redis password and the gateway image in Dokploy's Environment tab.
 
 **Qdrant is optional on loopback, always on a server.** The `qdrant`
 profile stays on loopback, and `task toolkit:up` exports

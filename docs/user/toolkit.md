@@ -236,8 +236,12 @@ git pull
 docker compose up -d --build
 ```
 
-On a server, click **Deploy** again on the toolkit's service in Dokploy:
-it fetches the repository and pulls the gateway's image again.
+On a server, wait until the new gateway image is published, a few minutes
+after the change reaches `main` (the repository's **Gateway image**
+workflow), then click **Deploy** again on the toolkit's service in Dokploy:
+it fetches the repository and pulls the gateway's image again. Leave
+Dokploy's automatic deployment on push off: it would deploy before the
+image exists and keep the older gateway.
 With a `:sha-…` tag, change `KLEIA_TOOLKIT_GATEWAY_IMAGE` to the newer tag
 first.
 

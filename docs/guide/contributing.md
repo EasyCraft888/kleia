@@ -75,8 +75,9 @@ toolkit gateway (`cmd/toolkit-gateway`,
 after the CI workflow, only for a push to `main` whose run succeeded (its
 `ci-ok` job gates the run), never for a pull request. It builds
 `build/docker/Dockerfile.toolkit-gateway` for `linux/amd64` and
-`linux/arm64` from the commit CI validated and pushes two tags: `latest` and
-`sha-<first 12 characters of the commit>`.
+`linux/arm64` from the commit CI validated and pushes `sha-<first 12
+characters of the commit>`, plus `latest` when that commit is still the tip
+of `main`, so re-running an older CI run never moves `latest` back.
 
 Set once in the repository's settings (Secrets and variables › Actions):
 

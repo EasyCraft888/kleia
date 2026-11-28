@@ -55,14 +55,22 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
-      - name: Version
+      - name: Version and tags
         id: version
         run: |
           short="${SHA:0:12}"
           echo "short=$short" >> "$GITHUB_OUTPUT"
           echo "created=$(git log -1 --format=%cI "$SHA")" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-qemu-action@v3
+          # latest only for the tip of main: a re-run of an older CI run
+          # publishes its sha tag and never moves latest back.
+          tags="$REPOSITORY:sha-$short"
+          tip="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$tip" = "$SHA" ]; then
+            tags="$tags,$REPOSITORY:latest"
+          else
+            echo "::notice::$SHA is no longer the tip of main ($tip): latest is left as it is."
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -79,9 +87,7 @@ jobs:
           push: true
           build-args: |
             VERSION=main-${{ steps.version.outputs.short }}
-          tags: |
-            ${{ env.REPOSITORY }}:latest
-            ${{ env.REPOSITORY }}:sha-${{ steps.version.outputs.short }}
+          tags: ${{ steps.version.outputs.tags }}
           labels: |
             org.opencontainers.image.title=Kleia toolkit gateway
             org.opencontainers.image.description=The gRPC gateway of the self-hosted Kleia toolkit (ADR 0084)
