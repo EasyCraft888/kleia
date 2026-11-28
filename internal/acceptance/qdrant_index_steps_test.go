@@ -2,20 +2,22 @@ package acceptance_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
+	neturl "net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cucumber/godog"
+	pb "github.com/qdrant/go-client/qdrant"
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -73,7 +75,7 @@ func qdrantFakeStore(_ context.Context, w *knowledgeIndexWorld) error {
 	w.closers = append(w.closers, fake.close)
 	w.qdrant = fake
 	return openQdrantWorld(w, qdrantRig{
-		url: fake.url(), apiKey: qdrantKeyRef, client: fake.srv.Client(),
+		url: fake.url(), apiKey: qdrantKeyRef, dial: fake.dialOptions(),
 		secrets: &mutableSecrets{values: map[ports.SecretRef]string{qdrantKeyRef: key}},
 		now:     func() time.Time { return qdrantNow },
 	})
@@ -86,27 +88,12 @@ func qdrantRealStore(url, key string) knowledgeStore {
 		suffix := make([]byte, 6)
 		_, _ = rand.Read(suffix)
 		collection := "kleia-contract-" + hex.EncodeToString(suffix)
-		client := &http.Client{Timeout: 30 * time.Second}
-		rig := qdrantRig{url: url, collection: collection, client: client, now: func() time.Time { return qdrantNow }}
+		rig := qdrantRig{url: url, collection: collection, now: func() time.Time { return qdrantNow }}
 		if key != "" {
 			rig.apiKey = qdrantKeyRef
 			rig.secrets = &mutableSecrets{values: map[ports.SecretRef]string{qdrantKeyRef: key}}
 		}
-		w.closers = append(w.closers, func() error {
-			req, err := http.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodDelete,
-				strings.TrimRight(url, "/")+"/collections/"+collection, http.NoBody)
-			if err != nil {
-				return err
-			}
-			if key != "" {
-				req.Header.Set("api-key", key)
-			}
-			resp, err := client.Do(req)
-			if err != nil {
-				return err
-			}
-			return resp.Body.Close()
-		})
+		w.closers = append(w.closers, func() error { return dropRealCollection(context.WithoutCancel(ctx), url, key, collection) })
 		return openQdrantWorld(w, rig)
 	}
 }
@@ -184,7 +171,7 @@ func initQdrantIndex(sc *godog.ScenarioContext) {
 		return openKnowledgeWorld(ctx, func(_ context.Context, w *knowledgeIndexWorld) error {
 			w.qdrant = s.fake
 			return openQdrantWorld(w, qdrantRig{
-				url: s.fake.url(), apiKey: qdrantKeyRef, secrets: s.secrets, client: s.fake.srv.Client(),
+				url: s.fake.url(), apiKey: qdrantKeyRef, secrets: s.secrets, dial: s.fake.dialOptions(),
 				now: func() time.Time { return qdrantNow },
 			})
 		}, ports.EmbeddingModel{ID: id, Dimensions: dims})
@@ -297,10 +284,10 @@ func initQdrantIndex(sc *godog.ScenarioContext) {
 		// Only the search's requests: indexing sends the chunks' text and
 		// refs, which the index must store to return them.
 		for _, r := range w.qdrant.since(w.mark) {
-			seen := strings.ToLower(r.path + " " + string(r.body))
+			seen := strings.ToLower(r.method + " " + string(r.body))
 			for _, word := range words {
 				if strings.Contains(seen, strings.ToLower(word)) {
-					return fmt.Errorf("the request %s %s holds %q: %s", r.method, r.path, word, r.body)
+					return fmt.Errorf("the request %s holds %q: %s", r.method, word, r.body)
 				}
 			}
 		}
@@ -317,7 +304,7 @@ func initQdrantIndex(sc *godog.ScenarioContext) {
 		}
 		for _, r := range reqs {
 			if r.apiKey != key {
-				return fmt.Errorf("the request %s %s carried the api-key %q, want %q", r.method, r.path, r.apiKey, key)
+				return fmt.Errorf("the request %s carried the api-key %q, want %q", r.method, r.apiKey, key)
 			}
 		}
 		return nil
@@ -329,8 +316,8 @@ func initQdrantIndex(sc *godog.ScenarioContext) {
 		}
 		for _, r := range w.qdrant.since(0) {
 			for _, key := range []string{"first-key", "second-key"} {
-				if strings.Contains(r.path, key) || bytes.Contains(r.body, []byte(key)) {
-					return fmt.Errorf("the request %s %s holds the key %q", r.method, r.path, key)
+				if strings.Contains(r.method, key) || bytes.Contains(r.body, []byte(key)) {
+					return fmt.Errorf("the request %s holds the key %q", r.method, key)
 				}
 			}
 		}
@@ -454,7 +441,7 @@ func initQdrantIndex(sc *godog.ScenarioContext) {
 }
 
 // checkHybridQuery checks that the world's last action sent one request,
-// a query of the Query API fusing by RRF a prefetch on the collection's
+// a Query of the Query API fusing by RRF a prefetch on the collection's
 // dense vectors and one on its sparse vectors.
 func checkHybridQuery(w *knowledgeIndexWorld) error {
 	if w.err != nil {
@@ -464,56 +451,62 @@ func checkHybridQuery(w *knowledgeIndexWorld) error {
 	if len(reqs) != 1 {
 		var sent []string
 		for _, r := range reqs {
-			sent = append(sent, r.method+" "+r.path)
+			sent = append(sent, r.method)
 		}
 		return fmt.Errorf("the search sent %d requests, want one query: %v", len(reqs), sent)
 	}
 	r := reqs[0]
-	if r.method != http.MethodPost || !strings.HasSuffix(strings.SplitN(r.path, "?", 2)[0], "/points/query") {
-		return fmt.Errorf("the search sent %s %s, not a query of the Query API", r.method, r.path)
+	q, ok := r.msg.(*pb.QueryPoints)
+	if r.method != "/qdrant.Points/Query" || !ok {
+		return fmt.Errorf("the search sent %s, not a query of the Query API", r.method)
 	}
-	var q struct {
-		Prefetch []struct {
-			Using string          `json:"using"`
-			Query json.RawMessage `json:"query"`
-		} `json:"prefetch"`
-		Query struct {
-			Fusion string          `json:"fusion"`
-			RRF    json.RawMessage `json:"rrf"`
-		} `json:"query"`
-	}
-	if err := json.Unmarshal(r.body, &q); err != nil {
-		return fmt.Errorf("the query %s is not a fusion of prefetches: %w", r.body, err)
-	}
-	if q.Query.Fusion != "rrf" && q.Query.RRF == nil {
+	switch v := q.GetQuery().GetVariant().(type) {
+	case *pb.Query_Rrf:
+	case *pb.Query_Fusion:
+		if v.Fusion != pb.Fusion_RRF {
+			return fmt.Errorf("the query %s does not fuse by RRF", r.body)
+		}
+	default:
 		return fmt.Errorf("the query %s does not fuse by RRF", r.body)
 	}
-	c := w.qdrant.collection(collectionOf(r.path))
+	c := w.qdrant.collection(q.GetCollectionName())
 	if c == nil {
-		return fmt.Errorf("the query %s names no collection of the server", r.path)
+		return fmt.Errorf("the query %s names no collection of the server", r.body)
 	}
 	var dense, sparse int
-	for _, p := range q.Prefetch {
-		if _, ok := c.dense[p.Using]; ok && len(p.Query) > 0 && p.Query[0] == '[' {
+	for _, p := range q.GetPrefetch() {
+		near := p.GetQuery().GetNearest()
+		if _, ok := c.dense[p.GetUsing()]; ok && len(near.GetDense().GetData()) > 0 {
 			dense++
 		}
-		if _, ok := c.sparse[p.Using]; ok {
-			var v qdrantSparse
-			if json.Unmarshal(p.Query, &v) == nil && len(v.Indices) > 0 {
-				sparse++
-			}
+		if _, ok := c.sparse[p.GetUsing()]; ok && len(near.GetSparse().GetIndices()) > 0 {
+			sparse++
 		}
 	}
-	if len(q.Prefetch) != 2 || dense != 1 || sparse != 1 {
+	if len(q.GetPrefetch()) != 2 || dense != 1 || sparse != 1 {
 		return fmt.Errorf("the query %s does not prefetch once the dense vectors and once the sparse vectors", r.body)
 	}
 	return nil
 }
 
-func collectionOf(path string) string {
-	m := qdrantCollPath.FindStringSubmatch(strings.SplitN(path, "?", 2)[0])
-	if m == nil {
-		return ""
+// dropRealCollection deletes the collection of a contract run on the real
+// server at url.
+func dropRealCollection(ctx context.Context, url, key, collection string) error {
+	u, err := neturl.Parse(url)
+	if err != nil {
+		return fmt.Errorf("the address %s: %w", url, err)
 	}
-	return m[1]
+	port, err := strconv.Atoi(cmp.Or(u.Port(), "6334"))
+	if err != nil {
+		return fmt.Errorf("the port of %s: %w", url, err)
+	}
+	client, err := pb.NewClient(&pb.Config{Host: u.Hostname(), Port: port, APIKey: key, UseTLS: u.Scheme == "https", SkipCompatibilityCheck: true})
+	if err != nil {
+		return fmt.Errorf("connecting to %s: %w", url, err)
+	}
+	defer func() { _ = client.Close() }()
+	if err := client.DeleteCollection(ctx, collection); err != nil {
+		return fmt.Errorf("deleting %s: %w", collection, err)
+	}
+	return nil
 }

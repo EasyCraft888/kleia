@@ -141,7 +141,7 @@ export function VectorStore({
       <p className="ml-6 text-[12px] text-muted-foreground">{t('settings.knowledge.store.qdrantHint')}</p>
       {qdrant && (
         <div className="ml-6 flex flex-col gap-2">
-          <Field label={t('settings.knowledge.store.address')}>
+          <Field label={t('settings.knowledge.store.address')} hint={t('settings.knowledge.store.addressHint')}>
             <Input
               className="max-w-xs font-mono"
               value={draft.url}

@@ -59,7 +59,7 @@ sur cet ordinateur seulement :
 
 | Profil | Service | Adresse |
 | --- | --- | --- |
-| `qdrant` | [Qdrant](https://qdrant.tech), un moteur de recherche pour la [recherche sémantique](semantic-search.md) | `http://127.0.0.1:6333` |
+| `qdrant` | [Qdrant](https://qdrant.tech), un moteur de recherche pour la [recherche sémantique](semantic-search.md) | `http://127.0.0.1:6334` (gRPC) |
 | `ollama` | [Ollama](https://ollama.com), des modèles de langage locaux | `http://127.0.0.1:11434` |
 | `searxng` | [SearXNG](https://docs.searxng.org), pour la [recherche web](web-search.md), sortie JSON activée | `http://127.0.0.1:8888` |
 

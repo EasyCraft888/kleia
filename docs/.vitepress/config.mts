@@ -162,6 +162,7 @@ export default withMermaid(
               { text: '0080 – Calendar', link: '/adr/0080-calendar' },
               { text: '0081 – Contacts', link: '/adr/0081-contacts' },
               { text: '0082 – Projects', link: '/adr/0082-projects' },
+              { text: '0083 – Qdrant over gRPC', link: '/adr/0083-qdrant-over-grpc' },
             ],
           },
         ],

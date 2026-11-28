@@ -744,9 +744,9 @@ knowledge:
   # Sans store : l'index sur cet ordinateur (par défaut).
   store:
     kind: qdrant
-    url: https://qdrant.example.com:6333  # http ou https
+    url: https://qdrant.example.com:6334  # son adresse gRPC, http ou https
     api_key: provider/qdrant  # une référence au trousseau, écrite par Kleia ; jamais la clé elle-même
-    api_key_for: https://qdrant.example.com:6333  # écrit par Kleia : l'adresse pour laquelle la clé a été saisie, la seule à qui elle est envoyée
+    api_key_for: https://qdrant.example.com:6334  # écrit par Kleia : l'adresse pour laquelle la clé a été saisie, la seule à qui elle est envoyée
     collection: kleia  # par défaut
     trusted: false  # true : un serveur à vous, aucun accord demandé
     consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos fichiers à ce serveur
@@ -797,3 +797,11 @@ ignorés. Un fournisseur reçoit le contenu des
 fichiers indexés. Changer d'embedder réindexe tout, de même que changer de
 stockage, dans le nouveau ; l'ancien est laissé tel quel. Utilisez une
 collection Qdrant par ordinateur.
+
+Kleia joint Qdrant par son API gRPC, jamais par son API REST : `url` est
+l'adresse gRPC du serveur, et son port est le port gRPC, 6334 si l'adresse
+n'en donne pas (`http://127.0.0.1:6334` pour le profil `qdrant` de la
+[boîte à outils Kleia](toolkit.md)). `https` se connecte en TLS, `http` en
+clair. Sur Qdrant Cloud, utilisez l'adresse du cluster avec son port gRPC
+6334, pas le port REST 6333. gRPC passe par HTTP/2 : un Qdrant derrière un
+proxy qui ne relaie que HTTP/1.1 ne répond pas à Kleia.

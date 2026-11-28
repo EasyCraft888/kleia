@@ -37,3 +37,8 @@ Scenarios are written in English (`# language: en`, see
 
 Each scenario carries the tag of the ticket it checks (`@E2-5`). Tags
 excluded by default: `@wip`, `@system-keychain`, `@network`.
+
+The Qdrant contract (`knowledge/qdrant-contract.feature`, `@network`) runs
+against the server of `KLEIA_QDRANT_URL`, its gRPC address (for the `qdrant`
+profile of `compose.yaml`: `http://127.0.0.1:6334`), with
+`KLEIA_QDRANT_API_KEY` for a server with a key.

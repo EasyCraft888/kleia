@@ -1,6 +1,7 @@
 # 0058 – Qdrant as an optional remote knowledge index
 
-- Status: accepted
+- Status: accepted; superseded in part by [0083](0083-qdrant-over-grpc.md)
+  (the REST client and its `GET /` version read: Qdrant over gRPC)
 - Date: 2026-11-26
 - Amends: [0014](0014-local-semantic-search.md) in part (§ Store)
 
