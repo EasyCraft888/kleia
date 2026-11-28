@@ -41,6 +41,7 @@ excluded by default: `@wip`, `@system-keychain`, `@network`, also from a
 ticket's offline scenarios, `@E45-1 && @network` its network ones).
 
 The Qdrant contract (`knowledge/qdrant-contract.feature`, `@network`) runs
-against the server of `KLEIA_QDRANT_URL`, its gRPC address (for the `qdrant`
-profile of `compose.yaml`: `http://127.0.0.1:6334`), with
-`KLEIA_QDRANT_API_KEY` for a server with a key.
+against the server of `KLEIA_QDRANT_URL`, its gRPC address (for a Qdrant
+started apart, `docker run -p 127.0.0.1:6334:6334 qdrant/qdrant:v1.20.2`:
+`http://127.0.0.1:6334`; the toolkit's `qdrant` profile publishes no port),
+with `KLEIA_QDRANT_API_KEY` for a server with a key.

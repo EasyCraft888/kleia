@@ -135,7 +135,7 @@ Feature: The Kleia toolkit in the settings
   Scenario: an outdated toolkit is told so, with its version, the revision needed and how to update it
     Given the toolkit "0.0.0-old" is older than the API revision 1 this Kleia needs
     When I open the section "Kleia toolkit" with the user guide at hand
-    Then the status says "Your Kleia toolkit is out of date: update it on your server."
+    Then the status says "Your Kleia toolkit is out of date: update it."
     And the section says "Toolkit version 0.0.0-old; this version of Kleia needs API revision 1 or later."
     When I click "How to update the toolkit"
     Then the user guide opens at "toolkit#update-the-toolkit"

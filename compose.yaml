@@ -9,11 +9,16 @@
 # (ports.DefaultToolkitURL), with no key; nothing else is published.
 #
 #   task toolkit:up                     # builds the gateway, starts the stack
-#   PROFILES=qdrant task toolkit:up     # + the semantic index (Qdrant)
+#   PROFILES=qdrant task toolkit:up     # + the semantic index (Qdrant), kept
+#                                       #   in .env for the next starts
+#   PROFILES=none task toolkit:up       # forgets the saved profiles
 #
-# Without Task, set the variables yourself (.env is read):
-#   KLEIA_TOOLKIT_REDIS_PASSWORD=<random> docker compose up -d --build
-#   KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334 docker compose --profile qdrant up -d --build
+# Without Task, write the variables into .env yourself, which docker
+# compose reads at every start:
+#   KLEIA_TOOLKIT_REDIS_PASSWORD=<random>
+#   COMPOSE_PROFILES=qdrant                         # the semantic index
+#   KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334     # with it
+# then: docker compose up -d --build
 #
 # On a server (Dokploy): this file plus compose.dokploy.yaml, the Traefik
 # delta (docs/user/toolkit.md, "On a server").
@@ -45,9 +50,14 @@ services:
     environment:
       KLEIA_TOOLKIT_EMBEDDINGS_URL: "http://embeddings:8080"
       KLEIA_TOOLKIT_API_KEY: "${KLEIA_TOOLKIT_API_KEY:-}"
-      # The semantic index (E45-5): set by `task toolkit:up PROFILES=qdrant`
-      # to the qdrant service below; unset, the gateway hosts no index.
+      # The semantic index (E45-5): saved into .env by `PROFILES=qdrant
+      # task toolkit:up` as the qdrant service below; unset, the gateway
+      # hosts no index. A Qdrant of your own: its gRPC address, its key if
+      # it has one, and the base of the collections' names (empty: kleia).
+      # On a server, the Dokploy override fixes the URL to the qdrant below.
       KLEIA_TOOLKIT_QDRANT_URL: "${KLEIA_TOOLKIT_QDRANT_URL:-}"
+      KLEIA_TOOLKIT_QDRANT_API_KEY: "${KLEIA_TOOLKIT_QDRANT_API_KEY:-}"
+      KLEIA_TOOLKIT_QDRANT_COLLECTION: "${KLEIA_TOOLKIT_QDRANT_COLLECTION:-}"
       # The documents (E45-3): docling-serve for everything but EPUB
       # books, pandoc-server's root for these. Each job's upload is read
       # into memory: memory ≈ (docling + pandoc workers) × 100 MiB.
@@ -213,7 +223,8 @@ services:
   # Optional on this computer, always on a server: the vector store of the
   # gateway's semantic index (E45-5), reached over its gRPC API (ADR 0083)
   # on the compose network only, never published. The gateway uses it when
-  # KLEIA_TOOLKIT_QDRANT_URL names it (`PROFILES=qdrant task toolkit:up`).
+  # KLEIA_TOOLKIT_QDRANT_URL names it (`PROFILES=qdrant task toolkit:up`,
+  # saved into .env).
   qdrant:
     image: qdrant/qdrant:v1.20.2
     profiles: [qdrant]

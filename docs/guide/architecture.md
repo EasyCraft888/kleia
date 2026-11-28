@@ -2324,7 +2324,8 @@ flowchart LR
   network only, no port published: the upstreams, Redis (append-only file,
   `volatile-lru`, `requirepass`), and Qdrant under the `qdrant` profile,
   which the gateway uses when `KLEIA_TOOLKIT_QDRANT_URL` names it
-  (`task toolkit:up` exports `http://qdrant:6334` with the profile); the
+  (`task toolkit:up` saves the profile and `http://qdrant:6334` into
+  `.env`, which `docker compose` reads at every start); the
   uploads live on a volume. On a server, `compose.dokploy.yaml` is the
   Dokploy delta, deployed with `-f compose.yaml -f compose.dokploy.yaml`:
   the gateway alone joins the external `dokploy-network`, with hand-written

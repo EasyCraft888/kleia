@@ -538,9 +538,10 @@ takes no key; on a server, the operator sets the domain, the key, the
 Redis password and the gateway image in Dokploy's Environment tab.
 
 **Qdrant is optional on loopback, always on a server.** The `qdrant`
-profile stays on loopback, and `task toolkit:up` exports
-`KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334` when it is named; without it
-the gateway hosts no index (`knowledge.store_not_hosted`). The override
+profile stays on loopback, and `task toolkit:up` saves it into `.env`
+(`COMPOSE_PROFILES=qdrant`, `KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334`)
+when it is named, so a later start, with or without Task, keeps it;
+without it the gateway hosts no index (`knowledge.store_not_hosted`). The override
 resets the profile (`profiles: !reset []`) and fixes the URL.
 
 **The toolkit is no longer a provider** (supersedes ADR 0065's

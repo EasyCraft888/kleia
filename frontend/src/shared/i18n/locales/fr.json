@@ -102,7 +102,7 @@
       "consent_required": "Kleia a besoin de votre accord avant d’envoyer des enregistrements à {{id}} : choisissez-le à nouveau dans Réglages › Transcription.",
       "keychain_unavailable": "Le trousseau du système a refusé la clé.",
       "insecure_transport": "Utilisez https:// pour envoyer une clé d’API : en http, une clé ne va qu’à cet ordinateur.",
-      "toolkit_outdated": "Votre boîte à outils Kleia n’est plus à jour : mettez-la à jour sur votre serveur.",
+      "toolkit_outdated": "Votre boîte à outils Kleia n’est plus à jour : mettez-la à jour.",
       "invalid_config": "La configuration est invalide : vérifiez les champs signalés.",
       "unknown_module": "Le module « {{id}} » n'existe pas.",
       "account_id_invalid": "Lettres minuscules, chiffres et _ uniquement.",

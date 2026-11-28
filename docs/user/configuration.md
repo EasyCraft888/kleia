@@ -673,7 +673,7 @@ anywhere.
 
 The section's status tells one of four states, checked in this order: the
 toolkit does not answer; it is out of date ("Your Kleia toolkit is out of
-date: update it on your server.", with the toolkit's version and the API
+date: update it.", with the toolkit's version and the API
 revision this version of Kleia needs, and a link to
 [Update the toolkit](toolkit.md#update-the-toolkit)); it answers but
 refused the key ("The toolkit answers but refused the key"): type the right

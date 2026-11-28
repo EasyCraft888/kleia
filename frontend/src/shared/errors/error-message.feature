@@ -25,7 +25,7 @@ Feature: Error messages from backend codes
     Given the backend rejects a call with the code "settings.toolkit_outdated"
     And the app can open the settings and the user guide
     When the error is shown in "en"
-    Then the message is "Your Kleia toolkit is out of date: update it on your server."
+    Then the message is "Your Kleia toolkit is out of date: update it."
     When the user follows "Open Settings › Kleia toolkit"
     Then the settings open at "toolkit"
     When the user follows "How to update the toolkit"

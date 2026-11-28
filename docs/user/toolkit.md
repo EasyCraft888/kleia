@@ -62,20 +62,30 @@ and keeps it at the next starts. The toolkit on this computer needs no API
 key: its address is bound to the loopback (`127.0.0.1`), so no other
 machine can reach it.
 
-To host the semantic index too, start it with the `qdrant` profile:
+To host the semantic index too, start it once with the `qdrant` profile:
 
 ```sh
 PROFILES=qdrant task toolkit:up
 ```
 
-Without Task, set the variables yourself, in the environment or in `.env`:
-`KLEIA_TOOLKIT_REDIS_PASSWORD` (any long random value, for instance from
-`openssl rand -hex 32`), and for the semantic index
-`KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334`:
+`task toolkit:up` saves that choice into `.env`
+(`COMPOSE_PROFILES=qdrant` and `KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334`):
+the next starts keep the semantic index, with or without Task. To turn it
+off, stop the toolkit and start it again with `PROFILES=none`, which
+removes these two lines from `.env`:
+
+```sh
+task toolkit:down
+PROFILES=none task toolkit:up
+```
+
+Without Task, write the variables into the `.env` file of the repository
+folder yourself: `KLEIA_TOOLKIT_REDIS_PASSWORD` (any long random value, for
+instance from `openssl rand -hex 32`), and for the semantic index the two
+lines above. Docker Compose reads `.env` at every start:
 
 ```sh
 docker compose up -d --build
-KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334 docker compose --profile qdrant up -d --build
 ```
 
 To check that the toolkit answers, open the **Kleia toolkit** section of
@@ -84,26 +94,11 @@ the settings: it says "The toolkit answers." once the gateway is up (see
 `task toolkit:down` (or `docker compose down`): the models stay downloaded
 for the next start.
 
-### Optional services
-
-More services can be started with the toolkit, each on this computer only:
-
-| Profile | Service | Address |
-| --- | --- | --- |
-| `qdrant` | [Qdrant](https://qdrant.tech), the search engine of the toolkit's [semantic index](#the-semantic-index) | none: only the gateway reaches it |
-| `ollama` | [Ollama](https://ollama.com), local language models | `http://127.0.0.1:11434` |
-| `searxng` | [SearXNG](https://docs.searxng.org), for [web search](web-search.md), JSON output on | `http://127.0.0.1:8888` |
-
-Name the ones you want:
-
-```sh
-PROFILES="qdrant searxng" task toolkit:up
-```
-
-Give Ollama to Kleia as a provider, and SearXNG in the web search
-settings. The toolkit's Qdrant has no address of its own: to use a Qdrant
-directly, as the **Qdrant** store, run it apart (see
-[Configuration](configuration.md#semantic-search)).
+The toolkit's Qdrant has no address of its own: to use a Qdrant directly,
+as the **Qdrant** store, run it apart (see
+[Configuration](configuration.md#semantic-search)). The toolkit runs no
+web search engine: for SearXNG, run your own (see
+[Web search](web-search.md#with-searxng-advanced)).
 
 ## On a server (Dokploy)
 
@@ -160,13 +155,14 @@ people you would share your content with.
 
 With Qdrant, the gateway hosts Kleia's semantic index: choose **Kleia
 toolkit** as the vector store in **Settings › Semantic search**. On this
-computer, start the toolkit with `PROFILES=qdrant` (`task toolkit:up` then
-sets `KLEIA_TOOLKIT_QDRANT_URL` for it); on a server, it is always on. To
-use a Qdrant of your own instead, set `KLEIA_TOOLKIT_QDRANT_URL` to its
-gRPC address, and `KLEIA_TOOLKIT_QDRANT_API_KEY` if it has a key; the
-collections' names start with `KLEIA_TOOLKIT_QDRANT_COLLECTION` (`kleia` by
-default). Without Qdrant, Kleia says "This Kleia toolkit does not host a
-semantic index".
+computer, start the toolkit once with `PROFILES=qdrant` (`task toolkit:up`
+then saves `KLEIA_TOOLKIT_QDRANT_URL` for it into `.env`); on a server, it
+is always on. To use a Qdrant of your own instead, on this computer only
+(on a server, the toolkit always uses its own), set in `.env`
+`KLEIA_TOOLKIT_QDRANT_URL` to its gRPC address, and
+`KLEIA_TOOLKIT_QDRANT_API_KEY` if it has a key; the collections' names
+start with `KLEIA_TOOLKIT_QDRANT_COLLECTION` (`kleia` by default). Without
+Qdrant, Kleia says "This Kleia toolkit does not host a semantic index".
 
 The toolkit keeps **one index per computer**: each installation of Kleia
 has its own id, and Kleia searches only this computer's index. The id
@@ -217,8 +213,7 @@ over `http://` to this computer only.
 ## Update the toolkit
 
 A new version of Kleia may need a newer toolkit. Kleia then says "Your
-Kleia toolkit is out of date: update it on your server." where a capability
-failed, sends nothing to the old toolkit, and the **Kleia toolkit** section
+Kleia toolkit is out of date: update it." where a capability failed, sends nothing to the old toolkit, and the **Kleia toolkit** section
 of the settings shows the toolkit's version and the API revision this
 version of Kleia needs.
 
@@ -235,6 +230,8 @@ or, without Task:
 git pull
 docker compose up -d --build
 ```
+
+Both read `.env`: the semantic index stays on if you turned it on.
 
 On a server, wait until the new gateway image is published, a few minutes
 after the change reaches `main` (the repository's **Gateway image**
@@ -282,6 +279,4 @@ What the toolkit keeps, and for how long, in both cases:
   their text.
 
 The images and the models are downloaded from Docker Hub, GitHub, Quay and
-Hugging Face the first time; after that, the services work offline. SearXNG,
-when you start it, sends your web searches to the search engines, as any web
-search does.
+Hugging Face the first time; after that, the services work offline.

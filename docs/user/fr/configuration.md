@@ -727,7 +727,7 @@ de confiance. Sans clé, `http://` fonctionne partout.
 
 L'état de la section est l'un des quatre, vérifiés dans cet ordre : la
 boîte à outils ne répond pas ; elle n'est plus à jour (« Votre boîte à
-outils Kleia n’est plus à jour : mettez-la à jour sur votre serveur. »,
+outils Kleia n’est plus à jour : mettez-la à jour. »,
 avec la version de la boîte à outils, la révision d'API que demande cette
 version de Kleia, et un lien vers
 [Mettre à jour la boîte à outils](toolkit.md#mettre-a-jour-la-boite-a-outils)) ;

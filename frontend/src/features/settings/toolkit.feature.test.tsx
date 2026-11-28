@@ -500,8 +500,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
           opened.push(target)
         })
       })
-      Then('the status says "Your Kleia toolkit is out of date: update it on your server."', async () => {
-        await statusSays('Your Kleia toolkit is out of date: update it on your server.')
+      Then('the status says "Your Kleia toolkit is out of date: update it."', async () => {
+        await statusSays('Your Kleia toolkit is out of date: update it.')
       })
       And(
         'the section says "Toolkit version 0.0.0-old; this version of Kleia needs API revision 1 or later."',

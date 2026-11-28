@@ -66,21 +66,32 @@ suivants. La boîte à outils sur cet ordinateur ne demande aucune clé
 d'API : son adresse est liée à la boucle locale (`127.0.0.1`), aucune autre
 machine ne peut la joindre.
 
-Pour héberger aussi l'index sémantique, démarrez-la avec le profil
-`qdrant` :
+Pour héberger aussi l'index sémantique, démarrez-la une fois avec le
+profil `qdrant` :
 
 ```sh
 PROFILES=qdrant task toolkit:up
 ```
 
-Sans Task, définissez vous-même les variables, dans l'environnement ou
-dans `.env` : `KLEIA_TOOLKIT_REDIS_PASSWORD` (une longue valeur aléatoire,
-par exemple tirée de `openssl rand -hex 32`), et pour l'index sémantique
-`KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334` :
+`task toolkit:up` enregistre ce choix dans `.env`
+(`COMPOSE_PROFILES=qdrant` et `KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334`) :
+les démarrages suivants gardent l'index sémantique, avec ou sans Task.
+Pour le désactiver, arrêtez la boîte à outils et redémarrez-la avec
+`PROFILES=none`, qui retire ces deux lignes de `.env` :
+
+```sh
+task toolkit:down
+PROFILES=none task toolkit:up
+```
+
+Sans Task, écrivez vous-même les variables dans le fichier `.env` du
+dossier du dépôt : `KLEIA_TOOLKIT_REDIS_PASSWORD` (une longue valeur
+aléatoire, par exemple tirée de `openssl rand -hex 32`), et pour l'index
+sémantique les deux lignes ci-dessus. Docker Compose lit `.env` à chaque
+démarrage :
 
 ```sh
 docker compose up -d --build
-KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334 docker compose --profile qdrant up -d --build
 ```
 
 Pour vérifier que la boîte à outils répond, ouvrez la section **Boîte à
@@ -90,27 +101,11 @@ une fois la passerelle démarrée (voir
 boîte à outils, lancez `task toolkit:down` (ou `docker compose down`) : les
 modèles restent téléchargés pour le prochain démarrage.
 
-### Services optionnels
-
-D'autres services peuvent être démarrés avec la boîte à outils, chacun sur
-cet ordinateur seulement :
-
-| Profil | Service | Adresse |
-| --- | --- | --- |
-| `qdrant` | [Qdrant](https://qdrant.tech), le moteur de recherche de l'[index sémantique](#index-semantique) de la boîte à outils | aucune : seule la passerelle le joint |
-| `ollama` | [Ollama](https://ollama.com), des modèles de langage locaux | `http://127.0.0.1:11434` |
-| `searxng` | [SearXNG](https://docs.searxng.org), pour la [recherche web](web-search.md), sortie JSON activée | `http://127.0.0.1:8888` |
-
-Nommez ceux que vous voulez :
-
-```sh
-PROFILES="qdrant searxng" task toolkit:up
-```
-
-Donnez Ollama à Kleia comme fournisseur, et SearXNG dans les réglages de la
-recherche web. Le Qdrant de la boîte à outils n'a pas d'adresse à lui :
-pour utiliser un Qdrant directement, comme stockage **Qdrant**, lancez-le à
-part (voir [Configuration](configuration.md#recherche-semantique)).
+Le Qdrant de la boîte à outils n'a pas d'adresse à lui : pour utiliser un
+Qdrant directement, comme stockage **Qdrant**, lancez-le à part (voir
+[Configuration](configuration.md#recherche-semantique)). La boîte à outils
+ne fournit pas de moteur de recherche web : pour SearXNG, lancez le vôtre
+(voir [Recherche web](web-search.md#avec-searxng-avance)).
 
 ## Sur un serveur (Dokploy)
 
@@ -170,9 +165,11 @@ des personnes avec qui vous partageriez votre contenu.
 Avec Qdrant, la passerelle héberge l'index sémantique de Kleia : choisissez
 **Boîte à outils Kleia** comme stockage des vecteurs dans **Réglages ›
 Recherche sémantique**. Sur cet ordinateur, démarrez la boîte à outils avec
-`PROFILES=qdrant` (`task toolkit:up` règle alors `KLEIA_TOOLKIT_QDRANT_URL`
-pour cela) ; sur un serveur, il est toujours actif. Pour utiliser plutôt un
-Qdrant à vous, réglez `KLEIA_TOOLKIT_QDRANT_URL` sur son adresse gRPC, et
+`PROFILES=qdrant`, une fois (`task toolkit:up` enregistre alors
+`KLEIA_TOOLKIT_QDRANT_URL` dans `.env` pour cela) ; sur un serveur, il est
+toujours actif. Pour utiliser plutôt un Qdrant à vous, sur cet ordinateur
+seulement (sur un serveur, la boîte à outils utilise toujours le sien),
+réglez dans `.env` `KLEIA_TOOLKIT_QDRANT_URL` sur son adresse gRPC, et
 `KLEIA_TOOLKIT_QDRANT_API_KEY` s'il a une clé ; les noms des collections
 commencent par `KLEIA_TOOLKIT_QDRANT_COLLECTION` (`kleia` par défaut). Sans
 Qdrant, Kleia indique « Cette boîte à outils Kleia n'héberge pas d'index
@@ -234,7 +231,7 @@ adresse, par `https://`, ou par `http://` vers cet ordinateur seulement.
 
 Une nouvelle version de Kleia peut demander une boîte à outils plus
 récente. Kleia dit alors « Votre boîte à outils Kleia n’est plus à jour :
-mettez-la à jour sur votre serveur. » là où une capacité a échoué, n'envoie
+mettez-la à jour. » là où une capacité a échoué, n'envoie
 rien à l'ancienne boîte à outils, et la section **Boîte à outils Kleia**
 des réglages montre la version de la boîte à outils et la révision d'API
 que demande cette version de Kleia.
@@ -252,6 +249,9 @@ ou, sans Task :
 git pull
 docker compose up -d --build
 ```
+
+Les deux lisent `.env` : l'index sémantique reste actif si vous l'avez
+activé.
 
 Sur un serveur, attendez que la nouvelle image de la passerelle soit
 publiée, quelques minutes après l'arrivée du changement sur `main` (le
@@ -306,5 +306,4 @@ Ce que la boîte à outils garde, et combien de temps, dans les deux cas :
 
 Les images et les modèles sont téléchargés depuis Docker Hub, GitHub, Quay
 et Hugging Face la première fois ; ensuite, les services fonctionnent hors
-ligne. SearXNG, si vous le démarrez, envoie vos recherches web aux moteurs
-de recherche, comme toute recherche web.
+ligne.

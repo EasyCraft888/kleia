@@ -167,12 +167,28 @@ tasks:
       - go test ./internal/modules/providers/... -run Recorded -count=1 -v
 
   toolkit:up:
-    desc: Builds the toolkit gateway and starts the self-hosted Kleia toolkit on 127.0.0.1:8765, over gRPC (Docker; models downloaded once; ADR 0065, 0084). PROFILES="qdrant searxng" adds optional services
+    desc: Builds the toolkit gateway and starts the self-hosted Kleia toolkit on 127.0.0.1:8765, over gRPC (Docker; models downloaded once; ADR 0065, 0084). PROFILES=qdrant adds the semantic index and is kept in .env for the next starts; PROFILES=none drops it
     cmds:
       # Redis' password (E45-3): random, written into .env once, never defaulted.
       - grep -q '^KLEIA_TOOLKIT_REDIS_PASSWORD=' .env 2>/dev/null || echo "KLEIA_TOOLKIT_REDIS_PASSWORD=$(openssl rand -hex 32)" >> .env
-      # With the qdrant profile, the gateway hosts the semantic index on it (E45-5).
-      - '{{if has "qdrant" (splitList " " (.PROFILES | default ""))}}KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334 {{end}}docker compose{{range (splitList " " (.PROFILES | default ""))}}{{if .}} --profile {{.}}{{end}}{{end}} up -d --build'
+      # The profiles, once given, are saved into .env (COMPOSE_PROFILES,
+      # read by docker compose), so that a later `task toolkit:up` or a
+      # plain `docker compose up` keeps them; PROFILES=none forgets them.
+      # With the qdrant profile, the gateway hosts the semantic index on it
+      # (E45-5): its URL is saved too, unless .env already names a Qdrant.
+      - |
+        {{if .PROFILES}}
+        cp -p .env .env.tmp
+        grep -v -e '^COMPOSE_PROFILES=' -e '^KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334$' .env > .env.tmp || true
+        {{if ne (.PROFILES | trim) "none"}}
+        echo "COMPOSE_PROFILES={{.PROFILES | trim | splitList " " | compact | join ","}}" >> .env.tmp
+        {{if has "qdrant" (splitList " " .PROFILES)}}
+        grep -q '^KLEIA_TOOLKIT_QDRANT_URL=' .env.tmp || echo "KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334" >> .env.tmp
+        {{end}}
+        {{end}}
+        mv .env.tmp .env
+        {{end}}
+      - docker compose up -d --build
 
   toolkit:down:
     desc: Stops the Kleia toolkit, every profile included; its models stay in their volumes
