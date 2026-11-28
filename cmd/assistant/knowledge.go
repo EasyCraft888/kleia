@@ -147,6 +147,10 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 	if p, ok := ports.ResolveProvider(s, s.Knowledge.Embedder.Provider); ok && s.Knowledge.Embedder.Chosen() {
 		in.provider = &p
 		in.key = k.keys[p.APIKey]
+		if p.ID == ports.KleiaToolkit {
+			// The toolkit's key (E45-2): a new or cleared key retries.
+			in.key = k.keys[s.Toolkit.APIKey]
+		}
 	}
 	return in
 }

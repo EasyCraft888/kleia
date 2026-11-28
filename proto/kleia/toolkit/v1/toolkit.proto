@@ -12,6 +12,10 @@ service Toolkit {
   // Info returns the gateway's version, API revision and the capabilities
   // its environment configures.
   rpc Info(InfoRequest) returns (InfoResponse);
+  // CheckKey answers when the caller's key is accepted (Unauthenticated
+  // otherwise). It is keyed, reaches no upstream and returns nothing about
+  // the caller.
+  rpc CheckKey(CheckKeyRequest) returns (CheckKeyResponse);
 }
 
 // A capability of the toolkit. The names mirror ports.Capability.
@@ -33,3 +37,7 @@ message InfoResponse {
   // capabilities lists the configured upstreams only.
   repeated Capability capabilities = 3;
 }
+
+message CheckKeyRequest {}
+
+message CheckKeyResponse {}

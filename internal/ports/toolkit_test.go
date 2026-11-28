@@ -71,3 +71,45 @@ func TestToolkitUsers(t *testing.T) {
 		t.Errorf("users = %v, want %v", users, want)
 	}
 }
+
+// TestToolkitKeyFits: the toolkit's key fits the host it was saved for
+// only; with no binding it fits nothing.
+func TestToolkitKeyFits(t *testing.T) {
+	for _, c := range []struct {
+		tk   ports.ToolkitSettings
+		fits bool
+	}{
+		{ports.ToolkitSettings{}, false},
+		{ports.ToolkitSettings{APIKey: "provider/kleia_toolkit"}, false},
+		{ports.ToolkitSettings{APIKey: "provider/kleia_toolkit", APIKeyFor: ports.DefaultToolkitURL}, true},
+		{ports.ToolkitSettings{URL: "https://T.example/", APIKey: "provider/kleia_toolkit", APIKeyFor: "https://t.example"}, true},
+		{ports.ToolkitSettings{URL: "https://t.example", APIKey: "provider/kleia_toolkit", APIKeyFor: "https://other.example"}, false},
+		{ports.ToolkitSettings{URL: "https://t.example", APIKeyFor: "https://t.example"}, false},
+	} {
+		if got := c.tk.KeyFits(); got != c.fits {
+			t.Errorf("%+v: KeyFits = %t, want %t", c.tk, got, c.fits)
+		}
+	}
+}
+
+// TestToolkitKeyTransport: a key travels over https, or over http to
+// loopback only, trusted or not.
+func TestToolkitKeyTransport(t *testing.T) {
+	for _, c := range []struct {
+		tk      ports.ToolkitSettings
+		allowed bool
+	}{
+		{ports.ToolkitSettings{}, true},
+		{ports.ToolkitSettings{URL: "http://localhost:9000"}, true},
+		{ports.ToolkitSettings{URL: "http://[::1]:8765"}, true},
+		{ports.ToolkitSettings{URL: "https://toolkit.example.com"}, true},
+		{ports.ToolkitSettings{URL: "HTTPS://toolkit.example.com"}, true},
+		{ports.ToolkitSettings{URL: "http://192.168.1.10:8765"}, false},
+		{ports.ToolkitSettings{URL: "http://192.168.1.10:8765", Trusted: true}, false},
+		{ports.ToolkitSettings{URL: "http://%zz"}, false},
+	} {
+		if got := c.tk.KeyTransportAllowed(); got != c.allowed {
+			t.Errorf("%+v: KeyTransportAllowed = %t, want %t", c.tk, got, c.allowed)
+		}
+	}
+}

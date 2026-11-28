@@ -84,12 +84,22 @@ documents, recherche sémantique.
 Si la boîte à outils ne tourne pas, Kleia le dit et n'envoie votre contenu
 nulle part ailleurs.
 
+Une boîte à outils lancée avec `KLEIA_TOOLKIT_API_KEY` demande cette clé :
+saisissez-la dans le champ **Clé d’API** de la même section et enregistrez
+(voir [Configuration](configuration.md#boite-a-outils-kleia)). Kleia la
+garde dans le trousseau du système et ne l'envoie qu'à cette adresse, par
+`https://`, ou par `http://` vers cet ordinateur seulement. La boîte à
+outils sur cet ordinateur n'en demande pas.
+
 ## Confidentialité
 
-La boîte à outils reste sur cet ordinateur : son adresse est liée à la
-boucle locale (`127.0.0.1`), aucune autre machine de votre réseau ne peut
-la joindre, et Kleia ne demande aucun consentement pour l'utiliser. Vos
-enregistrements, documents et notes ne quittent jamais l'ordinateur.
+La boîte à outils que vous lancez avec `task toolkit:up` reste sur cet
+ordinateur : son adresse est liée à la boucle locale (`127.0.0.1`), aucune
+autre machine de votre réseau ne peut la joindre, et Kleia ne demande aucun
+consentement pour l'utiliser. Vos enregistrements, documents et notes ne
+quittent jamais l'ordinateur. Une boîte à outils que vous faites tourner sur
+un autre ordinateur se joint avec une clé d’API, et Kleia demande votre
+accord avant de lui envoyer votre contenu.
 
 Les images et les modèles sont téléchargés depuis Docker Hub, GitHub, Quay
 et Hugging Face la première fois ; ensuite, les services fonctionnent hors

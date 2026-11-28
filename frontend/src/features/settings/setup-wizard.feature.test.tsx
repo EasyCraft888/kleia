@@ -46,7 +46,7 @@ const backend = vi.hoisted(() => {
           remote: false,
           capabilities: [],
         }),
-      Health: () => Promise.resolve({ answers: state.answers }),
+      Health: () => Promise.resolve({ state: state.answers ? 'ready' : 'unreachable' }),
       Set: record('setToolkit'),
     },
     transcription: {

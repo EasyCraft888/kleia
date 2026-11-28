@@ -76,6 +76,7 @@ func TestKnowledgeStoreKeyFitsItsHostOnly(t *testing.T) {
 		{"https://q.example:6333", "https://q.example:6334", false},
 		{"https://q.example", "https://evil.example", false},
 		{"not a url", "https://q.example", false},
+		{"https://q.example", "http://%zz", false},
 	} {
 		s := ports.KnowledgeStore{APIKeyFor: c.forURL}
 		if got := s.KeyFits(c.url); got != c.fits {

@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getToolkit, toolkitHealth, type ToolkitView } from '../api/toolkit'
+import { getToolkit, toolkitHealth, type ToolkitHealthView, type ToolkitView } from '../api/toolkit'
 
-/** Whether the saved toolkit answers its health route; checking until the probe returns. */
-export type ToolkitHealth = 'checking' | 'answers' | 'silent'
+/**
+ * The saved toolkit's state; checking until the probe returns: its gateway
+ * does not answer, refuses the key, or is ready.
+ */
+export type ToolkitHealth = 'checking' | 'unreachable' | 'unauthorized' | 'ready'
+
+function healthOf(view: ToolkitHealthView): ToolkitHealth {
+  return view.state === 'ready' || view.state === 'unauthorized' ? view.state : 'unreachable'
+}
 
 export interface ToolkitState {
   view: ToolkitView | undefined
@@ -34,10 +41,10 @@ export function useToolkit(): ToolkitState {
     }
     toolkitHealth()
       .then((h) => {
-        answered(h.answers ? 'answers' : 'silent')
+        answered(healthOf(h))
       })
       .catch(() => {
-        answered('silent')
+        answered('unreachable')
       })
   }, [])
 

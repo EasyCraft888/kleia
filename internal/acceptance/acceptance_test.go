@@ -131,6 +131,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initDocumentsSettings(sc)
 	initToolkitStack(sc)
 	initToolkitSettings(sc)
+	initToolkitKey(sc)
 	initSetup(sc)
 	initProjects(sc)
 }

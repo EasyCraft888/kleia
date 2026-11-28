@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc/server"
 	"github.com/easycraft/kleia/internal/gateway"
@@ -58,6 +59,7 @@ func TestExemptMethods(t *testing.T) {
 		"/kleia.toolkit.v1.Embeddings/Embed":                        false,
 		"/kleia.toolkit.v1.Embeddings/Model":                        false,
 		"/kleia.toolkit.v1.Toolkit/InfoMore":                        false,
+		"/kleia.toolkit.v1.Toolkit/CheckKey":                        false,
 	} {
 		if got := server.Exempt(method); got != want {
 			t.Errorf("%s: exempt %v, want %v", method, got, want)
@@ -109,6 +111,29 @@ func TestTheKeyGuardsEverythingButHealthAndInfo(t *testing.T) {
 	if err != nil || info.GetServerVersion() != "test" || info.GetApiRevision() != gateway.APIRevision ||
 		len(info.GetCapabilities()) != 1 || info.GetCapabilities()[0] != toolkitpb.Capability_CAPABILITY_EMBEDDING {
 		t.Errorf("info: %v, %v", info, err)
+	}
+}
+
+// TestCheckKey: CheckKey is keyed, reaches no upstream and answers
+// nothing about the caller.
+func TestCheckKey(t *testing.T) {
+	e := embeddertest.New(ports.EmbeddingModel{ID: "e", Dimensions: 4})
+	tk := toolkitpb.NewToolkitClient(serve(t, gateway.Upstreams{Embedder: e}, gateway.SingleKey(key)))
+	for name, ctx := range map[string]context.Context{"no key": context.Background(), "a wrong key": bearer("wrong")} {
+		if _, err := tk.CheckKey(ctx, &toolkitpb.CheckKeyRequest{}); status.Code(err) != codes.Unauthenticated {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	resp, err := tk.CheckKey(bearer(key), &toolkitpb.CheckKeyRequest{})
+	if err != nil || proto.Size(resp) != 0 {
+		t.Errorf("with the key: %v, %v", resp, err)
+	}
+	if len(e.Calls()) != 0 {
+		t.Error("CheckKey reached the upstream")
+	}
+	open := toolkitpb.NewToolkitClient(serve(t, gateway.Upstreams{}, gateway.SingleKey("")))
+	if _, err := open.CheckKey(context.Background(), &toolkitpb.CheckKeyRequest{}); err != nil {
+		t.Errorf("a gateway without a key: %v", err)
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -528,14 +527,9 @@ type KnowledgeStore struct {
 func (s KnowledgeStore) Local() bool { return !s.Chosen() }
 
 // KeyFits tells whether the saved key may be sent to rawURL: the key was
-// typed for the same host (and port), or before any address.
+// typed for the same host (and port, SameHost), or before any address.
 func (s KnowledgeStore) KeyFits(rawURL string) bool {
-	if s.APIKeyFor == "" {
-		return true
-	}
-	a, errA := url.Parse(s.APIKeyFor)
-	b, errB := url.Parse(rawURL)
-	return errA == nil && errB == nil && a.Host != "" && strings.EqualFold(a.Host, b.Host)
+	return s.APIKeyFor == "" || SameHost(s.APIKeyFor, rawURL)
 }
 
 // IncognitoSettings are the three independent switches of the incognito

@@ -1331,20 +1331,33 @@ toolkit apart from the providers (`TranscriptionView.toolkit`, with
 
 `wails.ToolkitService` (E38-21, ADR 0065) is the "Kleia toolkit" section:
 `View` (the saved `url`, `defaultURL`, `trusted`, `remote` and the
-`capabilities` whose choice names the toolkit, `ports.ToolkitUsers`; it
-sends nothing), `Health` (the `grpc.health.v1` check of the saved
-endpoint's gateway, `ToolkitDeps.Health`, `toolkitgrpc.Client.Health` in the
-composition root, bounded to 3 seconds, `{answers}` when `SERVING`; the
-interface calls it after rendering the section, which never waits for it) and `Set({url, trusted, consent})`
-(`settings.invalid_url` for an address that is not http or https). A new
-endpoint (base URL or trust) withdraws the consents given for the previous
-one: the transcription's and the embedder's when they name the toolkit,
+`capabilities` whose choice names the toolkit, `ports.ToolkitUsers`, and
+`hasKey`, `ToolkitSettings.KeyFits()` computed on read; it sends nothing),
+`Health` (bounded to 3 seconds: the `grpc.health.v1` check of the saved
+endpoint's gateway, `ToolkitDeps.Health`, then `ToolkitDeps.CheckKey`,
+`toolkitgrpc.Client.Health` and `CheckKey` in the composition root; one
+`state`, `unreachable`, `unauthorized` when the key is refused, or `ready`;
+the interface calls it after rendering the section, which never waits for
+it) and `Set({url, trusted, consent, apiKey, clearKey})`
+(`settings.invalid_url` for an address that is not http or https;
+`settings.invalid` for a key and `clearKey` at once). A typed key goes to
+`ToolkitDeps.Secrets` under `provider/kleia_toolkit`, bound to the saved
+`BaseURL()` (`toolkit.api_key`, `toolkit.api_key_for`), before the one
+configuration write; `clearKey` deletes it. A key that would remain over
+http off loopback is `settings.insecure_transport`, before any keychain
+write; a keychain failure is `settings.keychain_unavailable`, with nothing
+saved (E45-2, ADR 0084). A new endpoint (`ports.SameEndpoint`, or a change
+of trust) withdraws the consents given for the previous
+one, and a new address deletes the key unless one is typed in the same
+save; a new key alone keeps the consents. The consents withdrawn are the
+transcription's and the embedder's when they name the toolkit, and
 `documents.consented_at[kleia_toolkit]`. When the new endpoint leaves the
 machine and a capability uses the toolkit, `Set` needs `consent`
 (`settings.consent_required` {`id: kleia_toolkit`} without it) and records
 it, dated by `ToolkitDeps.Now`, for each of them (the transcription's bound
 to `<url>/v1`). It logs one `toolkit endpoint changed` line (`kind`,
-`leaves_machine`, `capabilities`; no address) and calls the composition
+`leaves_machine`, `capabilities`; no address) and, for a key saved or
+cleared, one `toolkit key changed` line (`kind`, `saved`), and calls the composition
 root's `apply`, which moves the transcriber, the document router and the
 embedder at once.
 
@@ -2101,7 +2114,8 @@ flowchart LR
 ```
 
 - **Contract.** `proto/kleia/toolkit/v1/`, one file per service
-  (`toolkit.proto`: `Toolkit.Info`; `embeddings.proto`: `Embeddings.Embed`
+  (`toolkit.proto`: `Toolkit.Info` and the keyed `Toolkit.CheckKey`, which
+  reaches no upstream; `embeddings.proto`: `Embeddings.Embed`
   and `Embeddings.Model`), plus the standard `grpc.health.v1`. `task proto`
   generates `pkg/toolkitpb` (committed) with `buf` and the plugins pinned as
   `go tool` directives; `task lint` runs `buf lint`, fails on drift and runs
@@ -2127,10 +2141,23 @@ flowchart LR
   metadata its params and the name of a port sentinel from a fixed
   registry) and comes back as the same coded error wrapping the same
   sentinel: `errors.Is` and `embedder.Code` work unchanged on the desktop.
-  A transport failure is the capability's unavailable sentinel.
+  A transport failure is the capability's unavailable sentinel;
+  `Unauthenticated` (the gateway's key refused) is
+  `settings.provider_unauthorized` {id: `kleia_toolkit`}.
 - **Client** (`internal/adapters/toolkitgrpc`): one connection per
-  toolkit address, TLS for `https://`; `Embedder`, `ProbeEmbeddings`,
-  `Health`, `Info`. The composition root builds one and closes it at quit.
+  (toolkit address, SHA-256 of the key), TLS for `https://`; `Embedder`,
+  `ProbeEmbeddings`, `CheckKey`, `Health`, `Info`. The composition root
+  builds one, with the keychain (`Options.Secrets`), and closes it at quit.
+  Every keyed RPC goes through one resolver, `keyed(ctx, t)`, which reads
+  the key from the keychain at each call (E45-2): no key fitting the
+  address (`ToolkitSettings.KeyFits`, the host it was saved for) sends
+  none; a key over http off loopback (`KeyTransportAllowed`) is
+  `settings.insecure_transport` with nothing dialled; a key missing from
+  the keychain `settings.provider_key_missing`, a keychain failing
+  `settings.keychain_unavailable`; otherwise the call carries
+  `authorization: Bearer <key>`. A new key closes the previous connection;
+  the client never keeps the key, and `Health` and `Info` never read the
+  keychain.
 - **Stack.** `compose.yaml` builds the gateway
   (`build/docker/Dockerfile.toolkit-gateway`) and publishes it on
   `127.0.0.1:8765`; the services behind it are reached on the compose

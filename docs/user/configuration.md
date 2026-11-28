@@ -638,6 +638,8 @@ its address:
 toolkit:
   url: http://127.0.0.1:8765  # the default; leave the section out to keep it
   trusted: false              # true: a toolkit of your own network, no consent asked
+  api_key: provider/kleia_toolkit         # written by the settings: the key is in the system keychain
+  api_key_for: https://toolkit.example.com # the address the key was saved for
 ```
 
 The **Kleia toolkit** section of the settings makes the same choice:
@@ -649,6 +651,24 @@ saves at once, whether the toolkit runs or not. It also names the
 capabilities that use the toolkit: each one chooses it in its own section,
 **Transcription**, **Documents** ("Use the Kleia toolkit", see
 [Documents](documents.md)) and **Semantic search**.
+
+A toolkit may require an **API key** (the `KLEIA_TOOLKIT_API_KEY` it was
+started with). Type it in **API key** and **Save**: Kleia keeps it in the
+system keychain, never in the file, for this address only, and sends it
+with every call to the toolkit. Once saved, the field stays empty and the
+section says "A key is saved for this address"; **Clear the key** deletes
+it. Saving another address deletes the key too, unless you type a new one
+in the same save. A key goes over `https://`, or over `http://` to this
+computer only (`127.0.0.1`, `::1`, `localhost`): with another `http://`
+address, the save is refused with "Use https:// to send an API key" under
+the address, even for a trusted toolkit. Without a key, `http://` works
+anywhere.
+
+The section's status tells one of three states: the toolkit answers ("The
+toolkit answers."), it does not answer, or it answers but refused the key
+("The toolkit answers but refused the key"): type the right key and save.
+A capability that calls a toolkit refusing the key fails with "The
+provider refused the API key."
 
 An address on another computer, not marked trusted, means that what these
 capabilities process leaves this computer: Kleia asks first, once for all

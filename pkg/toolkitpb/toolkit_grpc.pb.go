@@ -23,7 +23,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Toolkit_Info_FullMethodName = "/kleia.toolkit.v1.Toolkit/Info"
+	Toolkit_Info_FullMethodName     = "/kleia.toolkit.v1.Toolkit/Info"
+	Toolkit_CheckKey_FullMethodName = "/kleia.toolkit.v1.Toolkit/CheckKey"
 )
 
 // ToolkitClient is the client API for Toolkit service.
@@ -35,6 +36,10 @@ type ToolkitClient interface {
 	// Info returns the gateway's version, API revision and the capabilities
 	// its environment configures.
 	Info(ctx context.Context, in *InfoRequest, opts ...grpc.CallOption) (*InfoResponse, error)
+	// CheckKey answers when the caller's key is accepted (Unauthenticated
+	// otherwise). It is keyed, reaches no upstream and returns nothing about
+	// the caller.
+	CheckKey(ctx context.Context, in *CheckKeyRequest, opts ...grpc.CallOption) (*CheckKeyResponse, error)
 }
 
 type toolkitClient struct {
@@ -55,6 +60,16 @@ func (c *toolkitClient) Info(ctx context.Context, in *InfoRequest, opts ...grpc.
 	return out, nil
 }
 
+func (c *toolkitClient) CheckKey(ctx context.Context, in *CheckKeyRequest, opts ...grpc.CallOption) (*CheckKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckKeyResponse)
+	err := c.cc.Invoke(ctx, Toolkit_CheckKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ToolkitServer is the server API for Toolkit service.
 // All implementations must embed UnimplementedToolkitServer
 // for forward compatibility.
@@ -64,6 +79,10 @@ type ToolkitServer interface {
 	// Info returns the gateway's version, API revision and the capabilities
 	// its environment configures.
 	Info(context.Context, *InfoRequest) (*InfoResponse, error)
+	// CheckKey answers when the caller's key is accepted (Unauthenticated
+	// otherwise). It is keyed, reaches no upstream and returns nothing about
+	// the caller.
+	CheckKey(context.Context, *CheckKeyRequest) (*CheckKeyResponse, error)
 	mustEmbedUnimplementedToolkitServer()
 }
 
@@ -76,6 +95,9 @@ type UnimplementedToolkitServer struct{}
 
 func (UnimplementedToolkitServer) Info(context.Context, *InfoRequest) (*InfoResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Info not implemented")
+}
+func (UnimplementedToolkitServer) CheckKey(context.Context, *CheckKeyRequest) (*CheckKeyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckKey not implemented")
 }
 func (UnimplementedToolkitServer) mustEmbedUnimplementedToolkitServer() {}
 func (UnimplementedToolkitServer) testEmbeddedByValue()                 {}
@@ -116,6 +138,24 @@ func _Toolkit_Info_Handler(srv interface{}, ctx context.Context, dec func(interf
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Toolkit_CheckKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ToolkitServer).CheckKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Toolkit_CheckKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ToolkitServer).CheckKey(ctx, req.(*CheckKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Toolkit_ServiceDesc is the grpc.ServiceDesc for Toolkit service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -126,6 +166,10 @@ var Toolkit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Info",
 			Handler:    _Toolkit_Info_Handler,
+		},
+		{
+			MethodName: "CheckKey",
+			Handler:    _Toolkit_CheckKey_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

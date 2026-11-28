@@ -45,6 +45,12 @@ type toolkitSettingsWorld struct {
 
 	fake   *fakeGateway
 	client *toolkitgrpc.Client
+	// The toolkit's key (E45-2): the keychain, a second gateway, the
+	// addresses the client dialled, the last embedding's failure.
+	secrets  *mutableSecrets
+	second   *fakeGateway
+	dialled  dialLog
+	embedded error
 
 	view       wails.ToolkitView
 	health     wails.ToolkitHealthView
@@ -259,7 +265,8 @@ func initToolkitSettings(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if w.health.Answers != (answers == "answers") {
+		// A gateway requiring no key answers ready (E45-2).
+		if (w.health.State == wails.ToolkitReady) != (answers == "answers") {
 			return fmt.Errorf("health %+v", w.health)
 		}
 		return nil
@@ -497,13 +504,17 @@ func newToolkitSettingsWorld(ctx context.Context, at string) error {
 	if err != nil {
 		return fmt.Errorf("temporary folder: %w", err)
 	}
-	w := &toolkitSettingsWorld{dir: dir, store: yamlconfig.New(filepath.Join(dir, "config.yaml")), now: now, client: newToolkitClient()}
+	w := &toolkitSettingsWorld{dir: dir, store: yamlconfig.New(filepath.Join(dir, "config.yaml")), now: now}
+	w.secrets = &mutableSecrets{values: map[ports.SecretRef]string{}}
+	w.client = toolkitgrpc.New(toolkitgrpc.Options{Dialer: w.dialled.dial, Secrets: w.secrets})
 	tsx = w
 	if _, err := w.store.Load(ctx); err != nil {
 		return err
 	}
 	clock := func() time.Time { return w.now }
-	w.toolkit = wails.NewToolkitService(wails.ToolkitDeps{Store: w.store, Now: clock, Health: w.client.Health})
+	w.toolkit = wails.NewToolkitService(wails.ToolkitDeps{
+		Store: w.store, Now: clock, Health: w.client.Health, CheckKey: w.client.CheckKey, Secrets: w.secrets,
+	})
 	w.transcription = wails.NewTranscriptionService(wails.TranscriptionDeps{Store: w.store, Now: clock})
 	w.knowledge = wails.NewKnowledgeService(wails.KnowledgeDeps{
 		Store:    w.store,

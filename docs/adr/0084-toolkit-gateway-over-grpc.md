@@ -106,6 +106,9 @@ directives in `go.mod`; `task proto` regenerates.
   `settings.toolkit_outdated` (E45-6).
 - `grpc.health.v1` is the standard health service, `SERVING` once the
   server is up.
+- `Toolkit.CheckKey` (keyed, empty request and answer) answers once the
+  interceptor accepted the caller's key: it reaches no upstream and never
+  echoes the identity (E45-2).
 
 ### Identity and keys
 
@@ -122,6 +125,38 @@ names identities without changing the contract.
   the public contract, for `grpcurl`) need no key; every other call does.
 - On the desktop the key is bound to the toolkit's address and **never
   sent over `http://` except to loopback** (`settings.insecure_transport`).
+
+On the desktop (E45-2):
+
+- **Saved with the address.** The "Kleia toolkit" section saves the key
+  with the address, in one configuration write, keychain first: the key
+  goes to the system keychain under `provider/kleia_toolkit`, and the
+  configuration keeps `toolkit.api_key` (the reference) and
+  `toolkit.api_key_for` (the `BaseURL()` it was typed for, loopback
+  included). A keychain failure is `settings.keychain_unavailable` with
+  nothing saved. The section shows whether a key fits the address
+  (`HasKey`, computed on read) and can clear it.
+- **Bound to its host.** `ToolkitSettings.KeyFits` sends the key only to
+  the host (and port) it was saved for (`ports.SameHost`, shared with the
+  `qdrant` store's key); an empty binding matches nothing. Saving a new
+  endpoint (`ports.SameEndpoint`: scheme, host and path, so `http` → `https`
+  is new) deletes the key, unless a new one is typed in the same save, and
+  withdraws the consents: the same predicate. A new key alone keeps them.
+- **Transport.** `ToolkitSettings.KeyTransportAllowed`: https, or http to
+  `localhost`, `127.0.0.0/8` or `::1`; `Trusted` grants no exception. A key
+  that would remain under another http address is refused at save, and a
+  configuration edited by hand is refused before any call, with nothing
+  dialled. Without a key, http stays allowed anywhere.
+- **Read at each call.** One resolver of the client (`keyed`) serves every
+  keyed RPC: no key that fits → no metadata; transport refused →
+  `settings.insecure_transport`; key missing from the keychain →
+  `settings.provider_key_missing`; keychain failing →
+  `settings.keychain_unavailable`; otherwise the metadata
+  `authorization: Bearer <key>`, added per call (no `PerRPCCredentials`).
+  `grpc.health.v1` and `Toolkit.Info` never read the keychain.
+- **State.** The section's state is one of `unreachable` (health not
+  `SERVING`, or any failure other than the key), `unauthorized`
+  (`Toolkit.CheckKey` refused) or `ready`; E45-6 adds `outdated`.
 
 ### Errors
 
@@ -166,7 +201,11 @@ embedder's "Test" sends no text of the user's.
 The gateway serves plaintext h2c on `:8765`; TLS ends in front of it
 (Traefik, `scheme=h2c`). It sends at most 64 MiB per message. The desktop
 dials TLS with the system's roots for `https://`, none for `http://`; the
-default stays `http://127.0.0.1:8765`. One connection per (address, key).
+default stays `http://127.0.0.1:8765`. One connection per (address,
+SHA-256 of the key): the client never keeps the key itself, a new
+fingerprint closes the previous connection, and the calls that carry no
+key (health, `Info`) reuse the current connection to the address whatever
+its key. The logs carry neither the key nor its fingerprint.
 
 ### Long operations: jobs and uploads
 

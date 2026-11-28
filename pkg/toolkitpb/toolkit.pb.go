@@ -180,6 +180,78 @@ func (x *InfoResponse) GetCapabilities() []Capability {
 	return nil
 }
 
+type CheckKeyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckKeyRequest) Reset() {
+	*x = CheckKeyRequest{}
+	mi := &file_kleia_toolkit_v1_toolkit_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckKeyRequest) ProtoMessage() {}
+
+func (x *CheckKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kleia_toolkit_v1_toolkit_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckKeyRequest.ProtoReflect.Descriptor instead.
+func (*CheckKeyRequest) Descriptor() ([]byte, []int) {
+	return file_kleia_toolkit_v1_toolkit_proto_rawDescGZIP(), []int{2}
+}
+
+type CheckKeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckKeyResponse) Reset() {
+	*x = CheckKeyResponse{}
+	mi := &file_kleia_toolkit_v1_toolkit_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckKeyResponse) ProtoMessage() {}
+
+func (x *CheckKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kleia_toolkit_v1_toolkit_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckKeyResponse.ProtoReflect.Descriptor instead.
+func (*CheckKeyResponse) Descriptor() ([]byte, []int) {
+	return file_kleia_toolkit_v1_toolkit_proto_rawDescGZIP(), []int{3}
+}
+
 var File_kleia_toolkit_v1_toolkit_proto protoreflect.FileDescriptor
 
 const file_kleia_toolkit_v1_toolkit_proto_rawDesc = "" +
@@ -189,16 +261,19 @@ const file_kleia_toolkit_v1_toolkit_proto_rawDesc = "" +
 	"\fInfoResponse\x12%\n" +
 	"\x0eserver_version\x18\x01 \x01(\tR\rserverVersion\x12!\n" +
 	"\fapi_revision\x18\x02 \x01(\rR\vapiRevision\x12@\n" +
-	"\fcapabilities\x18\x03 \x03(\x0e2\x1c.kleia.toolkit.v1.CapabilityR\fcapabilities*\x9f\x01\n" +
+	"\fcapabilities\x18\x03 \x03(\x0e2\x1c.kleia.toolkit.v1.CapabilityR\fcapabilities\"\x11\n" +
+	"\x0fCheckKeyRequest\"\x12\n" +
+	"\x10CheckKeyResponse*\x9f\x01\n" +
 	"\n" +
 	"Capability\x12\x1a\n" +
 	"\x16CAPABILITY_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14CAPABILITY_EMBEDDING\x10\x01\x12 \n" +
 	"\x1cCAPABILITY_DOCUMENT_ANALYSIS\x10\x02\x12\x1c\n" +
 	"\x18CAPABILITY_TRANSCRIPTION\x10\x03\x12\x1b\n" +
-	"\x17CAPABILITY_VECTOR_STORE\x10\x042P\n" +
+	"\x17CAPABILITY_VECTOR_STORE\x10\x042\xa3\x01\n" +
 	"\aToolkit\x12E\n" +
-	"\x04Info\x12\x1d.kleia.toolkit.v1.InfoRequest\x1a\x1e.kleia.toolkit.v1.InfoResponseB4Z2github.com/easycraft/kleia/pkg/toolkitpb;toolkitpbb\x06proto3"
+	"\x04Info\x12\x1d.kleia.toolkit.v1.InfoRequest\x1a\x1e.kleia.toolkit.v1.InfoResponse\x12Q\n" +
+	"\bCheckKey\x12!.kleia.toolkit.v1.CheckKeyRequest\x1a\".kleia.toolkit.v1.CheckKeyResponseB4Z2github.com/easycraft/kleia/pkg/toolkitpb;toolkitpbb\x06proto3"
 
 var (
 	file_kleia_toolkit_v1_toolkit_proto_rawDescOnce sync.Once
@@ -213,18 +288,22 @@ func file_kleia_toolkit_v1_toolkit_proto_rawDescGZIP() []byte {
 }
 
 var file_kleia_toolkit_v1_toolkit_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_kleia_toolkit_v1_toolkit_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_kleia_toolkit_v1_toolkit_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_kleia_toolkit_v1_toolkit_proto_goTypes = []any{
-	(Capability)(0),      // 0: kleia.toolkit.v1.Capability
-	(*InfoRequest)(nil),  // 1: kleia.toolkit.v1.InfoRequest
-	(*InfoResponse)(nil), // 2: kleia.toolkit.v1.InfoResponse
+	(Capability)(0),          // 0: kleia.toolkit.v1.Capability
+	(*InfoRequest)(nil),      // 1: kleia.toolkit.v1.InfoRequest
+	(*InfoResponse)(nil),     // 2: kleia.toolkit.v1.InfoResponse
+	(*CheckKeyRequest)(nil),  // 3: kleia.toolkit.v1.CheckKeyRequest
+	(*CheckKeyResponse)(nil), // 4: kleia.toolkit.v1.CheckKeyResponse
 }
 var file_kleia_toolkit_v1_toolkit_proto_depIdxs = []int32{
 	0, // 0: kleia.toolkit.v1.InfoResponse.capabilities:type_name -> kleia.toolkit.v1.Capability
 	1, // 1: kleia.toolkit.v1.Toolkit.Info:input_type -> kleia.toolkit.v1.InfoRequest
-	2, // 2: kleia.toolkit.v1.Toolkit.Info:output_type -> kleia.toolkit.v1.InfoResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
+	3, // 2: kleia.toolkit.v1.Toolkit.CheckKey:input_type -> kleia.toolkit.v1.CheckKeyRequest
+	2, // 3: kleia.toolkit.v1.Toolkit.Info:output_type -> kleia.toolkit.v1.InfoResponse
+	4, // 4: kleia.toolkit.v1.Toolkit.CheckKey:output_type -> kleia.toolkit.v1.CheckKeyResponse
+	3, // [3:5] is the sub-list for method output_type
+	1, // [1:3] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -241,7 +320,7 @@ func file_kleia_toolkit_v1_toolkit_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kleia_toolkit_v1_toolkit_proto_rawDesc), len(file_kleia_toolkit_v1_toolkit_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

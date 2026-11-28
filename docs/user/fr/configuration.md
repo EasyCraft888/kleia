@@ -689,6 +689,8 @@ sémantique. La section `toolkit` est son adresse :
 toolkit:
   url: http://127.0.0.1:8765  # la valeur par défaut ; omettez la section pour la garder
   trusted: false              # true : une boîte à outils de votre réseau, aucun accord demandé
+  api_key: provider/kleia_toolkit         # écrit par les réglages : la clé est dans le trousseau du système
+  api_key_for: https://toolkit.example.com # l'adresse pour laquelle la clé a été enregistrée
 ```
 
 La section **Boîte à outils Kleia** des réglages fait le même choix :
@@ -701,6 +703,26 @@ qu'elle tourne ou non. Elle nomme aussi les capacités qui l'utilisent :
 chacune la choisit dans sa propre section, **Transcription**,
 **Documents** (« Utiliser la boîte à outils Kleia », voir
 [Documents](documents.md)) et **Recherche sémantique**.
+
+Une boîte à outils peut demander une **clé d’API** (le
+`KLEIA_TOOLKIT_API_KEY` avec lequel elle a été lancée). Saisissez-la dans
+**Clé d’API** et **Enregistrer** : Kleia la garde dans le trousseau du
+système, jamais dans le fichier, pour cette adresse seulement, et l'envoie
+à chaque appel à la boîte à outils. Une fois enregistrée, le champ reste
+vide et la section dit « Une clé est enregistrée pour cette adresse » ;
+**Effacer la clé** la supprime. Enregistrer une autre adresse supprime
+aussi la clé, sauf si vous en saisissez une nouvelle dans le même
+enregistrement. Une clé passe par `https://`, ou par `http://` vers cet
+ordinateur seulement (`127.0.0.1`, `::1`, `localhost`) : avec une autre
+adresse en `http://`, l'enregistrement est refusé avec « Utilisez https://
+pour envoyer une clé d’API » sous l'adresse, même pour une boîte à outils
+de confiance. Sans clé, `http://` fonctionne partout.
+
+L'état de la section est l'un des trois : la boîte à outils répond (« La
+boîte à outils répond. »), elle ne répond pas, ou elle répond mais a
+refusé la clé (« La boîte à outils répond mais a refusé la clé ») :
+saisissez la bonne clé et enregistrez. Une capacité qui appelle une boîte à
+outils refusant la clé échoue avec « Le fournisseur a refusé la clé d'API. »
 
 Une adresse sur un autre ordinateur, non marquée de confiance, signifie que
 ce que traitent ces capacités quitte cet ordinateur : Kleia demande d'abord,

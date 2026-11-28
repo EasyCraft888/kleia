@@ -2,6 +2,7 @@ package wails_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -62,8 +63,8 @@ func TestToolkitViewDefaults(t *testing.T) {
 
 func TestToolkitHealth(t *testing.T) {
 	svc, _, _ := newToolkitService(t, func(s *ports.Settings) { s.Toolkit.URL = "http://localhost:9000" })
-	if svc.Health(context.Background()).Answers {
-		t.Error("a toolkit without health check answers")
+	if got := svc.Health(context.Background()).State; got != wails.ToolkitUnreachable {
+		t.Errorf("a toolkit without health check: %s", got)
 	}
 	var asked []string
 	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
@@ -75,15 +76,28 @@ func TestToolkitHealth(t *testing.T) {
 	if err := store.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	svc = wails.NewToolkitService(wails.ToolkitDeps{Store: store, Health: func(ctx context.Context, tk ports.ToolkitSettings) bool {
+	health := func(ctx context.Context, tk ports.ToolkitSettings) bool {
 		if _, ok := ctx.Deadline(); !ok {
 			t.Error("the health check is not bounded")
 		}
 		asked = append(asked, tk.BaseURL())
 		return true
-	}})
-	if !svc.Health(context.Background()).Answers || !slices.Equal(asked, []string{"http://localhost:9000"}) {
-		t.Errorf("answering toolkit: asked %v", asked)
+	}
+	svc = wails.NewToolkitService(wails.ToolkitDeps{Store: store, Health: health})
+	if got := svc.Health(context.Background()).State; got != wails.ToolkitReady || !slices.Equal(asked, []string{"http://localhost:9000"}) {
+		t.Errorf("answering toolkit: %s, asked %v", got, asked)
+	}
+	for err, want := range map[error]string{
+		nil: wails.ToolkitReady,
+		errcode.New(errcode.SettingsProviderUnauthorized, "id", ports.KleiaToolkit): wails.ToolkitUnauthorized,
+		errcode.New(errcode.SettingsInsecureTransport, "id", ports.KleiaToolkit):    wails.ToolkitUnreachable,
+		errors.New("down"): wails.ToolkitUnreachable,
+	} {
+		svc = wails.NewToolkitService(wails.ToolkitDeps{Store: store, Health: health,
+			CheckKey: func(context.Context, ports.ToolkitSettings) error { return err }})
+		if got := svc.Health(context.Background()).State; got != want {
+			t.Errorf("check key %v: %s, want %s", err, got, want)
+		}
 	}
 }
 

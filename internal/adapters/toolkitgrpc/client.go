@@ -19,6 +19,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/metadata"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc/wire"
@@ -44,11 +45,16 @@ type Options struct {
 	// Dialer opens the connection to addr (host:port); nil is the network.
 	// The tests reach an in-memory gateway through it.
 	Dialer func(ctx context.Context, addr string) (net.Conn, error)
+	// Secrets is the keychain the toolkit's key is read from, at each keyed
+	// call (E45-2); nil reads none: a saved key is
+	// settings.keychain_unavailable.
+	Secrets ports.Secrets
 }
 
 // Client holds one connection to the toolkit gateway, for the toolkit
-// settings it was last used with: a new address or key rebuilds it. It is
-// safe for concurrent use.
+// settings it was last used with: a new address or key rebuilds it. It
+// never holds the key itself, only its SHA-256. It is safe for concurrent
+// use.
 type Client struct {
 	opts Options
 
@@ -58,11 +64,14 @@ type Client struct {
 }
 
 // connKey is what a connection is bound to: the base URL and the SHA-256
-// of the key (none until E45-2).
+// of the key sent on it (noKey when none).
 type connKey struct {
 	baseURL string
 	key     [sha256.Size]byte
 }
+
+// noKey is the fingerprint of a connection that carries no key.
+var noKey = sha256.Sum256(nil)
 
 // New returns a client; it connects on first use.
 func New(o Options) *Client { return &Client{opts: o} }
@@ -79,12 +88,14 @@ func (c *Client) Close() error {
 	return err //nolint:wrapcheck // the caller only logs it
 }
 
-// connection returns the connection for t, built or rebuilt as needed.
-func (c *Client) connection(t ports.ToolkitSettings) (*grpc.ClientConn, error) {
-	k := connKey{baseURL: t.BaseURL(), key: sha256.Sum256(nil)}
+// connection returns the connection for k, built or rebuilt as needed: a
+// new address or key closes the previous one. anyKey takes the current
+// connection to the same address whatever its key, for the calls that
+// carry none (health, Info), so that they do not close a keyed one.
+func (c *Client) connection(k connKey, anyKey bool) (*grpc.ClientConn, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.conn != nil && c.key == k {
+	if c.conn != nil && (c.key == k || (anyKey && c.key.baseURL == k.baseURL)) {
 		return c.conn, nil
 	}
 	target, creds, err := dialTarget(k.baseURL)
@@ -131,10 +142,47 @@ func dialTarget(baseURL string) (string, credentials.TransportCredentials, error
 
 var errInvalidAddress = errors.New("not an http or https address")
 
+// unkeyed is the connection to t's gateway for a call that needs no key.
+func (c *Client) unkeyed(t ports.ToolkitSettings) (*grpc.ClientConn, error) {
+	return c.connection(connKey{baseURL: t.BaseURL(), key: noKey}, true)
+}
+
+// keyed resolves the toolkit's key for a keyed call (ADR 0084), read at
+// each call: the connection to use and ctx carrying "authorization: Bearer
+// <key>". With no key saved, or one saved for another host, nothing is
+// sent. A key that would travel over plain http off loopback is
+// settings.insecure_transport, with nothing dialled; a key missing from
+// the keychain settings.provider_key_missing, a keychain that fails
+// settings.keychain_unavailable. Every keyed RPC goes through it.
+func (c *Client) keyed(ctx context.Context, t ports.ToolkitSettings) (context.Context, *grpc.ClientConn, error) {
+	if !t.KeyFits() {
+		conn, err := c.connection(connKey{baseURL: t.BaseURL(), key: noKey}, false)
+		return ctx, conn, err
+	}
+	if !t.KeyTransportAllowed() {
+		return ctx, nil, fmt.Errorf("toolkit: %w", errcode.New(errcode.SettingsInsecureTransport, "id", ports.KleiaToolkit))
+	}
+	if c.opts.Secrets == nil {
+		return ctx, nil, fmt.Errorf("toolkit: no keychain: %w", errcode.New(errcode.SettingsKeychainUnavailable))
+	}
+	key, err := c.opts.Secrets.Get(ctx, t.APIKey)
+	switch {
+	case errors.Is(err, ports.ErrSecretNotFound) || (err == nil && key == ""):
+		return ctx, nil, fmt.Errorf("toolkit: %w", errcode.New(errcode.SettingsProviderKeyMissing, "id", ports.KleiaToolkit))
+	case err != nil:
+		return ctx, nil, fmt.Errorf("toolkit: %w", errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
+	}
+	conn, err := c.connection(connKey{baseURL: t.BaseURL(), key: sha256.Sum256([]byte(key))}, false)
+	if err != nil {
+		return ctx, nil, err
+	}
+	return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+key), conn, nil
+}
+
 // Health tells whether the gateway at t answers grpc.health.v1 SERVING,
 // within a few seconds.
 func (c *Client) Health(ctx context.Context, t ports.ToolkitSettings) bool {
-	conn, err := c.connection(t)
+	conn, err := c.unkeyed(t)
 	if err != nil {
 		return false
 	}
@@ -151,9 +199,9 @@ type Info struct {
 	Capabilities []ports.Capability
 }
 
-// Info asks the gateway at t what it is and serves.
+// Info asks the gateway at t what it is and serves. It needs no key.
 func (c *Client) Info(ctx context.Context, t ports.ToolkitSettings) (Info, error) {
-	conn, err := c.connection(t)
+	conn, err := c.unkeyed(t)
 	if err != nil {
 		return Info{}, fmt.Errorf("toolkit: info: %w", wire.FromStatus("", err))
 	}
@@ -165,6 +213,21 @@ func (c *Client) Info(ctx context.Context, t ports.ToolkitSettings) (Info, error
 		Version: resp.GetServerVersion(), APIRevision: resp.GetApiRevision(),
 		Capabilities: wire.CapabilitiesFromProto(resp.GetCapabilities()),
 	}, nil
+}
+
+// CheckKey tells whether the gateway at t accepts the saved key
+// (Toolkit.CheckKey): nil when it does, or needs none;
+// settings.provider_unauthorized {id: kleia_toolkit} when it refuses it,
+// missing or wrong; the resolver's codes (keyed) before any call.
+func (c *Client) CheckKey(ctx context.Context, t ports.ToolkitSettings) error {
+	ctx, conn, err := c.keyed(ctx, t)
+	if err != nil {
+		return fmt.Errorf("toolkit: check key: %w", err)
+	}
+	if _, err := toolkitpb.NewToolkitClient(conn).CheckKey(ctx, &toolkitpb.CheckKeyRequest{}); err != nil {
+		return fmt.Errorf("toolkit: check key: %w", wire.FromStatus("", err))
+	}
+	return nil
 }
 
 // ProbeEmbeddings is the "Test" of the toolkit embedder: the size of the
@@ -181,7 +244,7 @@ func (c *Client) ProbeEmbeddings(ctx context.Context, t ports.ToolkitSettings, m
 }
 
 func (c *Client) probeEmbeddings(ctx context.Context, t ports.ToolkitSettings, model string) (int, error) {
-	conn, err := c.connection(t)
+	ctx, conn, err := c.keyed(ctx, t)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", ports.ErrEmbeddingUnavailable, err)
 	}
@@ -238,7 +301,7 @@ func (e *toolkitEmbedder) Embed(ctx context.Context, purpose ports.EmbedPurpose,
 }
 
 func (e *toolkitEmbedder) embed(ctx context.Context, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
-	conn, err := e.c.connection(e.t)
+	ctx, conn, err := e.c.keyed(ctx, e.t)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ports.ErrEmbeddingUnavailable, err)
 	}

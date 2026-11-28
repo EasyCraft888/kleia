@@ -80,12 +80,21 @@ capabilities you want: transcription, document analysis, semantic search.
 If the toolkit is not running, Kleia says so and does not send your content
 anywhere else.
 
+A toolkit started with `KLEIA_TOOLKIT_API_KEY` requires that key: type it
+in the **API key** field of the same section and save (see
+[Configuration](configuration.md#kleia-toolkit)). Kleia keeps it in the
+system keychain and sends it to that address only, over `https://`, or
+over `http://` to this computer only. The toolkit on this computer needs
+none.
+
 ## Privacy
 
-The toolkit stays on this computer: its address is bound to the loopback
-(`127.0.0.1`), so no other machine on your network can reach it, and Kleia
-asks no consent to use it. Your recordings, documents and notes never leave
-the computer.
+The toolkit you start with `task toolkit:up` stays on this computer: its
+address is bound to the loopback (`127.0.0.1`), so no other machine on your
+network can reach it, and Kleia asks no consent to use it. Your recordings,
+documents and notes never leave the computer. A toolkit you run on another
+computer is reached with an API key, and Kleia asks your consent before
+sending it your content.
 
 The images and the models are downloaded from Docker Hub, GitHub, Quay and
 Hugging Face the first time; after that, the services work offline. SearXNG,

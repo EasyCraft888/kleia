@@ -130,7 +130,8 @@ func codeOf(err error, s sentinel, known, coded bool) codes.Code {
 // for capability c: the coded error and the sentinel the gateway sent,
 // rebuilt; the capability's unavailable sentinel for a transport failure
 // without ErrorInfo; settings.provider_unsupported for a service the
-// gateway does not know. A cancelled call is context.Canceled. nil is nil.
+// gateway does not know; settings.provider_unauthorized {id:
+// kleia_toolkit} for the gateway's key refused (Unauthenticated). A cancelled call is context.Canceled. nil is nil.
 func FromStatus(c ports.Capability, err error) error {
 	if err == nil {
 		return nil
@@ -144,6 +145,9 @@ func FromStatus(c ports.Capability, err error) error {
 		return fmt.Errorf("toolkit: %w", context.Canceled)
 	case codes.DeadlineExceeded:
 		return fmt.Errorf("toolkit: %w", unreachable(c, context.DeadlineExceeded))
+	case codes.Unauthenticated:
+		// The gateway refused the toolkit's key, missing or wrong (E45-2).
+		return fmt.Errorf("toolkit: %w", errcode.Wrap(errcode.SettingsProviderUnauthorized, st.Err(), "id", ports.KleiaToolkit))
 	}
 	if info := errorInfo(st); info != nil {
 		return fmt.Errorf("toolkit: %w", decode(c, info, st.Err()))

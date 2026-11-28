@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ErrorMessage } from '@/shared/errors'
+import { ErrorMessage, toAppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import {
@@ -26,28 +26,42 @@ const CAPABILITY_KEYS = {
 
 const HEALTH_KEYS: Record<
   ToolkitHealth,
-  'settings.toolkit.checking' | 'settings.toolkit.answers' | 'settings.toolkit.silent'
+  'settings.toolkit.checking' | 'settings.toolkit.answers' | 'settings.toolkit.silent' | 'settings.toolkit.unauthorized'
 > = {
   checking: 'settings.toolkit.checking',
-  answers: 'settings.toolkit.answers',
-  silent: 'settings.toolkit.silent',
+  ready: 'settings.toolkit.answers',
+  unreachable: 'settings.toolkit.silent',
+  unauthorized: 'settings.toolkit.unauthorized',
 }
+
+/** The refusal shown under the address: a key that would travel over plain http off this computer. */
+const INSECURE_TRANSPORT = 'settings.insecure_transport'
 
 const isCapability = (c: string): c is keyof typeof CAPABILITY_KEYS => c in CAPABILITY_KEYS
 
-function Endpoint({ view, run }: { view: ToolkitView; run: Run }) {
+function Endpoint({ view, run, addressError }: { view: ToolkitView; run: Run; addressError: unknown }) {
   const { t } = useTranslation()
   const [url, setUrl] = useState(view.url)
   const [trusted, setTrusted] = useState(view.trusted)
+  const [apiKey, setApiKey] = useState('')
   const [confirming, setConfirming] = useState(false)
   const capabilities = (view.capabilities ?? []).map((c) => (isCapability(c) ? t(CAPABILITY_KEYS[c]) : c)).join(', ')
   const address = url.trim() === '' ? view.defaultURL : url.trim()
-  const changed = url.trim() !== view.url || trusted !== view.trusted
+  const typedKey = apiKey.trim()
+  const moved = url.trim() !== view.url || trusted !== view.trusted
+  const changed = moved || typedKey !== ''
   // The consent covers every capability that uses the toolkit: asked only
   // when the new address leaves this computer and one of them would follow.
-  const asks = leavesMachine(address, trusted) && capabilities !== ''
+  // A new key alone keeps the consents.
+  const asks = moved && leavesMachine(address, trusted) && capabilities !== ''
   const save = (consent: boolean) => {
-    void run(() => setToolkit({ url: url.trim(), trusted, consent }))
+    // The key is sent only when typed: it is written to the keychain, never read back.
+    const choice =
+      typedKey === '' ? { url: url.trim(), trusted, consent } : { url: url.trim(), trusted, consent, apiKey: typedKey }
+    void run(() => setToolkit(choice))
+  }
+  const clearKey = () => {
+    void run(() => setToolkit({ url: view.url, trusted: view.trusted, consent: false, clearKey: true }))
   }
   return (
     <div className="flex flex-col gap-2">
@@ -65,6 +79,31 @@ function Endpoint({ view, run }: { view: ToolkitView; run: Run }) {
       <p className="ml-34 text-[12px] text-muted-foreground">
         {t('settings.toolkit.addressHint', { url: view.defaultURL })}
       </p>
+      {addressError !== undefined && (
+        <p className="ml-34 text-[12px] text-primary">
+          <ErrorMessage error={addressError} />
+        </p>
+      )}
+      <label className="flex items-center gap-2">
+        <span className="w-32">{t('settings.toolkit.apiKey')}</span>
+        <Input
+          className="max-w-xs font-mono"
+          type="password"
+          autoComplete="off"
+          value={apiKey}
+          onChange={(e) => {
+            setApiKey(e.target.value)
+          }}
+        />
+      </label>
+      <div className="ml-34 flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
+        <span>{view.hasKey ? t('settings.toolkit.apiKeySaved') : t('settings.toolkit.apiKeyHint')}</span>
+        {view.hasKey && (
+          <Button variant="secondary" size="sm" onClick={clearKey}>
+            {t('settings.toolkit.clearKey')}
+          </Button>
+        )}
+      </div>
       <label className="flex items-center gap-2">
         <input
           type="checkbox"
@@ -118,14 +157,15 @@ function Endpoint({ view, run }: { view: ToolkitView; run: Run }) {
   )
 }
 
-/** Kleia toolkit: its address, whether it is trusted, whether it answers, and who uses it. */
+/** Kleia toolkit: its address, whether it is trusted, its API key, its state, and who uses it. */
 export function ToolkitSection() {
   const { t } = useTranslation()
   const { view, health, failure, run } = useToolkit()
+  const insecure = failure !== undefined && toAppError(failure).code === INSECURE_TRANSPORT
   return (
     <div className="flex flex-col gap-6">
       <p className="text-muted-foreground">{t('settings.toolkit.description')}</p>
-      {failure !== undefined && (
+      {failure !== undefined && !insecure && (
         <p className="text-primary">
           <ErrorMessage error={failure} />
         </p>
@@ -133,7 +173,14 @@ export function ToolkitSection() {
       <p role="status" className="text-[12px] text-muted-foreground">
         {t(HEALTH_KEYS[health])}
       </p>
-      {view !== undefined && <Endpoint key={`${view.url}/${String(view.trusted)}`} view={view} run={run} />}
+      {view !== undefined && (
+        <Endpoint
+          key={`${view.url}/${String(view.trusted)}/${String(view.hasKey)}`}
+          view={view}
+          run={run}
+          addressError={insecure ? failure : undefined}
+        />
+      )}
     </div>
   )
 }

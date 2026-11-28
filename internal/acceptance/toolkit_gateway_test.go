@@ -40,6 +40,7 @@ type fakeGateway struct {
 	addr     string // host:port of url
 	upstream *providerServer
 	srv      *grpc.Server
+	key      string // the key the gateway requires; "" for none (E45-2)
 
 	mu    sync.Mutex
 	calls []gatewayCall
@@ -77,6 +78,15 @@ func startGateway(upstream *providerServer) (*fakeGateway, error) {
 	return g, g.serve()
 }
 
+// startKeyedGateway starts a gateway like startGateway, requiring key
+// (E45-2): the recorder runs after the key check, so a refused call is not
+// recorded.
+func startKeyedGateway(upstream *providerServer, key string) (*fakeGateway, error) {
+	addr := fmt.Sprintf("127.0.0.1:%d", 40000+gatewayPorts.Add(1))
+	g := &fakeGateway{url: "http://" + addr, addr: addr, upstream: upstream, key: key}
+	return g, g.serve()
+}
+
 // serve (re)starts the gateway at its address, over its upstream.
 func (g *fakeGateway) serve() error {
 	up := gateway.Upstreams{}
@@ -98,7 +108,7 @@ func (g *fakeGateway) serve() error {
 		return next(ctx, req)
 	})
 	lis := bufconn.Listen(1 << 20)
-	srv := server.New(gateway.New(gateway.Deps{Upstreams: up, Version: "acceptance"}), gateway.SingleKey(""), record)
+	srv := server.New(gateway.New(gateway.Deps{Upstreams: up, Version: "acceptance"}), gateway.SingleKey(g.key), record)
 	go func() { _ = srv.Serve(lis) }()
 	g.srv = srv
 	gatewaysMu.Lock()

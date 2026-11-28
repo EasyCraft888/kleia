@@ -1,6 +1,7 @@
 package ports
 
 import (
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -36,6 +37,30 @@ type ToolkitSettings struct {
 	// Trusted: the user marked the toolkit as theirs; no consent is asked
 	// even off loopback.
 	Trusted bool
+	// APIKey is the keychain reference of the gateway's key
+	// (provider/kleia_toolkit); empty for a gateway without one (ADR 0084).
+	APIKey SecretRef
+	// APIKeyFor is the address the key was saved for: it is sent to that
+	// host only (KeyFits).
+	APIKeyFor string
+}
+
+// KeyFits tells whether the saved key may be sent to the toolkit's
+// address: a key is saved and was saved for the same host (SameHost). An
+// empty binding matches nothing.
+func (t ToolkitSettings) KeyFits() bool {
+	return t.APIKey != "" && SameHost(t.APIKeyFor, t.BaseURL())
+}
+
+// KeyTransportAllowed tells whether a key may travel to the toolkit's
+// address: over https, or over http to loopback only. Trusted grants no
+// exception (ADR 0084).
+func (t ToolkitSettings) KeyTransportAllowed() bool {
+	u, err := url.Parse(t.BaseURL())
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(u.Scheme, "https") || !LeavesMachine(t.BaseURL(), false)
 }
 
 // BaseURL is the toolkit's base URL, without a trailing slash: URL, or

@@ -92,6 +92,26 @@ func TestGatewayErrorsTravelWithTheirCodes(t *testing.T) {
 	}
 }
 
+// TestTheGatewayKeyRefused: a missing or wrong key comes back as
+// settings.provider_unauthorized {id: kleia_toolkit}, whatever the
+// capability; an upstream refusing the gateway's own credential keeps its
+// sentinel.
+func TestTheGatewayKeyRefused(t *testing.T) {
+	for _, c := range []ports.Capability{ports.CapabilityEmbedding, ""} {
+		got := wire.FromStatus(c, wire.ToStatus(fmt.Errorf("auth: %w", gateway.ErrUnauthenticated)).Err())
+		if cd, ok := errcode.As(got); !ok || cd.Code != errcode.SettingsProviderUnauthorized || cd.Params["id"] != ports.KleiaToolkit {
+			t.Errorf("%q: %v", c, got)
+		}
+	}
+	upstream := roundTrip(ports.ErrEmbeddingUnauthorized)
+	if !errors.Is(upstream, ports.ErrEmbeddingUnauthorized) {
+		t.Errorf("upstream refusal: %v", upstream)
+	}
+	if cd, ok := errcode.As(upstream); ok && cd.Code == errcode.SettingsProviderUnauthorized {
+		t.Errorf("upstream refusal taken for the gateway's key: %v", upstream)
+	}
+}
+
 func TestClientSideFailures(t *testing.T) {
 	cancelled := wire.FromStatus(ports.CapabilityEmbedding, status.Error(codes.Canceled, "x"))
 	if !errors.Is(cancelled, context.Canceled) {

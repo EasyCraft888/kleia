@@ -257,7 +257,7 @@ func run() error {
 	// mail of the email sources (ADR 0068) and the contacts (ADR 0081).
 	// The Kleia toolkit is reached through its gateway, over gRPC (ADR
 	// 0084): one client, its connection following the toolkit's address.
-	toolkit := toolkitgrpc.New(toolkitgrpc.Options{})
+	toolkit := toolkitgrpc.New(toolkitgrpc.Options{Secrets: secrets})
 	defer func() { _ = toolkit.Close() }()
 	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, toolkit, notesFiles, convs, store, documents, desktop.EmitData,
 		knowledge.NewContactRules(contactResolver{dir: peopleDir}), mailFeed, contacts.NewFeed(people))
@@ -644,8 +644,12 @@ func run() error {
 		}),
 		// The Kleia toolkit endpoint: a new address moves the transcriber,
 		// the document router and the embedder at once.
-		// Its health is the gateway's grpc.health.v1.
-		Toolkit: wails.NewToolkitService(wails.ToolkitDeps{Store: config, Applied: apply, Now: time.Now, Health: toolkit.Health}),
+		// Its health is the gateway's grpc.health.v1, then whether it
+		// accepts the key the section writes to the keychain (E45-2).
+		Toolkit: wails.NewToolkitService(wails.ToolkitDeps{
+			Store: config, Applied: apply, Now: time.Now, Health: toolkit.Health,
+			CheckKey: toolkit.CheckKey, Secrets: semantic.watchKeys(secrets),
+		}),
 		// The setup wizard of the first launch: whether it opens, and that
 		// the user went through it; each choice is saved by its section.
 		Setup: wails.NewSetupService(wails.SetupDeps{Store: config, Now: time.Now}),

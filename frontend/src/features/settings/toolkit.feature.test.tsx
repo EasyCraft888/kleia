@@ -7,15 +7,17 @@ import { SettingsView } from './components/SettingsView'
 // The Kleia toolkit in the settings (E38-21), over fakes of the Wails
 // ToolkitService (View, Health, Set), TranscriptionService and
 // KnowledgeService, as the Go scenarios of features/toolkit/settings.feature
-// drive them. Health answers when the scenario resolves it.
+// and key.feature drive them. Health answers when the scenario resolves it.
 
 interface Health {
-  answers: boolean
+  state: string
 }
 
 const backend = vi.hoisted(() => {
   const state = {
     capabilities: [] as string[],
+    url: '',
+    hasKey: false,
     refusal: undefined as { code: string; params: Record<string, string> } | undefined,
     health: undefined as ((h: Health) => void) | undefined,
     healthNow: undefined as Health | undefined,
@@ -33,11 +35,12 @@ const backend = vi.hoisted(() => {
     toolkit: {
       View: () =>
         Promise.resolve({
-          url: '',
+          url: state.url,
           defaultURL: 'http://127.0.0.1:8765',
           trusted: false,
-          remote: false,
+          remote: state.url !== '',
           capabilities: state.capabilities,
+          hasKey: state.hasKey,
         }),
       Health: () =>
         state.healthNow === undefined
@@ -142,6 +145,11 @@ const statusSays = async (text: string) => {
   })
 }
 
+const typeKeyAndSave = (key: string) => async () => {
+  await userEvent.type(screen.getByLabelText('API key'), key)
+  await save()
+}
+
 const noConsentDialog = () => {
   expect(screen.queryByRole('dialog')).toBeNull()
 }
@@ -182,9 +190,11 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   BeforeEachScenario(() => {
     backend.state.calls = []
     backend.state.capabilities = []
+    backend.state.url = ''
+    backend.state.hasKey = false
     backend.state.refusal = undefined
     backend.state.health = undefined
-    backend.state.healthNow = { answers: true }
+    backend.state.healthNow = { state: 'ready' }
     backend.state.toolkitOffer = { id: 'kleia_toolkit', remote: false }
   })
 
@@ -207,7 +217,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         expect(screen.getByRole('checkbox', { name: 'Trusted toolkit' })).not.toBeChecked()
       })
       When("the toolkit's health probe answers that the toolkit answers", () => {
-        backend.state.health?.({ answers: true })
+        backend.state.health?.({ state: 'ready' })
       })
       Then('the status says "The toolkit answers."', async () => {
         await statusSays('The toolkit answers.')
@@ -217,7 +227,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
 
   Scenario('a toolkit that does not answer is told so', ({ Given, When, Then }) => {
     Given('the toolkit does not answer its health route', () => {
-      backend.state.healthNow = { answers: false }
+      backend.state.healthNow = { state: 'unreachable' }
     })
     When('I open the section "Kleia toolkit"', openToolkit)
     Then('the status says "The toolkit does not answer: check that it is running and its address."', async () => {
@@ -359,6 +369,95 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     Then('the embedder is saved with the provider "kleia_toolkit", no model and 8 dimensions', async () => {
       await waitFor(() => {
         expect(calls('setEmbedder')).toEqual([[{ provider: 'kleia_toolkit', model: '', dimensions: 8 }]])
+      })
+    })
+  })
+  Scenario('a toolkit that refuses the key is told so', ({ Given, When, Then }) => {
+    Given('the toolkit answers but refuses the key', () => {
+      backend.state.healthNow = { state: 'unauthorized' }
+    })
+    When('I open the section "Kleia toolkit"', openToolkit)
+    Then('the status says "The toolkit answers but refused the key: type its API key and save."', async () => {
+      await statusSays('The toolkit answers but refused the key: type its API key and save.')
+    })
+  })
+
+  Scenario('a key typed is saved with the address', ({ When, Then, And }) => {
+    When('I open the section "Kleia toolkit"', openToolkit)
+    Then('the key field is empty and says no key is saved', () => {
+      expect(screen.getByLabelText('API key')).toHaveValue('')
+      expect(screen.getByText(/Only if the toolkit requires one/)).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Clear the key' })).toBeNull()
+    })
+    When('I type the key "kleia-toolkit-key" and click "Save"', typeKeyAndSave('kleia-toolkit-key'))
+    Then('no dialog asks for a consent', noConsentDialog)
+    And('the toolkit is saved at its address with the key "kleia-toolkit-key"', async () => {
+      await waitFor(() => {
+        expect(calls('setToolkit')).toEqual([
+          [{ url: '', trusted: false, consent: false, apiKey: 'kleia-toolkit-key' }],
+        ])
+      })
+    })
+  })
+
+  Scenario('a saved key is shown as saved and can be cleared', ({ Given, When, Then }) => {
+    Given("a key is saved for the toolkit's address", () => {
+      backend.state.hasKey = true
+    })
+    When('I open the section "Kleia toolkit"', openToolkit)
+    Then('the section says "A key is saved for this address. Type another one to replace it."', () => {
+      expect(screen.getByText('A key is saved for this address. Type another one to replace it.')).toBeVisible()
+      expect(screen.getByLabelText('API key')).toHaveValue('')
+    })
+    When('I click "Clear the key"', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Clear the key' }))
+    })
+    Then('the toolkit key is cleared, the address kept', async () => {
+      await waitFor(() => {
+        expect(calls('setToolkit')).toEqual([[{ url: '', trusted: false, consent: false, clearKey: true }]])
+      })
+    })
+  })
+
+  Scenario('a key for an http address off this computer is refused under the address', ({ Given, When, And, Then }) => {
+    Given('the backend refuses the toolkit address with "settings.insecure_transport"', () => {
+      backend.state.refusal = { code: 'settings.insecure_transport', params: { id: 'kleia_toolkit' } }
+    })
+    When('I open the section "Kleia toolkit"', openToolkit)
+    And('I type the address "http://192.168.1.10:8765" and the key "kleia-toolkit-key", and click "Save"', async () => {
+      await typeAddress('http://192.168.1.10:8765')
+      await userEvent.type(screen.getByLabelText('API key'), 'kleia-toolkit-key')
+      await save()
+    })
+    Then(
+      'the address field is followed by "Use https:// to send an API key: over http, a key goes to this computer only."',
+      async () => {
+        const message = await screen.findByText(
+          'Use https:// to send an API key: over http, a key goes to this computer only.',
+        )
+        const address = screen.getByRole('textbox', { name: 'Address' })
+        expect(address.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(
+          message.compareDocumentPosition(screen.getByLabelText('API key')) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy()
+        expect(screen.getAllByRole('alert')).toHaveLength(1)
+      },
+    )
+  })
+
+  Scenario('a new key alone for a toolkit off this computer asks no consent', ({ Given, When, And, Then }) => {
+    Given('the toolkit at "https://toolkit.example.com" is used by "transcription"', () => {
+      backend.state.url = 'https://toolkit.example.com'
+      backend.state.capabilities = ['transcription']
+    })
+    When('I open the section "Kleia toolkit"', openToolkit)
+    And('I type the key "kleia-toolkit-key" and click "Save"', typeKeyAndSave('kleia-toolkit-key'))
+    Then('no dialog asks for a consent', noConsentDialog)
+    And('the toolkit is saved at "https://toolkit.example.com" with the key "kleia-toolkit-key"', async () => {
+      await waitFor(() => {
+        expect(calls('setToolkit')).toEqual([
+          [{ url: 'https://toolkit.example.com', trusted: false, consent: false, apiKey: 'kleia-toolkit-key' }],
+        ])
       })
     })
   })

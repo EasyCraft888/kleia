@@ -4,7 +4,9 @@ Feature: The Kleia toolkit in the settings
   The section "Kleia toolkit" holds the toolkit's address, empty for the
   default one, and whether it is trusted. Its status line tells whether
   the toolkit answers its health route: the section shows and saves at
-  once, the probe answering later. Saving an address off this computer,
+  once, the probe answering later; it also tells a toolkit that refuses
+  the API key (E45-2). The key is typed in the section, saved with the
+  address, never shown back, and can be cleared. Saving an address off this computer,
   not trusted, while capabilities use the toolkit first asks one consent
   that names them; the backend records it for each. The Transcription and
   Semantic search sections offer the toolkit under its translated name,
@@ -80,3 +82,40 @@ Feature: The Kleia toolkit in the settings
     When I open the section "Semantic search"
     And I choose the embedding provider "Kleia toolkit" with 8 dimensions and confirm the change
     Then the embedder is saved with the provider "kleia_toolkit", no model and 8 dimensions
+
+  @E45-2
+  Scenario: a toolkit that refuses the key is told so
+    Given the toolkit answers but refuses the key
+    When I open the section "Kleia toolkit"
+    Then the status says "The toolkit answers but refused the key: type its API key and save."
+
+  @E45-2
+  Scenario: a key typed is saved with the address
+    When I open the section "Kleia toolkit"
+    Then the key field is empty and says no key is saved
+    When I type the key "kleia-toolkit-key" and click "Save"
+    Then no dialog asks for a consent
+    And the toolkit is saved at its address with the key "kleia-toolkit-key"
+
+  @E45-2
+  Scenario: a saved key is shown as saved and can be cleared
+    Given a key is saved for the toolkit's address
+    When I open the section "Kleia toolkit"
+    Then the section says "A key is saved for this address. Type another one to replace it."
+    When I click "Clear the key"
+    Then the toolkit key is cleared, the address kept
+
+  @E45-2
+  Scenario: a key for an http address off this computer is refused under the address
+    Given the backend refuses the toolkit address with "settings.insecure_transport"
+    When I open the section "Kleia toolkit"
+    And I type the address "http://192.168.1.10:8765" and the key "kleia-toolkit-key", and click "Save"
+    Then the address field is followed by "Use https:// to send an API key: over http, a key goes to this computer only."
+
+  @E45-2
+  Scenario: a new key alone for a toolkit off this computer asks no consent
+    Given the toolkit at "https://toolkit.example.com" is used by "transcription"
+    When I open the section "Kleia toolkit"
+    And I type the key "kleia-toolkit-key" and click "Save"
+    Then no dialog asks for a consent
+    And the toolkit is saved at "https://toolkit.example.com" with the key "kleia-toolkit-key"

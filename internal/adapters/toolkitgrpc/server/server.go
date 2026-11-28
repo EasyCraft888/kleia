@@ -155,6 +155,12 @@ func (s toolkitService) Info(context.Context, *toolkitpb.InfoRequest) (*toolkitp
 	}, nil
 }
 
+// CheckKey answers once the interceptor accepted the caller's key: it
+// reaches no upstream and tells nothing about the caller (E45-2).
+func (toolkitService) CheckKey(context.Context, *toolkitpb.CheckKeyRequest) (*toolkitpb.CheckKeyResponse, error) {
+	return &toolkitpb.CheckKeyResponse{}, nil
+}
+
 // embeddingsService is kleia.toolkit.v1.Embeddings.
 type embeddingsService struct {
 	toolkitpb.UnimplementedEmbeddingsServer
