@@ -38,12 +38,13 @@ func TestToolkitRoundTrip(t *testing.T) {
 // written.
 func TestToolkitKeyRoundTrip(t *testing.T) {
 	s := yamlconfig.Defaults()
-	s.Toolkit = ports.ToolkitSettings{APIKey: "provider/kleia_toolkit", APIKeyFor: ports.DefaultToolkitURL}
+	ref := ports.ToolkitKeyRef(ports.DefaultToolkitURL)
+	s.Toolkit = ports.ToolkitSettings{APIKey: ref, APIKeyFor: ports.DefaultToolkitURL}
 	data, err := yamlconfig.Marshal(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "api_key: provider/kleia_toolkit") || !strings.Contains(string(data), "api_key_for: "+ports.DefaultToolkitURL) {
+	if !strings.Contains(string(data), "api_key: "+string(ref)) || !strings.Contains(string(data), "api_key_for: "+ports.DefaultToolkitURL) {
 		t.Fatalf("written:\n%s", data)
 	}
 	got, problems := yamlconfig.Parse(data)
@@ -58,10 +59,14 @@ func TestToolkitKeyRoundTrip(t *testing.T) {
 
 func TestToolkitValidation(t *testing.T) {
 	for name, yaml := range map[string]string{
-		"no scheme":   "toolkit:\n  url: 127.0.0.1:8765\n",
-		"ftp":         "toolkit:\n  url: ftp://127.0.0.1\n",
-		"clear key":   "toolkit:\n  api_key: sk live key\n",
-		"reserved id": "providers:\n  - id: kleia_toolkit\n    kind: openai\n    base_url: http://127.0.0.1:1\n",
+		"no scheme": "toolkit:\n  url: 127.0.0.1:8765\n",
+		"ftp":       "toolkit:\n  url: ftp://127.0.0.1\n",
+		"clear key": "toolkit:\n  api_key: sk live key\n",
+		// the section writes and deletes the reference it names: never
+		// another provider's
+		"other provider's key": "toolkit:\n  api_key: provider/openai\n",
+		"bare prefix":          "toolkit:\n  api_key: provider/kleia_toolkit\n",
+		"reserved id":          "providers:\n  - id: kleia_toolkit\n    kind: openai\n    base_url: http://127.0.0.1:1\n",
 	} {
 		if _, problems := yamlconfig.Parse([]byte("version: 1\n" + yaml)); len(problems) == 0 {
 			t.Errorf("%s: accepted", name)

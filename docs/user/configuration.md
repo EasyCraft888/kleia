@@ -638,8 +638,8 @@ its address:
 toolkit:
   url: http://127.0.0.1:8765  # the default; leave the section out to keep it
   trusted: false              # true: a toolkit of your own network, no consent asked
-  api_key: provider/kleia_toolkit         # written by the settings: the key is in the system keychain
-  api_key_for: https://toolkit.example.com # the address the key was saved for
+  api_key: provider/kleia_toolkit/e32cfd30fa1f3adc # written by the settings, one per host: the key is in the system keychain
+  api_key_for: https://toolkit.example.com         # the address the key was saved for
 ```
 
 The **Kleia toolkit** section of the settings makes the same choice:

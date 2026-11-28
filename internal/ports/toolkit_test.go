@@ -74,21 +74,54 @@ func TestToolkitUsers(t *testing.T) {
 }
 
 // TestToolkitKeyFits: the toolkit's key fits the host it was saved for
-// only; with no binding it fits nothing.
+// only, under that host's reference; with no binding it fits nothing.
 func TestToolkitKeyFits(t *testing.T) {
+	local := ports.ToolkitKeyRef(ports.DefaultToolkitURL)
+	remote := ports.ToolkitKeyRef("https://t.example")
 	for _, c := range []struct {
 		tk   ports.ToolkitSettings
 		fits bool
 	}{
 		{ports.ToolkitSettings{}, false},
-		{ports.ToolkitSettings{APIKey: "provider/kleia_toolkit"}, false},
-		{ports.ToolkitSettings{APIKey: "provider/kleia_toolkit", APIKeyFor: ports.DefaultToolkitURL}, true},
-		{ports.ToolkitSettings{URL: "https://T.example/", APIKey: "provider/kleia_toolkit", APIKeyFor: "https://t.example"}, true},
-		{ports.ToolkitSettings{URL: "https://t.example", APIKey: "provider/kleia_toolkit", APIKeyFor: "https://other.example"}, false},
+		{ports.ToolkitSettings{APIKey: local}, false},
+		{ports.ToolkitSettings{APIKey: local, APIKeyFor: ports.DefaultToolkitURL}, true},
+		{ports.ToolkitSettings{URL: "https://T.example/", APIKey: remote, APIKeyFor: "https://t.example"}, true},
+		{ports.ToolkitSettings{URL: "https://t.example", APIKey: remote, APIKeyFor: "https://other.example"}, false},
 		{ports.ToolkitSettings{URL: "https://t.example", APIKeyFor: "https://t.example"}, false},
+		// a reference that is not the host's: another host's, or the bare prefix
+		{ports.ToolkitSettings{URL: "https://t.example", APIKey: local, APIKeyFor: "https://t.example"}, false},
+		{ports.ToolkitSettings{URL: "https://t.example", APIKey: ports.ToolkitKeyRefPrefix, APIKeyFor: "https://t.example"}, false},
 	} {
 		if got := c.tk.KeyFits(); got != c.fits {
 			t.Errorf("%+v: KeyFits = %t, want %t", c.tk, got, c.fits)
+		}
+	}
+}
+
+// TestToolkitKeyRef: one valid reference per host and port, under the
+// toolkit's prefix, the same whatever the case, scheme or path; none
+// without a host.
+func TestToolkitKeyRef(t *testing.T) {
+	ref := ports.ToolkitKeyRef("https://T.example:8443/gw")
+	if !ref.Valid() || !ports.IsToolkitKeyRef(ref) || len(ref) != len(ports.ToolkitKeyRefPrefix)+1+16 {
+		t.Fatalf("ToolkitKeyRef = %q, want a valid reference under %s", ref, ports.ToolkitKeyRefPrefix)
+	}
+	if other := ports.ToolkitKeyRef("http://t.example:8443"); other != ref {
+		t.Errorf("same host: %q != %q", other, ref)
+	}
+	for _, u := range []string{"https://t.example", "https://other.example:8443"} {
+		if ports.ToolkitKeyRef(u) == ref {
+			t.Errorf("%s shares the reference of t.example:8443", u)
+		}
+	}
+	if got := ports.ToolkitKeyRef("not a url"); got != "" {
+		t.Errorf("no host: %q", got)
+	}
+	for ref, want := range map[ports.SecretRef]bool{
+		"provider/kleia_toolkit/0123": true, "provider/kleia_toolkit": false, "provider/openai": false, "provider/kleia_toolkitx/1": false,
+	} {
+		if got := ports.IsToolkitKeyRef(ref); got != want {
+			t.Errorf("IsToolkitKeyRef(%q) = %t, want %t", ref, got, want)
 		}
 	}
 }

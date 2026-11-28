@@ -200,8 +200,8 @@ func TestAnIndexKeyThatCannotBeSentIsTheStoresKeyFailure(t *testing.T) {
 	c := toolkitgrpc.New(toolkitgrpc.Options{Dialer: g.Dial, Secrets: v, Installation: installation})
 	t.Cleanup(func() { _ = c.Close() })
 	for code, ts := range map[errcode.Code]ports.ToolkitSettings{
-		errcode.SettingsInsecureTransport:  {URL: "http://192.168.1.20:8765", APIKey: keyRef, APIKeyFor: "http://192.168.1.20:8765"},
-		errcode.SettingsProviderKeyMissing: {URL: "https://192.168.1.20:8765", APIKey: keyRef, APIKeyFor: "https://192.168.1.20:8765"},
+		errcode.SettingsInsecureTransport:  {URL: "http://192.168.1.20:8765", APIKey: ports.ToolkitKeyRef("http://192.168.1.20:8765"), APIKeyFor: "http://192.168.1.20:8765"},
+		errcode.SettingsProviderKeyMissing: {URL: "https://192.168.1.20:8765", APIKey: ports.ToolkitKeyRef("https://192.168.1.20:8765"), APIKeyFor: "https://192.168.1.20:8765"},
 	} {
 		_, err := c.Index(ts).Sources(context.Background())
 		storeCode(t, string(code), err, code)

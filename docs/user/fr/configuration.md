@@ -689,8 +689,8 @@ sémantique. La section `toolkit` est son adresse :
 toolkit:
   url: http://127.0.0.1:8765  # la valeur par défaut ; omettez la section pour la garder
   trusted: false              # true : une boîte à outils de votre réseau, aucun accord demandé
-  api_key: provider/kleia_toolkit         # écrit par les réglages : la clé est dans le trousseau du système
-  api_key_for: https://toolkit.example.com # l'adresse pour laquelle la clé a été enregistrée
+  api_key: provider/kleia_toolkit/e32cfd30fa1f3adc # écrit par les réglages, une par hôte : la clé est dans le trousseau du système
+  api_key_for: https://toolkit.example.com         # l'adresse pour laquelle la clé a été enregistrée
 ```
 
 La section **Boîte à outils Kleia** des réglages fait le même choix :

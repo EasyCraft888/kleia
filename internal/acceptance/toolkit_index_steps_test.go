@@ -449,9 +449,10 @@ func initToolkitIndex(sc *godog.ScenarioContext) {
 		if err := tkw.toolkit.moveTo(tkw.toolkit.addr); err != nil {
 			return err
 		}
-		w.keychain.set(toolkitKeyRef, key)
+		ref := ports.ToolkitKeyRef(tkw.toolkit.url)
+		w.keychain.set(ref, key)
 		s := ksv.store.Current()
-		s.Toolkit.APIKey, s.Toolkit.APIKeyFor = toolkitKeyRef, tkw.toolkit.url
+		s.Toolkit.APIKey, s.Toolkit.APIKeyFor = ref, tkw.toolkit.url
 		return ksv.store.Save(s)
 	})
 	step(sc, `^the gateway received 1 call of "([^"]+)", and no other Index call$`, func(method string) error {

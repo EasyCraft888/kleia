@@ -15,9 +15,6 @@ import (
 // that does not answer is told so quickly.
 const toolkitHealthTimeout = 3 * time.Second
 
-// toolkitKeyRef is the keychain reference of the toolkit gateway's key.
-const toolkitKeyRef = ports.SecretRef("provider/" + ports.KleiaToolkit)
-
 // The states of the toolkit's health (ToolkitHealthView.State).
 const (
 	ToolkitUnreachable  = "unreachable"
@@ -158,13 +155,21 @@ func (s *ToolkitService) Health(ctx context.Context) ToolkitHealthView {
 // without it), recorded, dated, for each of them. A change of key alone
 // keeps the consents.
 //
-// A typed key is written to the keychain and bound to the address saved;
-// ClearKey deletes it (both at once is settings.invalid). A key that would
-// travel over plain http off loopback, typed or kept, is
-// settings.insecure_transport, before any keychain write. A keychain
-// failure is settings.keychain_unavailable, with nothing saved. A change
-// writes one line to the application log, with the capabilities' names and
-// neither address nor key. Nothing is sent to the toolkit.
+// A typed key is written to the keychain under the reference of the host
+// it is saved for (ports.ToolkitKeyRef), then the configuration names that
+// reference and that address, then the previous reference, if another, is
+// deleted: a call still holding the previous settings reads the previous
+// key or none, never the new one (ADR 0084). ClearKey deletes the saved
+// key after the save (both at once is settings.invalid). The service
+// writes and deletes only references under ports.ToolkitKeyRefPrefix. A key
+// that would travel over plain http off loopback, typed or kept, is
+// settings.insecure_transport, before any keychain write. A keychain that
+// fails to write, or is missing for a key to write or delete, is
+// settings.keychain_unavailable, with nothing saved; a failed save deletes
+// the reference just written when it is a new one; a previous key that
+// cannot be deleted after the save is logged. A change writes one line to
+// the application log, with the capabilities' names and neither address
+// nor key. Nothing is sent to the toolkit.
 func (s *ToolkitService) Set(c ToolkitChoiceView) error {
 	if c.APIKey != "" && c.ClearKey {
 		return fail(errcode.New(errcode.SettingsInvalid))
@@ -185,7 +190,8 @@ func (s *ToolkitService) Set(c ToolkitChoiceView) error {
 	if err := s.checkToolkitSave(settings, next, c, key, moved, endpointChanged); err != nil {
 		return err
 	}
-	if err := s.storeToolkitKey(&next, previous, key, c.ClearKey || moved); err != nil {
+	written, err := s.writeToolkitKey(&next, previous, key, c.ClearKey || moved)
+	if err != nil {
 		return err
 	}
 	settings.Toolkit = next
@@ -198,7 +204,13 @@ func (s *ToolkitService) Set(c ToolkitChoiceView) error {
 		}
 	}
 	if err := s.deps.Store.Save(settings); err != nil {
+		if written != "" && written != previous.APIKey {
+			s.deleteToolkitKey(written)
+		}
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
+	}
+	if previous.APIKey != "" && previous.APIKey != next.APIKey {
+		s.deleteToolkitKey(previous.APIKey)
 	}
 	s.deps.Applied(settings)
 	if endpointChanged {
@@ -225,35 +237,43 @@ func (s *ToolkitService) checkToolkitSave(settings ports.Settings, next ports.To
 	return nil
 }
 
-// storeToolkitKey writes a typed key to the keychain, bound to next's
-// address, or, with drop, deletes the saved one (a key already gone is
-// fine) and clears both references.
-func (s *ToolkitService) storeToolkitKey(next *ports.ToolkitSettings, previous ports.ToolkitSettings, key string, drop bool) error {
-	ctx := context.Background()
+// writeToolkitKey writes a typed key to the keychain under the reference
+// of next's host and binds next to it, returning that reference; with drop
+// it clears next's reference, the saved key being deleted after the save.
+// A keychain missing for either, or failing to write, is
+// settings.keychain_unavailable.
+func (s *ToolkitService) writeToolkitKey(next *ports.ToolkitSettings, previous ports.ToolkitSettings, key string, drop bool) (ports.SecretRef, error) {
 	switch {
 	case key != "":
-		if s.deps.Secrets == nil {
-			return fail(errcode.New(errcode.SettingsKeychainUnavailable))
+		ref := ports.ToolkitKeyRef(next.BaseURL())
+		if s.deps.Secrets == nil || ref == "" {
+			return "", fail(errcode.New(errcode.SettingsKeychainUnavailable))
 		}
-		if next.APIKey == "" {
-			next.APIKey = toolkitKeyRef
+		if err := s.deps.Secrets.Set(context.Background(), ref, key); err != nil {
+			return "", fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 		}
-		if err := s.deps.Secrets.Set(ctx, next.APIKey, key); err != nil {
-			return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
-		}
-		next.APIKeyFor = next.BaseURL()
+		next.APIKey, next.APIKeyFor = ref, next.BaseURL()
+		return ref, nil
 	case drop:
-		if previous.APIKey != "" {
-			if s.deps.Secrets == nil {
-				return fail(errcode.New(errcode.SettingsKeychainUnavailable))
-			}
-			if err := s.deps.Secrets.Delete(ctx, previous.APIKey); err != nil && !errors.Is(err, ports.ErrSecretNotFound) {
-				return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
-			}
+		if previous.APIKey != "" && s.deps.Secrets == nil {
+			return "", fail(errcode.New(errcode.SettingsKeychainUnavailable))
 		}
 		next.APIKey, next.APIKeyFor = "", ""
 	}
-	return nil
+	return "", nil
+}
+
+// deleteToolkitKey deletes a toolkit key reference, best effort: a key
+// already gone is fine, another failure is logged without the reference's
+// host. A reference outside ports.ToolkitKeyRefPrefix is never touched.
+func (s *ToolkitService) deleteToolkitKey(ref ports.SecretRef) {
+	if s.deps.Secrets == nil || !ports.IsToolkitKeyRef(ref) {
+		return
+	}
+	err := s.deps.Secrets.Delete(context.Background(), ref)
+	if err != nil && !errors.Is(err, ports.ErrSecretNotFound) {
+		slog.Warn("toolkit key not deleted", "kind", ports.KleiaToolkit, "code", string(errcode.SettingsKeychainUnavailable))
+	}
 }
 
 // withdrawToolkitConsents removes the consents given for the toolkit's

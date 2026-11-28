@@ -216,9 +216,10 @@ func (c *Client) unkeyed(t ports.ToolkitSettings) (*grpc.ClientConn, func(), err
 }
 
 // keyed resolves the toolkit's key for a keyed call (ADR 0084), read at
-// each call: the connection to use, its release, and ctx carrying "authorization: Bearer
-// <key>". With no key saved, or one saved for another host, nothing is
-// sent. A key that would travel over plain http off loopback is
+// each call: the connection to use, its release, and ctx carrying
+// "authorization: Bearer <key>". With no key saved, or one saved for another
+// host or under another host's reference (ToolkitSettings.KeyFits), nothing
+// is read from the keychain and nothing is sent. A key that would travel over plain http off loopback is
 // settings.insecure_transport, with nothing dialled; a key missing from
 // the keychain settings.provider_key_missing, a keychain that fails
 // settings.keychain_unavailable. Every keyed RPC goes through it.

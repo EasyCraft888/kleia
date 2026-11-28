@@ -21,14 +21,20 @@ type toolkitFile struct {
 }
 
 // settings validates the section: the URL, when set, is an http or https
-// address; api_key, when set, a keychain reference.
+// address; api_key, when set, a keychain reference under
+// ports.ToolkitKeyRefPrefix, the only ones the toolkit section writes or
+// deletes (ADR 0084).
 func (t *toolkitFile) settings(add func(format string, args ...any)) ports.ToolkitSettings {
 	if t == nil {
 		return ports.ToolkitSettings{}
 	}
 	out := ports.ToolkitSettings{Trusted: t.Trusted, APIKey: ports.SecretRef(t.APIKey), APIKeyFor: t.APIKeyFor}
-	if t.APIKey != "" && !out.APIKey.Valid() {
-		add("toolkit.api_key must be a reference to the keyring (e.g. provider/kleia_toolkit), never the key itself")
+	switch {
+	case t.APIKey == "":
+	case !out.APIKey.Valid():
+		add("toolkit.api_key must be a reference to the keyring (e.g. " + ports.ToolkitKeyRefPrefix + "/<host>), never the key itself")
+	case !ports.IsToolkitKeyRef(out.APIKey):
+		add("toolkit.api_key must be a reference under " + ports.ToolkitKeyRefPrefix + "/, the toolkit's own keys")
 	}
 	if raw := strings.TrimSpace(t.URL); raw != "" {
 		if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

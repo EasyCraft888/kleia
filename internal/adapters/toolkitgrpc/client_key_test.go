@@ -27,7 +27,8 @@ import (
 
 var gatewayKey = strings.Repeat("g", 32)
 
-const keyRef = ports.SecretRef("provider/kleia_toolkit")
+// keyRef is the reference of the key bound to the default toolkit's host.
+var keyRef = ports.ToolkitKeyRef(ports.DefaultToolkitURL)
 
 // vault is an in-memory keychain that counts its reads.
 type vault struct {
@@ -164,11 +165,28 @@ func TestAKeySavedForAnotherHostIsNotSent(t *testing.T) {
 	}
 }
 
+// TestAReferenceOfAnotherHostIsNotRead: a binding to the toolkit's address
+// whose reference is not that host's (a stale snapshot, a hand edit) reads
+// nothing from the keychain and sends nothing.
+func TestAReferenceOfAnotherHostIsNotRead(t *testing.T) {
+	v := &vault{value: map[ports.SecretRef]string{ports.ToolkitKeyRef("https://elsewhere.example.com"): gatewayKey}}
+	c, _, auth, _ := keyedSetup(t, v)
+	for _, ref := range []ports.SecretRef{ports.ToolkitKeyRef("https://elsewhere.example.com"), ports.ToolkitKeyRefPrefix, "provider/openai"} {
+		mismatched := ports.ToolkitSettings{APIKey: ref, APIKeyFor: ports.DefaultToolkitURL}
+		if err := c.CheckKey(context.Background(), mismatched); codeOf(err) != errcode.SettingsProviderUnauthorized {
+			t.Errorf("%s: check: %v", ref, err)
+		}
+	}
+	if got := auth.last(); len(got) != 0 || v.reads != 0 {
+		t.Errorf("authorization %v, keychain read %d times", got, v.reads)
+	}
+}
+
 func TestAKeyOverPlainHTTPOffLoopbackIsNeverDialled(t *testing.T) {
 	v := &vault{}
 	v.set(gatewayKey)
 	c, g, _, _ := keyedSetup(t, v)
-	lan := ports.ToolkitSettings{URL: "http://192.168.1.10:8765", Trusted: true, APIKey: keyRef, APIKeyFor: "http://192.168.1.10:8765"}
+	lan := ports.ToolkitSettings{URL: "http://192.168.1.10:8765", Trusted: true, APIKey: ports.ToolkitKeyRef("http://192.168.1.10:8765"), APIKeyFor: "http://192.168.1.10:8765"}
 	if err := c.CheckKey(context.Background(), lan); codeOf(err) != errcode.SettingsInsecureTransport {
 		t.Errorf("check: %v", err)
 	}

@@ -1341,12 +1341,19 @@ the interface calls it after rendering the section, which never waits for
 it) and `Set({url, trusted, consent, apiKey, clearKey})`
 (`settings.invalid_url` for an address that is not http or https;
 `settings.invalid` for a key and `clearKey` at once). A typed key goes to
-`ToolkitDeps.Secrets` under `provider/kleia_toolkit`, bound to the saved
-`BaseURL()` (`toolkit.api_key`, `toolkit.api_key_for`), before the one
-configuration write; `clearKey` deletes it. A key that would remain over
-http off loopback is `settings.insecure_transport`, before any keychain
-write; a keychain failure is `settings.keychain_unavailable`, with nothing
-saved (E45-2, ADR 0084). A new endpoint (`ports.SameEndpoint`, or a change
+`ToolkitDeps.Secrets` under the reference of the saved `BaseURL()`'s host
+(`ports.ToolkitKeyRef`: `provider/kleia_toolkit/<16 hex of the SHA-256 of
+the host>`), before the one configuration write that names it
+(`toolkit.api_key`, `toolkit.api_key_for`); the previous reference, when
+another, is deleted after the write (a failure logged), and a failed write
+deletes the new one. `clearKey` deletes the key after the write. `Set`
+writes and deletes only references under `provider/kleia_toolkit/`, the
+only ones `yamlconfig` accepts in `toolkit.api_key`, and
+`ToolkitSettings.KeyFits` holds only for the reference of the address's own
+host. A key that would remain over http off loopback is
+`settings.insecure_transport`, before any keychain write; a keychain that
+fails to write, or is missing, is `settings.keychain_unavailable`, with
+nothing saved (E45-2, ADR 0084). A new endpoint (`ports.SameEndpoint`, or a change
 of trust) withdraws the consents given for the previous
 one, and a new address deletes the key unless one is typed in the same
 save; a new key alone keeps the consents. The consents withdrawn are the

@@ -62,7 +62,13 @@ function Endpoint({ view, run, addressError }: { view: ToolkitView; run: Run; ad
     // The key is sent only when typed: it is written to the keychain, never read back.
     const choice =
       typedKey === '' ? { url: url.trim(), trusted, consent } : { url: url.trim(), trusted, consent, apiKey: typedKey }
-    void run(() => setToolkit(choice))
+    // A saved key leaves the field: replacing a key on the same address keeps
+    // this form mounted, and the typed key must not stay in it.
+    void run(() => setToolkit(choice)).then((saved) => {
+      if (saved) {
+        setApiKey('')
+      }
+    })
   }
   const clearKey = () => {
     void run(() => setToolkit({ url: view.url, trusted: view.trusted, consent: false, clearKey: true }))

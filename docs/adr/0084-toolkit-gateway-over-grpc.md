@@ -130,15 +130,36 @@ On the desktop (E45-2):
 
 - **Saved with the address.** The "Kleia toolkit" section saves the key
   with the address, in one configuration write, keychain first: the key
-  goes to the system keychain under `provider/kleia_toolkit`, and the
-  configuration keeps `toolkit.api_key` (the reference) and
+  goes to the system keychain under the reference of the address's host,
+  and the configuration keeps `toolkit.api_key` (the reference) and
   `toolkit.api_key_for` (the `BaseURL()` it was typed for, loopback
-  included). A keychain failure is `settings.keychain_unavailable` with
-  nothing saved. The section shows whether a key fits the address
-  (`HasKey`, computed on read) and can clear it.
+  included). A keychain that fails to write is
+  `settings.keychain_unavailable` with nothing saved. The section shows
+  whether a key fits the address (`HasKey`, computed on read) and can clear
+  it.
+- **One reference per host (deviation from the framing).** The framing
+  named a single reference, `provider/kleia_toolkit`. With one slot, the
+  key typed for a new address overwrote the keychain before the
+  configuration moved: a call still holding the previous settings (an
+  indexer pass, a search, `CheckKey`) passed `KeyFits` for the old host and
+  read the new key, sending it there, and a failed configuration write left
+  it so for good. The reference is therefore
+  `provider/kleia_toolkit/<first 16 hex digits of the SHA-256 of the
+  lowercased host:port>` (`ports.ToolkitKeyRef`). `Set` writes the new
+  reference, saves the configuration naming it, then deletes the previous
+  one (already gone is fine, another failure is logged, not fatal); a
+  failed configuration write deletes the new reference when it differs
+  from the previous one. A stale reader gets the old key or none, never the
+  new one. `KeyFits` also requires the reference to be the one of the
+  address's host, so a hand-edited configuration never reads another
+  host's key. `Set` writes and deletes only references it derives, under
+  `provider/kleia_toolkit/`, and `yamlconfig` refuses any other
+  `toolkit.api_key` (`provider/openai` would otherwise be overwritten or
+  deleted by the section).
 - **Bound to its host.** `ToolkitSettings.KeyFits` sends the key only to
   the host (and port) it was saved for (`ports.SameHost`, shared with the
-  `qdrant` store's key); an empty binding matches nothing. Saving a new
+  `qdrant` store's key), under that host's reference; an empty binding
+  matches nothing. Saving a new
   endpoint (`ports.SameEndpoint`: scheme, host and path, so `http` → `https`
   is new) deletes the key, unless a new one is typed in the same save, and
   withdraws the consents: the same predicate. A new key alone keeps them.

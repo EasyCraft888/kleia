@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/cucumber/godog"
@@ -22,8 +24,19 @@ import (
 // client reads it there, and the fake gateways require a key or none
 // (startKeyedGateway).
 
-// toolkitKeyRef is the keychain reference of the toolkit's key.
-const toolkitKeyRef = ports.SecretRef("provider/kleia_toolkit")
+// toolkitKeys are the keychain entries under the toolkit's prefix
+// (ports.ToolkitKeyRefPrefix): one per host a key is saved for.
+func toolkitKeys(v *mutableSecrets) map[ports.SecretRef]string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	out := map[ports.SecretRef]string{}
+	for ref, value := range v.values {
+		if strings.HasPrefix(string(ref), ports.ToolkitKeyRefPrefix) {
+			out[ref] = value
+		}
+	}
+	return out
+}
 
 // dialLog records the addresses the toolkit client dialled, then reaches
 // the fake gateway there.
@@ -131,21 +144,25 @@ func initToolkitKey(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		w.secrets.set(toolkitKeyRef, key)
-		return edit(func(s *ports.Settings) { s.Toolkit.APIKey, s.Toolkit.APIKeyFor = toolkitKeyRef, url })
+		ref := ports.ToolkitKeyRef(url)
+		w.secrets.set(ref, key)
+		return edit(func(s *ports.Settings) { s.Toolkit.APIKey, s.Toolkit.APIKeyFor = ref, url })
 	})
 	step(sc, `^the configuration file is edited by hand to move the toolkit to "([^"]+)", trusted, with the key "([^"]+)" bound to it$`, func(url, key string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		w.secrets.set(toolkitKeyRef, key)
+		ref := ports.ToolkitKeyRef(url)
+		w.secrets.set(ref, key)
 		return edit(func(s *ports.Settings) {
-			s.Toolkit = ports.ToolkitSettings{URL: url, Trusted: true, APIKey: toolkitKeyRef, APIKeyFor: url}
+			s.Toolkit = ports.ToolkitSettings{URL: url, Trusted: true, APIKey: ref, APIKeyFor: url}
 		})
 	})
 
-	step(sc, `^the configuration file holds the toolkit key "([^"]+)", bound to (?:"([^"]+)"|the gateway's address)$`, func(ctx context.Context, ref, url string) error {
+	// The reference named is the toolkit's prefix: the file holds the
+	// reference of the bound host under it (ports.ToolkitKeyRef).
+	step(sc, `^the configuration file holds the toolkit key "([^"]+)", bound to (?:"([^"]+)"|the gateway's address)$`, func(ctx context.Context, prefix, url string) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -157,7 +174,8 @@ func initToolkitKey(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if string(s.Toolkit.APIKey) != ref || s.Toolkit.APIKeyFor != url {
+		ref := s.Toolkit.APIKey
+		if !strings.HasPrefix(string(ref), prefix+"/") || ref != ports.ToolkitKeyRef(url) || s.Toolkit.APIKeyFor != url {
 			return fmt.Errorf("the file holds %+v (save: %s)", s.Toolkit, described(w.err))
 		}
 		return nil
@@ -177,18 +195,19 @@ func initToolkitKey(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		if got, err := w.secrets.Get(ctx, toolkitKeyRef); err != nil || got != key {
+		ref := ports.ToolkitKeyRef(w.store.Current().Toolkit.BaseURL())
+		if got, err := w.secrets.Get(ctx, ref); err != nil || got != key {
 			return fmt.Errorf("the keychain holds %q: %w", got, err)
 		}
 		return nil
 	})
-	step(sc, `^the keychain holds no toolkit key$`, func(ctx context.Context) error {
+	step(sc, `^the keychain holds no toolkit key$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		if _, err := w.secrets.Get(ctx, toolkitKeyRef); !errors.Is(err, ports.ErrSecretNotFound) {
-			return fmt.Errorf("the keychain still holds the key: %w", err)
+		if keys := toolkitKeys(w.secrets); len(keys) != 0 {
+			return fmt.Errorf("the keychain still holds toolkit keys under %v", slices.Collect(maps.Keys(keys)))
 		}
 		return nil
 	})

@@ -1,6 +1,8 @@
 package ports
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/url"
 	"slices"
 	"strings"
@@ -38,7 +40,8 @@ type ToolkitSettings struct {
 	// even off loopback.
 	Trusted bool
 	// APIKey is the keychain reference of the gateway's key
-	// (provider/kleia_toolkit); empty for a gateway without one (ADR 0084).
+	// (ToolkitKeyRef of the address it was saved for); empty for a gateway
+	// without one (ADR 0084).
 	APIKey SecretRef
 	// APIKeyFor is the address the key was saved for: it is sent to that
 	// host only (KeyFits).
@@ -46,10 +49,36 @@ type ToolkitSettings struct {
 }
 
 // KeyFits tells whether the saved key may be sent to the toolkit's
-// address: a key is saved and was saved for the same host (SameHost). An
-// empty binding matches nothing.
+// address: a key is saved, was saved for the same host (SameHost), and its
+// reference is the one of that host (ToolkitKeyRef), so that a stale or
+// hand-edited reference never reads another host's key. An empty binding
+// matches nothing.
 func (t ToolkitSettings) KeyFits() bool {
-	return t.APIKey != "" && SameHost(t.APIKeyFor, t.BaseURL())
+	return t.APIKey != "" && SameHost(t.APIKeyFor, t.BaseURL()) && t.APIKey == ToolkitKeyRef(t.BaseURL())
+}
+
+// ToolkitKeyRefPrefix is the namespace of the toolkit keys in the keychain:
+// every toolkit key reference is under it, and the toolkit section writes
+// or deletes no other reference.
+const ToolkitKeyRefPrefix = "provider/" + KleiaToolkit
+
+// ToolkitKeyRef is the keychain reference of the toolkit key bound to
+// baseURL's host: ToolkitKeyRefPrefix, "/", then the first 16 hex digits of
+// the SHA-256 of the host (with its port), lowercased. One reference per
+// host: a key saved for a new host never overwrites the one an in-flight
+// call to the previous host reads (ADR 0084). "" for a URL without a host.
+func ToolkitKeyRef(baseURL string) SecretRef {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(strings.ToLower(u.Host)))
+	return SecretRef(ToolkitKeyRefPrefix + "/" + hex.EncodeToString(sum[:])[:16])
+}
+
+// IsToolkitKeyRef tells whether ref is under ToolkitKeyRefPrefix.
+func IsToolkitKeyRef(ref SecretRef) bool {
+	return strings.HasPrefix(string(ref), ToolkitKeyRefPrefix+"/")
 }
 
 // KeyTransportAllowed tells whether a key may travel to the toolkit's
