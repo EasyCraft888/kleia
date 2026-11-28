@@ -98,6 +98,7 @@ func TestPassesThroughTranscription(t *testing.T) {
 	for code, want := range map[errcode.Code]bool{
 		errcode.SettingsProviderUnauthorized:   true,
 		errcode.SettingsProviderUnsupported:    true,
+		errcode.SettingsToolkitOutdated:        true,
 		errcode.TranscriptionFileTooLarge:      true,
 		errcode.TranscriptionFormatUnsupported: true,
 		errcode.TranscriptionNotConfigured:     true,

@@ -170,3 +170,33 @@ func TestErrorInfoWithoutReason(t *testing.T) {
 		t.Errorf("other domain: %v", got)
 	}
 }
+
+func TestOutdatedSurvivesTheWire(t *testing.T) {
+	outdated := errcode.Wrap(errcode.SettingsToolkitOutdated, wire.ErrOutdated, "id", ports.KleiaToolkit, "required", "1", "found", "0")
+	if st := wire.ToStatus(outdated); st.Code() != codes.FailedPrecondition {
+		t.Errorf("outdated: %s", st.Code())
+	}
+	got := roundTrip(outdated)
+	c, ok := errcode.As(got)
+	if !ok || c.Code != errcode.SettingsToolkitOutdated || !errors.Is(got, wire.ErrOutdated) || c.Params["found"] != "0" || c.Params["required"] != "1" {
+		t.Errorf("came back as %v", got)
+	}
+}
+
+func TestUnknownMethod(t *testing.T) {
+	notConfigured := errcode.Wrap(errcode.SettingsProviderUnsupported, gateway.ErrNotConfigured, "id", ports.KleiaToolkit, "capability", "embedding")
+	for _, c := range []struct {
+		err  error
+		want bool
+	}{
+		{status.Error(codes.Unimplemented, "unknown service"), true},
+		{wire.ToStatus(notConfigured).Err(), false},
+		{status.Error(codes.Unavailable, "down"), false},
+		{errors.New("not a status"), false},
+		{nil, false},
+	} {
+		if got := wire.UnknownMethod(c.err); got != c.want {
+			t.Errorf("%v: %v, want %v", c.err, got, c.want)
+		}
+	}
+}

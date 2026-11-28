@@ -656,7 +656,7 @@ func run() error {
 		// accepts the key the section writes to the keychain (E45-2).
 		Toolkit: wails.NewToolkitService(wails.ToolkitDeps{
 			Store: config, Applied: apply, Now: time.Now, Health: toolkit.Health,
-			CheckKey: toolkit.CheckKey, Secrets: semantic.watchKeys(secrets),
+			Info: toolkit.CheckRevision, CheckKey: toolkit.CheckKey, Secrets: semantic.watchKeys(secrets),
 		}),
 		// The setup wizard of the first launch: whether it opens, and that
 		// the user went through it; each choice is saved by its section.

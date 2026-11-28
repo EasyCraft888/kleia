@@ -39,6 +39,9 @@ func TestStoreFailureKeepsTheStoreCodes(t *testing.T) {
 			t.Errorf("%v taken for a failure of the store", err)
 		}
 	}
+	if !knowledge.StoreCode(errcode.SettingsToolkitOutdated) {
+		t.Error("an outdated toolkit gateway is not named by the store section")
+	}
 	if knowledge.StoreCode(errcode.KnowledgeEmbedderUnavailable) {
 		t.Error("an embedder code taken for the store's")
 	}

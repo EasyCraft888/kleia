@@ -5,7 +5,9 @@ Feature: The Kleia toolkit in the settings
   default one, and whether it is trusted. Its status line tells whether
   the toolkit answers its health route: the section shows and saves at
   once, the probe answering later; it also tells a toolkit that refuses
-  the API key (E45-2). The key is typed in the section, saved with the
+  the API key (E45-2), and a toolkit older than the API revision this
+  Kleia needs, with its version, that revision and a link to the update
+  instructions of the user guide (E45-6). The key is typed in the section, saved with the
   address, never shown back, and can be cleared. Saving an address off this computer,
   not trusted, while capabilities use the toolkit first asks one consent
   that names them; the backend records it for each. The Transcription and
@@ -128,3 +130,18 @@ Feature: The Kleia toolkit in the settings
     And I type the key "kleia-toolkit-key" and click "Save"
     Then no dialog asks for a consent
     And the toolkit is saved at "https://toolkit.example.com" with the key "kleia-toolkit-key"
+
+  @E45-6
+  Scenario: an outdated toolkit is told so, with its version, the revision needed and how to update it
+    Given the toolkit "0.0.0-old" is older than the API revision 1 this Kleia needs
+    When I open the section "Kleia toolkit" with the user guide at hand
+    Then the status says "Your Kleia toolkit is out of date: update it on your server."
+    And the section says "Toolkit version 0.0.0-old; this version of Kleia needs API revision 1 or later."
+    When I click "How to update the toolkit"
+    Then the user guide opens at "toolkit#update-the-toolkit"
+
+  @E45-6
+  Scenario: an outdated toolkit that reports no version names the revision alone
+    Given a toolkit that reports no version is older than the API revision 1 this Kleia needs
+    When I open the section "Kleia toolkit"
+    Then the section says "This version of Kleia needs API revision 1 or later."

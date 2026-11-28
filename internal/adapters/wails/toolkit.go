@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ const toolkitHealthTimeout = 3 * time.Second
 // The states of the toolkit's health (ToolkitHealthView.State).
 const (
 	ToolkitUnreachable  = "unreachable"
+	ToolkitOutdated     = "outdated"
 	ToolkitUnauthorized = "unauthorized"
 	ToolkitReady        = "ready"
 )
@@ -35,6 +37,11 @@ type ToolkitDeps struct {
 	// grpc.health.v1 (toolkitgrpc.Client.Health, ADR 0084); nil never
 	// answers.
 	Health func(ctx context.Context, t ports.ToolkitSettings) bool
+	// Info tells whether the gateway at t serves the API revision this
+	// Kleia needs (toolkitgrpc.Client.CheckRevision, E45-6): its version,
+	// and settings.toolkit_outdated {id, required, found} when it is older;
+	// nil takes every gateway as current.
+	Info func(ctx context.Context, t ports.ToolkitSettings) (version string, err error)
 	// CheckKey tells whether the gateway at t accepts the saved key
 	// (toolkitgrpc.Client.CheckKey): settings.provider_unauthorized when it
 	// refuses it; nil accepts every key.
@@ -91,10 +98,14 @@ type ToolkitChoiceView struct {
 }
 
 // ToolkitHealthView is the state of the saved toolkit: "unreachable" (its
-// gateway does not answer its health check), "unauthorized" (it refuses
-// the key, missing or wrong) or "ready".
+// gateway does not answer its health check), "outdated" (it serves an API
+// revision below the one this Kleia needs: ServerVersion is its version,
+// "" when it reports none, RequiredRevision the revision needed),
+// "unauthorized" (it refuses the key, missing or wrong) or "ready".
 type ToolkitHealthView struct {
-	State string `json:"state"`
+	State            string `json:"state"`
+	ServerVersion    string `json:"serverVersion,omitempty"`
+	RequiredRevision int    `json:"requiredRevision,omitempty"`
 }
 
 // View returns the section; it sends nothing to the toolkit.
@@ -112,16 +123,20 @@ func (s *ToolkitService) View() ToolkitView {
 }
 
 // Health tells the saved toolkit's state, bounded to a few seconds: its
-// gateway's grpc.health.v1 status, then whether it accepts the saved key
-// (Toolkit.CheckKey). Any other failure of the check is unreachable, its
-// code logged. The interface calls it after showing the section, which
-// never waits for it.
+// gateway's grpc.health.v1 status, then its API revision (Toolkit.Info),
+// then whether it accepts the saved key (Toolkit.CheckKey). A failure of
+// Info other than an outdated gateway does not decide the state; any other
+// failure of the key check is unreachable, its code logged. The interface
+// calls it after showing the section, which never waits for it.
 func (s *ToolkitService) Health(ctx context.Context) ToolkitHealthView {
 	ctx, cancel := context.WithTimeout(ctx, toolkitHealthTimeout)
 	defer cancel()
 	t := s.deps.Store.Current().Toolkit
 	if !s.deps.Health(ctx, t) {
 		return ToolkitHealthView{State: ToolkitUnreachable}
+	}
+	if v, outdated := s.outdated(ctx, t); outdated {
+		return v
 	}
 	if s.deps.CheckKey == nil {
 		return ToolkitHealthView{State: ToolkitReady}
@@ -139,6 +154,20 @@ func (s *ToolkitService) Health(ctx context.Context) ToolkitHealthView {
 	}
 	slog.Warn("toolkit key check failed", "kind", ports.KleiaToolkit, "code", string(code))
 	return ToolkitHealthView{State: ToolkitUnreachable}
+}
+
+// outdated is the outdated state of the gateway at t, when Info says so.
+func (s *ToolkitService) outdated(ctx context.Context, t ports.ToolkitSettings) (ToolkitHealthView, bool) {
+	if s.deps.Info == nil {
+		return ToolkitHealthView{}, false
+	}
+	version, err := s.deps.Info(ctx, t)
+	coded, ok := errcode.As(err)
+	if !ok || coded.Code != errcode.SettingsToolkitOutdated {
+		return ToolkitHealthView{}, false
+	}
+	required, _ := strconv.Atoi(coded.Params["required"])
+	return ToolkitHealthView{State: ToolkitOutdated, ServerVersion: version, RequiredRevision: required}, true
 }
 
 // Set saves the toolkit's endpoint: an http or https base URL

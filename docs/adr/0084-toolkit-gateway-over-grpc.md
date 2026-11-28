@@ -104,8 +104,30 @@ directives in `go.mod`; `task proto` regenerates.
   revision is 1 until a release and grows with each released addition; a
   client requires a minimum, and an older gateway is
   `settings.toolkit_outdated` (E45-6).
+- **Versioning (E45-6).** The gateway serves `gateway.APIRevision`; the
+  desktop client needs its own constant, `toolkitgrpc.RequiredAPIRevision`
+  (1), never read from the gateway's (a unit test only asserts
+  `RequiredAPIRevision <= gateway.APIRevision`). A gateway is outdated when
+  `found < required`; a higher revision is accepted. Bump order: the
+  gateway's revision first, with the addition; the client's after a
+  release that ships it. Bumping the client's after a release is a one-way
+  door for the users of older gateways.
 - `grpc.health.v1` is the standard health service, `SERVING` once the
   server is up.
+- **The client's check (E45-6).** Before its first capability call on a
+  connection, the desktop asks `Toolkit.Info`, with no metadata. The check
+  is two interceptors (unary and stream) installed on every connection the
+  client dials, so every RPC but `kleia.toolkit.v1.Toolkit/*` and
+  `grpc.health.v1` goes through it, whatever service adds it. A revision
+  below the client's, or an `Info` the gateway does not know
+  (`Unimplemented`, found 0), is `settings.toolkit_outdated`, and the call
+  is not sent. Only a pass is kept, on the connection: an outdated gateway
+  upgraded at the same address passes at the next call, without a restart.
+  Any other failure of `Info` is neither kept nor blocking: the call
+  itself tells. A capability call answered `Unimplemented` without an
+  `ErrorInfo` (a service the gateway does not know) drops the pass, so the
+  next call asks `Info` again; a pass asked before such a reset is not
+  kept (one atomic word holds the pass and a reset generation).
 - `Toolkit.CheckKey` (keyed, empty request and answer) answers once the
   interceptor accepted the caller's key: it reaches no upstream and never
   echoes the identity (E45-2).
@@ -175,9 +197,12 @@ On the desktop (E45-2):
   `settings.keychain_unavailable`; otherwise the metadata
   `authorization: Bearer <key>`, added per call (no `PerRPCCredentials`).
   `grpc.health.v1` and `Toolkit.Info` never read the keychain.
-- **State.** The section's state is one of `unreachable` (health not
-  `SERVING`, or any failure other than the key), `unauthorized`
-  (`Toolkit.CheckKey` refused) or `ready`; E45-6 adds `outdated`.
+- **State.** The section's state is, in this order: `unreachable`
+  (health not `SERVING`, or any failure of the key check other than the
+  key), `outdated` (`Toolkit.Info` older than the client needs, E45-6: the
+  view carries the gateway's version and the revision needed, for the
+  detail line; any other failure of `Info` does not decide the state),
+  `unauthorized` (`Toolkit.CheckKey` refused) or `ready`.
 
 ### Errors
 
@@ -187,7 +212,8 @@ metadata its params plus, for a port sentinel, its name from a **fixed
 registry** (`embedding.unauthorized`, `embedding.rate_limited`,
 `embedding.unavailable`, `embedding.mismatch`, `knowledge.model_mismatch`,
 `knowledge.unknown_kind`, `knowledge_store.unreachable`,
-`knowledge_store.unauthorized`…; a name is never reused). The client
+`knowledge_store.unauthorized`, `toolkit.outdated`…; a name is never
+reused). The client
 rebuilds the same coded error wrapping the same sentinel, so `errors.Is`
 callers and the interface's codes are unchanged. The status message names
 the code and the sentinel only, never an upstream's text.
@@ -201,12 +227,19 @@ the code and the sentinel only, never an upstream's text.
 | an answer that does not fit (mismatch) | `Internal` |
 | capability not configured (`gateway.ErrNotConfigured`) | `Unimplemented` + `settings.provider_unsupported` |
 | a request the gateway refuses (a model it does not serve) | `InvalidArgument` |
+| a gateway older than the client needs (`wire.ErrOutdated`, raised by the client's check) | `FailedPrecondition` + `settings.toolkit_outdated` |
 | cancelled / past its deadline | `Canceled` / `DeadlineExceeded` |
 
 On the client, a transport failure with no `ErrorInfo` is the capability's
 unavailable sentinel, an unknown service (`Unimplemented` with no
 `ErrorInfo`) is `settings.provider_unsupported`, and `Unauthenticated` is
-`settings.provider_unauthorized` {id: `kleia_toolkit`} (E45-2).
+`settings.provider_unauthorized` {id: `kleia_toolkit`} (E45-2). An
+outdated gateway is `settings.toolkit_outdated` {id: `kleia_toolkit`,
+required, found}, wrapping `wire.ErrOutdated` (E45-6), distinct from
+`settings.provider_unsupported`, which stays for an upstream the gateway
+does not configure; the knowledge store section names it too
+(`knowledge.StoreCode`), and transcription passes it through as every
+`settings.*` code.
 
 ### Embeddings
 

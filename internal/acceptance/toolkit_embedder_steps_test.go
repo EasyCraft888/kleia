@@ -328,12 +328,15 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		}
 		return upstreamRequests(w.requests(up), model)
 	})
-	step(sc, `^the gateway received (\d+) calls? of "([^"]+)", and no other, without credential$`, func(n int, method string) error {
+	step(sc, `^the gateway received (\d+) calls? of "([^"]+)" after its "([^"]+)", and no other, without credential$`, func(n int, method, first string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		calls := w.toolkit.received()
+		calls, err := after(w.toolkit.received(), first)
+		if err != nil {
+			return err
+		}
 		for _, c := range calls {
 			if methodName(c.method) != method {
 				return fmt.Errorf("the gateway received %s", c.method)
@@ -344,12 +347,15 @@ func initToolkitEmbedder(sc *godog.ScenarioContext) {
 		}
 		return withoutCredential(calls)
 	})
-	step(sc, `^the gateway received only "([^"]+)" calls, without credential$`, func(method string) error {
+	step(sc, `^the gateway received only "([^"]+)" calls after its "([^"]+)", without credential$`, func(method, first string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		calls := w.toolkit.received()
+		calls, err := after(w.toolkit.received(), first)
+		if err != nil {
+			return err
+		}
 		if len(calls) == 0 {
 			return errors.New("the gateway received no call")
 		}

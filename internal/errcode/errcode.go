@@ -146,6 +146,10 @@ const (
 	// http to another computer; it goes over https, or http to loopback
 	// only (ADR 0084).
 	SettingsInsecureTransport Code = "settings.insecure_transport"
+	// SettingsToolkitOutdated: the toolkit gateway {id} serves the API
+	// revision {found}, below the revision {required} this Kleia needs
+	// (ADR 0084).
+	SettingsToolkitOutdated Code = "settings.toolkit_outdated"
 	// SettingsInvalidConfig: a module or plugin configuration does not match
 	// its schema; the errors are per field.
 	SettingsInvalidConfig Code = "settings.invalid_config"
@@ -820,7 +824,7 @@ func Catalogue() []Code {
 		CommandInvalidArguments, CommandConversationSettingsUnavailable, CommandGrantUnsaved, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidConstraint, SettingsInvalidGrant, SettingsChangePending, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,
-		SettingsConsentRequired, SettingsInsecureTransport,
+		SettingsConsentRequired, SettingsInsecureTransport, SettingsToolkitOutdated,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,

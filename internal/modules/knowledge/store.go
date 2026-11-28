@@ -32,9 +32,11 @@ func StoreFailure(err error) (*errcode.Error, bool) {
 // store: the embedder's failures are knowledge.embedder_* (and the local
 // runtime's), never a settings code. The Kleia toolkit's index adds its
 // key refused (settings.provider_unauthorized) or kept off plain http
-// (settings.insecure_transport).
+// (settings.insecure_transport), and an outdated toolkit gateway
+// (settings.toolkit_outdated, E45-6).
 func StoreCode(code errcode.Code) bool {
 	return strings.HasPrefix(string(code), "knowledge.store_") ||
 		code == errcode.SettingsProviderKeyMissing || code == errcode.SettingsKeychainUnavailable ||
-		code == errcode.SettingsProviderUnauthorized || code == errcode.SettingsInsecureTransport
+		code == errcode.SettingsProviderUnauthorized || code == errcode.SettingsInsecureTransport ||
+		code == errcode.SettingsToolkitOutdated
 }

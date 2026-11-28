@@ -14,7 +14,7 @@ import {
 import { Input } from '@/shared/ui/input'
 import { setToolkit, type ToolkitView } from '../api/toolkit'
 import { hostOf, leavesMachine } from '../model/leavesMachine'
-import { useToolkit, type ToolkitHealth } from '../model/useToolkit'
+import { TOOLKIT_UPDATE_GUIDE, useToolkit, type ToolkitHealth, type ToolkitRevision } from '../model/useToolkit'
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
 
@@ -28,11 +28,17 @@ const CAPABILITY_KEYS = {
 
 const HEALTH_KEYS: Record<
   ToolkitHealth,
-  'settings.toolkit.checking' | 'settings.toolkit.answers' | 'settings.toolkit.silent' | 'settings.toolkit.unauthorized'
+  | 'settings.toolkit.checking'
+  | 'settings.toolkit.answers'
+  | 'settings.toolkit.silent'
+  | 'settings.toolkit.unauthorized'
+  | 'errors.settings.toolkit_outdated'
 > = {
   checking: 'settings.toolkit.checking',
   ready: 'settings.toolkit.answers',
   unreachable: 'settings.toolkit.silent',
+  // The same plain message as a capability that failed on it.
+  outdated: 'errors.settings.toolkit_outdated',
   unauthorized: 'settings.toolkit.unauthorized',
 }
 
@@ -167,10 +173,39 @@ function Endpoint({ view, run, addressError }: { view: ToolkitView; run: Run; ad
   )
 }
 
-/** Kleia toolkit: its address, whether it is trusted, its API key, its state, and who uses it. */
-export function ToolkitSection() {
+/** The detail line of an outdated toolkit, and the link to the update instructions. */
+function Outdated({ revision, onOpenGuide }: { revision: ToolkitRevision; onOpenGuide?: (target: string) => void }) {
   const { t } = useTranslation()
-  const { view, health, failure, run } = useToolkit()
+  return (
+    <div className="flex flex-col items-start gap-1 text-[12px] text-muted-foreground">
+      <p>
+        {revision.serverVersion === ''
+          ? t('settings.toolkit.outdatedRevision', { revision: revision.requiredRevision })
+          : t('settings.toolkit.outdatedDetail', {
+              version: revision.serverVersion,
+              revision: revision.requiredRevision,
+            })}
+      </p>
+      {onOpenGuide !== undefined && (
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0"
+          onClick={() => {
+            onOpenGuide(TOOLKIT_UPDATE_GUIDE)
+          }}
+        >
+          {t('settings.toolkit.updateGuide')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** Kleia toolkit: its address, whether it is trusted, its API key, its state, and who uses it. */
+export function ToolkitSection({ onOpenGuide }: { onOpenGuide?: (target: string) => void } = {}) {
+  const { t } = useTranslation()
+  const { view, health, revision, failure, run } = useToolkit()
   const insecure = failure !== undefined && toAppError(failure).code === INSECURE_TRANSPORT
   return (
     <div className="flex flex-col gap-6">
@@ -183,6 +218,9 @@ export function ToolkitSection() {
       <p role="status" className="text-[12px] text-muted-foreground">
         {t(HEALTH_KEYS[health])}
       </p>
+      {health === 'outdated' && revision !== undefined && (
+        <Outdated revision={revision} {...(onOpenGuide === undefined ? {} : { onOpenGuide })} />
+      )}
       {view !== undefined && (
         <Endpoint
           key={`${view.url}/${String(view.trusted)}/${String(view.hasKey)}`}

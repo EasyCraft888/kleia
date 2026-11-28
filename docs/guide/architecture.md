@@ -2167,7 +2167,9 @@ flowchart LR
   sentinel: `errors.Is` and `embedder.Code` work unchanged on the desktop.
   A transport failure is the capability's unavailable sentinel;
   `Unauthenticated` (the gateway's key refused) is
-  `settings.provider_unauthorized` {id: `kleia_toolkit`}.
+  `settings.provider_unauthorized` {id: `kleia_toolkit`}; an outdated
+  gateway travels as `FailedPrecondition` with `settings.toolkit_outdated`
+  and the sentinel `toolkit.outdated`.
 - **Client** (`internal/adapters/toolkitgrpc`): one connection per
   (toolkit address, SHA-256 of the key), TLS for `https://`; `Embedder`,
   `ProbeEmbeddings`, `CheckKey`, `Health`, `Info`. The composition root
@@ -2204,6 +2206,17 @@ flowchart LR
   desktop, `toolkitgrpc.Client.Index`/`StoreIndex`/`CheckIndex` read every
   failure as the store's: a gateway with no index (`Unimplemented`) is
   `knowledge.store_not_hosted {id: kleia_toolkit}`, never the local index.
+- **Revision check** (E45-6, `toolkitgrpc/revision.go`): the client needs
+  `RequiredAPIRevision` (1), its own constant. Every connection it dials
+  carries a unary and a stream interceptor that, before any RPC other than
+  `Toolkit/*` and `grpc.health.v1`, asks `Toolkit.Info` (no metadata) once
+  per connection: older, or an `Info` the gateway does not know, is
+  `settings.toolkit_outdated` {id, required, found} (wrapping
+  `wire.ErrOutdated`) and the call is not sent; only a pass is kept, and an
+  `Unimplemented` answer without `ErrorInfo` drops it. A new capability RPC
+  gets the check by being called on a client connection, with no code of
+  its own. `CheckRevision` serves the section's `outdated` state
+  (`ToolkitDeps.Info`), checked after health and before the key.
 - **Stack.** `compose.yaml` builds the gateway
   (`build/docker/Dockerfile.toolkit-gateway`) and publishes it on
   `127.0.0.1:8765`; the services behind it are reached on the compose

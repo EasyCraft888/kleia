@@ -108,6 +108,33 @@ system keychain and sends it to that address only, over `https://`, or
 over `http://` to this computer only. The toolkit on this computer needs
 none.
 
+## Update the toolkit
+
+A new version of Kleia may need a newer toolkit. Kleia then says "Your
+Kleia toolkit is out of date: update it on your server." where a capability
+failed, sends nothing to the old toolkit, and the **Kleia toolkit** section
+of the settings shows the toolkit's version and the API revision this
+version of Kleia needs.
+
+To update the toolkit, from the repository folder on the computer that
+runs it:
+
+```sh
+git pull
+task toolkit:up
+```
+
+or, without Task:
+
+```sh
+git pull
+docker compose pull && docker compose up -d --build
+```
+
+The models stay downloaded. Then open **Settings › Kleia toolkit**: it says
+"The toolkit answers." once the new gateway is up, and Kleia uses it at the
+next call, without restarting.
+
 ## Privacy
 
 The toolkit you start with `task toolkit:up` stays on this computer: its

@@ -11,6 +11,8 @@ import { SettingsView } from './components/SettingsView'
 
 interface Health {
   state: string
+  serverVersion?: string
+  requiredRevision?: number
 }
 
 const backend = vi.hoisted(() => {
@@ -117,8 +119,8 @@ const feature = await loadFeature('./toolkit.feature')
 
 const calls = (name: string) => backend.state.calls.filter(([n]) => n === name).map(([, args]) => args)
 
-async function openSection(name: string) {
-  render(<SettingsView />)
+async function openSection(name: string, onOpenGuide?: (target: string) => void) {
+  render(onOpenGuide === undefined ? <SettingsView /> : <SettingsView onOpenGuide={onOpenGuide} />)
   const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
   await userEvent.click(within(nav).getByRole('button', { name }))
   await screen.findByRole('heading', { level: 2, name })
@@ -483,6 +485,49 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
           [{ url: 'https://toolkit.example.com', trusted: false, consent: false, apiKey: 'kleia-toolkit-key' }],
         ])
       })
+    })
+  })
+
+  Scenario(
+    'an outdated toolkit is told so, with its version, the revision needed and how to update it',
+    ({ Given, When, Then, And }) => {
+      const opened: string[] = []
+      Given('the toolkit "0.0.0-old" is older than the API revision 1 this Kleia needs', () => {
+        backend.state.healthNow = { state: 'outdated', serverVersion: '0.0.0-old', requiredRevision: 1 }
+      })
+      When('I open the section "Kleia toolkit" with the user guide at hand', async () => {
+        await openSection('Kleia toolkit', (target) => {
+          opened.push(target)
+        })
+      })
+      Then('the status says "Your Kleia toolkit is out of date: update it on your server."', async () => {
+        await statusSays('Your Kleia toolkit is out of date: update it on your server.')
+      })
+      And(
+        'the section says "Toolkit version 0.0.0-old; this version of Kleia needs API revision 1 or later."',
+        async () => {
+          expect(
+            await screen.findByText('Toolkit version 0.0.0-old; this version of Kleia needs API revision 1 or later.'),
+          ).toBeVisible()
+        },
+      )
+      When('I click "How to update the toolkit"', async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'How to update the toolkit' }))
+      })
+      Then('the user guide opens at "toolkit#update-the-toolkit"', () => {
+        expect(opened).toEqual(['toolkit#update-the-toolkit'])
+      })
+    },
+  )
+
+  Scenario('an outdated toolkit that reports no version names the revision alone', ({ Given, When, Then }) => {
+    Given('a toolkit that reports no version is older than the API revision 1 this Kleia needs', () => {
+      backend.state.healthNow = { state: 'outdated', requiredRevision: 1 }
+    })
+    When('I open the section "Kleia toolkit"', openToolkit)
+    Then('the section says "This version of Kleia needs API revision 1 or later."', async () => {
+      expect(await screen.findByText('This version of Kleia needs API revision 1 or later.')).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'How to update the toolkit' })).toBeNull()
     })
   })
 })

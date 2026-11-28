@@ -12,3 +12,7 @@ const MaxBatchBytes = maxBatchBytes
 var ChunkBatches = chunkBatches
 
 const MaxUpsertBatch = maxUpsertBatch
+
+// Conn is a connection of the client to t's gateway, for the tests that
+// call a method no client RPC calls yet (a stream).
+var Conn = (*Client).unkeyed

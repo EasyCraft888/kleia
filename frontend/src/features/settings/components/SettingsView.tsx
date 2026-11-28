@@ -119,6 +119,8 @@ export interface SettingsViewProps {
   renderSkills?: () => ReactNode
   /** Reopens the setup wizard (E38-15); no button without it. */
   onOpenSetup?: () => void
+  /** Opens a page of the user guide ("page#section"); no guide link without it. */
+  onOpenGuide?: (target: string) => void
 }
 
 /** Settings screen: secondary navigation and the current section. */
@@ -128,6 +130,7 @@ export function SettingsView({
   renderModuleExtra,
   renderSkills,
   onOpenSetup,
+  onOpenGuide,
 }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
@@ -212,7 +215,7 @@ export function SettingsView({
         content = <DocumentsSection />
         break
       case 'toolkit':
-        content = <ToolkitSection />
+        content = <ToolkitSection {...(onOpenGuide === undefined ? {} : { onOpenGuide })} />
         break
       case 'notifications':
         content = (

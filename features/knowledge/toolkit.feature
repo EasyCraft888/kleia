@@ -7,7 +7,8 @@ Feature: Embeddings through the Kleia toolkit
   the settings, with the toolkit's model when the choice names none, and
   never with a credential. The "Test" of the embedder asks the gateway its
   model (Embeddings.Model): the gateway measures it once by embedding a
-  fixed probe text, never the user's. The gateway serves one model: a
+  fixed probe text, never the user's. Before its first call on a
+  connection, Kleia asks the gateway its API revision (Toolkit.Info, E45-6). The gateway serves one model: a
   choice naming another is settings.provider_unsupported, and so is a
   gateway with no embeddings upstream.
 
@@ -32,7 +33,7 @@ Feature: Embeddings through the Kleia toolkit
   Scenario: testing the toolkit embedder asks the gateway its model
     When the user tests the toolkit embedder, with no model and no size given
     Then the test reports 8 dimensions
-    And the gateway received 1 call of "kleia.toolkit.v1.Embeddings/Model", and no other, without credential
+    And the gateway received 1 call of "kleia.toolkit.v1.Embeddings/Model" after its "kleia.toolkit.v1.Toolkit/Info", and no other, without credential
     And the embeddings upstream embedded only the probe text "kleia", for the model "granite-embedding-311m-multilingual-r2"
     And the configuration file chooses no embedder
 
@@ -45,7 +46,7 @@ Feature: Embeddings through the Kleia toolkit
     And the model searches the knowledge for "budget review" through the configured embedder
     Then the index holds 2 passages of the model "kleia_toolkit/granite-embedding-311m-multilingual-r2"
     And the search finds "budget.md" first, by meaning
-    And the gateway received only "kleia.toolkit.v1.Embeddings/Embed" calls, without credential
+    And the gateway received only "kleia.toolkit.v1.Embeddings/Embed" calls after its "kleia.toolkit.v1.Toolkit/Info", without credential
     And every request the embeddings upstream received was for the model "granite-embedding-311m-multilingual-r2"
     And nothing was embedded by another provider
 

@@ -413,6 +413,9 @@ export function App() {
             renderModuleExtra={renderModuleExtra}
             renderSkills={() => <SkillsSection />}
             onOpenSetup={openSetup}
+            onOpenGuide={(target) => {
+              show({ kind: 'help', target })
+            }}
             {...(settingsModule === undefined ? {} : { initialSection: 'modules', initialModule: settingsModule })}
           />
         ) : (

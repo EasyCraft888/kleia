@@ -10,7 +10,11 @@ import (
 	"sync/atomic"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
@@ -18,6 +22,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc/server"
 	"github.com/easycraft/kleia/internal/gateway"
 	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/pkg/toolkitpb"
 )
 
 // The Kleia toolkit gateway of the scenarios (ADR 0084): the real gateway
@@ -228,3 +233,103 @@ func (g *fakeGateway) moveTo(addr string) error {
 
 // toolkitAt is the toolkit's settings naming the gateway g.
 func toolkitAt(g *fakeGateway) ports.ToolkitSettings { return ports.ToolkitSettings{URL: g.url} }
+
+// oldToolkit is a gateway of another API revision (E45-6): a fake
+// Toolkit server whose Info answers {server_version "0.0.0-old",
+// api_revision} and whose CheckKey accepts any caller, and grpc.health.v1
+// SERVING, on an in-memory listener. It registers no other service: a call
+// to one is Unimplemented, recorded like the others.
+type oldToolkit struct {
+	toolkitpb.UnimplementedToolkitServer
+
+	url, addr string
+	revision  uint32
+	srv       *grpc.Server
+
+	mu    sync.Mutex
+	calls []gatewayCall
+}
+
+// startOldToolkit starts an old toolkit of API revision revision on a new
+// loopback address.
+func startOldToolkit(revision uint32) *oldToolkit {
+	addr := fmt.Sprintf("127.0.0.1:%d", 40000+gatewayPorts.Add(1))
+	o := &oldToolkit{url: "http://" + addr, addr: addr, revision: revision}
+	unknown := func(_ any, stream grpc.ServerStream) error {
+		method, _ := grpc.MethodFromServerStream(stream)
+		o.recordCall(stream.Context(), method)
+		return status.Errorf(codes.Unimplemented, "unknown method %s", method)
+	}
+	o.srv = grpc.NewServer(grpc.UnknownServiceHandler(unknown),
+		grpc.ChainUnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+			o.recordCall(ctx, info.FullMethod)
+			return next(ctx, req)
+		}))
+	toolkitpb.RegisterToolkitServer(o.srv, o)
+	hs := health.NewServer()
+	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+	healthpb.RegisterHealthServer(o.srv, hs)
+	lis := bufconn.Listen(1 << 20)
+	go func() { _ = o.srv.Serve(lis) }()
+	gatewaysMu.Lock()
+	gateways[addr] = lis
+	gatewaysMu.Unlock()
+	return o
+}
+
+func (o *oldToolkit) Info(context.Context, *toolkitpb.InfoRequest) (*toolkitpb.InfoResponse, error) {
+	return &toolkitpb.InfoResponse{ServerVersion: "0.0.0-old", ApiRevision: o.revision}, nil
+}
+
+func (o *oldToolkit) CheckKey(context.Context, *toolkitpb.CheckKeyRequest) (*toolkitpb.CheckKeyResponse, error) {
+	return &toolkitpb.CheckKeyResponse{}, nil
+}
+
+func (o *oldToolkit) recordCall(ctx context.Context, method string) {
+	md, _ := metadata.FromIncomingContext(ctx)
+	o.mu.Lock()
+	o.calls = append(o.calls, gatewayCall{method: method, md: md.Copy()})
+	o.mu.Unlock()
+}
+
+// received is what the old toolkit received, in order.
+func (o *oldToolkit) received() []gatewayCall {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return append([]gatewayCall(nil), o.calls...)
+}
+
+// stop stops the old toolkit: its address answers no more.
+func (o *oldToolkit) stop() {
+	gatewaysMu.Lock()
+	delete(gateways, o.addr)
+	gatewaysMu.Unlock()
+	o.srv.Stop()
+}
+
+// upgrade replaces the old toolkit by the current gateway at the same
+// address, its embeddings upstream serving vectors of dims values.
+func (o *oldToolkit) upgrade(dims int) (*fakeGateway, error) {
+	o.stop()
+	g := &fakeGateway{url: o.url, addr: o.addr, upstream: fakeUpstream(dims)}
+	return g, g.serve()
+}
+
+// after checks that the first of calls, and only it, is first (the
+// Toolkit.Info the client asks before its first capability call on a
+// connection, E45-6), without credential, and returns the calls after it.
+func after(calls []gatewayCall, first string) ([]gatewayCall, error) {
+	if len(calls) == 0 || methodName(calls[0].method) != first {
+		return nil, fmt.Errorf("the gateway was not asked %s first: %+v", first, calls)
+	}
+	if err := withoutCredential(calls[:1]); err != nil {
+		return nil, err
+	}
+	rest := calls[1:]
+	for _, c := range rest {
+		if methodName(c.method) == first {
+			return nil, fmt.Errorf("the gateway was asked %s again", first)
+		}
+	}
+	return rest, nil
+}

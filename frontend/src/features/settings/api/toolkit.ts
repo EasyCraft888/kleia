@@ -15,7 +15,10 @@ export async function getToolkit(): Promise<ToolkitView> {
   return ToolkitService.View()
 }
 
-/** The saved toolkit's state: unreachable, unauthorized (key refused) or ready; bounded to a few seconds. */
+/**
+ * The saved toolkit's state: unreachable, outdated (with its version and the API revision needed),
+ * unauthorized (key refused) or ready; bounded to a few seconds.
+ */
 export async function toolkitHealth(): Promise<ToolkitHealthView> {
   return ToolkitService.Health()
 }

@@ -173,6 +173,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initToolkitStack(sc)
 	initToolkitSettings(sc)
 	initToolkitKey(sc)
+	initToolkitOutdated(sc)
 	initSetup(sc)
 	initProjects(sc)
 }

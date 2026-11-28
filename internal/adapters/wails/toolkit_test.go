@@ -161,3 +161,32 @@ func TestToolkitSetOnLoopbackWithdrawsTheConsents(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestToolkitHealthOutdated(t *testing.T) {
+	_, store, _ := newToolkitService(t, nil)
+	outdated := errcode.New(errcode.SettingsToolkitOutdated, "id", ports.KleiaToolkit, "required", "1", "found", "0")
+	refused := func(context.Context, ports.ToolkitSettings) error {
+		return errcode.New(errcode.SettingsProviderUnauthorized, "id", ports.KleiaToolkit)
+	}
+	for _, c := range []struct {
+		name   string
+		health bool
+		info   error
+		want   wails.ToolkitHealthView
+	}{
+		{"unreachable first", false, outdated, wails.ToolkitHealthView{State: wails.ToolkitUnreachable}},
+		{"outdated before the key", true, outdated, wails.ToolkitHealthView{State: wails.ToolkitOutdated, ServerVersion: "0.0.0-old", RequiredRevision: 1}},
+		{"an Info failure does not decide", true, errors.New("down"), wails.ToolkitHealthView{State: wails.ToolkitUnauthorized}},
+		{"current", true, nil, wails.ToolkitHealthView{State: wails.ToolkitUnauthorized}},
+	} {
+		svc := wails.NewToolkitService(wails.ToolkitDeps{
+			Store:    store,
+			Health:   func(context.Context, ports.ToolkitSettings) bool { return c.health },
+			Info:     func(context.Context, ports.ToolkitSettings) (string, error) { return "0.0.0-old", c.info },
+			CheckKey: refused,
+		})
+		if got := svc.Health(context.Background()); got != c.want {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}

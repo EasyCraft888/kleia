@@ -665,11 +665,16 @@ address, the save is refused with "Use https:// to send an API key" under
 the address, even for a trusted toolkit. Without a key, `http://` works
 anywhere.
 
-The section's status tells one of three states: the toolkit answers ("The
-toolkit answers."), it does not answer, or it answers but refused the key
-("The toolkit answers but refused the key"): type the right key and save.
-A capability that calls a toolkit refusing the key fails with "The
-provider refused the API key."
+The section's status tells one of four states, checked in this order: the
+toolkit does not answer; it is out of date ("Your Kleia toolkit is out of
+date: update it on your server.", with the toolkit's version and the API
+revision this version of Kleia needs, and a link to
+[Update the toolkit](toolkit.md#update-the-toolkit)); it answers but
+refused the key ("The toolkit answers but refused the key"): type the right
+key and save; or it answers ("The toolkit answers."). A capability that
+calls a toolkit refusing the key fails with "The provider refused the API
+key."; one that calls a toolkit out of date fails with the same "out of
+date" message, and nothing is sent to it.
 
 An address on another computer, not marked trusted, means that what these
 capabilities process leaves this computer: Kleia asks first, once for all

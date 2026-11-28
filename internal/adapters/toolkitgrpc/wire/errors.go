@@ -27,6 +27,10 @@ const Domain = "kleia.toolkit"
 // SentinelKey is the ErrorInfo metadata key naming a port sentinel.
 const SentinelKey = "sentinel"
 
+// ErrOutdated is a gateway older than the API revision the client needs
+// (E45-6): coded settings.toolkit_outdated {id, required, found}.
+var ErrOutdated = errors.New("toolkit: gateway outdated")
+
 // sentinel is a port error that crosses the wire by name, with the gRPC
 // code it travels with.
 type sentinel struct {
@@ -50,6 +54,7 @@ var sentinels = []sentinel{
 	{"knowledge_store.unreachable", ports.ErrKnowledgeStoreUnreachable, codes.Unavailable},
 	// Qdrant refused the gateway's own credential.
 	{"knowledge_store.unauthorized", ports.ErrKnowledgeStoreUnauthorized, codes.PermissionDenied},
+	{"toolkit.outdated", ErrOutdated, codes.FailedPrecondition},
 }
 
 // unavailable is, per capability, the sentinel a transport failure without
@@ -183,6 +188,15 @@ func unreachable(c ports.Capability, cause error) error {
 		return fmt.Errorf("%w: %w", s, cause)
 	}
 	return errcode.Wrap(errcode.SettingsProviderUnreachable, cause, "id", ports.KleiaToolkit)
+}
+
+// UnknownMethod tells whether err is a gateway's Unimplemented without an
+// ErrorInfo: a service or method it does not know, as an older gateway
+// answers, never a capability it does not configure (which carries
+// settings.provider_unsupported).
+func UnknownMethod(err error) bool {
+	st, ok := status.FromError(err)
+	return ok && st.Code() == codes.Unimplemented && errorInfo(st) == nil
 }
 
 func errorInfo(st *status.Status) *errdetails.ErrorInfo {

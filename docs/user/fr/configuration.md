@@ -719,11 +719,18 @@ adresse en `http://`, l'enregistrement est refusé avec « Utilisez https://
 pour envoyer une clé d’API » sous l'adresse, même pour une boîte à outils
 de confiance. Sans clé, `http://` fonctionne partout.
 
-L'état de la section est l'un des trois : la boîte à outils répond (« La
-boîte à outils répond. »), elle ne répond pas, ou elle répond mais a
-refusé la clé (« La boîte à outils répond mais a refusé la clé ») :
-saisissez la bonne clé et enregistrez. Une capacité qui appelle une boîte à
-outils refusant la clé échoue avec « Le fournisseur a refusé la clé d'API. »
+L'état de la section est l'un des quatre, vérifiés dans cet ordre : la
+boîte à outils ne répond pas ; elle n'est plus à jour (« Votre boîte à
+outils Kleia n’est plus à jour : mettez-la à jour sur votre serveur. »,
+avec la version de la boîte à outils, la révision d'API que demande cette
+version de Kleia, et un lien vers
+[Mettre à jour la boîte à outils](toolkit.md#mettre-a-jour-la-boite-a-outils)) ;
+elle répond mais a refusé la clé (« La boîte à outils répond mais a refusé
+la clé ») : saisissez la bonne clé et enregistrez ; ou elle répond (« La
+boîte à outils répond. »). Une capacité qui appelle une boîte à outils
+refusant la clé échoue avec « Le fournisseur a refusé la clé d'API. » ;
+une qui appelle une boîte à outils qui n'est plus à jour échoue avec ce
+même message, et rien ne lui est envoyé.
 
 Une adresse sur un autre ordinateur, non marquée de confiance, signifie que
 ce que traitent ces capacités quitte cet ordinateur : Kleia demande d'abord,

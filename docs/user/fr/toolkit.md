@@ -117,6 +117,35 @@ garde dans le trousseau du système et ne l'envoie qu'à cette adresse, par
 `https://`, ou par `http://` vers cet ordinateur seulement. La boîte à
 outils sur cet ordinateur n'en demande pas.
 
+## Mettre à jour la boîte à outils
+
+Une nouvelle version de Kleia peut demander une boîte à outils plus
+récente. Kleia dit alors « Votre boîte à outils Kleia n’est plus à jour :
+mettez-la à jour sur votre serveur. » là où une capacité a échoué, n'envoie
+rien à l'ancienne boîte à outils, et la section **Boîte à outils Kleia**
+des réglages montre la version de la boîte à outils et la révision d'API
+que demande cette version de Kleia.
+
+Pour mettre à jour la boîte à outils, depuis le dossier du dépôt, sur
+l'ordinateur qui la fait tourner :
+
+```sh
+git pull
+task toolkit:up
+```
+
+ou, sans Task :
+
+```sh
+git pull
+docker compose pull && docker compose up -d --build
+```
+
+Les modèles restent téléchargés. Ouvrez ensuite **Réglages › Boîte à outils
+Kleia** : elle indique « La boîte à outils répond. » une fois la nouvelle
+passerelle lancée, et Kleia s'en sert dès l'appel suivant, sans
+redémarrer.
+
 ## Confidentialité
 
 La boîte à outils que vous lancez avec `task toolkit:up` reste sur cet

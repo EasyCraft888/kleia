@@ -513,7 +513,7 @@ func newToolkitSettingsWorld(ctx context.Context, at string) error {
 	}
 	clock := func() time.Time { return w.now }
 	w.toolkit = wails.NewToolkitService(wails.ToolkitDeps{
-		Store: w.store, Now: clock, Health: w.client.Health, CheckKey: w.client.CheckKey, Secrets: w.secrets,
+		Store: w.store, Now: clock, Health: w.client.Health, Info: w.client.CheckRevision, CheckKey: w.client.CheckKey, Secrets: w.secrets,
 	})
 	w.transcription = wails.NewTranscriptionService(wails.TranscriptionDeps{Store: w.store, Now: clock})
 	w.knowledge = wails.NewKnowledgeService(wails.KnowledgeDeps{

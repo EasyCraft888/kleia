@@ -30,7 +30,7 @@ import {
 } from '../model/setupChoices'
 import { useDocuments } from '../model/useDocuments'
 import { useKnowledge } from '../model/useKnowledge'
-import { useToolkit, type ToolkitHealth } from '../model/useToolkit'
+import { TOOLKIT_UPDATE_GUIDE, useToolkit, type ToolkitHealth } from '../model/useToolkit'
 import { useTranscription } from '../model/useTranscription'
 
 const CAPABILITY_KEYS = {
@@ -45,10 +45,12 @@ const HEALTH_KEYS: Record<
   | 'settings.setup.capabilities.answers'
   | 'settings.setup.capabilities.silent'
   | 'settings.setup.capabilities.unauthorized'
+  | 'errors.settings.toolkit_outdated'
 > = {
   checking: 'settings.setup.capabilities.checking',
   ready: 'settings.setup.capabilities.answers',
   unreachable: 'settings.setup.capabilities.silent',
+  outdated: 'errors.settings.toolkit_outdated',
   unauthorized: 'settings.setup.capabilities.unauthorized',
 }
 
@@ -200,11 +202,11 @@ function ToolkitStatus({
   return (
     <div className="flex flex-col items-start gap-2">
       <p role="status">{t(HEALTH_KEYS[health])}</p>
-      {health === 'unreachable' && (
+      {(health === 'unreachable' || health === 'outdated') && (
         <div className="flex flex-wrap gap-2">
           <Button
             onClick={() => {
-              onOpenGuide(TOOLKIT_PAGE)
+              onOpenGuide(health === 'outdated' ? TOOLKIT_UPDATE_GUIDE : TOOLKIT_PAGE)
             }}
           >
             <BookOpen aria-hidden className="size-4" />

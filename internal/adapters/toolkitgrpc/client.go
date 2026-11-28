@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/grpc"
@@ -68,10 +69,12 @@ type Client struct {
 	conns   map[connKey]*pooled
 }
 
-// pooled is a connection and the number of calls using it.
+// pooled is a connection, the number of calls using it, and its
+// gateway's API revision verdict (E45-6): see revisionState.
 type pooled struct {
 	conn     *grpc.ClientConn
 	inFlight int
+	revision atomic.Uint64
 }
 
 // connKey is what a connection is bound to: the base URL and the SHA-256
@@ -116,11 +119,12 @@ func (c *Client) connection(k connKey, anyKey bool) (*grpc.ClientConn, func(), e
 	}
 	p, ok := c.conns[k]
 	if !ok {
-		conn, err := c.dial(k.baseURL)
+		p = &pooled{}
+		conn, err := c.dial(k.baseURL, p)
 		if err != nil {
 			return nil, nil, err
 		}
-		p = &pooled{conn: conn}
+		p.conn = conn
 		c.conns[k] = p
 	}
 	p.inFlight++
@@ -167,13 +171,18 @@ func (c *Client) retireIdle() {
 	}
 }
 
-// dial builds the connection to baseURL; it connects on first call.
-func (c *Client) dial(baseURL string) (*grpc.ClientConn, error) {
+// dial builds the connection to baseURL, for p; it connects on first
+// call. Its interceptors check the gateway's API revision before every
+// capability call on it (ensureRevision).
+func (c *Client) dial(baseURL string, p *pooled) (*grpc.ClientConn, error) {
 	target, creds, err := dialTarget(baseURL)
 	if err != nil {
 		return nil, err
 	}
-	opts := []grpc.DialOption{grpc.WithTransportCredentials(creds)}
+	opts := []grpc.DialOption{
+		grpc.WithTransportCredentials(creds),
+		grpc.WithChainUnaryInterceptor(p.unaryRevision), grpc.WithChainStreamInterceptor(p.streamRevision),
+	}
 	opts = append(opts, grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(wire.MaxMessageSize))) // the gateway sends up to 64 MiB
 	if c.opts.Dialer != nil {
 		opts = append(opts, grpc.WithContextDialer(c.opts.Dialer))
@@ -277,9 +286,19 @@ func (c *Client) Info(ctx context.Context, t ports.ToolkitSettings) (Info, error
 		return Info{}, fmt.Errorf("toolkit: info: %w", wire.FromStatus(ctx, "", err))
 	}
 	defer release()
-	resp, err := toolkitpb.NewToolkitClient(conn).Info(ctx, &toolkitpb.InfoRequest{})
+	info, err := infoOf(ctx, conn)
 	if err != nil {
 		return Info{}, fmt.Errorf("toolkit: info: %w", wire.FromStatus(ctx, "", err))
+	}
+	return info, nil
+}
+
+// infoOf asks conn's gateway Toolkit.Info, with no metadata (a keyed
+// caller's key is never sent with it); err is the call's, undecoded.
+func infoOf(ctx context.Context, conn *grpc.ClientConn) (Info, error) {
+	resp, err := toolkitpb.NewToolkitClient(conn).Info(metadata.NewOutgoingContext(ctx, metadata.MD{}), &toolkitpb.InfoRequest{})
+	if err != nil {
+		return Info{}, err //nolint:wrapcheck // decoded by the callers (wire.FromStatus)
 	}
 	return Info{
 		Version: resp.GetServerVersion(), APIRevision: resp.GetApiRevision(),
