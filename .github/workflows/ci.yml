@@ -75,9 +75,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
 
+      # Latest stable Go, so standard-library security fixes land without a
+      # go.mod bump; the go directive in go.mod is only the minimum.
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       - uses: pnpm/action-setup@v6
@@ -159,7 +161,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       - uses: arduino/setup-task@v3
@@ -188,7 +190,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       - uses: arduino/setup-task@v3
@@ -230,7 +232,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       - uses: arduino/setup-task@v3
