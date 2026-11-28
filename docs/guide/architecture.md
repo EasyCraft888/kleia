@@ -2155,9 +2155,13 @@ flowchart LR
   `settings.insecure_transport` with nothing dialled; a key missing from
   the keychain `settings.provider_key_missing`, a keychain failing
   `settings.keychain_unavailable`; otherwise the call carries
-  `authorization: Bearer <key>`. A new key closes the previous connection;
-  the client never keeps the key, and `Health` and `Info` never read the
-  keychain.
+  `authorization: Bearer <key>`. A new address or key retires the previous
+  connection, closed once no call uses it (a call never sees its connection
+  closed under it); the client never keeps the key, and `Health` and `Info`
+  never read the keychain. A call failing as `Canceled` is
+  `context.Canceled` only when its own context is done
+  (`wire.FromStatus(ctx, …)`), the capability's unavailable sentinel
+  otherwise.
 - **Stack.** `compose.yaml` builds the gateway
   (`build/docker/Dockerfile.toolkit-gateway`) and publishes it on
   `127.0.0.1:8765`; the services behind it are reached on the compose

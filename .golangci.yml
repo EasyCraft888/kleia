@@ -66,11 +66,18 @@ linters:
             - pkg: github.com/easycraft/kleia/internal/gateway
               desc: "the desktop's core and the toolkit gateway's core never import each other; both depend on internal/ports (ADR 0084)"
         # The toolkit gateway's core (cmd/toolkit-gateway): the standard
-        # library, internal/ports and internal/errcode only.
+        # library, internal/ports and internal/errcode only (an allow-list;
+        # its own package for the external tests). The deny entries only
+        # explain the most likely mistakes.
         gateway:
-          list-mode: lax
+          list-mode: strict
           files:
             - "**/internal/gateway/**"
+          allow:
+            - $gostd
+            - github.com/easycraft/kleia/internal/ports
+            - github.com/easycraft/kleia/internal/errcode
+            - github.com/easycraft/kleia/internal/gateway
           deny:
             - pkg: github.com/easycraft/kleia/internal/adapters
               desc: "the gateway's core receives its upstreams as ports; cmd/toolkit-gateway wires the adapters (ADR 0084)"

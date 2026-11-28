@@ -203,7 +203,9 @@ The gateway serves plaintext h2c on `:8765`; TLS ends in front of it
 dials TLS with the system's roots for `https://`, none for `http://`; the
 default stays `http://127.0.0.1:8765`. One connection per (address,
 SHA-256 of the key): the client never keeps the key itself, a new
-fingerprint closes the previous connection, and the calls that carry no
+fingerprint retires the previous connection, which closes once no call
+uses it (a call cut by a closing connection is never reported as the
+caller's cancel), and the calls that carry no
 key (health, `Info`) reuse the current connection to the address whatever
 its key. The logs carry neither the key nor its fingerprint.
 

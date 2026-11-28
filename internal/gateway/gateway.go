@@ -61,8 +61,9 @@ type Gateway struct {
 	up      Upstreams
 	version string
 
-	mu   sync.Mutex
-	dims int // the embedding model's dimensions, measured once
+	mu        sync.Mutex
+	dims      int           // the embedding model's dimensions, measured once
+	measuring chan struct{} // closed when the measure in progress ends; nil when none
 }
 
 // New returns the gateway over d's upstreams.
@@ -104,24 +105,57 @@ func (g *Gateway) Embed(ctx context.Context, model string, purpose ports.EmbedPu
 
 // EmbeddingModel names the served model and the size of its vectors. The
 // size is measured on first use by embedding probeText, then cached; a
-// failed measure is retried at the next call.
+// failed measure is retried at the next call. One call measures at a time,
+// outside the lock: the others wait for it, or for their own ctx, then
+// read the size or measure again.
 func (g *Gateway) EmbeddingModel(ctx context.Context) (ports.EmbeddingModel, error) {
 	if g.up.Embedder == nil {
 		return ports.EmbeddingModel{}, notConfigured(ports.CapabilityEmbedding)
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.dims == 0 {
-		v, err := g.up.Embedder.Embed(ctx, ports.EmbedDocument, []string{probeText})
-		if err != nil {
-			return ports.EmbeddingModel{}, fmt.Errorf("gateway: measure the model: %w", err)
+	for {
+		g.mu.Lock()
+		if g.dims > 0 {
+			dims := g.dims
+			g.mu.Unlock()
+			return ports.EmbeddingModel{ID: g.up.EmbeddingModel, Dimensions: dims}, nil
 		}
-		if len(v) != 1 || len(v[0]) == 0 {
-			return ports.EmbeddingModel{}, fmt.Errorf("gateway: measure the model: no vector: %w", ports.ErrEmbeddingMismatch)
+		if g.measuring == nil {
+			g.measuring = make(chan struct{})
+			g.mu.Unlock()
+			return g.measure(ctx)
 		}
-		g.dims = len(v[0])
+		wait := g.measuring
+		g.mu.Unlock()
+		select {
+		case <-wait:
+		case <-ctx.Done():
+			return ports.EmbeddingModel{}, fmt.Errorf("gateway: measure the model: %w", ctx.Err())
+		}
 	}
-	return ports.EmbeddingModel{ID: g.up.EmbeddingModel, Dimensions: g.dims}, nil
+}
+
+// measure embeds probeText and caches the size of its vector; it ends the
+// measure in progress whatever the outcome.
+func (g *Gateway) measure(ctx context.Context) (ports.EmbeddingModel, error) {
+	dims := 0
+	defer func() {
+		g.mu.Lock()
+		if dims > 0 {
+			g.dims = dims
+		}
+		close(g.measuring)
+		g.measuring = nil
+		g.mu.Unlock()
+	}()
+	v, err := g.up.Embedder.Embed(ctx, ports.EmbedDocument, []string{probeText})
+	if err != nil {
+		return ports.EmbeddingModel{}, fmt.Errorf("gateway: measure the model: %w", err)
+	}
+	if len(v) != 1 || len(v[0]) == 0 {
+		return ports.EmbeddingModel{}, fmt.Errorf("gateway: measure the model: no vector: %w", ports.ErrEmbeddingMismatch)
+	}
+	dims = len(v[0])
+	return ports.EmbeddingModel{ID: g.up.EmbeddingModel, Dimensions: dims}, nil
 }
 
 // unsupported is settings.provider_unsupported for the toolkit and c.

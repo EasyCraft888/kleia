@@ -36,7 +36,9 @@ Scenarios are written in English (`# language: en`, see
 | `projects/` | projects (ADR 0082): created, renamed, archived and deleted in kleia.db, the conversations in them, created inside one or moved in, out or to another with the new ceiling re-applied, the deletion asking what to do with them (E30-2) |
 
 Each scenario carries the tag of the ticket it checks (`@E2-5`). Tags
-excluded by default: `@wip`, `@system-keychain`, `@network`.
+excluded by default: `@wip`, `@system-keychain`, `@network`, also from a
+`-godog.tags` expression that does not name them (`@E45-1` plays that
+ticket's offline scenarios, `@E45-1 && @network` its network ones).
 
 The Qdrant contract (`knowledge/qdrant-contract.feature`, `@network`) runs
 against the server of `KLEIA_QDRANT_URL`, its gRPC address (for the `qdrant`

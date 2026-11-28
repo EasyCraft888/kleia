@@ -20,7 +20,7 @@ import (
 
 // roundTrip sends err through the wire as a client receives it.
 func roundTrip(err error) error {
-	return wire.FromStatus(ports.CapabilityEmbedding, wire.ToStatus(err).Err())
+	return wire.FromStatus(context.Background(), ports.CapabilityEmbedding, wire.ToStatus(err).Err())
 }
 
 func TestEverySentinelSurvivesTheWire(t *testing.T) {
@@ -55,7 +55,7 @@ func TestCodedErrorsSurviveTheWire(t *testing.T) {
 	if st.Code() != codes.InvalidArgument {
 		t.Errorf("a refused request: %s", st.Code())
 	}
-	got := wire.FromStatus(ports.CapabilityEmbedding, st.Err())
+	got := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, st.Err())
 	c, ok := errcode.As(got)
 	if !ok || c.Code != errcode.SettingsProviderUnsupported || c.Params["id"] != ports.KleiaToolkit || c.Params["capability"] != "embedding" {
 		t.Errorf("came back as %v", got)
@@ -87,7 +87,7 @@ func TestGatewayErrorsTravelWithTheirCodes(t *testing.T) {
 			t.Errorf("%v: %s, want %s", err, st.Code(), want)
 		}
 	}
-	if wire.ToStatus(nil) != nil || wire.FromStatus(ports.CapabilityEmbedding, nil) != nil {
+	if wire.ToStatus(nil) != nil || wire.FromStatus(context.Background(), ports.CapabilityEmbedding, nil) != nil {
 		t.Error("nil is not nil")
 	}
 }
@@ -98,7 +98,7 @@ func TestGatewayErrorsTravelWithTheirCodes(t *testing.T) {
 // sentinel.
 func TestTheGatewayKeyRefused(t *testing.T) {
 	for _, c := range []ports.Capability{ports.CapabilityEmbedding, ""} {
-		got := wire.FromStatus(c, wire.ToStatus(fmt.Errorf("auth: %w", gateway.ErrUnauthenticated)).Err())
+		got := wire.FromStatus(context.Background(), c, wire.ToStatus(fmt.Errorf("auth: %w", gateway.ErrUnauthenticated)).Err())
 		if cd, ok := errcode.As(got); !ok || cd.Code != errcode.SettingsProviderUnauthorized || cd.Params["id"] != ports.KleiaToolkit {
 			t.Errorf("%q: %v", c, got)
 		}
@@ -113,30 +113,38 @@ func TestTheGatewayKeyRefused(t *testing.T) {
 }
 
 func TestClientSideFailures(t *testing.T) {
-	cancelled := wire.FromStatus(ports.CapabilityEmbedding, status.Error(codes.Canceled, "x"))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	cancelled := wire.FromStatus(ctx, ports.CapabilityEmbedding, status.Error(codes.Canceled, "x"))
 	if !errors.Is(cancelled, context.Canceled) {
 		t.Errorf("cancelled: %v", cancelled)
 	}
-	late := wire.FromStatus(ports.CapabilityEmbedding, status.Error(codes.DeadlineExceeded, "x"))
+	// Canceled with the caller's context alive: the connection was closed
+	// under the call, which is no user's cancel.
+	closed := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, status.Error(codes.Canceled, "grpc: the client connection is closing"))
+	if errors.Is(closed, context.Canceled) || !errors.Is(closed, ports.ErrEmbeddingUnavailable) {
+		t.Errorf("closed connection: %v", closed)
+	}
+	late := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, status.Error(codes.DeadlineExceeded, "x"))
 	if !errors.Is(late, ports.ErrEmbeddingUnavailable) || !errors.Is(late, context.DeadlineExceeded) {
 		t.Errorf("deadline: %v", late)
 	}
 	// A transport failure: no ErrorInfo.
-	down := wire.FromStatus(ports.CapabilityEmbedding, status.Error(codes.Unavailable, "connection refused"))
+	down := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, status.Error(codes.Unavailable, "connection refused"))
 	if !errors.Is(down, ports.ErrEmbeddingUnavailable) || embedder.Code(down) != errcode.KnowledgeEmbedderUnavailable {
 		t.Errorf("transport failure: %v", down)
 	}
 	// Not a status at all.
-	if got := wire.FromStatus(ports.CapabilityEmbedding, errors.New("dial")); !errors.Is(got, ports.ErrEmbeddingUnavailable) {
+	if got := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, errors.New("dial")); !errors.Is(got, ports.ErrEmbeddingUnavailable) {
 		t.Errorf("plain error: %v", got)
 	}
 	// An unknown service: Unimplemented without ErrorInfo.
-	unknown := wire.FromStatus(ports.CapabilityEmbedding, status.Error(codes.Unimplemented, "unknown service"))
+	unknown := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, status.Error(codes.Unimplemented, "unknown service"))
 	if c, ok := errcode.As(unknown); !ok || c.Code != errcode.SettingsProviderUnsupported || c.Params["capability"] != "embedding" {
 		t.Errorf("unknown service: %v", unknown)
 	}
 	// A call that serves no capability.
-	info := wire.FromStatus("", status.Error(codes.Unavailable, "down"))
+	info := wire.FromStatus(context.Background(), "", status.Error(codes.Unavailable, "down"))
 	if c, ok := errcode.As(info); !ok || c.Code != errcode.SettingsProviderUnreachable || c.Params["id"] != ports.KleiaToolkit {
 		t.Errorf("no capability: %v", info)
 	}
@@ -150,15 +158,15 @@ func TestErrorInfoWithoutReason(t *testing.T) {
 		}
 		return st.Err()
 	}
-	if got := wire.FromStatus(ports.CapabilityEmbedding, withDetails(map[string]string{wire.SentinelKey: "embedding.rate_limited"})); !errors.Is(got, ports.ErrEmbeddingRateLimited) {
+	if got := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, withDetails(map[string]string{wire.SentinelKey: "embedding.rate_limited"})); !errors.Is(got, ports.ErrEmbeddingRateLimited) {
 		t.Errorf("sentinel only: %v", got)
 	}
-	if got := wire.FromStatus(ports.CapabilityEmbedding, withDetails(map[string]string{wire.SentinelKey: "unknown.name"})); !errors.Is(got, ports.ErrEmbeddingUnavailable) {
+	if got := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, withDetails(map[string]string{wire.SentinelKey: "unknown.name"})); !errors.Is(got, ports.ErrEmbeddingUnavailable) {
 		t.Errorf("unknown sentinel: %v", got)
 	}
 	// An ErrorInfo of another domain is ignored.
 	st, _ := status.New(codes.Unavailable, "x").WithDetails(&errdetails.ErrorInfo{Domain: "other", Reason: "settings.invalid"})
-	if got := wire.FromStatus(ports.CapabilityEmbedding, st.Err()); !errors.Is(got, ports.ErrEmbeddingUnavailable) {
+	if got := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, st.Err()); !errors.Is(got, ports.ErrEmbeddingUnavailable) {
 		t.Errorf("other domain: %v", got)
 	}
 }

@@ -149,7 +149,9 @@ cache work as for a single process.
 
 An undefined step fails the suite. The tags `@wip` (ticket not delivered),
 `@system-keychain` and `@network` are excluded by default: CI uses neither the
-network nor the system keychain.
+network nor the system keychain. They stay excluded from a `-godog.tags`
+expression that does not name them: `@E45-1` plays that ticket's offline
+scenarios, `@E45-1 && @network` its network ones.
 
 ### Frontend scenarios
 

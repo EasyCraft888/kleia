@@ -253,3 +253,74 @@ func TestBatches(t *testing.T) {
 }
 
 var _ toolkitpb.EmbeddingsClient = toolkitpb.NewEmbeddingsClient(nil)
+
+// held is an upstream whose Embed waits for release once entered.
+type held struct {
+	*embeddertest.Embedder
+	entered, release chan struct{}
+}
+
+func newHeld() *held {
+	return &held{
+		Embedder: embeddertest.New(ports.EmbeddingModel{ID: "u", Dimensions: 4}),
+		entered:  make(chan struct{}, 1), release: make(chan struct{}),
+	}
+}
+
+func (h *held) Embed(ctx context.Context, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
+	h.entered <- struct{}{}
+	<-h.release
+	return h.Embedder.Embed(ctx, purpose, texts)
+}
+
+// embedInBackground starts an Embed through e and waits until the gateway
+// holds it.
+func embedInBackground(e ports.Embedder, h *held) <-chan error {
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.Embed(context.Background(), ports.EmbedDocument, []string{"a"})
+		done <- err
+	}()
+	<-h.entered
+	return done
+}
+
+func TestASettingsChangeDoesNotCloseAConnectionInUse(t *testing.T) {
+	h := newHeld()
+	c, ts, g := setup(t, gateway.Upstreams{Embedder: h})
+	g.start(t, "127.0.0.1:9000", gateway.Upstreams{Embedder: h})
+	done := embedInBackground(c.Embedder(ts, "", 4), h)
+	// Another address becomes the current one while the call runs.
+	if !c.Health(context.Background(), ports.ToolkitSettings{URL: "http://127.0.0.1:9000/"}) {
+		t.Fatal("the second gateway does not answer")
+	}
+	close(h.release)
+	if err := <-done; err != nil {
+		t.Fatalf("the call in flight failed: %v", err)
+	}
+	// Its last call over, the old connection is closed: using the first
+	// address again dials it again.
+	if !c.Health(context.Background(), ts) {
+		t.Fatal("the first gateway does not answer")
+	}
+	g.mu.Lock()
+	dialled := slices.Clone(g.dial)
+	g.mu.Unlock()
+	if !slices.Equal(dialled, []string{"127.0.0.1:8765", "127.0.0.1:9000", "127.0.0.1:8765"}) {
+		t.Errorf("dialled %v", dialled)
+	}
+}
+
+func TestAConnectionClosedUnderACallIsNoCancel(t *testing.T) {
+	h := newHeld()
+	c, ts, _ := setup(t, gateway.Upstreams{Embedder: h})
+	done := embedInBackground(c.Embedder(ts, "", 4), h)
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err := <-done
+	close(h.release)
+	if errors.Is(err, context.Canceled) || !errors.Is(err, ports.ErrEmbeddingUnavailable) {
+		t.Errorf("closed under the call: %v", err)
+	}
+}

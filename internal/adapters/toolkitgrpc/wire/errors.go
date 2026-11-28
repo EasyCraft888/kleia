@@ -131,8 +131,12 @@ func codeOf(err error, s sentinel, known, coded bool) codes.Code {
 // rebuilt; the capability's unavailable sentinel for a transport failure
 // without ErrorInfo; settings.provider_unsupported for a service the
 // gateway does not know; settings.provider_unauthorized {id:
-// kleia_toolkit} for the gateway's key refused (Unauthenticated). A cancelled call is context.Canceled. nil is nil.
-func FromStatus(c ports.Capability, err error) error {
+// kleia_toolkit} for the gateway's key refused (Unauthenticated). A
+// cancelled call is context.Canceled only when ctx, the caller's, is done:
+// grpc-go also reports a connection closed under the call as Canceled,
+// which is the capability's unavailable sentinel, not a user's cancel.
+// nil is nil.
+func FromStatus(ctx context.Context, c ports.Capability, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -142,7 +146,10 @@ func FromStatus(c ports.Capability, err error) error {
 	}
 	switch st.Code() { //nolint:exhaustive // the other codes read their ErrorInfo below
 	case codes.Canceled:
-		return fmt.Errorf("toolkit: %w", context.Canceled)
+		if ctx.Err() != nil {
+			return fmt.Errorf("toolkit: %w", context.Canceled)
+		}
+		return fmt.Errorf("toolkit: %w", unreachable(c, st.Err()))
 	case codes.DeadlineExceeded:
 		return fmt.Errorf("toolkit: %w", unreachable(c, context.DeadlineExceeded))
 	case codes.Unauthenticated:

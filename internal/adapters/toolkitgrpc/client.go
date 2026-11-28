@@ -51,16 +51,23 @@ type Options struct {
 	Secrets ports.Secrets
 }
 
-// Client holds one connection to the toolkit gateway, for the toolkit
-// settings it was last used with: a new address or key rebuilds it. It
-// never holds the key itself, only its SHA-256. It is safe for concurrent
-// use.
+// Client holds the connections to the toolkit gateway: one for the toolkit
+// settings it was last used with (current), plus the ones calls are still
+// using after the settings changed; those close when their last call ends,
+// never under it. It never holds the key itself, only its SHA-256. It is
+// safe for concurrent use.
 type Client struct {
 	opts Options
 
-	mu   sync.Mutex
-	key  connKey
-	conn *grpc.ClientConn
+	mu      sync.Mutex
+	current connKey
+	conns   map[connKey]*pooled
+}
+
+// pooled is a connection and the number of calls using it.
+type pooled struct {
+	conn     *grpc.ClientConn
+	inFlight int
 }
 
 // connKey is what a connection is bound to: the base URL and the SHA-256
@@ -74,31 +81,91 @@ type connKey struct {
 var noKey = sha256.Sum256(nil)
 
 // New returns a client; it connects on first use.
-func New(o Options) *Client { return &Client{opts: o} }
+func New(o Options) *Client { return &Client{opts: o, conns: map[connKey]*pooled{}} }
 
-// Close closes the connection, if any.
+// Close closes every connection, in use or not: calls still running fail
+// as the capability's unavailable sentinel.
 func (c *Client) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.conn == nil {
-		return nil
+	var errs []error
+	for k, p := range c.conns {
+		errs = append(errs, p.conn.Close())
+		delete(c.conns, k)
 	}
-	err := c.conn.Close()
-	c.conn = nil
-	return err //nolint:wrapcheck // the caller only logs it
+	return errors.Join(errs...)
 }
 
-// connection returns the connection for k, built or rebuilt as needed: a
-// new address or key closes the previous one. anyKey takes the current
-// connection to the same address whatever its key, for the calls that
-// carry none (health, Info), so that they do not close a keyed one.
-func (c *Client) connection(k connKey, anyKey bool) (*grpc.ClientConn, error) {
+// connection returns the connection for k, built as needed, and the
+// release the caller must call once its call is over. A new address or key
+// becomes the current one: the previous connections close as soon as no
+// call uses them. anyKey takes a connection to the same address whatever
+// its key, for the calls that carry none (health, Info), so that they do
+// not retire a keyed one.
+func (c *Client) connection(k connKey, anyKey bool) (*grpc.ClientConn, func(), error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.conn != nil && (c.key == k || (anyKey && c.key.baseURL == k.baseURL)) {
-		return c.conn, nil
+	if anyKey {
+		if found, ok := c.sameAddress(k.baseURL); ok {
+			k = found
+		}
 	}
-	target, creds, err := dialTarget(k.baseURL)
+	p, ok := c.conns[k]
+	if !ok {
+		conn, err := c.dial(k.baseURL)
+		if err != nil {
+			return nil, nil, err
+		}
+		p = &pooled{conn: conn}
+		c.conns[k] = p
+	}
+	p.inFlight++
+	if c.current != k {
+		c.current = k
+		c.retireIdle()
+	}
+	return p.conn, func() { c.release(k, p) }, nil
+}
+
+// sameAddress is a connection to baseURL, the current one first.
+func (c *Client) sameAddress(baseURL string) (connKey, bool) {
+	if _, ok := c.conns[c.current]; ok && c.current.baseURL == baseURL {
+		return c.current, true
+	}
+	for k := range c.conns {
+		if k.baseURL == baseURL {
+			return k, true
+		}
+	}
+	return connKey{}, false
+}
+
+// release ends a call on p, bound to k: a connection that is no longer
+// the current one closes with its last call. Called with c.mu unlocked.
+func (c *Client) release(k connKey, p *pooled) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	p.inFlight--
+	if p.inFlight == 0 && k != c.current && c.conns[k] == p {
+		_ = p.conn.Close()
+		delete(c.conns, k)
+	}
+}
+
+// retireIdle closes the connections other than the current one that no
+// call uses. Called with c.mu held.
+func (c *Client) retireIdle() {
+	for k, p := range c.conns {
+		if k != c.current && p.inFlight == 0 {
+			_ = p.conn.Close()
+			delete(c.conns, k)
+		}
+	}
+}
+
+// dial builds the connection to baseURL; it connects on first call.
+func (c *Client) dial(baseURL string) (*grpc.ClientConn, error) {
+	target, creds, err := dialTarget(baseURL)
 	if err != nil {
 		return nil, err
 	}
@@ -110,10 +177,6 @@ func (c *Client) connection(k connKey, anyKey bool) (*grpc.ClientConn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("toolkit: connect: %w", err)
 	}
-	if c.conn != nil {
-		_ = c.conn.Close()
-	}
-	c.key, c.conn = k, conn
 	return conn, nil
 }
 
@@ -142,50 +205,52 @@ func dialTarget(baseURL string) (string, credentials.TransportCredentials, error
 
 var errInvalidAddress = errors.New("not an http or https address")
 
-// unkeyed is the connection to t's gateway for a call that needs no key.
-func (c *Client) unkeyed(t ports.ToolkitSettings) (*grpc.ClientConn, error) {
+// unkeyed is the connection to t's gateway for a call that needs no key,
+// and its release.
+func (c *Client) unkeyed(t ports.ToolkitSettings) (*grpc.ClientConn, func(), error) {
 	return c.connection(connKey{baseURL: t.BaseURL(), key: noKey}, true)
 }
 
 // keyed resolves the toolkit's key for a keyed call (ADR 0084), read at
-// each call: the connection to use and ctx carrying "authorization: Bearer
+// each call: the connection to use, its release, and ctx carrying "authorization: Bearer
 // <key>". With no key saved, or one saved for another host, nothing is
 // sent. A key that would travel over plain http off loopback is
 // settings.insecure_transport, with nothing dialled; a key missing from
 // the keychain settings.provider_key_missing, a keychain that fails
 // settings.keychain_unavailable. Every keyed RPC goes through it.
-func (c *Client) keyed(ctx context.Context, t ports.ToolkitSettings) (context.Context, *grpc.ClientConn, error) {
+func (c *Client) keyed(ctx context.Context, t ports.ToolkitSettings) (context.Context, *grpc.ClientConn, func(), error) {
 	if !t.KeyFits() {
-		conn, err := c.connection(connKey{baseURL: t.BaseURL(), key: noKey}, false)
-		return ctx, conn, err
+		conn, release, err := c.connection(connKey{baseURL: t.BaseURL(), key: noKey}, false)
+		return ctx, conn, release, err
 	}
 	if !t.KeyTransportAllowed() {
-		return ctx, nil, fmt.Errorf("toolkit: %w", errcode.New(errcode.SettingsInsecureTransport, "id", ports.KleiaToolkit))
+		return ctx, nil, nil, fmt.Errorf("toolkit: %w", errcode.New(errcode.SettingsInsecureTransport, "id", ports.KleiaToolkit))
 	}
 	if c.opts.Secrets == nil {
-		return ctx, nil, fmt.Errorf("toolkit: no keychain: %w", errcode.New(errcode.SettingsKeychainUnavailable))
+		return ctx, nil, nil, fmt.Errorf("toolkit: no keychain: %w", errcode.New(errcode.SettingsKeychainUnavailable))
 	}
 	key, err := c.opts.Secrets.Get(ctx, t.APIKey)
 	switch {
 	case errors.Is(err, ports.ErrSecretNotFound) || (err == nil && key == ""):
-		return ctx, nil, fmt.Errorf("toolkit: %w", errcode.New(errcode.SettingsProviderKeyMissing, "id", ports.KleiaToolkit))
+		return ctx, nil, nil, fmt.Errorf("toolkit: %w", errcode.New(errcode.SettingsProviderKeyMissing, "id", ports.KleiaToolkit))
 	case err != nil:
-		return ctx, nil, fmt.Errorf("toolkit: %w", errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
+		return ctx, nil, nil, fmt.Errorf("toolkit: %w", errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 	}
-	conn, err := c.connection(connKey{baseURL: t.BaseURL(), key: sha256.Sum256([]byte(key))}, false)
+	conn, release, err := c.connection(connKey{baseURL: t.BaseURL(), key: sha256.Sum256([]byte(key))}, false)
 	if err != nil {
-		return ctx, nil, err
+		return ctx, nil, nil, err
 	}
-	return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+key), conn, nil
+	return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+key), conn, release, nil
 }
 
 // Health tells whether the gateway at t answers grpc.health.v1 SERVING,
 // within a few seconds.
 func (c *Client) Health(ctx context.Context, t ports.ToolkitSettings) bool {
-	conn, err := c.unkeyed(t)
+	conn, release, err := c.unkeyed(t)
 	if err != nil {
 		return false
 	}
+	defer release()
 	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
 	defer cancel()
 	resp, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})
@@ -201,13 +266,14 @@ type Info struct {
 
 // Info asks the gateway at t what it is and serves. It needs no key.
 func (c *Client) Info(ctx context.Context, t ports.ToolkitSettings) (Info, error) {
-	conn, err := c.unkeyed(t)
+	conn, release, err := c.unkeyed(t)
 	if err != nil {
-		return Info{}, fmt.Errorf("toolkit: info: %w", wire.FromStatus("", err))
+		return Info{}, fmt.Errorf("toolkit: info: %w", wire.FromStatus(ctx, "", err))
 	}
+	defer release()
 	resp, err := toolkitpb.NewToolkitClient(conn).Info(ctx, &toolkitpb.InfoRequest{})
 	if err != nil {
-		return Info{}, fmt.Errorf("toolkit: info: %w", wire.FromStatus("", err))
+		return Info{}, fmt.Errorf("toolkit: info: %w", wire.FromStatus(ctx, "", err))
 	}
 	return Info{
 		Version: resp.GetServerVersion(), APIRevision: resp.GetApiRevision(),
@@ -220,12 +286,13 @@ func (c *Client) Info(ctx context.Context, t ports.ToolkitSettings) (Info, error
 // settings.provider_unauthorized {id: kleia_toolkit} when it refuses it,
 // missing or wrong; the resolver's codes (keyed) before any call.
 func (c *Client) CheckKey(ctx context.Context, t ports.ToolkitSettings) error {
-	ctx, conn, err := c.keyed(ctx, t)
+	ctx, conn, release, err := c.keyed(ctx, t)
 	if err != nil {
 		return fmt.Errorf("toolkit: check key: %w", err)
 	}
+	defer release()
 	if _, err := toolkitpb.NewToolkitClient(conn).CheckKey(ctx, &toolkitpb.CheckKeyRequest{}); err != nil {
-		return fmt.Errorf("toolkit: check key: %w", wire.FromStatus("", err))
+		return fmt.Errorf("toolkit: check key: %w", wire.FromStatus(ctx, "", err))
 	}
 	return nil
 }
@@ -244,10 +311,11 @@ func (c *Client) ProbeEmbeddings(ctx context.Context, t ports.ToolkitSettings, m
 }
 
 func (c *Client) probeEmbeddings(ctx context.Context, t ports.ToolkitSettings, model string) (int, error) {
-	ctx, conn, err := c.keyed(ctx, t)
+	ctx, conn, release, err := c.keyed(ctx, t)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", ports.ErrEmbeddingUnavailable, err)
 	}
+	defer release()
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, probeTimeout)
@@ -255,7 +323,7 @@ func (c *Client) probeEmbeddings(ctx context.Context, t ports.ToolkitSettings, m
 	}
 	resp, err := toolkitpb.NewEmbeddingsClient(conn).Model(ctx, &toolkitpb.ModelRequest{})
 	if err != nil {
-		return 0, fmt.Errorf("toolkit: model: %w", wire.FromStatus(ports.CapabilityEmbedding, err))
+		return 0, fmt.Errorf("toolkit: model: %w", wire.FromStatus(ctx, ports.CapabilityEmbedding, err))
 	}
 	if model != "" && resp.GetId() != model {
 		return 0, fmt.Errorf("toolkit: the gateway serves another model: %w", errcode.New(errcode.SettingsProviderUnsupported,
@@ -301,16 +369,17 @@ func (e *toolkitEmbedder) Embed(ctx context.Context, purpose ports.EmbedPurpose,
 }
 
 func (e *toolkitEmbedder) embed(ctx context.Context, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
-	ctx, conn, err := e.c.keyed(ctx, e.t)
+	ctx, conn, release, err := e.c.keyed(ctx, e.t)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ports.ErrEmbeddingUnavailable, err)
 	}
+	defer release()
 	client := toolkitpb.NewEmbeddingsClient(conn)
 	out := make([][]float32, 0, len(texts))
 	for _, batch := range batches(texts) {
 		resp, err := client.Embed(ctx, &toolkitpb.EmbedRequest{Model: e.model, Purpose: wire.PurposeToProto(purpose), Texts: batch})
 		if err != nil {
-			return nil, fmt.Errorf("toolkit: embed: %w", wire.FromStatus(ports.CapabilityEmbedding, err))
+			return nil, fmt.Errorf("toolkit: embed: %w", wire.FromStatus(ctx, ports.CapabilityEmbedding, err))
 		}
 		vectors := wire.VectorsFromProto(resp.GetVectors())
 		if err := e.check(vectors, len(batch)); err != nil {

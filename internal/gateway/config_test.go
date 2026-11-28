@@ -39,6 +39,26 @@ func TestLoadConfigReadsTheEnvironment(t *testing.T) {
 	}
 }
 
+func TestLoadConfigTrimsTheKey(t *testing.T) {
+	key := strings.Repeat("k", gateway.MinKeyLength)
+	c, err := gateway.LoadConfig(env(map[string]string{"KLEIA_TOOLKIT_API_KEY": " " + key + "\r\n"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.APIKey != key {
+		t.Errorf("key %q, want %q", c.APIKey, key)
+	}
+	// Padding does not make a short key long enough.
+	short := strings.Repeat("k", gateway.MinKeyLength-1)
+	if _, err := gateway.LoadConfig(env(map[string]string{"KLEIA_TOOLKIT_API_KEY": short + "   "})); err == nil {
+		t.Error("a short key padded with spaces accepted")
+	}
+	// Blank is no key.
+	if c, err := gateway.LoadConfig(env(map[string]string{"KLEIA_TOOLKIT_API_KEY": " \n"})); err != nil || c.APIKey != "" {
+		t.Errorf("blank key: %q, %v", c.APIKey, err)
+	}
+}
+
 func TestLoadConfigRefuses(t *testing.T) {
 	for name, m := range map[string]map[string]string{
 		"a short key":        {"KLEIA_TOOLKIT_API_KEY": strings.Repeat("a", gateway.MinKeyLength-1)},

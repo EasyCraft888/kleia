@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/gateway"
@@ -96,6 +97,49 @@ func TestEmbeddingModelIsMeasuredOnceOnTheProbeText(t *testing.T) {
 		if !slices.Equal(c.Texts, []string{"kleia"}) {
 			t.Errorf("measured with %+v, want the probe text", c)
 		}
+	}
+}
+
+// slowProbe is an upstream whose Embed waits for release once entered.
+type slowProbe struct {
+	*embeddertest.Embedder
+	entered, release chan struct{}
+}
+
+func (s slowProbe) Embed(ctx context.Context, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
+	s.entered <- struct{}{}
+	<-s.release
+	return s.Embedder.Embed(ctx, purpose, texts)
+}
+
+func TestAMeasureInProgressDoesNotHoldTheOtherCallersPastTheirDeadline(t *testing.T) {
+	e := slowProbe{embeddertest.New(ports.EmbeddingModel{ID: "upstream", Dimensions: 6}), make(chan struct{}, 1), make(chan struct{})}
+	g := gateway.New(gateway.Deps{Upstreams: gateway.Upstreams{Embedder: e}})
+	first := make(chan error, 1)
+	go func() {
+		_, err := g.EmbeddingModel(context.Background())
+		first <- err
+	}()
+	<-e.entered
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := g.EmbeddingModel(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a waiter past its deadline: %v", err)
+	}
+	waiter := make(chan ports.EmbeddingModel, 1)
+	go func() {
+		m, _ := g.EmbeddingModel(context.Background())
+		waiter <- m
+	}()
+	close(e.release)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	if m := <-waiter; m.Dimensions != 6 {
+		t.Errorf("the waiter read %+v", m)
+	}
+	if n := len(e.Calls()); n != 1 {
+		t.Errorf("measured %d times, want 1", n)
 	}
 }
 

@@ -22,7 +22,8 @@ const DefaultListen = ":8765"
 type Config struct {
 	// Listen is the address served, h2c (KLEIA_TOOLKIT_LISTEN).
 	Listen string
-	// APIKey is the key callers present; empty requires none
+	// APIKey is the key callers present, trimmed of the spaces and line
+	// ends around it as the presented key is; empty requires none
 	// (KLEIA_TOOLKIT_API_KEY).
 	APIKey string
 	// EmbeddingsURL is llama-server's base URL, e.g.
@@ -39,7 +40,7 @@ type Config struct {
 func LoadConfig(getenv func(string) string) (Config, error) {
 	c := Config{
 		Listen:         strings.TrimSpace(getenv("KLEIA_TOOLKIT_LISTEN")),
-		APIKey:         getenv("KLEIA_TOOLKIT_API_KEY"),
+		APIKey:         strings.TrimSpace(getenv("KLEIA_TOOLKIT_API_KEY")),
 		EmbeddingsURL:  strings.TrimRight(strings.TrimSpace(getenv("KLEIA_TOOLKIT_EMBEDDINGS_URL")), "/"),
 		EmbeddingModel: strings.TrimSpace(getenv("KLEIA_TOOLKIT_EMBEDDING_MODEL")),
 	}
