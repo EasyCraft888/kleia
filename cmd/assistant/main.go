@@ -149,7 +149,18 @@ func run() error {
 	// nothing until the user consented. The
 	// Kleia toolkit's module (E38-5) follows the toolkit endpoint of the
 	// settings: remote, and gated, only off loopback and not trusted.
-	documents, err := newDocumentAnalysis(config.Current(), documentToolkit,
+	// The Kleia toolkit is reached through its gateway, over gRPC (ADR
+	// 0084): one client, its connection following the toolkit's address.
+	// Its semantic index is this installation's (<data>/installation-id):
+	// without an id, the toolkit's index fails with
+	// knowledge.store_unreachable.
+	installation, err := toolkitgrpc.InstallationID(dirs.Installation)
+	if err != nil {
+		slog.Warn("installation id unavailable", "code", string(errcode.KnowledgeStoreUnreachable))
+	}
+	toolkit := toolkitgrpc.New(toolkitgrpc.Options{Secrets: secrets, Installation: installation})
+	defer func() { _ = toolkit.Close() }()
+	documents, err := newDocumentAnalysis(config.Current(), documentToolkit(toolkit),
 		append([]docrouter.Module{visionModule(config.Current, models, store)}, documentModules(config.Current, secrets, store)...)...)
 	if err != nil {
 		return err
@@ -256,17 +267,6 @@ func run() error {
 	// stops; a change of the settings asks for a pass at once.
 	// The past conversations and the memory are sources too (ADR 0066), the
 	// mail of the email sources (ADR 0068) and the contacts (ADR 0081).
-	// The Kleia toolkit is reached through its gateway, over gRPC (ADR
-	// 0084): one client, its connection following the toolkit's address.
-	// Its semantic index is this installation's (<data>/installation-id):
-	// without an id, the toolkit's index fails with
-	// knowledge.store_unreachable.
-	installation, err := toolkitgrpc.InstallationID(dirs.Installation)
-	if err != nil {
-		slog.Warn("installation id unavailable", "code", string(errcode.KnowledgeStoreUnreachable))
-	}
-	toolkit := toolkitgrpc.New(toolkitgrpc.Options{Secrets: secrets, Installation: installation})
-	defer func() { _ = toolkit.Close() }()
 	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, toolkit, notesFiles, convs, store, documents, desktop.EmitData,
 		knowledge.NewContactRules(contactResolver{dir: peopleDir}), mailFeed, contacts.NewFeed(people))
 	if err != nil {

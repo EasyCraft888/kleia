@@ -11,6 +11,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/docling"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/adapters/mistralocr"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -38,11 +39,12 @@ func documentModules(settings func() ports.Settings, secrets ports.Secrets, ledg
 	})}
 }
 
-// documentToolkit is the module "kleia_toolkit" (E38-5, ADR 0065) of a
-// toolkit endpoint: the docling module on the toolkit's URL, no key,
-// remote only when the documents leave the machine.
-func documentToolkit(t ports.ToolkitSettings) docrouter.Module {
-	return docling.Toolkit(t, docling.Options{})
+// documentToolkit builds the module "kleia_toolkit" (E38-5, ADR 0065,
+// 0084) of a toolkit endpoint: the documents read by the toolkit's
+// gateway over gRPC through an upload and a job, remote only when they
+// leave the machine.
+func documentToolkit(c *toolkitgrpc.Client) func(ports.ToolkitSettings) docrouter.Module {
+	return c.DocumentModule
 }
 
 // documentAnalysis is the router of document analysis (E38-4) every reader

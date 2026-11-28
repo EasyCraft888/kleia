@@ -10,7 +10,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -44,6 +46,10 @@ type Upstreams struct {
 	// Collection is the base of the collections' names; empty is
 	// DefaultCollection.
 	Collection string
+	// Documents converts every document but a book (docling-serve).
+	Documents ports.TextExtractor
+	// Books converts EPUB books, ports.EPUBMediaType (pandoc-server).
+	Books ports.TextExtractor
 }
 
 // Info describes the gateway (Toolkit.Info).
@@ -59,6 +65,27 @@ type Deps struct {
 	Upstreams Upstreams
 	// Version is the gateway's build version.
 	Version string
+
+	// The jobs and uploads (Redis, a directory). Without all four, the
+	// document capability is not served.
+	JobStore    JobStore
+	JobEvents   JobEvents
+	Uploads     Uploads
+	UploadFiles UploadFiles
+	// Errors names the sentinels of a job's failure; nil names none.
+	Errors JobErrors
+	// Now is the clock; nil is time.Now.
+	Now func() time.Time
+	// NewID returns a new upload id, a UUID.
+	NewID func() string
+	// Every ticks every d for the sweeper, until stop; nil is a
+	// time.Ticker.
+	Every func(d time.Duration) (ticks <-chan time.Time, stop func())
+	// Limits are the jobs' and uploads' limits; a zero field is its
+	// default (DefaultLimits).
+	Limits Limits
+	// Log receives the jobs' log lines; nil is slog.Default().
+	Log *slog.Logger
 }
 
 // Gateway applies the toolkit's rules over its upstreams. It is safe for
@@ -73,6 +100,8 @@ type Gateway struct {
 
 	indexMu sync.Mutex
 	indexes map[indexKey]Index // the opened indexes, never evicted
+
+	jobs *jobs // nil: no document capability
 }
 
 // New returns the gateway over d's upstreams.
@@ -83,7 +112,7 @@ func New(d Deps) *Gateway {
 	if d.Upstreams.Collection == "" {
 		d.Upstreams.Collection = DefaultCollection
 	}
-	return &Gateway{up: d.Upstreams, version: d.Version}
+	return &Gateway{up: d.Upstreams, version: d.Version, jobs: newJobs(d)}
 }
 
 // Info returns the gateway's version, API revision and capabilities.
@@ -91,6 +120,9 @@ func (g *Gateway) Info() Info {
 	caps := []ports.Capability{}
 	if g.up.Embedder != nil {
 		caps = append(caps, ports.CapabilityEmbedding)
+	}
+	if g.jobs != nil && (g.up.Documents != nil || g.up.Books != nil) {
+		caps = append(caps, ports.CapabilityDocumentAnalysis)
 	}
 	if g.up.Index != nil {
 		caps = append(caps, ports.CapabilityVectorStore)

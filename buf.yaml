@@ -12,6 +12,9 @@ lint:
   # as the framing of E45-1 fixed them.
   except:
     - SERVICE_SUFFIX
+  # google/rpc/status.proto is vendored as googleapis publishes it.
+  ignore:
+    - proto/google
 breaking:
   use:
     - FILE

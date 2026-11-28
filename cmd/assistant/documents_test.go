@@ -3,15 +3,13 @@ package main
 import (
 	"context"
 	"fmt"
-	"net"
-	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/easycraft/kleia/internal/adapters/docling"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -140,19 +138,18 @@ func TestDocumentAnalysisGatesTheExtras(t *testing.T) {
 // again with no consent.
 func TestDocumentAnalysisToolkitFollowsTheEndpoint(t *testing.T) {
 	var hosts []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hosts = append(hosts, r.Host)
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"success","document":{"md_content":"toolkit text"}}`))
-	}))
-	defer srv.Close()
-	addr := srv.Listener.Addr().String()
-	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		var d net.Dialer
-		return d.DialContext(ctx, "tcp", addr)
-	}}}
 	toolkit := func(e ports.ToolkitSettings) docrouter.Module {
-		return docling.Toolkit(e, docling.Options{HTTP: client})
+		return docrouter.Module{
+			ID: ports.KleiaToolkit, Remote: e.LeavesMachine(),
+			Extract: func(context.Context, []byte, string) (ports.ExtractedText, error) {
+				u, err := url.Parse(e.BaseURL())
+				if err != nil {
+					return ports.ExtractedText{}, err
+				}
+				hosts = append(hosts, u.Host)
+				return ports.ExtractedText{Text: "toolkit text"}, nil
+			},
+		}
 	}
 	var s ports.Settings
 	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {ports.KleiaToolkit}}
@@ -191,7 +188,7 @@ func TestDocumentAnalysisToolkitFollowsTheEndpoint(t *testing.T) {
 	if fmt.Sprint(hosts) != fmt.Sprint(want) {
 		t.Errorf("the toolkit was reached on %v, want %v", hosts, want)
 	}
-	if m := documentToolkit(ports.ToolkitSettings{}); m.ID != ports.KleiaToolkit || m.Remote {
+	if m := documentToolkit(toolkitgrpc.New(toolkitgrpc.Options{}))(ports.ToolkitSettings{}); m.ID != ports.KleiaToolkit || m.Remote {
 		t.Errorf("documentToolkit = %s remote %t, want kleia_toolkit on this computer", m.ID, m.Remote)
 	}
 }

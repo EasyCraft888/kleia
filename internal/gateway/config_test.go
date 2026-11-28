@@ -3,6 +3,7 @@ package gateway_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/gateway"
 	"github.com/easycraft/kleia/internal/ports"
@@ -17,7 +18,8 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c != (gateway.Config{Listen: ":8765", EmbeddingModel: ports.ToolkitEmbeddingModel, QdrantCollection: gateway.DefaultCollection}) {
+	if c != (gateway.Config{Listen: ":8765", EmbeddingModel: ports.ToolkitEmbeddingModel, QdrantCollection: gateway.DefaultCollection,
+		UploadDir: gateway.DefaultUploadDir}) {
 		t.Errorf("defaults %+v", c)
 	}
 }
@@ -34,7 +36,7 @@ func TestLoadConfigReadsTheEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := gateway.Config{Listen: "127.0.0.1:9000", APIKey: key, EmbeddingsURL: "http://embeddings:8080", EmbeddingModel: "other"}
-	want.QdrantCollection = gateway.DefaultCollection
+	want.QdrantCollection, want.UploadDir = gateway.DefaultCollection, gateway.DefaultUploadDir
 	if c != want {
 		t.Errorf("config %+v, want %+v", c, want)
 	}
@@ -98,5 +100,51 @@ func TestLoadConfigReadsTheIndex(t *testing.T) {
 	}
 	if _, err := gateway.LoadConfig(env(map[string]string{"KLEIA_TOOLKIT_QDRANT_COLLECTION": strings.Repeat("k", 64)})); err != nil {
 		t.Errorf("64 characters: %v", err)
+	}
+}
+
+func TestLoadConfigReadsTheJobs(t *testing.T) {
+	c, err := gateway.LoadConfig(env(map[string]string{
+		"KLEIA_TOOLKIT_DOCLING_URL":         "http://docling:5001/",
+		"KLEIA_TOOLKIT_PANDOC_URL":          "http://pandoc:3030",
+		"KLEIA_TOOLKIT_REDIS_URL":           "redis://:secret@redis:6379/0",
+		"KLEIA_TOOLKIT_UPLOAD_DIR":          "/data/uploads",
+		"KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES": "1073741824",
+		"KLEIA_TOOLKIT_DOCLING_WORKERS":     "2",
+		"KLEIA_TOOLKIT_DOCLING_QUEUE":       "8",
+		"KLEIA_TOOLKIT_DOCLING_TIMEOUT":     "120s",
+		"KLEIA_TOOLKIT_PANDOC_TIMEOUT":      "90",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DoclingURL != "http://docling:5001" || c.PandocURL != "http://pandoc:3030" || c.RedisURL != "redis://:secret@redis:6379/0" ||
+		c.UploadDir != "/data/uploads" {
+		t.Errorf("config %+v", c)
+	}
+	want := gateway.Limits{
+		BudgetBytes: 1 << 30,
+		Documents:   gateway.Queue{Workers: 2, Size: 8, Timeout: 120 * time.Second},
+		Books:       gateway.Queue{Timeout: 90 * time.Second},
+	}
+	if c.Limits != want {
+		t.Errorf("limits %+v, want %+v", c.Limits, want)
+	}
+}
+
+func TestLoadConfigRefusesWrongJobs(t *testing.T) {
+	for name, m := range map[string]map[string]string{
+		"a non-redis URL":     {"KLEIA_TOOLKIT_REDIS_URL": "http://redis:6379"},
+		"a redis URL no host": {"KLEIA_TOOLKIT_REDIS_URL": "redis://"},
+		"a non-http docling":  {"KLEIA_TOOLKIT_DOCLING_URL": "ftp://docling"},
+		"a zero budget":       {"KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES": "0"},
+		"workers in words":    {"KLEIA_TOOLKIT_PANDOC_WORKERS": "two"},
+		"a huge queue":        {"KLEIA_TOOLKIT_DOCLING_QUEUE": "99999999"},
+		"a negative timeout":  {"KLEIA_TOOLKIT_DOCLING_TIMEOUT": "-5s"},
+		"a timeout in words":  {"KLEIA_TOOLKIT_PANDOC_TIMEOUT": "soon"},
+	} {
+		if _, err := gateway.LoadConfig(env(m)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }

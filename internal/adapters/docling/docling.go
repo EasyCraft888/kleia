@@ -28,7 +28,6 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
-	"github.com/easycraft/kleia/internal/adapters/pandoc"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -106,31 +105,19 @@ func Module(o Options) docrouter.Module {
 	return docrouter.Module{ID: c.id, Supports: Supports, Extract: c.extract}
 }
 
-// Toolkit is the document module of the Kleia toolkit t (ADR 0065): the
-// module "docling" registered a second time, as ports.KleiaToolkit, on
-// t.BaseURL() with no key, which also reads EPUB books through the
-// toolkit's pandoc-server (ADR 0067, package pandoc): a book goes to
-// <toolkit>/v1/convert/epub, every other type to docling-serve. It is
-// remote when the documents it reads leave the machine (t.LeavesMachine):
-// off loopback, unless t is trusted. The endpoint is t, fixed: Kleia
-// builds the module again from the settings on every change, so the
-// address it posts to is always the one its remote flag was judged on.
-// o.ID and o.Config are ignored.
-func Toolkit(t ports.ToolkitSettings, o Options) docrouter.Module {
-	o.ID = ports.KleiaToolkit
-	o.Config = func() Config { return Config{URL: t.BaseURL(), Trusted: t.Trusted} }
-	m := Module(o)
-	m.Remote = t.LeavesMachine()
-	books := pandoc.New(pandoc.Options{ID: o.ID, HTTP: o.HTTP, MaxBytes: o.MaxBytes, Timeout: o.Timeout})
-	documents := m.Extract
-	m.Supports = func(dt ports.DocumentType) bool { return dt == ports.DocumentEbook || Supports(dt) }
-	m.Extract = func(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
-		if docrouter.TypeOf(mediaType) == ports.DocumentEbook {
-			return books.Extract(ctx, t.BaseURL(), data) //nolint:wrapcheck // the converter's coded error, as is
-		}
-		return documents(ctx, data, mediaType)
-	}
-	return m
+// Extractor is docling-serve at url, with no key, as a
+// ports.TextExtractor: the Documents upstream of the toolkit gateway
+// (ADR 0084), its failures named o.ID (ports.KleiaToolkit there).
+// o.Config is ignored.
+func Extractor(url string, o Options) ports.TextExtractor {
+	o.Config = func() Config { return Config{URL: url} }
+	return extractorFunc(Module(o).Extract)
+}
+
+type extractorFunc func(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error)
+
+func (f extractorFunc) Extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
+	return f(ctx, data, mediaType)
 }
 
 // Supports tells the document types docling-serve reads: PDF, images and

@@ -14,7 +14,6 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/easycraft/kleia/internal/adapters/docling"
 	"github.com/easycraft/kleia/internal/adapters/remotetranscriber"
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/ports"
@@ -75,7 +74,7 @@ func initToolkitStack(sc *godog.ScenarioContext) {
 	})
 	step(sc, `^Kleia's transcriber sends the toolkit a (\d+)-second WAV recording with the toolkit's model$`, toolkitTranscribe)
 	step(sc, `^the toolkit answers a transcript of about (\d+) seconds, from the provider "([^"]*)"$`, checkToolkitTranscript)
-	step(sc, `^the docling module reads on the toolkit a one-page PDF saying "([^"]*)"$`, toolkitConvert)
+	step(sc, `^Kleia's document module reads on the toolkit a one-page PDF saying "([^"]*)"$`, toolkitConvert)
 	step(sc, `^the text it returns contains "([^"]*)"$`, func(want string) error {
 		if err := toolkitCalled(); err != nil {
 			return err
@@ -135,12 +134,9 @@ func checkToolkitTranscript(secs int, provider string) error {
 }
 
 func toolkitConvert(text string) {
-	base := stackW.settings.BaseURL()
-	m := docling.Module(docling.Options{
-		Config:  func() docling.Config { return docling.Config{URL: base} },
-		Timeout: toolkitTimeout,
-	})
-	got, err := m.Extract(context.Background(), onePagePDF(text), "application/pdf")
+	ctx, cancel := context.WithTimeout(context.Background(), toolkitTimeout)
+	defer cancel()
+	got, err := stackW.client.DocumentModule(stackW.settings).Extract(ctx, onePagePDF(text), "application/pdf")
 	if err != nil && !errors.Is(err, ports.ErrDocumentNoText) {
 		stackW.err = err
 		return

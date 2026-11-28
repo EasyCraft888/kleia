@@ -1,0 +1,42 @@
+// The document conversion of the Kleia toolkit gateway (ADR 0084): a job
+// over an upload, watched through Jobs.
+syntax = "proto3";
+
+package kleia.toolkit.v1;
+
+option go_package = "github.com/easycraft/kleia/pkg/toolkitpb;toolkitpb";
+
+// Documents converts an uploaded document into its text: an EPUB book with
+// pandoc-server, any other type with docling-serve.
+service Documents {
+  // Submit queues the conversion job job_id (a UUID the client chose) of
+  // the complete upload upload_id. Submitting a known job_id again returns
+  // its state, or queues it again when it is lost; with another upload it
+  // is AlreadyExists. A full queue is settings.provider_busy
+  // (ResourceExhausted). The job is then followed with Jobs.Watch.
+  rpc Submit(DocumentsSubmitRequest) returns (DocumentsSubmitResponse);
+}
+
+message DocumentsSubmitRequest {
+  string job_id = 1;
+  string upload_id = 2;
+  // media_type is the document's media type, detected from its bytes.
+  string media_type = 3;
+}
+
+// DocumentsSubmitResponse is empty: the job's state comes through
+// Jobs.Watch.
+message DocumentsSubmitResponse {}
+
+// ExtractedText is a document's text: its pages, its chapters (a book) or
+// one text. Mirrors ports.ExtractedText.
+message ExtractedText {
+  repeated string pages = 1;
+  repeated Chapter chapters = 2;
+  string text = 3;
+}
+
+message Chapter {
+  string title = 1;
+  string text = 2;
+}

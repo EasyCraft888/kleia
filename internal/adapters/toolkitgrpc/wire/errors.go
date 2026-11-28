@@ -55,6 +55,45 @@ var sentinels = []sentinel{
 	// Qdrant refused the gateway's own credential.
 	{"knowledge_store.unauthorized", ports.ErrKnowledgeStoreUnauthorized, codes.PermissionDenied},
 	{"toolkit.outdated", ErrOutdated, codes.FailedPrecondition},
+	// Uploads and jobs (E45-3). A full queue and a spent budget travel
+	// coded settings.provider_busy.
+	{"toolkit.queue_full", gateway.ErrQueueFull, codes.ResourceExhausted},
+	{"toolkit.upload_budget", gateway.ErrUploadBudget, codes.ResourceExhausted},
+	{"toolkit.upload_checksum", gateway.ErrUploadChecksum, codes.InvalidArgument},
+	{"toolkit.upload_not_found", gateway.ErrUploadNotFound, codes.NotFound},
+	{"toolkit.upload_incomplete", gateway.ErrUploadIncomplete, codes.FailedPrecondition},
+	{"toolkit.upload_offset", gateway.ErrUploadOffset, codes.FailedPrecondition},
+	{"toolkit.invalid_upload", gateway.ErrInvalidUpload, codes.InvalidArgument},
+	{"toolkit.chunk_too_large", gateway.ErrChunkTooLarge, codes.InvalidArgument},
+	{"toolkit.job_not_found", gateway.ErrJobNotFound, codes.NotFound},
+	{"toolkit.job_exists", gateway.ErrJobExists, codes.AlreadyExists},
+	{"toolkit.job_lost", gateway.ErrJobLost, codes.Aborted},
+	{"toolkit.invalid_job_id", gateway.ErrInvalidJobID, codes.InvalidArgument},
+	{"toolkit.invalid_transition", gateway.ErrInvalidTransition, codes.FailedPrecondition},
+	// A document's own failures, kept by a job's record (E45-3).
+	{"document.encrypted", ports.ErrDocumentEncrypted, codes.FailedPrecondition},
+	{"document.unreadable", ports.ErrDocumentUnreadable, codes.InvalidArgument},
+}
+
+// Registry is the sentinels' registry as the gateway's core asks it
+// (gateway.JobErrors): a job's stored failure keeps its sentinel's name.
+type Registry struct{}
+
+var _ gateway.JobErrors = Registry{}
+
+// Name is the registry name of the sentinel err wraps; "" for none.
+func (Registry) Name(err error) string {
+	s, ok := sentinelOf(err)
+	if !ok {
+		return ""
+	}
+	return s.name
+}
+
+// Sentinel is the sentinel of a registry name.
+func (Registry) Sentinel(name string) (error, bool) {
+	s, ok := sentinelNamed(name)
+	return s.err, ok
 }
 
 // unavailable is, per capability, the sentinel a transport failure without

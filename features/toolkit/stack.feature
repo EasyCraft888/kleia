@@ -10,7 +10,7 @@ Feature: The self-hosted Kleia toolkit stack answers Kleia's clients
   run with -godog.tags=@E38-20. They go through the desktop's gateway
   client, given the toolkit's settings (ports.ToolkitSettings). What they
   send is made by the test: a tone, a word, a one-page PDF. Transcription
-  and conversion wait for the gateway to serve them (E45-4, E45-3).
+  waits for the gateway to serve it (E45-4).
 
   Background:
     Given the Kleia toolkit stack running at KLEIA_TOOLKIT_URL
@@ -30,7 +30,7 @@ Feature: The self-hosted Kleia toolkit stack answers Kleia's clients
     When Kleia's transcriber sends the toolkit a 2-second WAV recording with the toolkit's model
     Then the toolkit answers a transcript of about 2 seconds, from the provider "kleia_toolkit"
 
-  @wip
-  Scenario: the conversion route turns a PDF into Markdown
-    When the docling module reads on the toolkit a one-page PDF saying "Kleia toolkit smoke test"
+  @E45-3
+  Scenario: the gateway's document conversion turns a PDF into Markdown
+    When Kleia's document module reads on the toolkit a one-page PDF saying "Kleia toolkit smoke test"
     Then the text it returns contains "Kleia toolkit smoke test"

@@ -226,6 +226,11 @@ the code and the sentinel only, never an upstream's text.
 | upstream unavailable | `Unavailable` |
 | an answer that does not fit (mismatch) | `Internal` |
 | capability not configured (`gateway.ErrNotConfigured`) | `Unimplemented` + `settings.provider_unsupported` |
+| the toolkit busy: a full queue, a spent upload budget | `ResourceExhausted` + `settings.provider_busy` |
+| an upload or a job of nobody, or of another identity | `NotFound` |
+| a job id taken by another upload | `AlreadyExists` |
+| a job lost by a restart | `Aborted` |
+| an Append past the confirmed offset, a Submit before the upload is complete | `FailedPrecondition` |
 | a request the gateway refuses (a model it does not serve) | `InvalidArgument` |
 | a gateway older than the client needs (`wire.ErrOutdated`, raised by the client's check) | `FailedPrecondition` + `settings.toolkit_outdated` |
 | cancelled / past its deadline | `Canceled` / `DeadlineExceeded` |
@@ -270,7 +275,89 @@ Document conversion and transcription are **jobs persisted in Redis**
 (mandatory, behind the core's ports), fed by **chunked, resumable
 uploads**: every call stays well under Traefik's 60 s read timeout, so its
 configuration is never touched. Audio goes to the gateway as **FLAC** when
-the desktop decodes it. Details: E45-3 and E45-4.
+the desktop decodes it (E45-4).
+
+**Documents.** `Upstreams` holds two `ports.TextExtractor`s: `Documents`
+(docling-serve, `KLEIA_TOOLKIT_DOCLING_URL`) and `Books` (pandoc-server's
+root, `KLEIA_TOOLKIT_PANDOC_URL`, posted to as it is). The core routes
+`ports.EPUBMediaType` to `Books` and every other type to `Documents`; a
+nil one is `ErrNotConfigured` for its route only. This replaces ADR 0067's
+`/v1/convert/epub` route: the gateway reaches pandoc-server itself.
+`pandoc.Protected` (DRM) runs on the desktop before anything is uploaded,
+and again on the gateway.
+
+**Uploads** (`uploads.proto`). `Begin{size, sha256}` returns a server
+UUID; a document over 100 MiB is `document_analysis.too_large`, and an
+upload the disk budget cannot hold (`KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES`, the
+sum of the files' sizes, computed and never stored) is
+`settings.provider_busy`; the check and the file's preallocation hold one
+lock. `Append{upload_id, offset, chunk}` takes at most 8 MiB (the server
+receives up to 9 MiB): an offset below the confirmed one rewrites nothing
+and returns it, one above is `FailedPrecondition`, and the Append that
+completes the size checks the SHA-256 (a mismatch removes the upload).
+`Status` returns the confirmed offset. The session (Redis: owner, size,
+SHA-256, offset, receiving or verified) lives 1 h, renewed by each Append;
+the bytes are one file per upload id in `KLEIA_TOOLKIT_UPLOAD_DIR`, the
+file named by the server's UUID only.
+
+**Jobs** (`documents.proto`, `jobs.proto`). `Documents.Submit{job_id,
+upload_id, media_type}` takes a job id the client chose (a canonical UUID)
+over a verified upload. A known id over the same upload returns the job,
+or queues it again when it is lost; over another upload it is
+`AlreadyExists`. Each upstream has one bounded in-process FIFO:
+
+| Variable | Docling | Pandoc |
+| --- | --- | --- |
+| `KLEIA_TOOLKIT_<UPSTREAM>_WORKERS` | 1 | 2 |
+| `KLEIA_TOOLKIT_<UPSTREAM>_QUEUE` | 16 | 16 |
+| `KLEIA_TOOLKIT_<UPSTREAM>_TIMEOUT` (per job) | 300 s | 300 s |
+
+A full queue is `settings.provider_busy`, at once. A worker reads the
+upload into memory (memory ≈ workers × 100 MiB), calls the upstream under
+the job's own context, deletes the upload as soon as the upstream
+answered, whatever the answer, and records the outcome. The record
+(`job:{identity}:{job_id}`) keeps the error code, its params and the
+**name of the registry sentinel** it wraps, so a bare sentinel
+(`ports.ErrDocumentEncrypted`…) survives between the worker and `Watch`. A
+result the gateway cannot send in one 64 MiB message is
+`document_analysis.too_large`, never cut.
+
+| From | To | When |
+| --- | --- | --- |
+| queued | running | a worker takes it |
+| running | succeeded, failed, canceled | the upstream answered, failed, or `Cancel` |
+| queued | canceled | `Cancel`: it leaves the queue, its upload deleted |
+| queued, running | lost | at boot only |
+| lost | queued | `Submit`, while its upload is there |
+| succeeded, failed, canceled | deleted | `Ack`, or the 15 min TTL |
+
+Any other change is `ErrInvalidTransition`, logged. Every Redis key has a
+TTL (`volatile-lru`); `queue_position` and `elapsed` are computed on read.
+`Jobs.Watch{job_id, after}` streams `WatchResponse{cursor; oneof {Progress,
+ExtractedText, google.rpc.Status}}`: the current state first when `after`
+is empty, otherwise the changes after the cursor (an opaque Redis stream
+id), a `Progress` keepalive about every 30 s, then the outcome; a lost job
+ends with `Aborted`. Tag 5 is kept for E45-4's transcript.
+
+**Restart.** `Run` moves every job a previous process left queued or
+running to lost, and publishes it, before any worker starts. The sweeper
+(at boot, then every 5 min) removes the files with neither a session nor
+an unfinished job: a lost job keeps its upload until its session expires.
+A single gateway process is assumed: the budget lock and the queues do not
+span several instances.
+
+**Client.** The desktop's job flow, shared by the long capabilities: the
+file in 4 MiB chunks, resumed from the confirmed offset after a transport
+failure (`Status`); `Submit` under a UUIDv7; `Watch` reconnected from the
+last cursor with a backoff from 1 s to 30 s; at most 2 automatic
+resubmissions on lost, `NotFound` or a checksum mismatch (a gone upload
+means a new upload); `ResourceExhausted` fails at once with
+`settings.provider_busy` (an indexing pass lists the document as not
+indexed and tries it again at its next pass); 90 s with no message is
+`settings.provider_unreachable`; the cap, 30 min per document, is
+`settings.provider_timeout`; a cancelled caller sends `Cancel` on a fresh
+5 s context; the result is acknowledged. Every call of the flow, the
+`Watch` stream included, is keyed (E45-2's resolver).
 
 ### Index
 
@@ -327,10 +414,14 @@ most) configure it, and an invalid one stops the gateway.
 
 ### Data minimisation
 
-Uploads are deleted once read, results on acknowledgement (15 min TTL at
-most), and the logs carry the method, the code, the duration and the
-identity, never a text, a file name, a key or a payload. No encryption at
-rest in v1.
+An upload is deleted as soon as its upstream answered, whatever the answer;
+one nobody completes lives 1 h at most, and the sweeper removes any file
+left without a session. A result stays in Redis until Kleia acknowledges
+it, 15 min at most. The logs carry the method, the code, the duration, the
+ids, the sizes and the identity, never a text, a file name, a media type, a
+key or a payload (a unit test reads them). Redis holds the extracted text
+until it is collected: it is reachable on the compose network only, behind
+a password. No encryption at rest in v1.
 
 ### Deployment
 
@@ -343,9 +434,10 @@ Traefik labels) is E45-7.
 ## Consequences
 
 - Caddy and `toolkit/Caddyfile` are gone; `GET /health` is
-  `grpc.health.v1`. Until E45-3 and E45-4, the gateway serves the
-  embeddings and, with a Qdrant upstream, the index only: the toolkit's
-  transcription and document conversion are unreachable from the desktop.
+  `grpc.health.v1`. Until E45-4, the toolkit's transcription is unreachable
+  from the desktop.
+- The gateway needs Redis and a volume for the uploads; it refuses to
+  start without `KLEIA_TOOLKIT_REDIS_URL`.
 - A second binary and a second composition root to build and ship.
 - `buf`, `protoc-gen-go` and `protoc-gen-go-grpc` join `go.mod` as tools;
   the CI lint job fetches `main` for `buf breaking`.

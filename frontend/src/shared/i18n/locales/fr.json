@@ -96,6 +96,8 @@
       "provider_unauthorized": "Le fournisseur a refusé la clé d'API.",
       "provider_key_missing": "Enregistrez une clé d'API pour lister les modèles.",
       "provider_unsupported": "Le fournisseur « {{id}} » ne propose pas ce service : il faut un fournisseur compatible OpenAI dont l’adresse le sert.",
+      "provider_busy": "La boîte à outils Kleia est occupée : réessayez dans quelques minutes.",
+      "provider_timeout": "La boîte à outils Kleia a mis trop de temps à lire le document : essayez-en un plus petit, ou plus tard.",
       "consent_required": "Kleia a besoin de votre accord avant d’envoyer des enregistrements à {{id}} : choisissez-le à nouveau dans Réglages › Transcription.",
       "keychain_unavailable": "Le trousseau du système a refusé la clé.",
       "insecure_transport": "Utilisez https:// pour envoyer une clé d’API : en http, une clé ne va qu’à cet ordinateur.",

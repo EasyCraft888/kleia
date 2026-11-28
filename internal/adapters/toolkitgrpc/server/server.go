@@ -28,6 +28,10 @@ import (
 // MaxSendMsgSize bounds an answer of the gateway.
 const MaxSendMsgSize = wire.MaxMessageSize
 
+// MaxRecvMsgSize bounds a request: an upload's chunk (8 MiB) and its
+// framing, over gRPC's 4 MiB default.
+const MaxRecvMsgSize = 9 << 20
+
 // maxDimensions bounds the size of a vector the gateway reports.
 const maxDimensions = 1 << 20
 
@@ -56,6 +60,7 @@ func Exempt(method string) bool {
 func New(g *gateway.Gateway, ids gateway.Identities, extra ...grpc.ServerOption) *grpc.Server {
 	opts := append([]grpc.ServerOption{
 		grpc.MaxSendMsgSize(MaxSendMsgSize),
+		grpc.MaxRecvMsgSize(MaxRecvMsgSize),
 		grpc.ChainUnaryInterceptor(unary(ids)),
 		grpc.ChainStreamInterceptor(stream(ids)),
 	}, extra...)
@@ -63,6 +68,9 @@ func New(g *gateway.Gateway, ids gateway.Identities, extra ...grpc.ServerOption)
 	toolkitpb.RegisterToolkitServer(s, toolkitService{g: g})
 	toolkitpb.RegisterEmbeddingsServer(s, embeddingsService{g: g})
 	toolkitpb.RegisterIndexServer(s, indexService{g: g})
+	toolkitpb.RegisterUploadsServer(s, uploadsService{g: g})
+	toolkitpb.RegisterJobsServer(s, jobsService{g: g})
+	toolkitpb.RegisterDocumentsServer(s, documentsService{g: g})
 	hs := health.NewServer()
 	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(s, hs)

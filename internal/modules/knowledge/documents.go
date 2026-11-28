@@ -175,6 +175,9 @@ func (ix *Indexer) document(ctx context.Context, d *documentPass, f file, indexe
 	if err != nil {
 		return err
 	}
+	if why != nil && why.Code == errcode.SettingsProviderBusy {
+		return skip("", why.Code, why.Params) // a busy toolkit: tried again at the next pass
+	}
 	if why != nil {
 		return skip(fp, why.Code, why.Params)
 	}
@@ -231,10 +234,12 @@ func (ix *Indexer) extract(ctx context.Context, d *documentPass, ref string, dat
 
 // documentFailure is the reason a document is skipped, from the failure
 // of the router: encrypted, unreadable, no module for its type, over a
-// module's own limit. Any other failure is the module's (unreachable, a
-// refused key): false, it stops the pass.
+// module's own limit, or the Kleia toolkit busy (E45-3: the document is
+// tried again at the next pass, never remembered). Any other failure is
+// the module's (unreachable, a refused key): false, it stops the pass.
 func documentFailure(err error) (errcode.Code, map[string]string, bool) {
-	if c, ok := errcode.As(err); ok && (c.Code == errcode.DocumentAnalysisNotConfigured || c.Code == errcode.DocumentAnalysisTooLarge) {
+	if c, ok := errcode.As(err); ok && (c.Code == errcode.DocumentAnalysisNotConfigured || c.Code == errcode.DocumentAnalysisTooLarge ||
+		c.Code == errcode.SettingsProviderBusy) {
 		return c.Code, c.Params, true
 	}
 	switch {

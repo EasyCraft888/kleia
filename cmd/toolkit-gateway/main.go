@@ -1,12 +1,14 @@
 // Command toolkit-gateway is the Kleia toolkit gateway (ADR 0084): the one
 // way into the self-hosted toolkit, over gRPC (h2c; TLS ends in front of
 // it). It is a composition root: it reads its environment
-// (gateway.LoadConfig), builds the upstreams as ports, and serves the
-// gateway's core through the server adapter.
+// (gateway.LoadConfig), builds the upstreams as ports and the jobs' stores
+// (Redis, required, and the upload directory), and serves the gateway's
+// core through the server adapter.
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -15,8 +17,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/easycraft/kleia/internal/adapters/docling"
 	"github.com/easycraft/kleia/internal/adapters/embedder"
+	"github.com/easycraft/kleia/internal/adapters/pandoc"
+	"github.com/easycraft/kleia/internal/adapters/redis"
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc/server"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc/wire"
+	"github.com/easycraft/kleia/internal/adapters/uploaddir"
 	"github.com/easycraft/kleia/internal/gateway"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -52,7 +59,15 @@ func run() error {
 	if indexes != nil {
 		up.Index, up.Collection = indexes.open, cfg.QdrantCollection
 	}
-	g := gateway.New(gateway.Deps{Upstreams: up, Version: version})
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	deps, closeStores, err := jobStores(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer closeStores()
+	deps.Upstreams, deps.Version = up, version
+	g := gateway.New(deps)
 	srv := server.New(g, gateway.SingleKey(cfg.APIKey))
 
 	lis, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", cfg.Listen)
@@ -64,12 +79,19 @@ func run() error {
 	slog.Info("toolkit gateway listening", "address", lis.Addr().String(), "version", version,
 		"capabilities", g.Info().Capabilities, "keyed", cfg.APIKey != "")
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	served := make(chan error, 1)
+	served := make(chan error, 2)
 	go func() { served <- srv.Serve(lis) }()
+	// The jobs: recovery first, then the sweeper and the workers.
+	jobsCtx, stopJobs := context.WithCancel(ctx)
+	defer stopJobs()
+	go func() {
+		if err := g.Run(jobsCtx); err != nil {
+			served <- fmt.Errorf("jobs: %w", err)
+		}
+	}()
 	select {
 	case err := <-served:
+		srv.Stop()
 		return fmt.Errorf("serve: %w", err)
 	case <-ctx.Done():
 	}
@@ -102,5 +124,35 @@ func upstreams(cfg gateway.Config) (gateway.Upstreams, error) {
 		}
 		up.Embedder = e
 	}
+	if cfg.DoclingURL != "" {
+		up.Documents = docling.Extractor(cfg.DoclingURL, docling.Options{ID: ports.KleiaToolkit, Timeout: cfg.Limits.Documents.Timeout})
+	}
+	if cfg.PandocURL != "" {
+		books, err := pandoc.New(pandoc.Options{ID: ports.KleiaToolkit, URL: cfg.PandocURL, Timeout: cfg.Limits.Books.Timeout})
+		if err != nil {
+			return up, fmt.Errorf("pandoc upstream: %w", err)
+		}
+		up.Books = books
+	}
 	return up, nil
+}
+
+// jobStores connects the jobs' and uploads' stores: Redis, required, and
+// the upload directory. close closes Redis.
+func jobStores(ctx context.Context, cfg gateway.Config) (gateway.Deps, func(), error) {
+	if cfg.RedisURL == "" {
+		return gateway.Deps{}, nil, errors.New("KLEIA_TOOLKIT_REDIS_URL is required: the jobs are kept in Redis")
+	}
+	files, err := uploaddir.Open(cfg.UploadDir)
+	if err != nil {
+		return gateway.Deps{}, nil, fmt.Errorf("upload directory: %w", err)
+	}
+	c, err := redis.Open(ctx, cfg.RedisURL)
+	if err != nil {
+		return gateway.Deps{}, nil, err //nolint:wrapcheck // already says what is wrong
+	}
+	return gateway.Deps{
+		JobStore: redis.NewJobs(c), JobEvents: redis.NewEvents(c), Uploads: redis.NewUploads(c), UploadFiles: files,
+		Errors: wire.Registry{}, Limits: cfg.Limits,
+	}, func() { _ = c.Close() }, nil
 }

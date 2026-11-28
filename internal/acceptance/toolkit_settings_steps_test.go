@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,7 +14,6 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/easycraft/kleia/internal/adapters/docling"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/remotetranscriber"
@@ -59,26 +58,26 @@ type toolkitSettingsWorld struct {
 	transcribe error
 	embed      error
 	read       error
-	readSent   *refusingTransport
+	readSent   *refusingDialer
 }
 
 var tsx *toolkitSettingsWorld
 
-// refusingTransport counts the requests and answers none: what a module
-// gated by its consent must never send.
-type refusingTransport struct {
+// refusingDialer counts the connections to the toolkit's gateway and opens
+// none: what a module gated by its consent must never send.
+type refusingDialer struct {
 	mu sync.Mutex
 	n  int
 }
 
-func (c *refusingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+func (c *refusingDialer) dial(context.Context, string) (net.Conn, error) {
 	c.mu.Lock()
 	c.n++
 	c.mu.Unlock()
 	return nil, errors.New("nothing may be sent without a consent")
 }
 
-func (c *refusingTransport) count() int {
+func (c *refusingDialer) count() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.n
@@ -457,8 +456,8 @@ func initToolkitSettings(sc *godog.ScenarioContext) {
 		}
 		w.transcribe = remotetranscriber.Check(s)
 		_, w.embed = embedder.Select(s, nil, nil, w.client.Embedder)
-		w.readSent = &refusingTransport{}
-		m := docling.Toolkit(s.Toolkit, docling.Options{HTTP: &http.Client{Transport: w.readSent}})
+		w.readSent = &refusingDialer{}
+		m := toolkitgrpc.New(toolkitgrpc.Options{Dialer: w.readSent.dial}).DocumentModule(s.Toolkit)
 		r, _, err := docrouter.FromSettings(s.Documents, m)
 		if err != nil {
 			return err

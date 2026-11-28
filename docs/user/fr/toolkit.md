@@ -15,9 +15,14 @@ sans rien envoyer à un service en ligne :
 
 Les trois sont joignables à une seule adresse, `http://127.0.0.1:8765`, où
 la passerelle de la boîte à outils répond à Kleia en gRPC. Pour l'instant la
-passerelle ne sert que les embeddings et l'index sémantique : la
-transcription et l'analyse de documents par la boîte à outils reviennent
-dans une prochaine version.
+passerelle sert les embeddings, l'index sémantique et les documents : la transcription par la
+boîte à outils revient dans une prochaine version.
+
+Un document est envoyé à la boîte à outils en petits morceaux, puis lu à
+son tour, un à la fois : un long document peut prendre plusieurs minutes
+(Kleia attend jusqu'à 30 minutes). Derrière la passerelle, une petite base
+de données (Redis) suit les documents en cours de lecture, et un volume
+disque les garde jusqu'à ce qu'ils soient lus.
 
 ## Avant de commencer
 
@@ -26,7 +31,9 @@ dans une prochaine version.
 - Une copie du dépôt Kleia, pour son fichier `compose.yaml` et son dossier
   `toolkit/`.
 - Environ **12 Go d'espace disque libre** : environ 11 Go d'images et
-  850 Mo de modèles, téléchargés une fois.
+  850 Mo de modèles, téléchargés une fois, plus la place des documents en
+  attente de lecture (2 Go au plus par défaut,
+  `KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES`).
 - Environ **4 Go de mémoire** pour la boîte à outils une fois qu'elle a
   servi ; les gros documents en demandent davantage. Donnez au moins 8 Go à
   Docker.
@@ -46,7 +53,10 @@ docker compose up -d
 ```
 
 Le premier démarrage construit la passerelle, télécharge les images et les
-modèles et peut prendre un moment. Pour vérifier que la boîte à outils
+modèles et peut prendre un moment. `task toolkit:up` écrit aussi, une fois,
+un mot de passe aléatoire pour la base de données de la boîte à outils dans
+le fichier `.env` du dossier du dépôt ; avec `docker compose` seul,
+définissez vous-même `KLEIA_TOOLKIT_REDIS_PASSWORD`. Pour vérifier que la boîte à outils
 répond, ouvrez la section **Boîte à outils Kleia** des réglages : elle
 indique « La boîte à outils répond. » une fois la passerelle démarrée (voir
 [Configuration](configuration.md#boite-a-outils-kleia)). Pour arrêter la boîte à outils, lancez `task toolkit:down`
@@ -108,7 +118,13 @@ documents, recherche sémantique (les embeddings, et le stockage des
 vecteurs).
 
 Si la boîte à outils ne tourne pas, Kleia le dit et n'envoie votre contenu
-nulle part ailleurs.
+nulle part ailleurs. Si elle est occupée (trop de documents en attente, ou
+plus de place pour un nouveau), Kleia indique « La boîte à outils Kleia est
+occupée : réessayez dans quelques minutes. » et ne réessaie pas tout seul
+(la recherche sémantique liste le document comme non indexé et le reprend
+à son passage suivant) ;
+un document que la boîte à outils a mis plus de 30 minutes à lire a son
+propre message.
 
 Une boîte à outils lancée avec `KLEIA_TOOLKIT_API_KEY` demande cette clé :
 saisissez-la dans le champ **Clé d’API** de la même section et enregistrez
@@ -155,6 +171,16 @@ consentement pour l'utiliser. Vos enregistrements, documents et notes ne
 quittent jamais l'ordinateur. Une boîte à outils que vous faites tourner sur
 un autre ordinateur se joint avec une clé d’API, et Kleia demande votre
 accord avant de lui envoyer votre contenu.
+
+Ce que la boîte à outils garde, et combien de temps :
+
+- un document est gardé sur le disque de la boîte à outils jusqu'à ce qu'il
+  soit lu, puis supprimé ; celui dont l'envoi n'a jamais été terminé est
+  supprimé au bout d'une heure au plus ;
+- le texte qui en est lu est gardé dans la base de données de la boîte à
+  outils jusqu'à ce que Kleia le récupère, 15 minutes au plus ;
+- les journaux de la boîte à outils ne nomment aucun document et n'en
+  contiennent aucun texte.
 
 Les images et les modèles sont téléchargés depuis Docker Hub, GitHub, Quay
 et Hugging Face la première fois ; ensuite, les services fonctionnent hors

@@ -96,6 +96,8 @@
       "provider_unauthorized": "The provider refused the API key.",
       "provider_key_missing": "Save an API key to list the models.",
       "provider_unsupported": "The provider “{{id}}” doesn’t offer this service: it takes an OpenAI-compatible provider whose address serves it.",
+      "provider_busy": "The Kleia toolkit is busy: try again in a few minutes.",
+      "provider_timeout": "The Kleia toolkit took too long to read the document: try a smaller one, or again later.",
       "consent_required": "Kleia needs your consent before sending recordings to {{id}}: choose it again in Settings › Transcription.",
       "keychain_unavailable": "The system keychain refused the key.",
       "insecure_transport": "Use https:// to send an API key: over http, a key goes to this computer only.",

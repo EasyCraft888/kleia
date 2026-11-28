@@ -1,0 +1,78 @@
+// The jobs of the Kleia toolkit gateway (ADR 0084): a long operation
+// (document conversion, transcription) submitted by its capability's
+// service, watched, cancelled and acknowledged here.
+syntax = "proto3";
+
+package kleia.toolkit.v1;
+
+option go_package = "github.com/easycraft/kleia/pkg/toolkitpb;toolkitpb";
+
+import "google/protobuf/duration.proto";
+import "google/rpc/status.proto";
+import "kleia/toolkit/v1/documents.proto";
+
+// Jobs follows a job. A job belongs to the identity that submitted it:
+// another identity gets NotFound.
+service Jobs {
+  // Watch streams the job's progress until its outcome: the current state
+  // first when after is empty, otherwise what happened after the cursor,
+  // then a Progress keepalive about every 30 s, then the result or the
+  // error, which ends the stream.
+  rpc Watch(WatchRequest) returns (stream WatchResponse);
+  // Cancel cancels a queued or running job; a finished one is left as is.
+  rpc Cancel(CancelRequest) returns (CancelResponse);
+  // Ack deletes a finished job and its result.
+  rpc Ack(AckRequest) returns (AckResponse);
+}
+
+// The state of a job.
+enum JobState {
+  JOB_STATE_UNSPECIFIED = 0;
+  JOB_STATE_QUEUED = 1;
+  JOB_STATE_RUNNING = 2;
+  JOB_STATE_SUCCEEDED = 3;
+  JOB_STATE_FAILED = 4;
+  JOB_STATE_CANCELED = 5;
+  // LOST: the gateway restarted while the job was queued or running.
+  // Submitting it again queues it while its upload is still there.
+  JOB_STATE_LOST = 6;
+}
+
+message WatchRequest {
+  string job_id = 1;
+  // after is the cursor of the last message received; empty sends the
+  // current state first. Opaque.
+  string after = 2;
+}
+
+message WatchResponse {
+  // cursor resumes the watch after this message. Opaque.
+  string cursor = 1;
+  oneof event {
+    Progress progress = 2;
+    ExtractedText document = 3;
+    google.rpc.Status error = 4;
+    // Tag 5 is reserved for the transcript of a transcription job (E45-4).
+  }
+}
+
+message Progress {
+  JobState state = 1;
+  // queue_position is the job's place in its queue, 1 first; 0 when it is
+  // not queued.
+  uint32 queue_position = 2;
+  // elapsed is how long the job has been running.
+  google.protobuf.Duration elapsed = 3;
+}
+
+message CancelRequest {
+  string job_id = 1;
+}
+
+message CancelResponse {}
+
+message AckRequest {
+  string job_id = 1;
+}
+
+message AckResponse {}

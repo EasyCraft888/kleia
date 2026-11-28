@@ -169,6 +169,8 @@ tasks:
   toolkit:up:
     desc: Builds the toolkit gateway and starts the self-hosted Kleia toolkit on 127.0.0.1:8765, over gRPC (Docker; models downloaded once; ADR 0065, 0084). PROFILES="qdrant searxng" adds optional services
     cmds:
+      # Redis' password (E45-3): random, written into .env once, never defaulted.
+      - grep -q '^KLEIA_TOOLKIT_REDIS_PASSWORD=' .env 2>/dev/null || echo "KLEIA_TOOLKIT_REDIS_PASSWORD=$(openssl rand -hex 32)" >> .env
       # With the qdrant profile, the gateway hosts the semantic index on it (E45-5).
       - '{{if has "qdrant" (splitList " " (.PROFILES | default ""))}}KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334 {{end}}docker compose{{range (splitList " " (.PROFILES | default ""))}}{{if .}} --profile {{.}}{{end}}{{end}} up -d --build'
 

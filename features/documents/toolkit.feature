@@ -1,14 +1,15 @@
 # language: en
 @E38-5
 Feature: Documents read by the Kleia toolkit
-  The document module "kleia_toolkit" is the docling module of E38-8
-  registered a second time, on the Kleia toolkit (ADR 0065): a document is
-  posted as a multipart form to <toolkit URL>/v1/convert/file, asking for
-  Markdown with OCR, with no API key. The toolkit URL is the one of the
-  settings (toolkit.url), http://127.0.0.1:8765 when they name none. The
-  toolkit reads PDFs, scanned PDFs (docling's OCR), images and Office
-  documents; the text it returns is produced by the module
-  "kleia_toolkit".
+  The document module "kleia_toolkit" reads a document through the Kleia
+  toolkit's gateway (ADR 0065, 0084), over gRPC with no credential: the
+  document is uploaded, converted by a job and its text collected (E45-3).
+  The gateway hands it to its docling-serve as a multipart form to
+  /v1/convert/file, asking for Markdown with OCR, with no API key. The
+  toolkit URL is the one of the settings (toolkit.url),
+  http://127.0.0.1:8765 when they name none. The toolkit reads PDFs,
+  scanned PDFs (docling's OCR), images and Office documents; the text it
+  returns is produced by the module "kleia_toolkit".
 
   On this computer (a loopback address) the toolkit reads the documents
   with no consent. On another host the documents leave the machine: the
@@ -22,22 +23,22 @@ Feature: Documents read by the Kleia toolkit
   with settings.provider_unreachable {id: kleia_toolkit}, and the document
   goes to no other module.
 
-  The toolkit is a fake docling-serve on this machine that replays, one
-  answer per request and in order, the cassettes of the docling module;
-  the answer "silence" is a server that never answers. Whatever the host
-  of the toolkit URL, the scenarios' network delivers its requests to the
-  fake, and keeps the host each request was sent to. No network.
+  The toolkit is the real gateway on an in-memory gRPC listener at the
+  toolkit URL's host and port, its jobs in an in-memory Redis, in front of
+  a fake docling-serve on this machine that replays, one answer per
+  request and in order, the cassettes of the docling module; the answer
+  "silence" is a server that never answers. No network.
 
   Background:
     Given the Kleia toolkit runs on this machine
-    And the toolkit waits at most 1 second for an answer
+    And the toolkit waits at most 1 second for docling-serve's answer
 
   Scenario Outline: <format> routed to the toolkit on this computer comes back as its Markdown, with no key and no consent
     Given the user's routing table sends <type> documents to "kleia_toolkit"
     And the toolkit answers "success_report"
     When a reader asks for the text of "<file>" from the extractor's test documents
     Then the text holds "| North | 120 |", produced by the module "kleia_toolkit"
-    And the toolkit received 1 request at "/v1/convert/file" on "127.0.0.1:8765", with no API key
+    And the toolkit's docling-serve received 1 request at "/v1/convert/file", through the gateway at "127.0.0.1:8765", without credential
     And the request to the toolkit carried the bytes of "<file>" as they are, as a "<ext>" file, asking for Markdown with OCR
     And the module "kleia_toolkit" is not remote
 
@@ -54,7 +55,7 @@ Feature: Documents read by the Kleia toolkit
     And the toolkit answers "success_report"
     When a reader asks for the text of a document of media type "<media type>"
     Then the text holds "| North | 120 |", produced by the module "kleia_toolkit"
-    And the toolkit received 1 request at "/v1/convert/file" on "127.0.0.1:8765", with no API key
+    And the toolkit's docling-serve received 1 request at "/v1/convert/file", through the gateway at "127.0.0.1:8765", without credential
     And the request to the toolkit carried a "<ext>" file, asking for Markdown with OCR
 
     Examples:
@@ -70,7 +71,7 @@ Feature: Documents read by the Kleia toolkit
     And the toolkit answers "success_report"
     When a reader asks for the text of "text.pdf" from the extractor's test documents
     Then the text holds "| North | 120 |", produced by the module "kleia_toolkit"
-    And the toolkit received 1 request at "/v1/convert/file" on "<host>", with no API key
+    And the toolkit's docling-serve received 1 request at "/v1/convert/file", through the gateway at "<host>", without credential
     And the module "ocr" was not asked
     And the module "kleia_toolkit" is <remote>
 

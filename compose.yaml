@@ -3,8 +3,10 @@
 # (speaches, faster-whisper) and embeddings (llama-server), behind its
 # gateway (cmd/toolkit-gateway, ADR 0084), which Kleia reaches over gRPC on
 # this computer only: http://127.0.0.1:8765 (ports.DefaultToolkitURL).
-# Until E45-3 and E45-4, the gateway serves the embeddings only: docling,
-# pandoc and speaches run but nothing reaches them.
+# The gateway serves the embeddings and the documents (docling, pandoc);
+# until E45-4, speaches runs but nothing reaches it. Its jobs live in
+# Redis, required: `task toolkit:up` writes KLEIA_TOOLKIT_REDIS_PASSWORD
+# into .env once.
 #
 #   task toolkit:up                          # or: docker compose up -d --build
 #   docker compose --profile qdrant up -d    # + Qdrant (gRPC) on 127.0.0.1:6334
@@ -36,17 +38,65 @@ services:
       # The semantic index (E45-5): set by `task toolkit:up PROFILES=qdrant`
       # to the qdrant service below; unset, the gateway hosts no index.
       KLEIA_TOOLKIT_QDRANT_URL: "${KLEIA_TOOLKIT_QDRANT_URL:-}"
+      # The documents (E45-3): docling-serve for everything but EPUB
+      # books, pandoc-server's root for these. Each job's upload is read
+      # into memory: memory ≈ (docling + pandoc workers) × 100 MiB.
+      KLEIA_TOOLKIT_DOCLING_URL: "http://docling:5001"
+      KLEIA_TOOLKIT_PANDOC_URL: "http://pandoc:3030"
+      KLEIA_TOOLKIT_REDIS_URL: "redis://:${KLEIA_TOOLKIT_REDIS_PASSWORD:?run task toolkit:up, or set KLEIA_TOOLKIT_REDIS_PASSWORD}@redis:6379/0"
+      KLEIA_TOOLKIT_UPLOAD_DIR: "/var/lib/kleia-toolkit/uploads"
+      # What the uploads waiting for their job may hold on disk together.
+      KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES: "${KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES:-2147483648}"
+    volumes:
+      - uploads:/var/lib/kleia-toolkit/uploads
     depends_on:
       embeddings:
         condition: service_healthy
+      redis:
+        condition: service_healthy
 
-  # docling-serve (POST /v1/convert/file). The image ships its layout and
-  # OCR models.
+  # The gateway's jobs and uploads' records (E45-3), on the compose
+  # network only: the extracted text waits here until Kleia collects it,
+  # 15 min at most. Append-only file, flushed every second and rewritten
+  # as it grows; every key has a TTL, so volatile-lru can evict under
+  # maxmemory.
+  redis:
+    image: redis:8.12.0-alpine
+    restart: unless-stopped
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--appendfsync"
+      - "everysec"
+      - "--auto-aof-rewrite-percentage"
+      - "100"
+      - "--auto-aof-rewrite-min-size"
+      - "64mb"
+      - "--maxmemory"
+      - "512mb"
+      - "--maxmemory-policy"
+      - "volatile-lru"
+      - "--requirepass"
+      - "${KLEIA_TOOLKIT_REDIS_PASSWORD:?run task toolkit:up, or set KLEIA_TOOLKIT_REDIS_PASSWORD}"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$KLEIA_TOOLKIT_REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    environment:
+      KLEIA_TOOLKIT_REDIS_PASSWORD: "${KLEIA_TOOLKIT_REDIS_PASSWORD:?run task toolkit:up, or set KLEIA_TOOLKIT_REDIS_PASSWORD}"
+
+  # docling-serve (POST /v1/convert/file), reached by the gateway only.
+  # The image ships its layout and OCR models.
   docling:
     image: quay.io/docling-project/docling-serve-cpu:v1.40.0
     restart: unless-stopped
     environment:
-      # Kleia's docling client waits up to 300 s for a conversion.
+      # The gateway's docling job waits up to 300 s for a conversion
+      # (KLEIA_TOOLKIT_DOCLING_TIMEOUT).
       DOCLING_SERVE_MAX_SYNC_WAIT: "300"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health')"]
@@ -195,3 +245,5 @@ volumes:
   embedding-models:
   qdrant-data:
   ollama-models:
+  redis-data:
+  uploads:

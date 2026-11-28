@@ -1,0 +1,59 @@
+// The resumable uploads of the Kleia toolkit gateway (ADR 0084): a file a
+// job reads is sent in chunks, each call well under a proxy's read
+// timeout, and resumed from the offset the gateway confirmed.
+syntax = "proto3";
+
+package kleia.toolkit.v1;
+
+option go_package = "github.com/easycraft/kleia/pkg/toolkitpb;toolkitpb";
+
+// Uploads receives a file in chunks. An upload belongs to the identity
+// that began it: another identity gets NotFound.
+service Uploads {
+  // Begin opens an upload of size bytes whose SHA-256 is sha256. A
+  // document over 100 MiB is refused (document_analysis.too_large), and so
+  // is an upload the gateway's disk budget cannot hold
+  // (settings.provider_busy, ResourceExhausted).
+  rpc Begin(BeginRequest) returns (BeginResponse);
+  // Append writes chunk (at most 8 MiB) at offset. An offset below the
+  // confirmed one rewrites nothing and returns the confirmed offset; one
+  // above it is FailedPrecondition. The Append that completes the size
+  // checks the SHA-256: a mismatch removes the upload (InvalidArgument).
+  rpc Append(AppendRequest) returns (AppendResponse);
+  // Status returns the confirmed offset, to resume an interrupted upload.
+  rpc Status(StatusRequest) returns (StatusResponse);
+}
+
+message BeginRequest {
+  uint64 size = 1;
+  // sha256 is the SHA-256 of the whole file, 32 bytes.
+  bytes sha256 = 2;
+}
+
+message BeginResponse {
+  // upload_id is the gateway's id of the upload, a UUID.
+  string upload_id = 1;
+}
+
+message AppendRequest {
+  string upload_id = 1;
+  uint64 offset = 2;
+  bytes chunk = 3;
+}
+
+message AppendResponse {
+  // offset is the confirmed offset: the bytes received so far.
+  uint64 offset = 1;
+  // complete tells the whole file arrived and its SHA-256 matched.
+  bool complete = 2;
+}
+
+message StatusRequest {
+  string upload_id = 1;
+}
+
+message StatusResponse {
+  uint64 offset = 1;
+  uint64 size = 2;
+  bool complete = 3;
+}

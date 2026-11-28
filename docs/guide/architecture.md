@@ -1080,36 +1080,38 @@ route until the settings give it an endpoint (E38-9). Whether a document sent to
 (ADR 0057's consent) is `ports.LeavesMachine(url, trusted)`: false for a
 loopback host (`localhost`, `127.0.0.0/8`, `::1`) or a trusted endpoint.
 
-The module `kleia_toolkit` (E38-5, [ADR 0065](../adr/0065-self-hosted-toolkit.md))
-is the same docling module registered a second time:
-`docling.Toolkit(ports.ToolkitSettings, Options)` sets `Options.ID` (the id
-of the module and of its failures, `docling` when empty) to
-`ports.KleiaToolkit`, posts to `<toolkit BaseURL()>/v1/convert/file` with no
-key, and is `Remote` exactly when `ToolkitSettings.LeavesMachine()` (off
-loopback and not trusted). Its endpoint is fixed at build:
-`cmd/assistant` builds the module again from `Settings.Toolkit` on every
-change of the settings, with the router, and swaps the router and the
-module registry together (the toolkit always `ready`), so the address a
-document is posted to is always the one its remote flag, the router's
-consent gate and the Documents section were judged on. A remote toolkit
-uses the per-module consent of `documents.consented`; an unreachable one is
-`settings.provider_unreachable {id: kleia_toolkit}`, never another module.
-The toolkit's module also reads `ebook`
-([ADR 0067](../adr/0067-epub-through-the-toolkit.md)): an EPUB goes to
-`internal/adapters/pandoc` (`pandoc.New(Options{ID, HTTP, MaxBytes,
-Timeout}).Extract(ctx, baseURL, data)`), which first reads the zip
-directory only (`pandoc.Protected`: a `META-INF/rights.xml`, or a
-`META-INF/encryption.xml` encrypting anything but fonts, is
-`ports.ErrDocumentEncrypted`, nothing sent), then posts
+The module `kleia_toolkit` (E38-5, [ADR 0065](../adr/0065-self-hosted-toolkit.md),
+E45-3) is `toolkitgrpc.Client.DocumentModule(ports.ToolkitSettings)`: PDFs,
+images, Office documents and EPUB books read by the toolkit's gateway over
+gRPC, through an upload and a job (see
+[Kleia toolkit gateway](#kleia-toolkit-gateway)). It is `Remote` exactly when
+`ToolkitSettings.LeavesMachine()` (off loopback and not trusted). Its
+endpoint is fixed at build: `cmd/assistant` builds the module again from
+`Settings.Toolkit` on every change of the settings, with the router, and
+swaps the router and the module registry together (the toolkit always
+`ready`), so the address a document is sent to is always the one its
+remote flag, the router's consent gate and the Documents section were
+judged on. A remote toolkit uses the per-module consent of
+`documents.consented`; an unreachable one is
+`settings.provider_unreachable {id: kleia_toolkit}`, a busy one
+`settings.provider_busy`, never another module. Before anything is
+uploaded, an EPUB's zip directory is read on the desktop
+([ADR 0067](../adr/0067-epub-through-the-toolkit.md), `pandoc.Protected`: a
+`META-INF/rights.xml`, or a `META-INF/encryption.xml` encrypting anything
+but fonts, is `ports.ErrDocumentEncrypted`), and a document over 100 MiB
+is `document_analysis.too_large`. On the gateway, an EPUB goes to
+`internal/adapters/pandoc` (`pandoc.New(Options{ID, URL, HTTP, MaxBytes,
+Timeout})`, a `ports.TextExtractor` that runs `Protected` again, then posts
 `{"text": <base64>, "from": "epub", "to": "json"}` with `Accept:
-application/json` to `<toolkit BaseURL()>/v1/convert/epub`, the proxy's
-route to pandoc-server. The answer's `output` is the pandoc JSON AST,
-split at each level-1 header (also inside a `Div`) into
+application/json` to pandoc-server's root). The answer's `output` is the
+pandoc JSON AST, split at each level-1 header (also inside a `Div`) into
 `ExtractedText.Chapters` (`{Title, Text}`; the text before the first header
 is an untitled chapter); a `{"error"}` answer is
 `ports.ErrDocumentUnreadable`, a book with no text
-`ports.ErrDocumentNoText`, and the statuses map as docling's. The module
-`docling` of a user's docling-serve does not read `ebook`.
+`ports.ErrDocumentNoText`, and the statuses map as docling's. Any other
+document goes to `docling.Extractor(url, Options)`, the docling module on
+the gateway's docling-serve with no key. The module `docling` of a user's
+docling-serve does not read `ebook`.
 
 The vision module is `internal/adapters/docvision` (E38-6, ADR 0057),
 `docvision.Module(Options{Config, Settings, LLM, Classify, Ledger, Price,
@@ -2135,12 +2137,20 @@ flowchart LR
   end
   core -- "ports.Embedder" --> llama["llama-server"]
   core -- "gateway.Index (qdrant adapter)" --> qdrant["Qdrant (gRPC)"]
+  core -- "ports.TextExtractor" --> docling["docling-serve"]
+  core -- "ports.TextExtractor (EPUB)" --> pandoc["pandoc-server"]
+  core -- "JobStore · JobEvents · Uploads" --> redis[("Redis")]
+  core -- "UploadFiles" --> dir[("upload folder")]
 ```
 
 - **Contract.** `proto/kleia/toolkit/v1/`, one file per service
   (`toolkit.proto`: `Toolkit.Info` and the keyed `Toolkit.CheckKey`, which
   reaches no upstream; `embeddings.proto`: `Embeddings.Embed`
-  and `Embeddings.Model`), plus the standard `grpc.health.v1`. `task proto`
+  and `Embeddings.Model`; `uploads.proto`: `Uploads.Begin`, `Append`,
+  `Status`; `documents.proto`: `Documents.Submit`; `jobs.proto`:
+  `Jobs.Watch`, `Cancel`, `Ack`), plus the standard `grpc.health.v1`.
+  `google/rpc/status.proto` is vendored for `Watch`'s error event, never
+  generated (its Go code is genproto's). `task proto`
   generates `pkg/toolkitpb` (committed) with `buf` and the plugins pinned as
   `go tool` directives; `task lint` runs `buf lint`, fails on drift and runs
   `buf breaking` against `origin/main`.
@@ -2155,7 +2165,40 @@ flowchart LR
   `kleia`. `LoadConfig(getenv)` reads `KLEIA_TOOLKIT_LISTEN` (`:8765`),
   `KLEIA_TOOLKIT_API_KEY` (32 characters or more, or the gateway does not
   start), and each upstream from `KLEIA_TOOLKIT_<UPSTREAM>_URL`
-  (`KLEIA_TOOLKIT_EMBEDDINGS_URL`, `KLEIA_TOOLKIT_EMBEDDING_MODEL`).
+  (`KLEIA_TOOLKIT_EMBEDDINGS_URL`, `KLEIA_TOOLKIT_EMBEDDING_MODEL`,
+  `KLEIA_TOOLKIT_DOCLING_URL`, `KLEIA_TOOLKIT_PANDOC_URL`), Redis
+  (`KLEIA_TOOLKIT_REDIS_URL`, which `cmd/toolkit-gateway` requires), the
+  upload folder (`KLEIA_TOOLKIT_UPLOAD_DIR`) and the jobs' limits.
+- **Uploads and jobs** (E45-3). `Upstreams.Documents` and `Books` are two
+  `ports.TextExtractor`s; the core routes `ports.EPUBMediaType` to Books.
+  The core's own ports: `JobStore` (the record, keyed
+  `job:{identity}:{job_id}`, with its stored failure: code, params and
+  sentinel name), `JobEvents` (each job's state changes, a capped Redis
+  stream whose ids are Watch's opaque cursors), `Uploads` (a session:
+  owner, size, SHA-256, confirmed offset, receiving or verified) and
+  `UploadFiles` (the bytes, one preallocated file per server UUID;
+  `Usage`, the disk budget, is the sum of the sizes, never stored). The
+  Redis adapters are `internal/adapters/redis`, the folder
+  `internal/adapters/uploaddir`. `BeginUpload` checks the 100 MiB limit and
+  the budget under one lock; `AppendUpload` is idempotent by offset and
+  checks the SHA-256 on the Append that completes the size;
+  `SubmitDocument` accepts a verified upload and a client job id
+  (`ParseJobID`, a canonical UUID); a known id returns the job, requeues it
+  when lost, and is `AlreadyExists` over another upload. One bounded
+  in-process FIFO per upstream with its workers and timeout
+  (`KLEIA_TOOLKIT_<DOCLING|PANDOC>_WORKERS`, `_QUEUE`, `_TIMEOUT`: 1 or 2,
+  16, 300 s); a full queue or a spent budget is `settings.provider_busy`.
+  The state machine (queued → running → succeeded | failed | canceled,
+  queued → canceled, queued | running → lost at boot only, lost → queued
+  through Submit) refuses any other change (`ErrInvalidTransition`,
+  logged). The upload is deleted as soon as the upstream answered; the
+  record and its result keep a 15 min TTL until `Ack`; every key has a
+  TTL. `Run` first moves every job a previous process left queued or
+  running to lost, then sweeps the files with neither a session nor an
+  unfinished job (at boot, then every 5 min) and starts the workers.
+  `Watch` sends the current state, the changes after a cursor, a progress
+  keepalive every 30 s and the outcome; a result over 64 MiB is
+  `document_analysis.too_large`, never cut.
 - **Server** (`internal/adapters/toolkitgrpc/server`): translation only. Its
   interceptors read `authorization: Bearer <key>` (health, reflection and
   `Toolkit.Info` exempt) and log the method, the code, the duration and the
@@ -2172,7 +2215,7 @@ flowchart LR
   and the sentinel `toolkit.outdated`.
 - **Client** (`internal/adapters/toolkitgrpc`): one connection per
   (toolkit address, SHA-256 of the key), TLS for `https://`; `Embedder`,
-  `ProbeEmbeddings`, `CheckKey`, `Health`, `Info`. The composition root
+  `ProbeEmbeddings`, `CheckKey`, `DocumentModule`, `Health`, `Info`. The composition root
   builds one, with the keychain (`Options.Secrets`), and closes it at quit.
   Every keyed RPC goes through one resolver, `keyed(ctx, t)`, which reads
   the key from the keychain at each call (E45-2): no key fitting the
@@ -2188,6 +2231,16 @@ flowchart LR
   `context.Canceled` only when its own context is done
   (`wire.FromStatus(ctx, …)`), the capability's unavailable sentinel
   otherwise.
+- **Jobs on the desktop** (E45-3): the job flow (`runJob`, shared by the
+  long capabilities, every RPC through `keyed`, the Watch stream included)
+  uploads in 4 MiB chunks and resumes from the confirmed offset after a
+  transport failure, submits under a UUIDv7, watches and reconnects from
+  the last cursor (backoff from 1 s to 30 s), submits again at most twice a
+  job lost or gone (a new upload when the upload is gone or corrupted),
+  fails at once when busy, gives up after 90 s without a message
+  (`settings.provider_unreachable`) or 30 min per document
+  (`settings.provider_timeout`), cancels the job when its caller gives up,
+  and acknowledges the result.
 - **Index** (E45-5): `index.proto`'s `Index` service mirrors
   `ports.KnowledgeIndex` plus `Check`; `Upsert` is a client stream (the
   source, then batches of at most 4 MiB), written once at its end, at most
@@ -2219,8 +2272,9 @@ flowchart LR
   (`ToolkitDeps.Info`), checked after health and before the key.
 - **Stack.** `compose.yaml` builds the gateway
   (`build/docker/Dockerfile.toolkit-gateway`) and publishes it on
-  `127.0.0.1:8765`; the services behind it are reached on the compose
-  network only.
+  `127.0.0.1:8765`; the services behind it, Redis included (append-only
+  file, `volatile-lru`, a password `task toolkit:up` writes into `.env`),
+  are reached on the compose network only; the uploads live on a volume.
 
 ## Incognito mode
 

@@ -54,6 +54,8 @@ type Options struct {
 	// sent on the Index calls only: the gateway keeps one index per
 	// computer.
 	Installation string
+	// Jobs bound the long operations' job flow (documents).
+	Jobs JobOptions
 }
 
 // Client holds the connections to the toolkit gateway: one for the toolkit
@@ -192,6 +194,14 @@ func (c *Client) dial(baseURL string, p *pooled) (*grpc.ClientConn, error) {
 		return nil, fmt.Errorf("toolkit: connect: %w", err)
 	}
 	return conn, nil
+}
+
+// call is the connection to t's gateway, the context of a call on it,
+// carrying the toolkit's key (keyed), and the release the caller defers:
+// the one place a call of the job flow is prepared. Its error is the
+// resolver's coded one, or the dial's.
+func (c *Client) call(ctx context.Context, t ports.ToolkitSettings) (context.Context, *grpc.ClientConn, func(), error) {
+	return c.keyed(ctx, t)
 }
 
 // dialTarget is the host:port of a base URL and its transport: TLS with

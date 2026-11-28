@@ -104,6 +104,16 @@ func book(t *testing.T, extra map[string]string) []byte {
 	return b.Bytes()
 }
 
+// extract converts data with a converter of o.
+func extract(t *testing.T, o pandoc.Options, ctx context.Context, data []byte) (ports.ExtractedText, error) {
+	t.Helper()
+	c, err := pandoc.New(o)
+	if err != nil {
+		return ports.ExtractedText{}, err
+	}
+	return c.Extract(ctx, data, ports.EPUBMediaType)
+}
+
 func encryption(algorithm, uri string) string {
 	return `<?xml version="1.0"?><encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">` +
 		`<enc:EncryptedData><enc:EncryptionMethod Algorithm="` + algorithm + `"/><enc:CipherData><enc:CipherReference URI="` + uri + `"/></enc:CipherData></enc:EncryptedData></encryption>`
@@ -112,7 +122,7 @@ func encryption(algorithm, uri string) string {
 func TestBookConvertedIntoChapters(t *testing.T) {
 	s := newServer(t, answering(http.StatusOK, fixture(t, "success_two_chapters.json")))
 	data := book(t, nil)
-	got, err := pandoc.New(pandoc.Options{ID: "kleia_toolkit"}).Extract(context.Background(), s.srv.URL+"/", data)
+	got, err := extract(t, pandoc.Options{ID: "kleia_toolkit", URL: s.srv.URL + "/"}, context.Background(), data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +131,7 @@ func TestBookConvertedIntoChapters(t *testing.T) {
 		t.Fatalf("requests %+v", reqs)
 	}
 	r := reqs[0]
-	if r.method != http.MethodPost || r.path != "/v1/convert/epub" || r.accept != "application/json" ||
+	if r.method != http.MethodPost || r.path != "/" || r.accept != "application/json" ||
 		r.contentType != "application/json" || r.from != "epub" || r.to != "json" || !bytes.Equal(r.book, data) {
 		t.Fatalf("request %+v", r)
 	}
@@ -171,7 +181,7 @@ func TestAnswers(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newServer(t, answering(c.status, c.body))
-			_, err := pandoc.New(pandoc.Options{ID: "kleia_toolkit"}).Extract(context.Background(), s.srv.URL, book(t, nil))
+			_, err := extract(t, pandoc.Options{ID: "kleia_toolkit", URL: s.srv.URL}, context.Background(), book(t, nil))
 			if c.want != nil && !errors.Is(err, c.want) {
 				t.Fatalf("err %v, want %v", err, c.want)
 			}
@@ -207,7 +217,7 @@ func TestProtectedBooksAreNeverSent(t *testing.T) {
 			if data == nil {
 				data = book(t, c.extra)
 			}
-			_, err := pandoc.New(pandoc.Options{}).Extract(context.Background(), s.srv.URL, data)
+			_, err := extract(t, pandoc.Options{URL: s.srv.URL}, context.Background(), data)
 			sent := len(s.requests())
 			if c.want == nil {
 				if err != nil || sent != 1 {
@@ -225,7 +235,7 @@ func TestProtectedBooksAreNeverSent(t *testing.T) {
 func TestTooLargeBeforeTheUpload(t *testing.T) {
 	s := newServer(t, answering(http.StatusOK, fixture(t, "success_two_chapters.json")))
 	data := book(t, nil)
-	_, err := pandoc.New(pandoc.Options{MaxBytes: int64(len(data)) - 1}).Extract(context.Background(), s.srv.URL, data)
+	_, err := extract(t, pandoc.Options{MaxBytes: int64(len(data)) - 1, URL: s.srv.URL}, context.Background(), data)
 	coded, ok := errcode.As(err)
 	if !ok || coded.Code != errcode.DocumentAnalysisTooLarge || coded.Params["limit"] != "1" || len(s.requests()) != 0 {
 		t.Fatalf("err %v, %d requests", err, len(s.requests()))
@@ -234,7 +244,7 @@ func TestTooLargeBeforeTheUpload(t *testing.T) {
 
 func TestInvalidAddresses(t *testing.T) {
 	for _, address := range []string{"", "ftp://host", "http://", "http://host?q=1", "::"} {
-		_, err := pandoc.New(pandoc.Options{}).Extract(context.Background(), address, book(t, nil))
+		_, err := extract(t, pandoc.Options{URL: address}, context.Background(), book(t, nil))
 		if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsInvalidURL {
 			t.Errorf("%q: err %v", address, err)
 		}
@@ -245,7 +255,7 @@ func TestRedirectRefused(t *testing.T) {
 	s := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://elsewhere.example/", http.StatusFound)
 	})
-	_, err := pandoc.New(pandoc.Options{}).Extract(context.Background(), s.srv.URL, book(t, nil))
+	_, err := extract(t, pandoc.Options{URL: s.srv.URL}, context.Background(), book(t, nil))
 	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsProviderUnreachable || len(s.requests()) != 1 {
 		t.Fatalf("err %v, %d requests", err, len(s.requests()))
 	}
@@ -257,7 +267,7 @@ func TestCancelIsTheContextError(t *testing.T) {
 		cancel()
 		w.WriteHeader(http.StatusOK)
 	})
-	_, err := pandoc.New(pandoc.Options{}).Extract(ctx, s.srv.URL, book(t, nil))
+	_, err := extract(t, pandoc.Options{URL: s.srv.URL}, ctx, book(t, nil))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err %v", err)
 	}
@@ -281,7 +291,7 @@ func TestRecordedAnswerOfARealServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newServer(t, answering(http.StatusOK, string(b)))
-	got, err := pandoc.New(pandoc.Options{ID: "kleia_toolkit"}).Extract(context.Background(), s.srv.URL, book(t, nil))
+	got, err := extract(t, pandoc.Options{ID: "kleia_toolkit", URL: s.srv.URL}, context.Background(), book(t, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +327,7 @@ func TestBookTooBigToConvertIsTooLarge(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			s := newServer(t, tc.handle)
-			_, err := pandoc.New(pandoc.Options{ID: "kleia_toolkit", Timeout: tc.timeout}).Extract(context.Background(), s.srv.URL, book(t, nil))
+			_, err := extract(t, pandoc.Options{ID: "kleia_toolkit", Timeout: tc.timeout, URL: s.srv.URL}, context.Background(), book(t, nil))
 			if c, ok := errcode.As(err); !ok || c.Code != errcode.DocumentAnalysisTooLarge {
 				t.Fatalf("err %v, want %s", err, errcode.DocumentAnalysisTooLarge)
 			}
@@ -330,7 +340,7 @@ func TestCancelledCallerIsNotTooLarge(t *testing.T) {
 	s := newServer(t, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	_, err := pandoc.New(pandoc.Options{ID: "kleia_toolkit"}).Extract(ctx, s.srv.URL, book(t, nil))
+	_, err := extract(t, pandoc.Options{ID: "kleia_toolkit", URL: s.srv.URL}, ctx, book(t, nil))
 	if c, ok := errcode.As(err); ok && c.Code == errcode.DocumentAnalysisTooLarge {
 		t.Fatalf("err %v: a cancelled caller is not a book too large", err)
 	}

@@ -15,8 +15,14 @@ online service:
 
 The three are reached through one address, `http://127.0.0.1:8765`, where
 the toolkit's gateway answers Kleia over gRPC. For now the gateway serves
-the embeddings and the semantic index only: transcription and document
-analysis through the toolkit come back in a coming version.
+the embeddings, the semantic index and the documents: transcription through the toolkit comes
+back in a coming version.
+
+A document is sent to the toolkit in small pieces, then read in its turn,
+one at a time: a long document can take several minutes (Kleia waits up
+to 30 minutes). Behind the gateway, a small database (Redis) keeps track
+of the documents being read, and a disk volume holds them until they are
+read.
 
 ## Before you start
 
@@ -25,7 +31,8 @@ analysis through the toolkit come back in a coming version.
 - A copy of the Kleia repository, for its `compose.yaml` file and its
   `toolkit/` folder.
 - About **12 GB of free disk space**: about 11 GB of images and 850 MB of
-  models, downloaded once.
+  models, downloaded once, plus room for the documents waiting to be read
+  (2 GB at most by default, `KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES`).
 - About **4 GB of memory** for the stack once it has worked; large
   documents need more. Give Docker at least 8 GB.
 
@@ -44,7 +51,9 @@ docker compose up -d
 ```
 
 The first start builds the gateway, downloads the images and the models,
-and can take a while. To check that the toolkit answers, open the **Kleia
+and can take a while. `task toolkit:up` also writes a random password for
+the toolkit's database into the `.env` file of the repository folder, once;
+with `docker compose` alone, set `KLEIA_TOOLKIT_REDIS_PASSWORD` yourself. To check that the toolkit answers, open the **Kleia
 toolkit** section of the settings: it says "The toolkit answers." once the
 gateway is up (see [Configuration](configuration.md#kleia-toolkit)). To stop the toolkit, run `task toolkit:down` (or
 `docker compose down`): the models stay downloaded for the next start.
@@ -99,7 +108,11 @@ capabilities you want: transcription, document analysis, semantic search
 (the embeddings, and the vector store).
 
 If the toolkit is not running, Kleia says so and does not send your content
-anywhere else.
+anywhere else. If it is busy (too many documents waiting, or no room left
+for a new one), Kleia says "The Kleia toolkit is busy: try again in a few
+minutes." and does not retry by itself (the semantic search lists the
+document as not indexed and tries it again at its next pass); a document the toolkit took more
+than 30 minutes to read gets its own message.
 
 A toolkit started with `KLEIA_TOOLKIT_API_KEY` requires that key: type it
 in the **API key** field of the same section and save (see
@@ -143,6 +156,14 @@ network can reach it, and Kleia asks no consent to use it. Your recordings,
 documents and notes never leave the computer. A toolkit you run on another
 computer is reached with an API key, and Kleia asks your consent before
 sending it your content.
+
+What the toolkit keeps, and for how long:
+
+- a document is kept on the toolkit's disk until it is read, then deleted;
+  one whose sending was never completed is deleted after 1 hour at most;
+- the text read from it is kept in the toolkit's database until Kleia
+  collects it, 15 minutes at most;
+- the toolkit's logs name no document and hold none of its text.
 
 The images and the models are downloaded from Docker Hub, GitHub, Quay and
 Hugging Face the first time; after that, the services work offline. SearXNG,

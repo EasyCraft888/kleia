@@ -54,6 +54,8 @@ func (x *fakeExtractor) Extract(_ context.Context, data []byte, mediaType string
 		return ports.ExtractedText{Pages: []string{"", " "}}, nil
 	case strings.HasPrefix(s, "big"):
 		return ports.ExtractedText{}, errcode.New(errcode.DocumentAnalysisTooLarge, "limit", "50", "unit", "mib")
+	case strings.HasPrefix(s, "busy"):
+		return ports.ExtractedText{}, errcode.Wrap(errcode.SettingsProviderBusy, errors.New("queue full"), "id", "kleia_toolkit")
 	case strings.HasPrefix(s, "down"):
 		return ports.ExtractedText{}, errcode.Wrap(errcode.SettingsProviderUnreachable, errors.New("refused"), "id", "toolkit")
 	}
@@ -274,6 +276,22 @@ func TestADocumentThatNoLongerReadsIsForgotten(t *testing.T) {
 	write(t, e.path("report.pdf"), "damaged")
 	if p := e.run(t); p.FailedCount != 1 || len(e.index.refs()) != 0 {
 		t.Fatalf("progress %+v, indexed %v", p, e.index.refs())
+	}
+}
+
+// A busy toolkit skips the document, lists it, lets the pass go on, and
+// does not remember it: the next pass sends it again (E45-3).
+func TestABusyToolkitSkipsTheDocumentUntilTheNextPass(t *testing.T) {
+	e := newDocEnv(t, nil)
+	write(t, e.path("a.pdf"), "busy")
+	write(t, e.path("b.pdf"), "pages:b")
+	p := e.run(t)
+	if p.FailedCount != 1 || p.Failed[0].Code != errcode.SettingsProviderBusy || len(e.chunks("b.pdf")) != 1 {
+		t.Fatalf("progress %+v", p)
+	}
+	e.run(t)
+	if n := e.x.read("busy"); n != 2 {
+		t.Fatalf("read %d times, want 2", n)
 	}
 }
 

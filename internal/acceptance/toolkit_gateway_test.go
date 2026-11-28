@@ -36,6 +36,8 @@ import (
 type gatewayCall struct {
 	method string
 	md     metadata.MD
+	// req is a unary call's request; nil for a stream.
+	req any
 }
 
 // fakeGateway is one gateway, at url. The scenario's steps start and stop
@@ -48,9 +50,13 @@ type fakeGateway struct {
 	key      string // the key the gateway requires; "" for none (E45-2)
 	// index is the gateway's Qdrant upstream (E45-5); nil: no index.
 	index *qdrantFake
+	// jobs are its documents' upstreams and stores (E45-3); nil: none.
+	jobs *gatewayJobs
 
 	mu    sync.Mutex
 	calls []gatewayCall
+	// answered counts the calls of each method, for gatewayJobs.lose.
+	answered map[string]int
 }
 
 var (
@@ -110,24 +116,38 @@ func (g *fakeGateway) serve() error {
 	if g.index != nil {
 		up.Index = g.openIndex
 	}
+	deps := gateway.Deps{Upstreams: up, Version: "acceptance"}
+	ids := gateway.SingleKey(g.key)
+	if g.jobs != nil {
+		if err := g.jobs.wire(&deps); err != nil {
+			return err
+		}
+		if g.key == "" {
+			ids = jobIdentities{}
+		}
+	}
 	record := grpc.ChainUnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
-		md, _ := metadata.FromIncomingContext(ctx)
-		g.mu.Lock()
-		g.calls = append(g.calls, gatewayCall{method: info.FullMethod, md: md.Copy()})
-		g.mu.Unlock()
+		if g.record(ctx, info.FullMethod, req) {
+			// The gateway did the work; its answer never reaches the client.
+			if _, err := next(ctx, req); err != nil {
+				return nil, err
+			}
+			return nil, status.Error(codes.Unavailable, "the answer was lost")
+		}
 		return next(ctx, req)
 	})
-	recordStream := grpc.ChainStreamInterceptor(func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, next grpc.StreamHandler) error {
-		md, _ := metadata.FromIncomingContext(ss.Context())
-		g.mu.Lock()
-		g.calls = append(g.calls, gatewayCall{method: info.FullMethod, md: md.Copy()})
-		g.mu.Unlock()
+	recordStreams := grpc.ChainStreamInterceptor(func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, next grpc.StreamHandler) error {
+		g.record(ss.Context(), info.FullMethod, nil)
 		return next(srv, ss)
 	})
 	lis := bufconn.Listen(1 << 20)
-	srv := server.New(gateway.New(gateway.Deps{Upstreams: up, Version: "acceptance"}), gateway.SingleKey(g.key), record, recordStream)
+	core := gateway.New(deps)
+	srv := server.New(core, ids, record, recordStreams)
 	go func() { _ = srv.Serve(lis) }()
 	g.srv = srv
+	if g.jobs != nil {
+		g.jobs.run(core)
+	}
 	gatewaysMu.Lock()
 	gateways[g.addr] = lis
 	gatewaysMu.Unlock()
@@ -146,12 +166,29 @@ func (g *fakeGateway) withoutEmbeddings() error {
 }
 
 // stop stops the gateway: a call to its address fails, as to a gateway
-// that is down.
+// that is down. Its jobs stop too; their stores stay.
 func (g *fakeGateway) stop() {
 	gatewaysMu.Lock()
 	delete(gateways, g.addr)
 	gatewaysMu.Unlock()
 	g.srv.Stop()
+	if g.jobs != nil {
+		g.jobs.stop()
+	}
+}
+
+// record records a call the gateway received, and tells whether its answer
+// is the one gatewayJobs.lose names.
+func (g *fakeGateway) record(ctx context.Context, method string, req any) bool {
+	md, _ := metadata.FromIncomingContext(ctx)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.calls = append(g.calls, gatewayCall{method: method, md: md.Copy(), req: req})
+	if g.answered == nil {
+		g.answered = map[string]int{}
+	}
+	g.answered[method]++
+	return g.jobs != nil && g.jobs.lose[methodName(method)] == g.answered[method]
 }
 
 // Close stops the gateway and its upstream.
@@ -159,6 +196,9 @@ func (g *fakeGateway) Close() {
 	g.stop()
 	if g.upstream != nil {
 		g.upstream.Close()
+	}
+	if g.jobs != nil {
+		g.jobs.close()
 	}
 }
 

@@ -809,6 +809,15 @@ const (
 	ProjectFolderProtected Code = "project.folder_protected"
 	// ProjectFolderInvalid: the {folder} is not an absolute path.
 	ProjectFolderInvalid Code = "project.folder_invalid"
+
+	// Jobs of the toolkit gateway (E45-3, ADR 0084).
+
+	// SettingsProviderBusy: the toolkit {id} is busy (its queue is full or
+	// its disk budget spent): try again later.
+	SettingsProviderBusy Code = "settings.provider_busy"
+	// SettingsProviderTimeout: the toolkit {id} did not finish the work
+	// within the client's cap.
+	SettingsProviderTimeout Code = "settings.provider_timeout"
 )
 
 // Catalogue returns every code, sorted.
@@ -893,6 +902,8 @@ func Catalogue() []Code {
 		SettingsScopeSetByProject,
 		// E30-5
 		ProjectFolderNotAllowed, ProjectFolderProtected, ProjectFolderInvalid,
+		// E45-3
+		SettingsProviderBusy, SettingsProviderTimeout,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

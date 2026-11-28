@@ -1,12 +1,13 @@
-// Package pandoc is the EPUB conversion of the Kleia toolkit (ADR 0067):
-// an EPUB book is posted to <toolkit>/v1/convert/epub, the toolkit's route
-// to pandoc-server, through its JSON API ({"text": <base64 bytes>, "from":
+// Package pandoc is the EPUB conversion of the Kleia toolkit (ADR 0067,
+// 0084): the toolkit gateway's Books upstream (ports.TextExtractor). An
+// EPUB book is posted to pandoc-server's root, the URL given at
+// construction, through its JSON API ({"text": <base64 bytes>, "from":
 // "epub", "to": "json"}); the pandoc AST it returns is split into
 // chapters at each level-1 header.
 //
 // Before anything is sent, the book's zip directory is checked for DRM
-// (Protected): a protected book is ports.ErrDocumentEncrypted and never
-// leaves the computer. Nothing is retried, redirects are refused, and one
+// (Protected): a protected book is ports.ErrDocumentEncrypted and is never
+// sent. The desktop runs Protected too, before a book is uploaded. Nothing is retried, redirects are refused, and one
 // warning is logged per failed call, never with the book or its text. The
 // text is document content: untrusted.
 package pandoc
@@ -31,8 +32,6 @@ import (
 )
 
 const (
-	// ConvertPath is the toolkit's route to pandoc-server.
-	ConvertPath = "/v1/convert/epub"
 	// DefaultMaxBytes is the size limit of a book when none is set.
 	DefaultMaxBytes = 100 << 20
 	// DefaultTimeout is how long a conversion may take when none is set.
@@ -48,6 +47,8 @@ const (
 type Options struct {
 	// ID is the provider id of its failures (the toolkit's module).
 	ID string
+	// URL is pandoc-server's address, posted to as it is: an http(s) URL.
+	URL string
 	// HTTP sends the requests; nil is http.DefaultClient. Its redirects
 	// are refused whatever its CheckRedirect.
 	HTTP *http.Client
@@ -60,6 +61,7 @@ type Options struct {
 // Converter converts EPUB books through pandoc-server.
 type Converter struct {
 	id       string
+	endpoint string
 	client   *http.Client
 	maxBytes int64
 	timeout  time.Duration
@@ -67,9 +69,16 @@ type Converter struct {
 
 var errRedirect = errors.New("pandoc: redirect refused")
 
-// New is the converter of these options.
-func New(o Options) *Converter {
-	c := &Converter{id: o.ID, maxBytes: o.MaxBytes, timeout: o.Timeout}
+var _ ports.TextExtractor = (*Converter)(nil)
+
+// New is the converter of these options; a URL that is not http(s) is
+// settings.invalid_url.
+func New(o Options) (*Converter, error) {
+	endpoint, err := endpointOf(o.URL)
+	if err != nil {
+		return nil, err
+	}
+	c := &Converter{id: o.ID, endpoint: endpoint, maxBytes: o.MaxBytes, timeout: o.Timeout}
 	if c.maxBytes <= 0 {
 		c.maxBytes = DefaultMaxBytes
 	}
@@ -83,7 +92,7 @@ func New(o Options) *Converter {
 	refusing := *client
 	refusing.CheckRedirect = func(*http.Request, []*http.Request) error { return errRedirect }
 	c.client = &refusing
-	return c
+	return c, nil
 }
 
 // envelope is pandoc-server's JSON answer: the output on success, the
@@ -95,20 +104,16 @@ type envelope struct {
 }
 
 // Extract is the text of the EPUB data, chapter by chapter, converted by
-// the pandoc-server behind the toolkit at baseURL. A book protected by
-// DRM, or not a zip, is refused before anything is sent.
-func (c *Converter) Extract(ctx context.Context, baseURL string, data []byte) (ports.ExtractedText, error) {
-	endpoint, err := endpointOf(baseURL)
-	if err != nil {
-		return ports.ExtractedText{}, err
-	}
+// pandoc-server; mediaType is not read (a book is all it converts). A book
+// protected by DRM, or not a zip, is refused before anything is sent.
+func (c *Converter) Extract(ctx context.Context, data []byte, _ string) (ports.ExtractedText, error) {
 	if int64(len(data)) > c.maxBytes {
 		return ports.ExtractedText{}, c.tooLarge(fmt.Errorf("pandoc: %d bytes: %w", len(data), ports.ErrDocumentUnreadable))
 	}
 	if err := Protected(data); err != nil {
 		return ports.ExtractedText{}, err
 	}
-	text, status, err := c.convert(ctx, endpoint, data)
+	text, status, err := c.convert(ctx, c.endpoint, data)
 	switch {
 	case err == nil, errors.Is(err, ports.ErrDocumentNoText):
 		return text, err
@@ -185,15 +190,15 @@ func (c *Converter) read(raw []byte) (ports.ExtractedText, error) {
 	return ports.ExtractedText{Chapters: chapters}, nil
 }
 
-// endpointOf is the conversion endpoint under the toolkit's address; an
-// address that is not an http(s) URL is settings.invalid_url.
+// endpointOf is pandoc-server's address, as it is; one that is not an
+// http(s) URL is settings.invalid_url.
 func endpointOf(raw string) (string, error) {
 	base := strings.TrimRight(strings.TrimSpace(raw), "/")
 	u, err := url.Parse(base)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
 		return "", fmt.Errorf("pandoc: endpoint address: %w", errcode.New(errcode.SettingsInvalidURL))
 	}
-	return base + ConvertPath, nil
+	return base, nil
 }
 
 // statusError maps a failed status to the error of the call.
@@ -203,7 +208,7 @@ func (c *Converter) statusError(status int) error {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return errcode.Wrap(errcode.SettingsProviderUnauthorized, cause, "id", c.id)
 	case http.StatusNotFound, http.StatusMethodNotAllowed:
-		// A toolkit older than ADR 0067, with no EPUB route.
+		// Not a pandoc-server at that address.
 		return errcode.Wrap(errcode.SettingsProviderUnsupported, cause,
 			"id", c.id, "capability", string(ports.CapabilityDocumentAnalysis))
 	case http.StatusRequestEntityTooLarge:

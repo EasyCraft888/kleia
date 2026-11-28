@@ -174,7 +174,7 @@ func (d *indexedDocuments) wire(deps *knowledge.Deps) error {
 		modules = append(modules, d.modules[id])
 	}
 	if d.books != nil {
-		modules = append(modules, toolkitBookModule(d.books.settings, d.books.client()))
+		modules = append(modules, toolkitBookModule(d.books.settings))
 	}
 	router, err := indexRouter(d.settings, modules)
 	if err != nil {

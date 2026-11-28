@@ -1,6 +1,9 @@
 package wire
 
 import (
+	"google.golang.org/protobuf/types/known/durationpb"
+
+	"github.com/easycraft/kleia/internal/gateway"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/pkg/toolkitpb"
 )
@@ -73,6 +76,52 @@ func VectorsFromProto(vs []*toolkitpb.Vector) [][]float32 {
 	out := make([][]float32, len(vs))
 	for i, v := range vs {
 		out[i] = v.GetValues()
+	}
+	return out
+}
+
+// ExtractedTextToProto converts a document's text.
+func ExtractedTextToProto(t ports.ExtractedText) *toolkitpb.ExtractedText {
+	out := &toolkitpb.ExtractedText{Pages: t.Pages, Text: t.Text}
+	for _, c := range t.Chapters {
+		out.Chapters = append(out.Chapters, &toolkitpb.Chapter{Title: c.Title, Text: c.Text})
+	}
+	return out
+}
+
+// ExtractedTextFromProto converts a document's text.
+func ExtractedTextFromProto(p *toolkitpb.ExtractedText) ports.ExtractedText {
+	out := ports.ExtractedText{Pages: p.GetPages(), Text: p.GetText()}
+	for _, c := range p.GetChapters() {
+		out.Chapters = append(out.Chapters, ports.ExtractedChapter{Title: c.GetTitle(), Text: c.GetText()})
+	}
+	return out
+}
+
+// jobStates maps the core's job states to the proto's.
+var jobStates = map[gateway.JobState]toolkitpb.JobState{
+	gateway.JobQueued:    toolkitpb.JobState_JOB_STATE_QUEUED,
+	gateway.JobRunning:   toolkitpb.JobState_JOB_STATE_RUNNING,
+	gateway.JobSucceeded: toolkitpb.JobState_JOB_STATE_SUCCEEDED,
+	gateway.JobFailed:    toolkitpb.JobState_JOB_STATE_FAILED,
+	gateway.JobCanceled:  toolkitpb.JobState_JOB_STATE_CANCELED,
+	gateway.JobLost:      toolkitpb.JobState_JOB_STATE_LOST,
+}
+
+// UpdateToProto converts one update of Jobs.Watch: its progress, its
+// result, or its failure as a google.rpc.Status (ToStatus).
+func UpdateToProto(u gateway.Update) *toolkitpb.WatchResponse {
+	out := &toolkitpb.WatchResponse{Cursor: u.Cursor}
+	switch {
+	case u.Err != nil:
+		out.Event = &toolkitpb.WatchResponse_Error{Error: ToStatus(u.Err).Proto()}
+	case u.Result != nil:
+		out.Event = &toolkitpb.WatchResponse_Document{Document: ExtractedTextToProto(*u.Result)}
+	default:
+		out.Event = &toolkitpb.WatchResponse_Progress{Progress: &toolkitpb.Progress{
+			State: jobStates[u.State], QueuePosition: uint32(max(u.QueuePosition, 0)), //nolint:gosec // a queue's place
+			Elapsed: durationpb.New(u.Elapsed),
+		}}
 	}
 	return out
 }

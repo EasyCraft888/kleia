@@ -8,3 +8,9 @@ plugins:
   - local: ["go", "tool", "protoc-gen-go-grpc"]
     out: .
     opt: module=github.com/easycraft/kleia
+# google/rpc/status.proto is vendored for google.rpc.Status (Jobs.Watch);
+# its Go code is genproto's, never generated here.
+inputs:
+  - directory: proto
+    exclude_paths:
+      - proto/google

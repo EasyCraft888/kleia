@@ -2,25 +2,22 @@ package acceptance_test
 
 import (
 	"context"
-	"net/http"
 
-	"github.com/easycraft/kleia/internal/adapters/docling"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
 // E25-9 seam: the only place the steps reach the toolkit's document module
-// for a book — docling.Toolkit, the module cmd/assistant registers as
-// "kleia_toolkit" (documentToolkit), over the scenario's HTTP client. Its
-// EPUB path (pandoc-server behind <toolkit>/v1/convert/epub) is E25-9's.
+// for a book — toolkitgrpc.Client.DocumentModule, the module cmd/assistant
+// registers as "kleia_toolkit" (documentToolkit), reaching the scenario's
+// gateway, whose Books upstream is pandoc-server (E45-3).
 
 // ebookType is the document type of an EPUB book in the routing table.
 const ebookType = ports.DocumentEbook
 
-// toolkitBookModule is the module "kleia_toolkit" of the endpoint t, its
-// requests sent through client.
-func toolkitBookModule(t ports.ToolkitSettings, client *http.Client) indexReaderModule {
-	return routerModule{docling.Toolkit(t, docling.Options{HTTP: client})}
+// toolkitBookModule is the module "kleia_toolkit" of the endpoint t.
+func toolkitBookModule(t ports.ToolkitSettings) indexReaderModule {
+	return routerModule{newToolkitClient().DocumentModule(t)}
 }
 
 // routerModule is a module of Kleia as the scenarios' router takes it.

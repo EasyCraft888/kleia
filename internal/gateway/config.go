@@ -3,8 +3,11 @@ package gateway
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/easycraft/kleia/internal/ports"
@@ -49,7 +52,27 @@ type Config struct {
 	// digits, "_" and "-", at most 64 characters
 	// (KLEIA_TOOLKIT_QDRANT_COLLECTION, default DefaultCollection).
 	QdrantCollection string
+	// DoclingURL is docling-serve's base URL, e.g. http://docling:5001
+	// (KLEIA_TOOLKIT_DOCLING_URL): the documents but books.
+	DoclingURL string
+	// PandocURL is pandoc-server's base URL, posted to as is, e.g.
+	// http://pandoc:3030 (KLEIA_TOOLKIT_PANDOC_URL): the EPUB books.
+	PandocURL string
+	// RedisURL is the jobs' and uploads' store, redis:// or rediss://
+	// (KLEIA_TOOLKIT_REDIS_URL); cmd/toolkit-gateway requires it.
+	RedisURL string
+	// UploadDir is where the uploads' bytes are kept
+	// (KLEIA_TOOLKIT_UPLOAD_DIR, default DefaultUploadDir).
+	UploadDir string
+	// Limits are read from KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES and
+	// KLEIA_TOOLKIT_<DOCLING|PANDOC>_<WORKERS|QUEUE|TIMEOUT>; a field left
+	// zero is its default (gateway.DefaultLimits).
+	Limits Limits
 }
+
+// DefaultUploadDir is where the uploads' bytes are kept when
+// KLEIA_TOOLKIT_UPLOAD_DIR is unset.
+const DefaultUploadDir = "/var/lib/kleia-toolkit/uploads"
 
 // LoadConfig reads the configuration through getenv (os.Getenv). A key
 // shorter than MinKeyLength or an upstream URL that is not http(s) is an
@@ -86,6 +109,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if !collectionName(c.QdrantCollection) {
 		problems = append(problems, fmt.Errorf("KLEIA_TOOLKIT_QDRANT_COLLECTION: letters, digits, _ and - only, at most %d characters", maxCollection))
 	}
+	problems = append(problems, c.loadJobs(getenv)...)
 	if err := errors.Join(problems...); err != nil {
 		return Config{}, fmt.Errorf("gateway: configuration: %w", err)
 	}
@@ -116,4 +140,84 @@ func collectionName(name string) bool {
 		}
 	}
 	return true
+}
+
+// loadJobs reads the documents' upstreams, Redis, the upload directory
+// and the jobs' limits into c.
+func (c *Config) loadJobs(getenv func(string) string) []error {
+	trimmed := func(k string) string { return strings.TrimRight(strings.TrimSpace(getenv(k)), "/") }
+	c.DoclingURL, c.PandocURL = trimmed("KLEIA_TOOLKIT_DOCLING_URL"), trimmed("KLEIA_TOOLKIT_PANDOC_URL")
+	c.RedisURL = strings.TrimSpace(getenv("KLEIA_TOOLKIT_REDIS_URL"))
+	c.UploadDir = strings.TrimSpace(getenv("KLEIA_TOOLKIT_UPLOAD_DIR"))
+	if c.UploadDir == "" {
+		c.UploadDir = DefaultUploadDir
+	}
+	problems := []error{
+		upstreamURL("KLEIA_TOOLKIT_DOCLING_URL", c.DoclingURL),
+		upstreamURL("KLEIA_TOOLKIT_PANDOC_URL", c.PandocURL),
+		redisURL(c.RedisURL),
+	}
+	var err error
+	if c.Limits.BudgetBytes, err = positive(getenv, "KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES", math.MaxInt64); err != nil {
+		problems = append(problems, err)
+	}
+	for _, q := range []struct {
+		name string
+		into *Queue
+	}{{"DOCLING", &c.Limits.Documents}, {"PANDOC", &c.Limits.Books}} {
+		problems = append(problems, loadQueue(getenv, "KLEIA_TOOLKIT_"+q.name, q.into)...)
+	}
+	return problems
+}
+
+// maxQueue bounds a queue's workers and size.
+const maxQueue = 1 << 16
+
+// loadQueue reads <prefix>_WORKERS, _QUEUE and _TIMEOUT (a duration such
+// as 300s, or whole seconds).
+func loadQueue(getenv func(string) string, prefix string, q *Queue) []error {
+	var problems []error
+	workers, err := positive(getenv, prefix+"_WORKERS", maxQueue)
+	problems = append(problems, err)
+	size, err := positive(getenv, prefix+"_QUEUE", maxQueue)
+	problems = append(problems, err)
+	q.Workers, q.Size = int(workers), int(size) //nolint:gosec // bounded by maxQueue
+	if raw := strings.TrimSpace(getenv(prefix + "_TIMEOUT")); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil {
+			if secs, serr := strconv.ParseInt(raw, 10, 32); serr == nil {
+				d, err = time.Duration(secs)*time.Second, nil
+			}
+		}
+		if err != nil || d <= 0 {
+			problems = append(problems, fmt.Errorf("%s_TIMEOUT: a positive duration is required", prefix))
+		}
+		q.Timeout = d
+	}
+	return problems
+}
+
+// positive reads a positive integer up to limit; unset is 0.
+func positive(getenv func(string) string, name string, limit int64) (int64, error) {
+	raw := strings.TrimSpace(getenv(name))
+	if raw == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 || n > limit {
+		return 0, fmt.Errorf("%s: an integer from 1 to %d is required", name, limit)
+	}
+	return n, nil
+}
+
+// redisURL checks Redis' URL: empty, or redis(s):// with a host.
+func redisURL(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "redis" && u.Scheme != "rediss") || u.Host == "" {
+		return errors.New("KLEIA_TOOLKIT_REDIS_URL: a redis:// or rediss:// URL is required")
+	}
+	return nil
 }
