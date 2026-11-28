@@ -160,9 +160,13 @@ sending it your content.
 What the toolkit keeps, and for how long:
 
 - a document is kept on the toolkit's disk until it is read, then deleted;
-  one whose sending was never completed is deleted after 1 hour at most;
+  one Kleia gives up before it is read (the toolkit busy, a read
+  cancelled) is deleted at once, and one whose sending was never completed
+  after 1 hour at most;
 - the text read from it is kept in the toolkit's database until Kleia
-  collects it, 15 minutes at most;
+  collects it, 15 minutes at most; the database's append-only file on the
+  toolkit's disk may hold it a while longer, until the database compacts
+  that file;
 - the toolkit's logs name no document and hold none of its text.
 
 The images and the models are downloaded from Docker Hub, GitHub, Quay and

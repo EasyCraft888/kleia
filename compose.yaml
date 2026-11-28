@@ -58,7 +58,8 @@ services:
   # The gateway's jobs and uploads' records (E45-3), on the compose
   # network only: the extracted text waits here until Kleia collects it,
   # 15 min at most. Append-only file, flushed every second and rewritten
-  # as it grows; every key has a TTL, so volatile-lru can evict under
+  # as it grows (from 16 MB: an acknowledged text leaves the disk sooner);
+  # every key has a TTL, so volatile-lru can evict under
   # maxmemory.
   redis:
     image: redis:8.12.0-alpine
@@ -72,7 +73,7 @@ services:
       - "--auto-aof-rewrite-percentage"
       - "100"
       - "--auto-aof-rewrite-min-size"
-      - "64mb"
+      - "16mb"
       - "--maxmemory"
       - "512mb"
       - "--maxmemory-policy"

@@ -314,6 +314,9 @@ func TestAFullQueueIsBusy(t *testing.T) {
 	if _, ok := r.jobs.job(jobC); ok {
 		t.Error("a refused job is recorded")
 	}
+	if r.files.count() != 2 || r.uploads.count() != 2 {
+		t.Errorf("the refused job's upload is kept: %d files, %d sessions", r.files.count(), r.uploads.count())
+	}
 	var progress gateway.Update
 	ctx, cancel := context.WithCancel(owner)
 	_ = r.g.Watch(ctx, jobB, "", func(u gateway.Update) error { progress = u; cancel(); return nil })
@@ -623,5 +626,68 @@ func TestDefaultLimits(t *testing.T) {
 	}
 	if !gateway.JobCanceled.Terminal() || gateway.JobLost.Terminal() || gateway.JobRunning.Terminal() {
 		t.Error("terminal states")
+	}
+}
+
+// A watch leaves nothing behind once it returns, whatever ended it: an
+// outcome, a job not found, an invalid id, its context.
+func TestAWatchLeavesNoWaiter(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	r := newRig(t, gateway.Limits{}, blocking(release), answering("x"))
+	r.start(t)
+	if _, err := r.g.SubmitDocument(owner, jobA, r.upload(t, []byte("a")), ports.EPUBMediaType); err != nil {
+		t.Fatal(err)
+	}
+	r.outcome(t, jobA) // succeeded
+	_ = r.g.Watch(owner, jobB, "", func(gateway.Update) error { return nil })
+	_ = r.g.Watch(owner, "bad", "", func(gateway.Update) error { return nil })
+	if _, err := r.g.SubmitDocument(owner, jobC, r.upload(t, []byte("c")), "application/pdf"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(owner)
+	_ = r.g.Watch(ctx, jobC, "", func(gateway.Update) error { cancel(); return nil }) // running, then given up
+	if _, err := r.g.SubmitDocument(owner, jobB, r.upload(t, []byte("b")), "application/pdf"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.g.Cancel(owner, jobB); err != nil {
+		t.Fatal(err)
+	}
+	r.outcome(t, jobB) // canceled, never acknowledged
+	if n := gateway.Watched(r.g); n != 0 {
+		t.Errorf("%d jobs still watched", n)
+	}
+}
+
+func TestAbortUpload(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	r := newRig(t, gateway.Limits{}, blocking(release), nil)
+	r.start(t)
+	given := r.upload(t, []byte("given up"))
+	if err := r.g.AbortUpload(gateway.WithIdentity(context.Background(), "other"), given); !errors.Is(err, gateway.ErrUploadNotFound) {
+		t.Errorf("another identity: %v", err)
+	}
+	if err := r.g.AbortUpload(owner, given); err != nil {
+		t.Fatal(err)
+	}
+	if r.files.count() != 0 || r.uploads.count() != 0 {
+		t.Error("the aborted upload is kept")
+	}
+	if err := r.g.AbortUpload(owner, given); !errors.Is(err, gateway.ErrUploadNotFound) {
+		t.Errorf("a second abort: %v", err)
+	}
+	used := r.upload(t, []byte("used"))
+	if _, err := r.g.SubmitDocument(owner, jobA, used, "application/pdf"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.g.AbortUpload(owner, used); err != nil {
+		t.Fatal(err)
+	}
+	if r.files.count() != 1 {
+		t.Error("the upload of a submitted job was aborted")
+	}
+	if err := gateway.New(gateway.Deps{}).AbortUpload(owner, used); !errors.Is(err, gateway.ErrNotConfigured) {
+		t.Errorf("no jobs: %v", err)
 	}
 }

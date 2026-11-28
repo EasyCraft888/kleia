@@ -22,6 +22,10 @@ service Uploads {
   rpc Append(AppendRequest) returns (AppendResponse);
   // Status returns the confirmed offset, to resume an interrupted upload.
   rpc Status(StatusRequest) returns (StatusResponse);
+  // Abort deletes an upload the client gives up before its job was
+  // submitted. An upload a queued or running job reads is kept; an
+  // unknown one is NotFound.
+  rpc Abort(AbortRequest) returns (AbortResponse);
 }
 
 message BeginRequest {
@@ -57,3 +61,9 @@ message StatusResponse {
   uint64 size = 2;
   bool complete = 3;
 }
+
+message AbortRequest {
+  string upload_id = 1;
+}
+
+message AbortResponse {}

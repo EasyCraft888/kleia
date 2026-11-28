@@ -295,7 +295,9 @@ lock. `Append{upload_id, offset, chunk}` takes at most 8 MiB (the server
 receives up to 9 MiB): an offset below the confirmed one rewrites nothing
 and returns it, one above is `FailedPrecondition`, and the Append that
 completes the size checks the SHA-256 (a mismatch removes the upload).
-`Status` returns the confirmed offset. The session (Redis: owner, size,
+`Status` returns the confirmed offset; `Abort` deletes an upload the
+client gave up before its Submit (an upload a queued or running job reads
+is kept). The session (Redis: owner, size,
 SHA-256, offset, receiving or verified) lives 1 h, renewed by each Append;
 the bytes are one file per upload id in `KLEIA_TOOLKIT_UPLOAD_DIR`, the
 file named by the server's UUID only.
@@ -415,9 +417,12 @@ most) configure it, and an invalid one stops the gateway.
 ### Data minimisation
 
 An upload is deleted as soon as its upstream answered, whatever the answer;
-one nobody completes lives 1 h at most, and the sweeper removes any file
-left without a session. A result stays in Redis until Kleia acknowledges
-it, 15 min at most. The logs carry the method, the code, the duration, the
+one whose Submit is refused as busy is deleted then, one the client gives
+up before its Submit is aborted (`Uploads.Abort`), one nobody completes
+lives 1 h at most, and the sweeper removes any file left without a
+session. A result stays in Redis until Kleia acknowledges it, 15 min at
+most; Redis's append-only file may keep it on disk until its next rewrite
+(compose: from 16 MB of growth). The logs carry the method, the code, the duration, the
 ids, the sizes and the identity, never a text, a file name, a media type, a
 key or a payload (a unit test reads them). Redis holds the extracted text
 until it is collected: it is reachable on the compose network only, behind

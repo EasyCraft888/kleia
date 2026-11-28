@@ -72,7 +72,30 @@ func TestJobStoreConformance(t *testing.T) {
 				t.Fatalf("unfinished %+v, %v", got, err)
 			}
 		},
+		"unfinished reads only the unfinished records, and forgets the expired ones": func(t *testing.T, m *miniredis.Miniredis, s *redis.Jobs) {
+			_ = s.Put(ctx, gateway.Job{ID: "a", Owner: "d", State: gateway.JobQueued}, time.Hour)
+			_ = s.Put(ctx, gateway.Job{ID: "b", Owner: "d", State: gateway.JobRunning}, time.Minute)
+			_ = s.Put(ctx, gateway.Job{ID: "a", Owner: "d", State: gateway.JobSucceeded}, time.Hour) // a finished
+			_ = s.Put(ctx, gateway.Job{ID: "c", Owner: "d", State: gateway.JobQueued}, time.Hour)
+			_ = s.Delete(ctx, "d", "c")
+			if members, _ := m.Members("jobs:unfinished"); len(members) != 1 || members[0] != "job:d:b" {
+				t.Fatalf("index %v", members)
+			}
+			if ttl := m.TTL("jobs:unfinished"); ttl <= 0 {
+				t.Errorf("the index has no TTL: %s", ttl)
+			}
+			m.Del("job:d:b") // expired
+			if got, err := s.Unfinished(ctx); err != nil || len(got) != 0 {
+				t.Fatalf("unfinished %+v, %v", got, err)
+			}
+			if m.Exists("jobs:unfinished") {
+				if members, _ := m.Members("jobs:unfinished"); len(members) != 0 {
+					t.Errorf("an expired key kept in the index: %v", members)
+				}
+			}
+		},
 		"a corrupted record is an error": func(t *testing.T, m *miniredis.Miniredis, s *redis.Jobs) {
+			_, _ = m.SAdd("jobs:unfinished", "job:default:bad")
 			_ = m.Set("job:default:bad", "{")
 			if _, err := s.Get(ctx, "default", "bad"); err == nil || errors.Is(err, gateway.ErrJobNotFound) {
 				t.Errorf("get: %v", err)

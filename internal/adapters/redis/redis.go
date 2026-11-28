@@ -7,6 +7,7 @@
 // Keys:
 //
 //	job:{identity}:{job_id}     the job's record, JSON (its result included)
+//	jobs:unfinished             the keys of the queued or running records
 //	events:{identity}:{job_id}  the job's state changes, a capped stream
 //	upload:{upload_id}          an upload's session, a hash
 package redis
@@ -77,6 +78,9 @@ func eventsKey(owner gateway.Identity, id string) string {
 
 func uploadKey(id string) string { return "upload:" + id }
 
+// unfinishedKey is the set of the keys of the queued or running records.
+const unfinishedKey = "jobs:unfinished"
+
 // jobRecord is a job as it is stored.
 type jobRecord struct {
 	ID         string               `json:"id"`
@@ -126,7 +130,18 @@ func (s *Jobs) Put(ctx context.Context, j gateway.Job, ttl time.Duration) error 
 	if err != nil {
 		return fmt.Errorf("redis: job record: %w", err)
 	}
-	if err := s.c.Set(ctx, jobKey(j.Owner, j.ID), raw, ttl).Err(); err != nil {
+	key := jobKey(j.Owner, j.ID)
+	_, err = s.c.TxPipelined(ctx, func(p goredis.Pipeliner) error {
+		p.Set(ctx, key, raw, ttl)
+		if j.State == gateway.JobQueued || j.State == gateway.JobRunning {
+			p.SAdd(ctx, unfinishedKey, key)
+			p.PExpire(ctx, unfinishedKey, ttl) // as long as its newest unfinished record
+		} else {
+			p.SRem(ctx, unfinishedKey, key)
+		}
+		return nil
+	})
+	if err != nil {
 		return fmt.Errorf("redis: put the job: %w", err)
 	}
 	return nil
@@ -134,20 +149,32 @@ func (s *Jobs) Put(ctx context.Context, j gateway.Job, ttl time.Duration) error 
 
 // Delete removes the job.
 func (s *Jobs) Delete(ctx context.Context, owner gateway.Identity, id string) error {
-	if err := s.c.Del(ctx, jobKey(owner, id)).Err(); err != nil {
+	key := jobKey(owner, id)
+	_, err := s.c.TxPipelined(ctx, func(p goredis.Pipeliner) error {
+		p.Del(ctx, key)
+		p.SRem(ctx, unfinishedKey, key)
+		return nil
+	})
+	if err != nil {
 		return fmt.Errorf("redis: delete the job: %w", err)
 	}
 	return nil
 }
 
-// Unfinished returns every queued or running job, scanning the job keys.
+// Unfinished returns every queued or running job: the records the index
+// of unfinished jobs names, never the finished ones and their results. A
+// key whose record expired is dropped from the index.
 func (s *Jobs) Unfinished(ctx context.Context) ([]gateway.Job, error) {
+	keys, err := s.c.SMembers(ctx, unfinishedKey).Result()
+	if err != nil {
+		return nil, fmt.Errorf("redis: unfinished jobs: %w", err)
+	}
 	var out []gateway.Job
-	iter := s.c.Scan(ctx, 0, "job:*", 100).Iterator()
-	for key := range iter.Vals(ctx) {
+	for _, key := range keys {
 		raw, err := s.c.Get(ctx, key).Bytes()
 		if errors.Is(err, goredis.Nil) {
-			continue // expired meanwhile
+			s.c.SRem(ctx, unfinishedKey, key) // expired: best effort
+			continue
 		}
 		if err != nil {
 			return nil, fmt.Errorf("redis: job: %w", err)
@@ -159,9 +186,6 @@ func (s *Jobs) Unfinished(ctx context.Context) ([]gateway.Job, error) {
 		if j.State == gateway.JobQueued || j.State == gateway.JobRunning {
 			out = append(out, j)
 		}
-	}
-	if err := iter.Err(); err != nil {
-		return nil, fmt.Errorf("redis: scan the jobs: %w", err)
 	}
 	return out, nil
 }

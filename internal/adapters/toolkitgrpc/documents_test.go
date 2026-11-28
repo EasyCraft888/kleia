@@ -87,6 +87,11 @@ func (s *scripted) Status(context.Context, *toolkitpb.StatusRequest) (*toolkitpb
 	return s.status()
 }
 
+func (s *scripted) Abort(context.Context, *toolkitpb.AbortRequest) (*toolkitpb.AbortResponse, error) {
+	s.called("Abort")
+	return &toolkitpb.AbortResponse{}, nil
+}
+
 func (s *scripted) Submit(_ context.Context, r *toolkitpb.DocumentsSubmitRequest) (*toolkitpb.DocumentsSubmitResponse, error) {
 	s.called("Submit")
 	if s.submit != nil {
@@ -238,6 +243,27 @@ func TestBusyFailsAtOnce(t *testing.T) {
 	}
 }
 
+// An upload whose job was never submitted is aborted: the gateway's disk
+// budget does not wait for its session to expire.
+func TestAnUploadGivenUpBeforeItsSubmitIsAborted(t *testing.T) {
+	s := &scripted{submit: func(*toolkitpb.DocumentsSubmitRequest) error {
+		return failure(errcode.Wrap(errcode.SettingsProviderBusy, gateway.ErrQueueFull, "id", ports.KleiaToolkit))
+	}}
+	if _, err := module(t, s, fast)(context.Background(), []byte("doc"), "application/pdf"); err == nil {
+		t.Fatal("a busy submit read")
+	}
+	if s.count("Abort") != 1 {
+		t.Errorf("calls %v", s.calls)
+	}
+	ok := &scripted{}
+	if _, err := module(t, ok, fast)(context.Background(), []byte("doc"), "application/pdf"); err != nil {
+		t.Fatal(err)
+	}
+	if ok.count("Abort") != 0 {
+		t.Errorf("a submitted upload aborted: %v", ok.calls)
+	}
+}
+
 func TestTheWatchReconnectsFromTheLastCursor(t *testing.T) {
 	s := &scripted{}
 	var afters []string
@@ -292,7 +318,9 @@ func TestTheCapIsATimeoutAndCancelsTheJob(t *testing.T) {
 		return nil
 	}}
 	o := fast
-	o.DocumentCap = 50 * time.Millisecond
+	// Long enough for the upload and the submission to land first, even on
+	// a loaded machine: the cap is meant to fall during the Watch.
+	o.DocumentCap = time.Second
 	_, err := module(t, s, o)(context.Background(), []byte("doc"), "application/pdf")
 	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsProviderTimeout || c.Params["id"] != ports.KleiaToolkit {
 		t.Errorf("past the cap: %v", err)

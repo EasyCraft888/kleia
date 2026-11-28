@@ -62,7 +62,10 @@ type jobs struct {
 
 	mu      sync.Mutex
 	running map[jobKey]context.CancelFunc
-	waiters map[jobKey]chan struct{}
+	// waiters are the jobs being watched: the channel closed at each one's
+	// next change, and how many watches hold it. A job no one watches has
+	// no entry.
+	waiters map[jobKey]*waiter
 }
 
 // newJobs is the jobs of d; nil when d lacks one of the four stores.
@@ -73,7 +76,7 @@ func newJobs(d Deps) *jobs {
 	j := &jobs{
 		store: d.JobStore, events: d.JobEvents, uploads: d.Uploads, files: d.UploadFiles, names: d.Errors,
 		now: d.Now, newID: d.NewID, every: d.Every, limits: d.Limits.withDefaults(), log: d.Log,
-		queues: map[string]*queue{}, running: map[jobKey]context.CancelFunc{}, waiters: map[jobKey]chan struct{}{},
+		queues: map[string]*queue{}, running: map[jobKey]context.CancelFunc{}, waiters: map[jobKey]*waiter{},
 	}
 	if j.now == nil {
 		j.now = time.Now
@@ -157,26 +160,54 @@ func (j *jobs) change(ctx context.Context, k jobKey, to JobState, mutate func(*J
 	return job, nil
 }
 
-// waiter is a channel closed at k's next change.
-func (j *jobs) waiter(k jobKey) <-chan struct{} {
+// waiter is the wake-up of a watched job.
+type waiter struct {
+	changed chan struct{}
+	watches int
+}
+
+// watch registers a watch of k and returns its end, which drops k's entry
+// with its last watch.
+func (j *jobs) watch(k jobKey) func() {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	w, ok := j.waiters[k]
 	if !ok {
-		w = make(chan struct{})
+		w = &waiter{changed: make(chan struct{})}
 		j.waiters[k] = w
 	}
-	return w
+	w.watches++
+	return func() {
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		if w.watches--; w.watches == 0 {
+			delete(j.waiters, k)
+		}
+	}
 }
 
-// notify wakes k's watchers.
+// changed is a channel closed at k's next change; k is being watched.
+func (j *jobs) changed(k jobKey) <-chan struct{} {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.waiters[k].changed
+}
+
+// notify wakes k's watchers, if any.
 func (j *jobs) notify(k jobKey) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if w, ok := j.waiters[k]; ok {
-		close(w)
-		delete(j.waiters, k)
+		close(w.changed)
+		w.changed = make(chan struct{})
 	}
+}
+
+// watched is how many jobs are watched (the tests' leak check).
+func (j *jobs) watched() int {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return len(j.waiters)
 }
 
 // dropUpload deletes an upload's file and session; a failure is logged.

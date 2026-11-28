@@ -45,9 +45,10 @@ func (g *Gateway) Watch(ctx context.Context, jobID, after string, emit func(Upda
 		return err
 	}
 	k := jobKey{owner, jobID}
+	defer j.watch(k)()
 	cursor, send := after, after == ""
 	for {
-		wake := j.waiter(k)
+		wake := j.changed(k)
 		job, err := j.store.Get(ctx, owner, jobID)
 		if err != nil {
 			return fmt.Errorf("gateway: watch: %w", err)

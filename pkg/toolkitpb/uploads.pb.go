@@ -341,6 +341,86 @@ func (x *StatusResponse) GetComplete() bool {
 	return false
 }
 
+type AbortRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UploadId      string                 `protobuf:"bytes,1,opt,name=upload_id,json=uploadId,proto3" json:"upload_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AbortRequest) Reset() {
+	*x = AbortRequest{}
+	mi := &file_kleia_toolkit_v1_uploads_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AbortRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AbortRequest) ProtoMessage() {}
+
+func (x *AbortRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kleia_toolkit_v1_uploads_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AbortRequest.ProtoReflect.Descriptor instead.
+func (*AbortRequest) Descriptor() ([]byte, []int) {
+	return file_kleia_toolkit_v1_uploads_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *AbortRequest) GetUploadId() string {
+	if x != nil {
+		return x.UploadId
+	}
+	return ""
+}
+
+type AbortResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AbortResponse) Reset() {
+	*x = AbortResponse{}
+	mi := &file_kleia_toolkit_v1_uploads_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AbortResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AbortResponse) ProtoMessage() {}
+
+func (x *AbortResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kleia_toolkit_v1_uploads_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AbortResponse.ProtoReflect.Descriptor instead.
+func (*AbortResponse) Descriptor() ([]byte, []int) {
+	return file_kleia_toolkit_v1_uploads_proto_rawDescGZIP(), []int{7}
+}
+
 var File_kleia_toolkit_v1_uploads_proto protoreflect.FileDescriptor
 
 const file_kleia_toolkit_v1_uploads_proto_rawDesc = "" +
@@ -363,11 +443,15 @@ const file_kleia_toolkit_v1_uploads_proto_rawDesc = "" +
 	"\x0eStatusResponse\x12\x16\n" +
 	"\x06offset\x18\x01 \x01(\x04R\x06offset\x12\x12\n" +
 	"\x04size\x18\x02 \x01(\x04R\x04size\x12\x1a\n" +
-	"\bcomplete\x18\x03 \x01(\bR\bcomplete2\xed\x01\n" +
+	"\bcomplete\x18\x03 \x01(\bR\bcomplete\"+\n" +
+	"\fAbortRequest\x12\x1b\n" +
+	"\tupload_id\x18\x01 \x01(\tR\buploadId\"\x0f\n" +
+	"\rAbortResponse2\xb7\x02\n" +
 	"\aUploads\x12H\n" +
 	"\x05Begin\x12\x1e.kleia.toolkit.v1.BeginRequest\x1a\x1f.kleia.toolkit.v1.BeginResponse\x12K\n" +
 	"\x06Append\x12\x1f.kleia.toolkit.v1.AppendRequest\x1a .kleia.toolkit.v1.AppendResponse\x12K\n" +
-	"\x06Status\x12\x1f.kleia.toolkit.v1.StatusRequest\x1a .kleia.toolkit.v1.StatusResponseB4Z2github.com/easycraft/kleia/pkg/toolkitpb;toolkitpbb\x06proto3"
+	"\x06Status\x12\x1f.kleia.toolkit.v1.StatusRequest\x1a .kleia.toolkit.v1.StatusResponse\x12H\n" +
+	"\x05Abort\x12\x1e.kleia.toolkit.v1.AbortRequest\x1a\x1f.kleia.toolkit.v1.AbortResponseB4Z2github.com/easycraft/kleia/pkg/toolkitpb;toolkitpbb\x06proto3"
 
 var (
 	file_kleia_toolkit_v1_uploads_proto_rawDescOnce sync.Once
@@ -381,7 +465,7 @@ func file_kleia_toolkit_v1_uploads_proto_rawDescGZIP() []byte {
 	return file_kleia_toolkit_v1_uploads_proto_rawDescData
 }
 
-var file_kleia_toolkit_v1_uploads_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_kleia_toolkit_v1_uploads_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_kleia_toolkit_v1_uploads_proto_goTypes = []any{
 	(*BeginRequest)(nil),   // 0: kleia.toolkit.v1.BeginRequest
 	(*BeginResponse)(nil),  // 1: kleia.toolkit.v1.BeginResponse
@@ -389,16 +473,20 @@ var file_kleia_toolkit_v1_uploads_proto_goTypes = []any{
 	(*AppendResponse)(nil), // 3: kleia.toolkit.v1.AppendResponse
 	(*StatusRequest)(nil),  // 4: kleia.toolkit.v1.StatusRequest
 	(*StatusResponse)(nil), // 5: kleia.toolkit.v1.StatusResponse
+	(*AbortRequest)(nil),   // 6: kleia.toolkit.v1.AbortRequest
+	(*AbortResponse)(nil),  // 7: kleia.toolkit.v1.AbortResponse
 }
 var file_kleia_toolkit_v1_uploads_proto_depIdxs = []int32{
 	0, // 0: kleia.toolkit.v1.Uploads.Begin:input_type -> kleia.toolkit.v1.BeginRequest
 	2, // 1: kleia.toolkit.v1.Uploads.Append:input_type -> kleia.toolkit.v1.AppendRequest
 	4, // 2: kleia.toolkit.v1.Uploads.Status:input_type -> kleia.toolkit.v1.StatusRequest
-	1, // 3: kleia.toolkit.v1.Uploads.Begin:output_type -> kleia.toolkit.v1.BeginResponse
-	3, // 4: kleia.toolkit.v1.Uploads.Append:output_type -> kleia.toolkit.v1.AppendResponse
-	5, // 5: kleia.toolkit.v1.Uploads.Status:output_type -> kleia.toolkit.v1.StatusResponse
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
+	6, // 3: kleia.toolkit.v1.Uploads.Abort:input_type -> kleia.toolkit.v1.AbortRequest
+	1, // 4: kleia.toolkit.v1.Uploads.Begin:output_type -> kleia.toolkit.v1.BeginResponse
+	3, // 5: kleia.toolkit.v1.Uploads.Append:output_type -> kleia.toolkit.v1.AppendResponse
+	5, // 6: kleia.toolkit.v1.Uploads.Status:output_type -> kleia.toolkit.v1.StatusResponse
+	7, // 7: kleia.toolkit.v1.Uploads.Abort:output_type -> kleia.toolkit.v1.AbortResponse
+	4, // [4:8] is the sub-list for method output_type
+	0, // [0:4] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -415,7 +503,7 @@ func file_kleia_toolkit_v1_uploads_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kleia_toolkit_v1_uploads_proto_rawDesc), len(file_kleia_toolkit_v1_uploads_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

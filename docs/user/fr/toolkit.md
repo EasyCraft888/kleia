@@ -175,10 +175,14 @@ accord avant de lui envoyer votre contenu.
 Ce que la boîte à outils garde, et combien de temps :
 
 - un document est gardé sur le disque de la boîte à outils jusqu'à ce qu'il
-  soit lu, puis supprimé ; celui dont l'envoi n'a jamais été terminé est
-  supprimé au bout d'une heure au plus ;
+  soit lu, puis supprimé ; celui que Kleia abandonne avant sa lecture
+  (boîte à outils occupée, lecture annulée) est supprimé aussitôt, et celui
+  dont l'envoi n'a jamais été terminé au bout d'une heure au plus ;
 - le texte qui en est lu est gardé dans la base de données de la boîte à
-  outils jusqu'à ce que Kleia le récupère, 15 minutes au plus ;
+  outils jusqu'à ce que Kleia le récupère, 15 minutes au plus ; le fichier
+  journal de la base (append-only) sur le disque de la boîte à outils peut
+  le garder un peu plus longtemps, jusqu'à ce que la base compacte ce
+  fichier ;
 - les journaux de la boîte à outils ne nomment aucun document et n'en
   contiennent aucun texte.
 

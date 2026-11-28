@@ -2173,7 +2173,8 @@ flowchart LR
   `ports.TextExtractor`s; the core routes `ports.EPUBMediaType` to Books.
   The core's own ports: `JobStore` (the record, keyed
   `job:{identity}:{job_id}`, with its stored failure: code, params and
-  sentinel name), `JobEvents` (each job's state changes, a capped Redis
+  sentinel name; the Redis adapter keeps the keys of the queued and running
+  ones in a set, so `Unfinished` never reads a result), `JobEvents` (each job's state changes, a capped Redis
   stream whose ids are Watch's opaque cursors), `Uploads` (a session:
   owner, size, SHA-256, confirmed offset, receiving or verified) and
   `UploadFiles` (the bytes, one preallocated file per server UUID;
@@ -2181,10 +2182,13 @@ flowchart LR
   Redis adapters are `internal/adapters/redis`, the folder
   `internal/adapters/uploaddir`. `BeginUpload` checks the 100 MiB limit and
   the budget under one lock; `AppendUpload` is idempotent by offset and
-  checks the SHA-256 on the Append that completes the size;
+  checks the SHA-256 on the Append that completes the size; `AbortUpload`
+  deletes an upload the client gave up before its Submit (kept while a
+  queued or running job reads it);
   `SubmitDocument` accepts a verified upload and a client job id
   (`ParseJobID`, a canonical UUID); a known id returns the job, requeues it
-  when lost, and is `AlreadyExists` over another upload. One bounded
+  when lost, and is `AlreadyExists` over another upload; a Submit refused
+  as busy deletes its upload. One bounded
   in-process FIFO per upstream with its workers and timeout
   (`KLEIA_TOOLKIT_<DOCLING|PANDOC>_WORKERS`, `_QUEUE`, `_TIMEOUT`: 1 or 2,
   16, 300 s); a full queue or a spent budget is `settings.provider_busy`.
@@ -2239,7 +2243,8 @@ flowchart LR
   job lost or gone (a new upload when the upload is gone or corrupted),
   fails at once when busy, gives up after 90 s without a message
   (`settings.provider_unreachable`) or 30 min per document
-  (`settings.provider_timeout`), cancels the job when its caller gives up,
+  (`settings.provider_timeout`), cancels the job when its caller gives up (and aborts an upload it gives up
+  before its Submit),
   and acknowledges the result.
 - **Index** (E45-5): `index.proto`'s `Index` service mirrors
   `ports.KnowledgeIndex` plus `Check`; `Upsert` is a client stream (the

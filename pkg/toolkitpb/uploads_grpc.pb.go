@@ -26,6 +26,7 @@ const (
 	Uploads_Begin_FullMethodName  = "/kleia.toolkit.v1.Uploads/Begin"
 	Uploads_Append_FullMethodName = "/kleia.toolkit.v1.Uploads/Append"
 	Uploads_Status_FullMethodName = "/kleia.toolkit.v1.Uploads/Status"
+	Uploads_Abort_FullMethodName  = "/kleia.toolkit.v1.Uploads/Abort"
 )
 
 // UploadsClient is the client API for Uploads service.
@@ -47,6 +48,10 @@ type UploadsClient interface {
 	Append(ctx context.Context, in *AppendRequest, opts ...grpc.CallOption) (*AppendResponse, error)
 	// Status returns the confirmed offset, to resume an interrupted upload.
 	Status(ctx context.Context, in *StatusRequest, opts ...grpc.CallOption) (*StatusResponse, error)
+	// Abort deletes an upload the client gives up before its job was
+	// submitted. An upload a queued or running job reads is kept; an
+	// unknown one is NotFound.
+	Abort(ctx context.Context, in *AbortRequest, opts ...grpc.CallOption) (*AbortResponse, error)
 }
 
 type uploadsClient struct {
@@ -87,6 +92,16 @@ func (c *uploadsClient) Status(ctx context.Context, in *StatusRequest, opts ...g
 	return out, nil
 }
 
+func (c *uploadsClient) Abort(ctx context.Context, in *AbortRequest, opts ...grpc.CallOption) (*AbortResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AbortResponse)
+	err := c.cc.Invoke(ctx, Uploads_Abort_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UploadsServer is the server API for Uploads service.
 // All implementations must embed UnimplementedUploadsServer
 // for forward compatibility.
@@ -106,6 +121,10 @@ type UploadsServer interface {
 	Append(context.Context, *AppendRequest) (*AppendResponse, error)
 	// Status returns the confirmed offset, to resume an interrupted upload.
 	Status(context.Context, *StatusRequest) (*StatusResponse, error)
+	// Abort deletes an upload the client gives up before its job was
+	// submitted. An upload a queued or running job reads is kept; an
+	// unknown one is NotFound.
+	Abort(context.Context, *AbortRequest) (*AbortResponse, error)
 	mustEmbedUnimplementedUploadsServer()
 }
 
@@ -124,6 +143,9 @@ func (UnimplementedUploadsServer) Append(context.Context, *AppendRequest) (*Appe
 }
 func (UnimplementedUploadsServer) Status(context.Context, *StatusRequest) (*StatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Status not implemented")
+}
+func (UnimplementedUploadsServer) Abort(context.Context, *AbortRequest) (*AbortResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Abort not implemented")
 }
 func (UnimplementedUploadsServer) mustEmbedUnimplementedUploadsServer() {}
 func (UnimplementedUploadsServer) testEmbeddedByValue()                 {}
@@ -200,6 +222,24 @@ func _Uploads_Status_Handler(srv interface{}, ctx context.Context, dec func(inte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Uploads_Abort_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AbortRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UploadsServer).Abort(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Uploads_Abort_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UploadsServer).Abort(ctx, req.(*AbortRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Uploads_ServiceDesc is the grpc.ServiceDesc for Uploads service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -218,6 +258,10 @@ var Uploads_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Status",
 			Handler:    _Uploads_Status_Handler,
+		},
+		{
+			MethodName: "Abort",
+			Handler:    _Uploads_Abort_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

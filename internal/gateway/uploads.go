@@ -142,3 +142,32 @@ func (j *jobs) upload(ctx context.Context, id string) (Upload, error) {
 	}
 	return u, nil
 }
+
+// AbortUpload deletes the caller's upload id, given up before its job was
+// submitted: its file and its session, at once, out of the disk budget. An
+// upload a queued or running job reads is kept (a Submit whose answer the
+// client never got).
+func (g *Gateway) AbortUpload(ctx context.Context, id string) error {
+	j, err := g.jobsFor()
+	if err != nil {
+		return err
+	}
+	j.upMu.Lock()
+	defer j.upMu.Unlock()
+	u, err := j.upload(ctx, id)
+	if err != nil {
+		return err
+	}
+	unfinished, err := j.store.Unfinished(ctx)
+	if err != nil {
+		return fmt.Errorf("gateway: abort: %w", err)
+	}
+	for _, job := range unfinished {
+		if job.UploadID == id {
+			return nil
+		}
+	}
+	j.dropUpload(ctx, id)
+	j.log.Info("toolkit upload: aborted", "upload", id, "identity", string(u.Owner), "size", u.Size)
+	return nil
+}

@@ -50,6 +50,13 @@ func (s uploadsService) Status(ctx context.Context, req *toolkitpb.StatusRequest
 	}, nil
 }
 
+func (s uploadsService) Abort(ctx context.Context, req *toolkitpb.AbortRequest) (*toolkitpb.AbortResponse, error) {
+	if err := s.g.AbortUpload(ctx, req.GetUploadId()); err != nil {
+		return nil, failure(err)
+	}
+	return &toolkitpb.AbortResponse{}, nil
+}
+
 // documentsService is kleia.toolkit.v1.Documents.
 type documentsService struct {
 	toolkitpb.UnimplementedDocumentsServer

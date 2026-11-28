@@ -96,8 +96,8 @@ func (c *Client) runJob(ctx context.Context, t ports.ToolkitSettings, spec jobSp
 	r.heard()
 	res, err := r.run(capCtx)
 	if err == nil {
-		r.after(ctx, func(ctx context.Context, jobs toolkitpb.JobsClient) error {
-			_, err := jobs.Ack(ctx, &toolkitpb.AckRequest{JobId: r.jobID})
+		r.after(ctx, func(ctx context.Context, conn *grpc.ClientConn) error {
+			_, err := toolkitpb.NewJobsClient(conn).Ack(ctx, &toolkitpb.AckRequest{JobId: r.jobID})
 			return err //nolint:wrapcheck // best effort, dropped
 		})
 		return res, nil
@@ -107,8 +107,16 @@ func (c *Client) runJob(ctx context.Context, t ports.ToolkitSettings, spec jobSp
 	deadline, _ := capCtx.Deadline()
 	capped := capCtx.Err() != nil || !time.Now().Before(deadline)
 	if capped && r.jobID != "" {
-		r.after(ctx, func(ctx context.Context, jobs toolkitpb.JobsClient) error {
-			_, err := jobs.Cancel(ctx, &toolkitpb.CancelRequest{JobId: r.jobID})
+		r.after(ctx, func(ctx context.Context, conn *grpc.ClientConn) error {
+			_, err := toolkitpb.NewJobsClient(conn).Cancel(ctx, &toolkitpb.CancelRequest{JobId: r.jobID})
+			return err //nolint:wrapcheck // best effort, dropped
+		})
+	}
+	if r.pending != "" {
+		// Given up before its job was submitted: the upload goes now, out
+		// of the gateway's disk budget.
+		r.after(ctx, func(ctx context.Context, conn *grpc.ClientConn) error {
+			_, err := toolkitpb.NewUploadsClient(conn).Abort(ctx, &toolkitpb.AbortRequest{UploadId: r.pending})
 			return err //nolint:wrapcheck // best effort, dropped
 		})
 	}
@@ -130,6 +138,8 @@ type jobRun struct {
 	sum  [sha256.Size]byte
 
 	uploadID, jobID string
+	// pending is the upload begun and not yet submitted; "" when none.
+	pending string
 	// lastHeard is when the gateway last answered, in Unix nanoseconds.
 	lastHeard atomic.Int64
 }
@@ -186,6 +196,7 @@ func (r *jobRun) submit(ctx context.Context) error {
 	if err := r.spec.submit(callCtx, conn, r.jobID, r.uploadID); err != nil {
 		return r.failed(ctx, err)
 	}
+	r.pending = ""
 	return nil
 }
 
@@ -240,6 +251,7 @@ func (r *jobRun) upload(ctx context.Context) (string, error) {
 	}
 	r.heard()
 	id, size := begun.GetUploadId(), uint64(len(r.spec.data))
+	r.pending = id
 	var offset uint64
 	for retries := 0; offset < size; {
 		end := min(offset+uint64(r.o.ChunkBytes), size) //nolint:gosec // a positive chunk size
@@ -336,7 +348,7 @@ func (r *jobRun) watchOnce(ctx context.Context, cursor *string) (res *toolkitpb.
 
 // after makes a best-effort call about the job once the flow is over, on
 // a fresh context: the caller's may be cancelled already.
-func (r *jobRun) after(ctx context.Context, call func(context.Context, toolkitpb.JobsClient) error) {
+func (r *jobRun) after(ctx context.Context, call func(context.Context, *grpc.ClientConn) error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cancelTimeout)
 	defer cancel()
 	ctx, conn, release, err := r.c.call(ctx, r.t)
@@ -344,5 +356,5 @@ func (r *jobRun) after(ctx context.Context, call func(context.Context, toolkitpb
 		return
 	}
 	defer release()
-	_ = call(ctx, toolkitpb.NewJobsClient(conn))
+	_ = call(ctx, conn)
 }

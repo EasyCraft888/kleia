@@ -46,7 +46,7 @@ func newUUID() string {
 // upstream, any other document on Documents. Submitting a known job id
 // over the same upload returns the job as it stands, or queues it again
 // when it is lost; over another upload it is ErrJobExists. A full queue is
-// ErrQueueFull, coded settings.provider_busy.
+// ErrQueueFull, coded settings.provider_busy, and deletes the upload.
 func (g *Gateway) SubmitDocument(ctx context.Context, jobID, uploadID, mediaType string) (Job, error) {
 	j, err := g.jobsFor()
 	if err != nil {
@@ -90,7 +90,13 @@ func (g *Gateway) SubmitDocument(ctx context.Context, jobID, uploadID, mediaType
 	if u.State != UploadVerified {
 		return Job{}, fmt.Errorf("gateway: upload %s: %w", uploadID, ErrUploadIncomplete)
 	}
-	return j.enqueue(ctx, q, job)
+	job, err = j.enqueue(ctx, q, job)
+	if errors.Is(err, ErrQueueFull) {
+		// The client does not retry a busy toolkit: its upload goes now,
+		// out of the disk budget.
+		j.dropUpload(ctx, uploadID)
+	}
+	return job, err
 }
 
 // enqueue records job queued, new or lost, and appends it to q; a full q
