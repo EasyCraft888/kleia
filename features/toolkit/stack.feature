@@ -9,8 +9,8 @@ Feature: The self-hosted Kleia toolkit stack answers Kleia's clients
   These smoke scenarios need the stack running (task toolkit:up) and are
   run with -godog.tags=@E38-20. They go through the desktop's gateway
   client, given the toolkit's settings (ports.ToolkitSettings). What they
-  send is made by the test: a tone, a word, a one-page PDF. Transcription
-  waits for the gateway to serve it (E45-4).
+  send is made by the test: a tone, a word, a one-page PDF. The recording
+  goes through an upload and a transcription job (E45-4).
 
   Background:
     Given the Kleia toolkit stack running at KLEIA_TOOLKIT_URL
@@ -25,8 +25,8 @@ Feature: The self-hosted Kleia toolkit stack answers Kleia's clients
     When Kleia's embedder asks the toolkit for the vector of "Kleia" with the toolkit's model
     Then a vector of 768 dimensions comes back
 
-  @wip
-  Scenario: the transcription route transcribes a short recording whole
+  @E45-4
+  Scenario: the gateway's transcription transcribes a short recording whole
     When Kleia's transcriber sends the toolkit a 2-second WAV recording with the toolkit's model
     Then the toolkit answers a transcript of about 2 seconds, from the provider "kleia_toolkit"
 

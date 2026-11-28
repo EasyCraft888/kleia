@@ -1,0 +1,58 @@
+// The transcription of the Kleia toolkit gateway (ADR 0084): a job over an
+// upload of purpose AUDIO, watched through Jobs.
+syntax = "proto3";
+
+package kleia.toolkit.v1;
+
+option go_package = "github.com/easycraft/kleia/pkg/toolkitpb;toolkitpb";
+
+import "google/protobuf/duration.proto";
+
+// Transcription turns an uploaded recording into its text with speaches,
+// the file whole.
+service Transcription {
+  // Submit queues the transcription job job_id (a UUID the client chose)
+  // of the complete upload upload_id, begun with the purpose AUDIO.
+  // Submitting a known job_id again returns its state, or queues it again
+  // when it is lost; with another upload it is AlreadyExists. A model the
+  // gateway does not serve is settings.provider_unsupported
+  // (InvalidArgument); an upload of another purpose is FailedPrecondition;
+  // a full queue is settings.provider_busy (ResourceExhausted). The job is
+  // then followed with Jobs.Watch.
+  rpc Submit(TranscriptionSubmitRequest) returns (TranscriptionSubmitResponse);
+}
+
+message TranscriptionSubmitRequest {
+  string job_id = 1;
+  string upload_id = 2;
+  // language is an ISO 639-1 code; empty detects it.
+  string language = 3;
+  // model is the model the client expects; empty is the served one.
+  string model = 4;
+  // max_duration is the longest recording transcribed: a longer one fails
+  // with the sentinel transcription.audio_too_long, its text dropped.
+  // Unset or zero: no limit.
+  google.protobuf.Duration max_duration = 5;
+}
+
+// TranscriptionSubmitResponse is empty: the job's state comes through
+// Jobs.Watch.
+message TranscriptionSubmitResponse {}
+
+// Transcript is a recording's text, timed. Mirrors ports.Transcript but
+// its provider, which the desktop sets.
+message Transcript {
+  string language = 1;
+  google.protobuf.Duration duration = 2;
+  repeated Segment segments = 3;
+  // decoder names what decoded the recording on the gateway; empty when
+  // it went to speaches as it came.
+  string decoder = 4;
+
+  // Segment is a stretch of speech.
+  message Segment {
+    google.protobuf.Duration start = 1;
+    google.protobuf.Duration end = 2;
+    string text = 3;
+  }
+}

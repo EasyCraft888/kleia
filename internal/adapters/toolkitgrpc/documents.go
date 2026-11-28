@@ -60,6 +60,7 @@ func (c *Client) document(ctx context.Context, t ports.ToolkitSettings, data []b
 	}
 	res, err := c.runJob(ctx, t, jobSpec{
 		capability: ports.CapabilityDocumentAnalysis,
+		purpose:    toolkitpb.UploadPurpose_UPLOAD_PURPOSE_DOCUMENT,
 		data:       data,
 		cap:        c.opts.Jobs.withDefaults().DocumentCap,
 		submit: func(ctx context.Context, conn *grpc.ClientConn, jobID, uploadID string) error {

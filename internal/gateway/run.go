@@ -147,14 +147,16 @@ func (j *jobs) run(ctx context.Context, q *queue, k jobKey) {
 	if err != nil {
 		return // cancelled meanwhile, or the store failed: logged
 	}
-	text, runErr := j.extract(jobCtx, q, job)
+	res, runErr := j.execute(jobCtx, q, job)
 	if ctx.Err() != nil {
 		return
 	}
 	j.dropUpload(ctx, job.UploadID)
-	to, failure, result := j.outcome(jobCtx, text, runErr)
+	to, failure, result := j.outcome(jobCtx, q, res, runErr)
 	end := j.now()
-	if _, err := j.change(ctx, k, to, func(r *Job) { r.FinishedAt, r.Error, r.Result = end, failure, result }); err != nil {
+	if _, err := j.change(ctx, k, to, func(r *Job) {
+		r.FinishedAt, r.Error, r.Result, r.Transcript = end, failure, result.text, result.transcript
+	}); err != nil {
 		return
 	}
 	attrs := []any{"job", k.id, "identity", string(k.owner), "upstream", q.name, "duration_ms", end.Sub(start).Milliseconds()}
@@ -164,37 +166,44 @@ func (j *jobs) run(ctx context.Context, q *queue, k jobKey) {
 	j.log.Info("toolkit job: finished", attrs...)
 }
 
-// extract reads the job's upload and calls the upstream.
-func (j *jobs) extract(ctx context.Context, q *queue, job Job) (ports.ExtractedText, error) {
+// execute reads the job's upload and calls q's upstream.
+func (j *jobs) execute(ctx context.Context, q *queue, job Job) (jobResult, error) {
 	data, err := j.files.Read(job.UploadID)
 	if err != nil {
-		return ports.ExtractedText{}, fmt.Errorf("gateway: read the upload: %w", err)
+		return jobResult{}, fmt.Errorf("gateway: read the upload: %w", err)
 	}
-	text, err := q.extractor.Extract(ctx, data, job.MediaType)
+	res, err := q.run(ctx, job, data)
 	if err != nil {
-		return text, fmt.Errorf("gateway: %s: %w", q.name, err)
+		return res, fmt.Errorf("gateway: %s: %w", q.name, err)
 	}
-	return text, nil
+	return res, nil
 }
 
-// outcome is the final state of a job that ran: succeeded (a document
-// with no text included, its empty pages kept), canceled by Cancel, failed
-// past its timeout, failed with its error, or failed when its result is
+// outcome is the final state of a job that ran: succeeded (a transcript;
+// a document with no text included, its empty pages kept), canceled by
+// Cancel, failed past its timeout (settings.provider_timeout {id,
+// capability}), failed with its error, or failed when a document's text is
 // too large to send.
-func (j *jobs) outcome(jobCtx context.Context, text ports.ExtractedText, err error) (JobState, *JobError, *ports.ExtractedText) {
+func (j *jobs) outcome(jobCtx context.Context, q *queue, res jobResult, err error) (JobState, *JobError, jobResult) {
 	switch {
-	case err == nil, errors.Is(err, ports.ErrDocumentNoText):
+	case err == nil && res.transcript != nil:
+		return JobSucceeded, nil, res
+	case res.text != nil && (err == nil || errors.Is(err, ports.ErrDocumentNoText)):
+		text := *res.text
 		if size(text) > j.limits.ResultBytes {
-			return JobFailed, j.failure(tooLarge(j.limits.ResultBytes)), nil
+			return JobFailed, j.failure(tooLarge(j.limits.ResultBytes)), jobResult{}
 		}
 		text.Module = ""
-		return JobSucceeded, nil, &text
+		return JobSucceeded, nil, jobResult{text: &text}
 	case errors.Is(jobCtx.Err(), context.DeadlineExceeded):
-		return JobFailed, j.failure(errcode.New(errcode.SettingsProviderTimeout, "id", ports.KleiaToolkit)), nil
+		return JobFailed, j.failure(errcode.New(errcode.SettingsProviderTimeout,
+			"id", ports.KleiaToolkit, "capability", string(q.capability))), jobResult{}
 	case errors.Is(jobCtx.Err(), context.Canceled):
-		return JobCanceled, nil, nil
+		return JobCanceled, nil, jobResult{}
+	case err == nil:
+		err = errJobFailed // an upstream that answered nothing
 	}
-	return JobFailed, j.failure(err), nil
+	return JobFailed, j.failure(err), jobResult{}
 }
 
 // size is the bytes of a text, as it is sent.

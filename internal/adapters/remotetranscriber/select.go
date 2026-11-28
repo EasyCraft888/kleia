@@ -14,9 +14,10 @@ import (
 // the provider it names, with o's keychain, HTTP client, system ffmpeg and
 // upload limit (settings.unknown_provider when the settings declare none,
 // settings.provider_unsupported when it cannot transcribe), the Kleia
-// toolkit's endpoint for kleia_toolkit (ADR 0065), on the toolkit's model
-// when the choice names none; transcription.not_configured for an empty
-// choice (ADR 0057, E38-16).
+// toolkit for kleia_toolkit (ADR 0065, 0084), on the toolkit's model when
+// the choice names none, sent through o.Toolkit's sender (its gateway's
+// jobs; settings.provider_unsupported without one);
+// transcription.not_configured for an empty choice (ADR 0057, E38-16).
 func Select(s ports.Settings, o Options) (ports.Transcriber, error) {
 	c := s.Transcription.CapabilityChoice
 	if !c.Chosen() {
@@ -28,8 +29,14 @@ func Select(s ports.Settings, o Options) (ports.Transcriber, error) {
 		return nil, err
 	}
 	o.Provider, o.Model = p, c.Model
-	if p.ID == ports.KleiaToolkit && strings.TrimSpace(o.Model) == "" {
-		o.Model = ports.ToolkitTranscriptionModel
+	if p.ID == ports.KleiaToolkit {
+		if strings.TrimSpace(o.Model) == "" {
+			o.Model = ports.ToolkitTranscriptionModel
+		}
+		if o.Toolkit == nil {
+			return nil, unsupported(p.ID, fmt.Errorf("remotetranscriber: no toolkit client: %w", ports.ErrTranscriberUnavailable))
+		}
+		o.Sender = o.Toolkit(s.Toolkit, o.Model)
 	}
 	t, err := New(o)
 	if err != nil {

@@ -421,7 +421,7 @@ func toolkitJobSteps(sc *godog.ScenarioContext, world func() *docWorld, toolkit 
 		}
 		sum := sha256.Sum256(raw.data)
 		uploads := toolkitpb.NewUploadsClient(conn)
-		begun, err := uploads.Begin(ctx, &toolkitpb.BeginRequest{Size: uint64(len(raw.data)), Sha256: sum[:]})
+		begun, err := uploads.Begin(ctx, &toolkitpb.BeginRequest{Size: uint64(len(raw.data)), Sha256: sum[:], Purpose: toolkitpb.UploadPurpose_UPLOAD_PURPOSE_DOCUMENT})
 		if err != nil {
 			return fmt.Errorf("begin: %w", err)
 		}

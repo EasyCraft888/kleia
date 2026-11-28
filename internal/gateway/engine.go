@@ -30,8 +30,9 @@ const (
 
 // The upstreams' queue names, kept in a job's record.
 const (
-	upstreamDocling = "docling"
-	upstreamPandoc  = "pandoc"
+	upstreamDocling  = "docling"
+	upstreamPandoc   = "pandoc"
+	upstreamSpeaches = "speaches"
 )
 
 // errJobFailed is the cause of a stored failure with no sentinel.
@@ -98,6 +99,9 @@ func newJobs(d Deps) *jobs {
 	}
 	if d.Upstreams.Books != nil {
 		j.queues[upstreamPandoc] = newQueue(upstreamPandoc, d.Upstreams.Books, j.limits.Books)
+	}
+	if d.Upstreams.Transcriber != nil {
+		j.queues[upstreamSpeaches] = newTranscriptionQueue(d.Upstreams.Transcriber, j.limits.Transcriptions)
 	}
 	return j
 }

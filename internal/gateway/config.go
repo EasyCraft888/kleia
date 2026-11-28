@@ -58,15 +58,23 @@ type Config struct {
 	// PandocURL is pandoc-server's base URL, posted to as is, e.g.
 	// http://pandoc:3030 (KLEIA_TOOLKIT_PANDOC_URL): the EPUB books.
 	PandocURL string
+	// SpeachesURL is speaches' base URL, e.g. http://speaches:8000
+	// (KLEIA_TOOLKIT_SPEACHES_URL): transcription.
+	SpeachesURL string
+	// TranscriptionModel is the one transcription model served
+	// (KLEIA_TOOLKIT_TRANSCRIPTION_MODEL); empty is
+	// ports.ToolkitTranscriptionModel.
+	TranscriptionModel string
 	// RedisURL is the jobs' and uploads' store, redis:// or rediss://
 	// (KLEIA_TOOLKIT_REDIS_URL); cmd/toolkit-gateway requires it.
 	RedisURL string
 	// UploadDir is where the uploads' bytes are kept
 	// (KLEIA_TOOLKIT_UPLOAD_DIR, default DefaultUploadDir).
 	UploadDir string
-	// Limits are read from KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES and
-	// KLEIA_TOOLKIT_<DOCLING|PANDOC>_<WORKERS|QUEUE|TIMEOUT>; a field left
-	// zero is its default (gateway.DefaultLimits).
+	// Limits are read from KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES,
+	// KLEIA_TOOLKIT_AUDIO_MAX_BYTES and
+	// KLEIA_TOOLKIT_<DOCLING|PANDOC|SPEACHES>_<WORKERS|QUEUE|TIMEOUT>; a
+	// field left zero is its default (gateway.DefaultLimits).
 	Limits Limits
 }
 
@@ -142,11 +150,13 @@ func collectionName(name string) bool {
 	return true
 }
 
-// loadJobs reads the documents' upstreams, Redis, the upload directory
-// and the jobs' limits into c.
+// loadJobs reads the documents' and transcription's upstreams, Redis, the
+// upload directory and the jobs' limits into c.
 func (c *Config) loadJobs(getenv func(string) string) []error {
 	trimmed := func(k string) string { return strings.TrimRight(strings.TrimSpace(getenv(k)), "/") }
 	c.DoclingURL, c.PandocURL = trimmed("KLEIA_TOOLKIT_DOCLING_URL"), trimmed("KLEIA_TOOLKIT_PANDOC_URL")
+	c.SpeachesURL = trimmed("KLEIA_TOOLKIT_SPEACHES_URL")
+	c.TranscriptionModel = strings.TrimSpace(getenv("KLEIA_TOOLKIT_TRANSCRIPTION_MODEL"))
 	c.RedisURL = strings.TrimSpace(getenv("KLEIA_TOOLKIT_REDIS_URL"))
 	c.UploadDir = strings.TrimSpace(getenv("KLEIA_TOOLKIT_UPLOAD_DIR"))
 	if c.UploadDir == "" {
@@ -155,16 +165,20 @@ func (c *Config) loadJobs(getenv func(string) string) []error {
 	problems := []error{
 		upstreamURL("KLEIA_TOOLKIT_DOCLING_URL", c.DoclingURL),
 		upstreamURL("KLEIA_TOOLKIT_PANDOC_URL", c.PandocURL),
+		upstreamURL("KLEIA_TOOLKIT_SPEACHES_URL", c.SpeachesURL),
 		redisURL(c.RedisURL),
 	}
 	var err error
 	if c.Limits.BudgetBytes, err = positive(getenv, "KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES", math.MaxInt64); err != nil {
 		problems = append(problems, err)
 	}
+	if c.Limits.AudioBytes, err = positive(getenv, "KLEIA_TOOLKIT_AUDIO_MAX_BYTES", math.MaxInt64); err != nil {
+		problems = append(problems, err)
+	}
 	for _, q := range []struct {
 		name string
 		into *Queue
-	}{{"DOCLING", &c.Limits.Documents}, {"PANDOC", &c.Limits.Books}} {
+	}{{"DOCLING", &c.Limits.Documents}, {"PANDOC", &c.Limits.Books}, {"SPEACHES", &c.Limits.Transcriptions}} {
 		problems = append(problems, loadQueue(getenv, "KLEIA_TOOLKIT_"+q.name, q.into)...)
 	}
 	return problems

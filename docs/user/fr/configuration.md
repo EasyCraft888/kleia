@@ -672,7 +672,10 @@ défaut) est refusé, avec la limite.
 que vous faites tourner, à son adresse (`http://127.0.0.1:8765` par défaut),
 sur son propre modèle si `model` est omis. Elle ne demande aucune clé, ni votre
 accord sur cet ordinateur, et reçoit les longs enregistrements entiers, jamais
-découpés, quel que soit `max_upload_mib`.
+découpés, quel que soit `max_upload_mib` ; c'est sa propre limite de taille
+qui s'applique (256 Mio par défaut, réglée côté boîte à outils). Avec ffmpeg,
+seul le son d'une vidéo est envoyé, en FLAC (voir
+[Boîte à outils auto-hébergée](toolkit.md#l-utiliser-dans-kleia)).
 Dans la section **Transcription**, **Fournisseur** la propose sous le nom
 **Boîte à outils Kleia** : laissez **Modèle** vide pour le modèle de la
 boîte à outils. Sur un autre ordinateur, sans confiance, Kleia demande le

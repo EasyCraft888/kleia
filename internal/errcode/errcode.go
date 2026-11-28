@@ -815,8 +815,9 @@ const (
 	// SettingsProviderBusy: the toolkit {id} is busy (its queue is full or
 	// its disk budget spent): try again later.
 	SettingsProviderBusy Code = "settings.provider_busy"
-	// SettingsProviderTimeout: the toolkit {id} did not finish the work
-	// within the client's cap.
+	// SettingsProviderTimeout: the toolkit {id} did not finish the work of
+	// {capability} (document_analysis, transcription) within the cap; the
+	// interface words a recording's own way (E45-4).
 	SettingsProviderTimeout Code = "settings.provider_timeout"
 )
 

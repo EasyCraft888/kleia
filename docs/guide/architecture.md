@@ -1260,9 +1260,13 @@ transcriber's own codes unchanged, a cancelled call `cancelled`.
 `internal/adapters/remotetranscriber` (E38-2) is the
 `ports.Transcriber`, on a provider of the settings of kind `openai`
 (`New(Options{Provider, Model, MaxUploadBytes, Secrets, HTTP, Locator,
-Runner})`; another kind, or no address, is `settings.provider_unsupported`
-{`id`, `capability`}). It posts a multipart form to
-`<BaseURL>/audio/transcriptions`, no retry. A recording whose sniffed format
+Runner, Sender, Toolkit})`; another kind, or no address, is
+`settings.provider_unsupported` {`id`, `capability`}). The `Transcriber`
+prepares what is sent (below) and hands `[]Piece{Data, Format, Offset,
+Duration}` to a `Sender` (E45-4): the built-in HTTP sender, unless
+`Options.Sender` names another (its failures then logged once by the
+Transcriber). The HTTP sender reads the key after the decode and posts a
+multipart form to `<BaseURL>/audio/transcriptions`, no retry. A recording whose sniffed format
 the endpoint takes (flac, m4a, mp3, mp4, mpeg, mpga, ogg, wav, webm) and no
 larger than `MaxUploadBytes` (25 MiB by default) is sent as it is, unless a
 system ffmpeg is there and the container can carry a picture (mp4, m4v, mov,
@@ -1306,11 +1310,15 @@ is its code. `remotetranscriber.Select(settings, opts)` builds it: an
 empty choice is `transcription.not_configured` (E38-16), an unknown id `settings.unknown_provider` {`id`}, another kind
 `settings.provider_unsupported`. The id `kleia_toolkit` (E38-13, ADR 0065)
 resolves, in `Check` and `Select` alike, to `Settings.Toolkit.Provider()`
-(`<toolkit URL>/v1`, no key, so no `Authorization` header), with
-`ports.ToolkitTranscriptionModel` for an empty model and the same
-`ConsentMissing` rule on that provider; its transcriber never splits
-(`Transcriber.whole`): a recording it takes goes as it is whatever the
-upload limit, and the sound a system ffmpeg decodes goes as one WAV. `remotetranscriber.Following` is the one
+(`<toolkit URL>/v1`), with `ports.ToolkitTranscriptionModel` for an empty
+model and the same `ConsentMissing` rule on that provider; `Select` sends
+through `Options.Toolkit(settings.Toolkit, model)`, the gateway's
+`toolkitgrpc.Client.TranscriptionSender` that `cmd/assistant` passes
+(none: `settings.provider_unsupported`; ADR 0084, E45-4). Its transcriber
+never splits (`Transcriber.whole`): a recording it takes goes as it is
+whatever the upload limit, and the sound a system ffmpeg decodes goes as
+one 16 kHz mono FLAC (`-c:a flac -f flac`, its length read from
+STREAMINFO), through an upload of purpose `AUDIO` and a transcription job. `remotetranscriber.Following` is the one
 transcriber the session (attachments) and `DictationService` share in
 `cmd/assistant`: `Refresh(config.Current)` rebuilds it on every saved
 change, reading the settings under a mutex that covers the whole rebuild
@@ -2139,6 +2147,7 @@ flowchart LR
   core -- "gateway.Index (qdrant adapter)" --> qdrant["Qdrant (gRPC)"]
   core -- "ports.TextExtractor" --> docling["docling-serve"]
   core -- "ports.TextExtractor (EPUB)" --> pandoc["pandoc-server"]
+  core -- "ports.Transcriber (remotetranscriber)" --> speaches["speaches"]
   core -- "JobStore · JobEvents · Uploads" --> redis[("Redis")]
   core -- "UploadFiles" --> dir[("upload folder")]
 ```
@@ -2147,8 +2156,9 @@ flowchart LR
   (`toolkit.proto`: `Toolkit.Info` and the keyed `Toolkit.CheckKey`, which
   reaches no upstream; `embeddings.proto`: `Embeddings.Embed`
   and `Embeddings.Model`; `uploads.proto`: `Uploads.Begin`, `Append`,
-  `Status`; `documents.proto`: `Documents.Submit`; `jobs.proto`:
-  `Jobs.Watch`, `Cancel`, `Ack`), plus the standard `grpc.health.v1`.
+  `Status`, `Abort`; `documents.proto`: `Documents.Submit`;
+  `transcription.proto`: `Transcription.Submit` and the `Transcript`;
+  `jobs.proto`: `Jobs.Watch`, `Cancel`, `Ack`), plus the standard `grpc.health.v1`.
   `google/rpc/status.proto` is vendored for `Watch`'s error event, never
   generated (its Go code is genproto's). `task proto`
   generates `pkg/toolkitpb` (committed) with `buf` and the plugins pinned as
@@ -2166,7 +2176,8 @@ flowchart LR
   `KLEIA_TOOLKIT_API_KEY` (32 characters or more, or the gateway does not
   start), and each upstream from `KLEIA_TOOLKIT_<UPSTREAM>_URL`
   (`KLEIA_TOOLKIT_EMBEDDINGS_URL`, `KLEIA_TOOLKIT_EMBEDDING_MODEL`,
-  `KLEIA_TOOLKIT_DOCLING_URL`, `KLEIA_TOOLKIT_PANDOC_URL`), Redis
+  `KLEIA_TOOLKIT_DOCLING_URL`, `KLEIA_TOOLKIT_PANDOC_URL`,
+  `KLEIA_TOOLKIT_SPEACHES_URL`, `KLEIA_TOOLKIT_TRANSCRIPTION_MODEL`), Redis
   (`KLEIA_TOOLKIT_REDIS_URL`, which `cmd/toolkit-gateway` requires), the
   upload folder (`KLEIA_TOOLKIT_UPLOAD_DIR`) and the jobs' limits.
 - **Uploads and jobs** (E45-3). `Upstreams.Documents` and `Books` are two
@@ -2203,6 +2214,25 @@ flowchart LR
   `Watch` sends the current state, the changes after a cursor, a progress
   keepalive every 30 s and the outcome; a result over 64 MiB is
   `document_analysis.too_large`, never cut.
+- **Transcription** (E45-4). `Upstreams.Transcriber` is the remote
+  transcriber on speaches (no ffmpeg, no key, no HTTP timeout: the job's
+  context sets it), serving one model (`Upstreams.TranscriptionModel`).
+  An upload carries a purpose (`PurposeDocument`, `PurposeAudio`) set by
+  `BeginUploadFor` and kept with the session: it picks the limit (100 MiB,
+  or `Limits.AudioBytes`, `KLEIA_TOOLKIT_AUDIO_MAX_BYTES`, 256 MiB:
+  `transcription.file_too_large`), a capability the gateway does not
+  serve is refused at Begin, and a Submit over the other purpose is
+  `ErrUploadPurpose` (`FailedPrecondition`). `SubmitTranscription(ctx,
+  jobID, uploadID, language, model, maxDuration)` refuses a model it does
+  not serve and shares `submit` with `SubmitDocument`. Each queue runs a
+  `run` function of its upstream; speaches' queue
+  (`KLEIA_TOOLKIT_SPEACHES_WORKERS`, `_QUEUE`, `_TIMEOUT`: 1, 16, 115 min)
+  calls `Transcribe` with the job's language and `MaxDuration`, whose check
+  on the answer drops the text of a recording too long
+  (`ports.ErrAudioTooLong`, kept by its registry name). The record keeps the
+  transcript (`Job.Transcript`) until `Ack`; `Watch` sends it as the
+  `Transcript` event. A job past its queue's timeout is
+  `settings.provider_timeout` {id, capability}.
 - **Server** (`internal/adapters/toolkitgrpc/server`): translation only. Its
   interceptors read `authorization: Bearer <key>` (health, reflection and
   `Toolkit.Info` exempt) and log the method, the code, the duration and the
@@ -2219,7 +2249,8 @@ flowchart LR
   and the sentinel `toolkit.outdated`.
 - **Client** (`internal/adapters/toolkitgrpc`): one connection per
   (toolkit address, SHA-256 of the key), TLS for `https://`; `Embedder`,
-  `ProbeEmbeddings`, `CheckKey`, `DocumentModule`, `Health`, `Info`. The composition root
+  `ProbeEmbeddings`, `CheckKey`, `DocumentModule`, `TranscriptionSender`,
+  `Health`, `Info`. The composition root
   builds one, with the keychain (`Options.Secrets`), and closes it at quit.
   Every keyed RPC goes through one resolver, `keyed(ctx, t)`, which reads
   the key from the keychain at each call (E45-2): no key fitting the
@@ -2242,8 +2273,10 @@ flowchart LR
   the last cursor (backoff from 1 s to 30 s), submits again at most twice a
   job lost or gone (a new upload when the upload is gone or corrupted),
   fails at once when busy, gives up after 90 s without a message
-  (`settings.provider_unreachable`) or 30 min per document
-  (`settings.provider_timeout`), cancels the job when its caller gives up (and aborts an upload it gives up
+  (`settings.provider_unreachable`) or past its capability's cap, 30 min
+  per document, twice the duration limit per recording (two hours
+  without one) (`settings.provider_timeout` {id, capability}, which the
+  interface words for a recording through its `§transcription` context), cancels the job when its caller gives up (and aborts an upload it gives up
   before its Submit),
   and acknowledges the result.
 - **Index** (E45-5): `index.proto`'s `Index` service mirrors

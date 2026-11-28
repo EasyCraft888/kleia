@@ -98,7 +98,7 @@ func (w *transcriptionSettingsWorld) runtime() (transcriberRuntime, error) {
 		return transcriberRuntime{}, errors.New("no provider: the Background declares it")
 	}
 	return transcriberRuntime{
-		Secrets: rmw, HTTP: rmw.client, Locator: rmw.ffmpeg, Runner: rmw.ffmpeg,
+		Secrets: rmw, HTTP: rmw.client, Locator: rmw.ffmpeg, Runner: rmw.ffmpeg, Toolkit: transcriptionToolkitSender,
 	}, nil
 }
 

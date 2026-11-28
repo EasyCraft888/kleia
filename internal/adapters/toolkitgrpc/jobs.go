@@ -73,8 +73,10 @@ func (o JobOptions) withDefaults() JobOptions {
 // submits its job, and how long it may take in all.
 type jobSpec struct {
 	capability ports.Capability
-	data       []byte
-	cap        time.Duration
+	// purpose is what the upload is for (E45-4).
+	purpose toolkitpb.UploadPurpose
+	data    []byte
+	cap     time.Duration
 	// submit submits the job jobID over the complete upload uploadID; its
 	// error is the call's, as gRPC returns it.
 	submit func(ctx context.Context, conn *grpc.ClientConn, jobID, uploadID string) error
@@ -87,7 +89,8 @@ type jobSpec struct {
 // vanished job is submitted again, a vanished or corrupted upload sent
 // again, at most maxResubmits times. A busy gateway fails at once. It
 // returns the outcome message: the result of spec's capability. When ctx
-// is cancelled, or spec.cap reached (settings.provider_timeout), the job is
+// is cancelled, or spec.cap reached (settings.provider_timeout {id,
+// capability}), the job is
 // cancelled on the gateway.
 func (c *Client) runJob(ctx context.Context, t ports.ToolkitSettings, spec jobSpec) (*toolkitpb.WatchResponse, error) {
 	capCtx, cancel := context.WithTimeout(ctx, spec.cap)
@@ -124,7 +127,8 @@ func (c *Client) runJob(ctx context.Context, t ports.ToolkitSettings, spec jobSp
 	case ctx.Err() != nil:
 		return nil, fmt.Errorf("toolkit: %w", ctx.Err())
 	case capped:
-		return nil, fmt.Errorf("toolkit: past %s: %w", spec.cap, errcode.New(errcode.SettingsProviderTimeout, "id", ports.KleiaToolkit))
+		return nil, fmt.Errorf("toolkit: past %s: %w", spec.cap, errcode.New(errcode.SettingsProviderTimeout,
+			"id", ports.KleiaToolkit, "capability", string(spec.capability)))
 	}
 	return nil, err
 }
@@ -245,7 +249,7 @@ func (r *jobRun) upload(ctx context.Context) (string, error) {
 	}
 	defer release()
 	uploads := toolkitpb.NewUploadsClient(conn)
-	begun, err := uploads.Begin(ctx, &toolkitpb.BeginRequest{Size: uint64(len(r.spec.data)), Sha256: r.sum[:]})
+	begun, err := uploads.Begin(ctx, &toolkitpb.BeginRequest{Size: uint64(len(r.spec.data)), Sha256: r.sum[:], Purpose: r.spec.purpose})
 	if err != nil {
 		return "", r.failed(ctx, err)
 	}

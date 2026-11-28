@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -107,9 +106,11 @@ func toolkitEmbed(text string) {
 }
 
 func toolkitTranscribe(secs int) {
+	// Through the gateway's jobs (E45-4), as Kleia's transcriber sends to
+	// the toolkit.
 	t, err := remotetranscriber.New(remotetranscriber.Options{
 		Provider: stackW.settings.Provider(), Model: ports.ToolkitTranscriptionModel,
-		HTTP: &http.Client{Timeout: toolkitTimeout},
+		Sender: stackW.client.TranscriptionSender(stackW.settings, ports.ToolkitTranscriptionModel),
 	})
 	if err != nil {
 		stackW.err = err

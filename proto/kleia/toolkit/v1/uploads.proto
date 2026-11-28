@@ -10,10 +10,13 @@ option go_package = "github.com/easycraft/kleia/pkg/toolkitpb;toolkitpb";
 // Uploads receives a file in chunks. An upload belongs to the identity
 // that began it: another identity gets NotFound.
 service Uploads {
-  // Begin opens an upload of size bytes whose SHA-256 is sha256. A
-  // document over 100 MiB is refused (document_analysis.too_large), and so
-  // is an upload the gateway's disk budget cannot hold
-  // (settings.provider_busy, ResourceExhausted).
+  // Begin opens an upload of size bytes whose SHA-256 is sha256, for the
+  // purpose its job will have. A document over 100 MiB is refused
+  // (document_analysis.too_large), a recording over the gateway's audio
+  // limit too (transcription.file_too_large, InvalidArgument), and so is
+  // an upload the gateway's disk budget cannot hold
+  // (settings.provider_busy, ResourceExhausted). An unspecified purpose is
+  // InvalidArgument.
   rpc Begin(BeginRequest) returns (BeginResponse);
   // Append writes chunk (at most 8 MiB) at offset. An offset below the
   // confirmed one rewrites nothing and returns the confirmed offset; one
@@ -32,6 +35,18 @@ message BeginRequest {
   uint64 size = 1;
   // sha256 is the SHA-256 of the whole file, 32 bytes.
   bytes sha256 = 2;
+  // purpose is what the upload is for: the job it feeds, and the limit
+  // that applies to it.
+  UploadPurpose purpose = 3;
+}
+
+// UploadPurpose is what an upload is for (E45-4).
+enum UploadPurpose {
+  UPLOAD_PURPOSE_UNSPECIFIED = 0;
+  // DOCUMENT feeds a Documents job (100 MiB at most).
+  UPLOAD_PURPOSE_DOCUMENT = 1;
+  // AUDIO feeds a Transcription job (KLEIA_TOOLKIT_AUDIO_MAX_BYTES).
+  UPLOAD_PURPOSE_AUDIO = 2;
 }
 
 message BeginResponse {

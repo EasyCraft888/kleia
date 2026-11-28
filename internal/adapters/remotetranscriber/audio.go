@@ -18,8 +18,12 @@ import (
 // sniffSize is how much of a file is looked at to recognise its format.
 const sniffSize = 4096
 
-// wavName is the file name of a chunk of decoded sound.
-const wavName = "audio.wav"
+// The codecs ffmpeg decodes to: WAV chunks for a provider, FLAC whole for
+// the Kleia toolkit.
+const (
+	codecWAV  = "wav"
+	codecFLAC = "flac"
+)
 
 // accepted are the formats the OpenAI endpoint takes as they are.
 var accepted = map[string]bool{
@@ -65,20 +69,26 @@ func sniff(data []byte) (string, error) {
 }
 
 // decode runs the system ffmpeg on the recording, capped a second past the
-// duration limit, and returns the PCM of the 16 kHz mono WAV it wrote and
-// its length; one over the limit is ports.ErrAudioTooLong.
-func (t *Transcriber) decode(ctx context.Context, ffmpeg string, req ports.TranscribeRequest) (pcm []byte, d time.Duration, err error) {
+// duration limit, and returns its sound and length: the PCM of the 16 kHz
+// mono WAV it wrote, or for the Kleia toolkit the 16 kHz mono FLAC file
+// whole, its length read from its STREAMINFO. One over the limit is
+// ports.ErrAudioTooLong.
+func (t *Transcriber) decode(ctx context.Context, ffmpeg string, req ports.TranscribeRequest) (sound []byte, d time.Duration, err error) {
 	work, err := os.MkdirTemp("", "kleia-remote-transcribe-")
 	if err != nil {
 		return nil, 0, fmt.Errorf("remotetranscriber: %w: %w", ports.ErrTranscriberUnavailable, err)
 	}
 	defer func() { _ = os.RemoveAll(work) }()
-	in, wav := filepath.Join(work, "input"), filepath.Join(work, wavName)
+	codec := codecWAV
+	if t.whole {
+		codec = codecFLAC
+	}
+	in, out := filepath.Join(work, "input"), filepath.Join(work, "audio."+codec)
 	if err := os.WriteFile(in, req.Data, 0o600); err != nil {
 		return nil, 0, fmt.Errorf("remotetranscriber: %w: %w", ports.ErrTranscriberUnavailable, err)
 	}
 	res, err := t.opts.Runner.Run(ctx, ports.ProcessRequest{
-		Path: ffmpeg, Args: decodeArgs(in, wav, req.MaxDuration), Dir: work, Env: baseEnv(), MaxOutput: 4096,
+		Path: ffmpeg, Args: decodeArgs(in, out, req.MaxDuration, codec), Dir: work, Env: baseEnv(), MaxOutput: 4096,
 	})
 	switch {
 	case ctx.Err() != nil:
@@ -88,38 +98,66 @@ func (t *Transcriber) decode(ctx context.Context, ffmpeg string, req ports.Trans
 	case res.ExitCode != 0:
 		return nil, 0, fmt.Errorf("remotetranscriber: ffmpeg exited %d: %w", res.ExitCode, ports.ErrAudioUnreadable)
 	}
-	data, err := os.ReadFile(wav) //nolint:gosec // a file of our own temporary folder
+	data, err := os.ReadFile(out) //nolint:gosec // a file of our own temporary folder
 	if err != nil {
 		return nil, 0, fmt.Errorf("remotetranscriber: ffmpeg wrote nothing: %w: %w", ports.ErrAudioUnreadable, err)
 	}
-	pcm, err = wavPCM(data)
+	if codec == codecFLAC {
+		sound = data
+		d, err = flacDuration(data)
+	} else {
+		sound, err = wavPCM(data)
+		d = samplesDuration(len(sound) / 2)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
-	if len(pcm) < 2 {
+	if d <= 0 {
 		return nil, 0, fmt.Errorf("remotetranscriber: ffmpeg decoded no sound: %w", ports.ErrAudioUnreadable)
 	}
-	d = samplesDuration(len(pcm) / 2)
 	if req.MaxDuration > 0 && d > req.MaxDuration {
 		return nil, 0, fmt.Errorf("%w: more than %s", ports.ErrAudioTooLong, req.MaxDuration)
 	}
-	return pcm, d, nil
+	return sound, d, nil
 }
 
 // decodeArgs is the ffmpeg command line, a fixed argv run without a shell:
-// the first audio track only (a video's picture never leaves), 16 kHz mono
-// 16-bit PCM in a WAV file, at most limit and a second (zero: all of it),
-// the output last. Only the file protocol is allowed.
-func decodeArgs(in, wav string, limit time.Duration) []string {
+// the first audio track only (a video's picture never leaves), 16 kHz
+// mono, as 16-bit PCM in a WAV file or as FLAC (codec), at most limit and
+// a second (zero: all of it), the output last. Only the file protocol is
+// allowed.
+func decodeArgs(in, out string, limit time.Duration, codec string) []string {
+	enc, format := "pcm_s16le", "wav"
+	if codec == codecFLAC {
+		enc, format = "flac", "flac"
+	}
 	args := []string{
 		"-nostdin", "-hide_banner", "-loglevel", "error", "-y",
 		"-protocol_whitelist", "file", "-i", "file:" + in,
-		"-vn", "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
+		"-vn", "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", enc,
 	}
 	if limit > 0 {
 		args = append(args, "-t", strconv.FormatFloat((limit+time.Second).Seconds(), 'f', -1, 64))
 	}
-	return append(args, "-f", "wav", wav)
+	return append(args, "-f", format, out)
+}
+
+var errBadFLAC = errors.New("remotetranscriber: not a 16 kHz mono FLAC with its length")
+
+// flacDuration is the length of a 16 kHz mono FLAC file, from its
+// STREAMINFO block (its total samples and sample rate).
+func flacDuration(b []byte) (time.Duration, error) {
+	bad := fmt.Errorf("%w: %w", ports.ErrAudioUnreadable, errBadFLAC)
+	// "fLaC", a block header whose type is STREAMINFO (0), then 34 bytes.
+	if len(b) < 8+34 || string(b[:4]) != "fLaC" || b[4]&0x7f != 0 {
+		return 0, bad
+	}
+	v := binary.BigEndian.Uint64(b[18:26])
+	rate, channels, samples := v>>44, (v>>41)&0x7+1, v&(1<<36-1)
+	if rate != 16000 || channels != 1 {
+		return 0, bad
+	}
+	return time.Duration(samples) * time.Second / 16000, nil //nolint:gosec // 36 bits of samples
 }
 
 // baseEnv is what ffmpeg inherits: nothing of Kleia's environment but what
@@ -181,16 +219,16 @@ func samplesDuration(n int) time.Duration {
 
 // chunks cuts the sound in WAV files of at most length each, one after
 // another, without overlap.
-func chunks(pcm []byte, length time.Duration) []piece {
+func chunks(pcm []byte, length time.Duration) []Piece {
 	per := max(1, int(int64(length)*16000/int64(time.Second))) * 2
-	var out []piece
+	var out []Piece
 	for start := 0; start < len(pcm); start += per {
 		part := pcm[start:min(start+per, len(pcm))]
-		out = append(out, piece{
-			data:     wavFile(part),
-			name:     wavName,
-			offset:   samplesDuration(start / 2),
-			duration: samplesDuration(len(part) / 2),
+		out = append(out, Piece{
+			Data:     wavFile(part),
+			Format:   codecWAV,
+			Offset:   samplesDuration(start / 2),
+			Duration: samplesDuration(len(part) / 2),
 		})
 	}
 	return out
@@ -200,7 +238,7 @@ func chunks(pcm []byte, length time.Duration) []piece {
 func wavFile(pcm []byte) []byte {
 	b := make([]byte, 44+len(pcm))
 	copy(b, "RIFF")
-	binary.LittleEndian.PutUint32(b[4:], uint32(36+len(pcm))) //nolint:gosec // a chunk, or a recording within the duration limit, far below 4 GiB
+	binary.LittleEndian.PutUint32(b[4:], uint32(36+len(pcm))) //nolint:gosec // a chunk, far below 4 GiB
 	copy(b[8:], "WAVEfmt ")
 	binary.LittleEndian.PutUint32(b[16:], 16)
 	binary.LittleEndian.PutUint16(b[20:], 1) // PCM
@@ -210,7 +248,7 @@ func wavFile(pcm []byte) []byte {
 	binary.LittleEndian.PutUint16(b[32:], 2)
 	binary.LittleEndian.PutUint16(b[34:], 16)
 	copy(b[36:], "data")
-	binary.LittleEndian.PutUint32(b[40:], uint32(len(pcm))) //nolint:gosec // a chunk, or a recording within the duration limit, far below 4 GiB
+	binary.LittleEndian.PutUint32(b[40:], uint32(len(pcm))) //nolint:gosec // a chunk, far below 4 GiB
 	copy(b[44:], pcm)
 	return b
 }

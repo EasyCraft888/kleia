@@ -154,6 +154,7 @@ type WatchResponse struct {
 	//	*WatchResponse_Progress
 	//	*WatchResponse_Document
 	//	*WatchResponse_Error
+	//	*WatchResponse_Transcript
 	Event         isWatchResponse_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -230,6 +231,15 @@ func (x *WatchResponse) GetError() *status.Status {
 	return nil
 }
 
+func (x *WatchResponse) GetTranscript() *Transcript {
+	if x != nil {
+		if x, ok := x.Event.(*WatchResponse_Transcript); ok {
+			return x.Transcript
+		}
+	}
+	return nil
+}
+
 type isWatchResponse_Event interface {
 	isWatchResponse_Event()
 }
@@ -243,7 +253,12 @@ type WatchResponse_Document struct {
 }
 
 type WatchResponse_Error struct {
-	Error *status.Status `protobuf:"bytes,4,opt,name=error,proto3,oneof"` // Tag 5 is reserved for the transcript of a transcription job (E45-4).
+	Error *status.Status `protobuf:"bytes,4,opt,name=error,proto3,oneof"`
+}
+
+type WatchResponse_Transcript struct {
+	// transcript is a transcription job's result (E45-4).
+	Transcript *Transcript `protobuf:"bytes,5,opt,name=transcript,proto3,oneof"`
 }
 
 func (*WatchResponse_Progress) isWatchResponse_Event() {}
@@ -251,6 +266,8 @@ func (*WatchResponse_Progress) isWatchResponse_Event() {}
 func (*WatchResponse_Document) isWatchResponse_Event() {}
 
 func (*WatchResponse_Error) isWatchResponse_Event() {}
+
+func (*WatchResponse_Transcript) isWatchResponse_Event() {}
 
 type Progress struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -479,15 +496,18 @@ var File_kleia_toolkit_v1_jobs_proto protoreflect.FileDescriptor
 
 const file_kleia_toolkit_v1_jobs_proto_rawDesc = "" +
 	"\n" +
-	"\x1bkleia/toolkit/v1/jobs.proto\x12\x10kleia.toolkit.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x17google/rpc/status.proto\x1a kleia/toolkit/v1/documents.proto\";\n" +
+	"\x1bkleia/toolkit/v1/jobs.proto\x12\x10kleia.toolkit.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x17google/rpc/status.proto\x1a kleia/toolkit/v1/documents.proto\x1a$kleia/toolkit/v1/transcription.proto\";\n" +
 	"\fWatchRequest\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x14\n" +
-	"\x05after\x18\x02 \x01(\tR\x05after\"\xd5\x01\n" +
+	"\x05after\x18\x02 \x01(\tR\x05after\"\x95\x02\n" +
 	"\rWatchResponse\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x128\n" +
 	"\bprogress\x18\x02 \x01(\v2\x1a.kleia.toolkit.v1.ProgressH\x00R\bprogress\x12=\n" +
 	"\bdocument\x18\x03 \x01(\v2\x1f.kleia.toolkit.v1.ExtractedTextH\x00R\bdocument\x12*\n" +
-	"\x05error\x18\x04 \x01(\v2\x12.google.rpc.StatusH\x00R\x05errorB\a\n" +
+	"\x05error\x18\x04 \x01(\v2\x12.google.rpc.StatusH\x00R\x05error\x12>\n" +
+	"\n" +
+	"transcript\x18\x05 \x01(\v2\x1c.kleia.toolkit.v1.TranscriptH\x00R\n" +
+	"transcriptB\a\n" +
 	"\x05event\"\x98\x01\n" +
 	"\bProgress\x120\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1a.kleia.toolkit.v1.JobStateR\x05state\x12%\n" +
@@ -538,25 +558,27 @@ var file_kleia_toolkit_v1_jobs_proto_goTypes = []any{
 	(*AckResponse)(nil),         // 7: kleia.toolkit.v1.AckResponse
 	(*ExtractedText)(nil),       // 8: kleia.toolkit.v1.ExtractedText
 	(*status.Status)(nil),       // 9: google.rpc.Status
-	(*durationpb.Duration)(nil), // 10: google.protobuf.Duration
+	(*Transcript)(nil),          // 10: kleia.toolkit.v1.Transcript
+	(*durationpb.Duration)(nil), // 11: google.protobuf.Duration
 }
 var file_kleia_toolkit_v1_jobs_proto_depIdxs = []int32{
 	3,  // 0: kleia.toolkit.v1.WatchResponse.progress:type_name -> kleia.toolkit.v1.Progress
 	8,  // 1: kleia.toolkit.v1.WatchResponse.document:type_name -> kleia.toolkit.v1.ExtractedText
 	9,  // 2: kleia.toolkit.v1.WatchResponse.error:type_name -> google.rpc.Status
-	0,  // 3: kleia.toolkit.v1.Progress.state:type_name -> kleia.toolkit.v1.JobState
-	10, // 4: kleia.toolkit.v1.Progress.elapsed:type_name -> google.protobuf.Duration
-	1,  // 5: kleia.toolkit.v1.Jobs.Watch:input_type -> kleia.toolkit.v1.WatchRequest
-	4,  // 6: kleia.toolkit.v1.Jobs.Cancel:input_type -> kleia.toolkit.v1.CancelRequest
-	6,  // 7: kleia.toolkit.v1.Jobs.Ack:input_type -> kleia.toolkit.v1.AckRequest
-	2,  // 8: kleia.toolkit.v1.Jobs.Watch:output_type -> kleia.toolkit.v1.WatchResponse
-	5,  // 9: kleia.toolkit.v1.Jobs.Cancel:output_type -> kleia.toolkit.v1.CancelResponse
-	7,  // 10: kleia.toolkit.v1.Jobs.Ack:output_type -> kleia.toolkit.v1.AckResponse
-	8,  // [8:11] is the sub-list for method output_type
-	5,  // [5:8] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	10, // 3: kleia.toolkit.v1.WatchResponse.transcript:type_name -> kleia.toolkit.v1.Transcript
+	0,  // 4: kleia.toolkit.v1.Progress.state:type_name -> kleia.toolkit.v1.JobState
+	11, // 5: kleia.toolkit.v1.Progress.elapsed:type_name -> google.protobuf.Duration
+	1,  // 6: kleia.toolkit.v1.Jobs.Watch:input_type -> kleia.toolkit.v1.WatchRequest
+	4,  // 7: kleia.toolkit.v1.Jobs.Cancel:input_type -> kleia.toolkit.v1.CancelRequest
+	6,  // 8: kleia.toolkit.v1.Jobs.Ack:input_type -> kleia.toolkit.v1.AckRequest
+	2,  // 9: kleia.toolkit.v1.Jobs.Watch:output_type -> kleia.toolkit.v1.WatchResponse
+	5,  // 10: kleia.toolkit.v1.Jobs.Cancel:output_type -> kleia.toolkit.v1.CancelResponse
+	7,  // 11: kleia.toolkit.v1.Jobs.Ack:output_type -> kleia.toolkit.v1.AckResponse
+	9,  // [9:12] is the sub-list for method output_type
+	6,  // [6:9] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_kleia_toolkit_v1_jobs_proto_init() }
@@ -565,10 +587,12 @@ func file_kleia_toolkit_v1_jobs_proto_init() {
 		return
 	}
 	file_kleia_toolkit_v1_documents_proto_init()
+	file_kleia_toolkit_v1_transcription_proto_init()
 	file_kleia_toolkit_v1_jobs_proto_msgTypes[1].OneofWrappers = []any{
 		(*WatchResponse_Progress)(nil),
 		(*WatchResponse_Document)(nil),
 		(*WatchResponse_Error)(nil),
+		(*WatchResponse_Transcript)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

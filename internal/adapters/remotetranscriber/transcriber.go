@@ -3,6 +3,13 @@
 // to <BaseURL>/audio/transcriptions with the chosen model and the
 // provider's key from the keychain.
 //
+// A Transcriber prepares what is sent (the format sniffed, the system
+// ffmpeg's measure and decode, the choice to send a file as it is, the
+// chunks, and the duration limit checked on the answer), then hands the
+// pieces to its Sender: the built-in HTTP sender of the OpenAI audio API,
+// or, for the Kleia toolkit, the one Options.Toolkit builds (the gateway's
+// jobs, toolkitgrpc.TranscriptionSender, E45-4).
+//
 // A recording the provider takes as it is (flac, m4a, mp3, mp4, mpeg, mpga,
 // ogg, wav, webm, recognised from its bytes) and no larger than the upload
 // limit is sent as it is, in one request, unless a system ffmpeg is there
@@ -14,18 +21,18 @@
 // whose answers are merged with the true offset of each chunk. Without a
 // system ffmpeg such a recording is refused before anything is sent.
 //
-// The Kleia toolkit (ADR 0065) transcribes long files whole: for its
+// The Kleia toolkit (ADR 0065, 0084) transcribes long files whole: for its
 // provider nothing is split, whatever the upload limit, and a recording it
-// takes is sent as it is or as its sound alone, in one request.
+// takes is sent as it is or as its sound alone, decoded to 16 kHz mono
+// FLAC rather than WAV, in one piece.
 //
-// Timed segments are asked for (verbose_json); a model that refuses it on
+// The HTTP sender asks for timed segments are asked for (verbose_json); a model that refuses it on
 // the first request is asked for plain text (json) for the rest of the
 // call. Nothing is retried, nor sent to another provider.
 package remotetranscriber
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -51,6 +58,24 @@ const (
 	wavBytesPerSecond = 32000
 )
 
+// Piece is one part of a recording as a Sender sends it: its bytes, their
+// format ("wav", "flac", "mp3"…), where it starts in the recording and how
+// long it lasts (zero: unknown, sent as it is without a local decoder).
+type Piece struct {
+	Data     []byte
+	Format   string
+	Offset   time.Duration
+	Duration time.Duration
+}
+
+// Sender sends the prepared pieces of a recording to a provider and
+// returns their transcript, merged, its times those of the recording.
+// progress receives 0 to 100, never decreasing. Its errors keep a sentinel
+// of the port; the Transcriber sets the transcript's Decoder and Provider.
+type Sender interface {
+	Send(ctx context.Context, pieces []Piece, req ports.TranscribeRequest, progress func(int)) (ports.Transcript, error)
+}
+
 // Options configure a Transcriber.
 type Options struct {
 	// Provider is the provider of the settings; only the "openai" kind with
@@ -70,6 +95,13 @@ type Options struct {
 	// system ffmpeg.
 	Locator ports.BinaryLocator
 	Runner  ports.ProcessRunner
+	// Sender sends the pieces; nil is the HTTP sender of the OpenAI audio
+	// API on Provider, with Secrets and HTTP. Its failures are logged once.
+	Sender Sender
+	// Toolkit builds the sender of the Kleia toolkit at t, for model
+	// (toolkitgrpc.Client.TranscriptionSender): Select uses it for
+	// kleia_toolkit. Nil: the toolkit cannot transcribe.
+	Toolkit func(t ports.ToolkitSettings, model string) Sender
 }
 
 // Transcriber is the remote transcriber.
@@ -78,8 +110,9 @@ type Transcriber struct {
 	maxUpload int64
 	chunk     time.Duration
 	// whole: the provider is the Kleia toolkit, sent every recording in
-	// one request.
-	whole bool
+	// one piece, decoded to FLAC.
+	whole  bool
+	sender Sender
 }
 
 var _ ports.Transcriber = (*Transcriber)(nil)
@@ -103,7 +136,25 @@ func New(o Options) (*Transcriber, error) {
 	if o.HTTP == nil {
 		o.HTTP = http.DefaultClient
 	}
-	return &Transcriber{opts: o, maxUpload: limit, chunk: chunk, whole: o.Provider.ID == ports.KleiaToolkit}, nil
+	var sender Sender = &httpSender{opts: o, maxUpload: limit}
+	if o.Sender != nil {
+		sender = logged{Sender: o.Sender, id: o.Provider.ID}
+	}
+	return &Transcriber{opts: o, maxUpload: limit, chunk: chunk, whole: o.Provider.ID == ports.KleiaToolkit, sender: sender}, nil
+}
+
+// logged is a sender whose failures are logged once, never a cancel.
+type logged struct {
+	Sender
+	id string
+}
+
+func (l logged) Send(ctx context.Context, pieces []Piece, req ports.TranscribeRequest, progress func(int)) (ports.Transcript, error) {
+	tr, err := l.Sender.Send(ctx, pieces, req, progress)
+	if err != nil && ctx.Err() == nil {
+		warn(l.id, 0, err)
+	}
+	return tr, err //nolint:wrapcheck // the sender's error, coded by it
 }
 
 // chunkLength is the longest chunk of decoded sound a request of at most
@@ -117,25 +168,11 @@ func chunkLength(limit int64) time.Duration {
 	return min(maxChunk, time.Duration(samples)*time.Second/16000)
 }
 
-// piece is one upload: its bytes, its file name, where it starts in the
-// recording and how long it lasts (zero: unknown, sent as it is without a
-// local decoder).
-type piece struct {
-	data     []byte
-	name     string
-	offset   time.Duration
-	duration time.Duration
-}
-
-// Transcribe sends the recording to the provider and merges the answers.
+// Transcribe prepares the recording, has the sender send it, and checks
+// the answer.
 func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeRequest, progress func(percent int)) (ports.Transcript, error) {
 	format, err := sniff(req.Data)
 	if err != nil {
-		return ports.Transcript{}, err
-	}
-	key, err := t.key(ctx)
-	if err != nil {
-		warn(t.opts.Provider.ID, 0, err)
 		return ports.Transcript{}, err
 	}
 	report := monotonic(progress)
@@ -144,9 +181,9 @@ func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeReques
 	if err != nil {
 		return ports.Transcript{}, err
 	}
-	tr, err := t.send(ctx, key, req, up.pieces, report)
+	tr, err := t.sender.Send(ctx, up.pieces, req, report)
 	if err != nil {
-		return ports.Transcript{}, err
+		return ports.Transcript{}, err //nolint:wrapcheck // the sender's error, coded by it
 	}
 	tr.Decoder = up.decoder
 	tr.Provider = t.opts.Provider.ID
@@ -166,10 +203,11 @@ func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeReques
 
 // uploads is what a transcription sends.
 type uploads struct {
-	pieces []piece
+	pieces []Piece
 	// measured is the length the system ffmpeg found; zero without it.
 	measured time.Duration
-	// decoder is Transcript.Decoder: Decoder when the pieces are its WAV.
+	// decoder is Transcript.Decoder: Decoder when the pieces are its WAV
+	// or FLAC.
 	decoder string
 }
 
@@ -179,22 +217,22 @@ type uploads struct {
 // system ffmpeg, a container that can carry a picture is always decoded to
 // its sound: the picture of a video never leaves the computer (E38-3,
 // ADR 0057). The Kleia toolkit gets everything whole: no upload limit, the
-// decoded sound in one piece.
+// decoded sound in one piece, as FLAC.
 func (t *Transcriber) plan(ctx context.Context, req ports.TranscribeRequest, format string) (uploads, error) {
 	ffmpeg, found := t.ffmpeg()
 	asIs := accepted[format] && (t.whole || int64(len(req.Data)) <= t.maxUpload) && (!found || !carriesVideo[format])
 	switch {
 	case found && (!asIs || req.MaxDuration > 0):
-		pcm, d, err := t.decode(ctx, ffmpeg, req)
+		sound, d, err := t.decode(ctx, ffmpeg, req)
 		if err != nil {
 			return uploads{}, err
 		}
 		if asIs {
-			return uploads{pieces: []piece{{data: req.Data, name: "audio." + format, duration: d}}, measured: d}, nil
+			return uploads{pieces: []Piece{{Data: req.Data, Format: format, Duration: d}}, measured: d}, nil
 		}
-		return uploads{pieces: t.pieces(pcm, d), measured: d, decoder: Decoder}, nil
+		return uploads{pieces: t.pieces(sound, d), measured: d, decoder: Decoder}, nil
 	case asIs:
-		return uploads{pieces: []piece{{data: req.Data, name: "audio." + format}}}, nil
+		return uploads{pieces: []Piece{{Data: req.Data, Format: format}}}, nil
 	case !accepted[format]:
 		return uploads{}, errcode.Wrap(errcode.TranscriptionFormatUnsupported,
 			fmt.Errorf("remotetranscriber: %s without a system ffmpeg: %w", format, ports.ErrTranscriberUnavailable),
@@ -202,38 +240,22 @@ func (t *Transcriber) plan(ctx context.Context, req ports.TranscribeRequest, for
 	default:
 		return uploads{}, errcode.Wrap(errcode.TranscriptionFileTooLarge,
 			fmt.Errorf("remotetranscriber: %d bytes without a system ffmpeg: %w", len(req.Data), ports.ErrTranscriberUnavailable),
-			"limit", t.limitMiB())
+			"limit", limitMiB(t.maxUpload))
 	}
 }
 
-// pieces is the decoded sound as it is uploaded: in chunks, or whole for
-// the Kleia toolkit.
-func (t *Transcriber) pieces(pcm []byte, d time.Duration) []piece {
+// pieces is the decoded sound as it is sent: the FLAC file whole for the
+// Kleia toolkit, else its PCM in WAV chunks.
+func (t *Transcriber) pieces(sound []byte, d time.Duration) []Piece {
 	if t.whole {
-		return []piece{{data: wavFile(pcm), name: wavName, duration: d}}
+		return []Piece{{Data: sound, Format: "flac", Duration: d}}
 	}
-	return chunks(pcm, t.chunk)
+	return chunks(sound, t.chunk)
 }
 
-// limitMiB is the upload limit in MiB, as the user reads it.
-func (t *Transcriber) limitMiB() string {
-	return strconv.FormatInt(t.maxUpload>>20, 10)
-}
-
-// key is the provider's key; "" when it has none to send.
-func (t *Transcriber) key(ctx context.Context) (string, error) {
-	ref := t.opts.Provider.APIKey
-	if ref == "" {
-		return "", nil
-	}
-	if t.opts.Secrets == nil {
-		return "", keyMissing(t.opts.Provider.ID, errors.New("remotetranscriber: no keychain"))
-	}
-	key, err := t.opts.Secrets.Get(ctx, ref)
-	if err != nil {
-		return "", keyMissing(t.opts.Provider.ID, err)
-	}
-	return key, nil
+// limitMiB is an upload limit in MiB, as the user reads it.
+func limitMiB(limit int64) string {
+	return strconv.FormatInt(limit>>20, 10)
 }
 
 func keyMissing(id string, cause error) error {

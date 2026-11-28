@@ -6,7 +6,7 @@
 //
 // Keys:
 //
-//	job:{identity}:{job_id}     the job's record, JSON (its result included)
+//	job:{identity}:{job_id}     the job's record, JSON (its result or transcript included)
 //	jobs:unfinished             the keys of the queued or running records
 //	events:{identity}:{job_id}  the job's state changes, a capped stream
 //	upload:{upload_id}          an upload's session, a hash
@@ -88,12 +88,15 @@ type jobRecord struct {
 	Upstream   string               `json:"upstream"`
 	UploadID   string               `json:"upload_id"`
 	MediaType  string               `json:"media_type"`
+	Language   string               `json:"language,omitempty"`
+	MaxDurNs   int64                `json:"max_duration_ns,omitempty"`
 	State      string               `json:"state"`
 	QueuedAt   time.Time            `json:"queued_at"`
 	StartedAt  time.Time            `json:"started_at"`
 	FinishedAt time.Time            `json:"finished_at"`
 	Error      *gateway.JobError    `json:"error,omitempty"`
 	Result     *ports.ExtractedText `json:"result,omitempty"`
+	Transcript *ports.Transcript    `json:"transcript,omitempty"`
 }
 
 // Get returns the job, or gateway.ErrJobNotFound.
@@ -116,7 +119,8 @@ func decodeJob(raw []byte) (gateway.Job, error) {
 	return gateway.Job{
 		ID: r.ID, Owner: gateway.Identity(r.Owner), Upstream: r.Upstream, UploadID: r.UploadID, MediaType: r.MediaType,
 		State: gateway.JobState(r.State), QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
-		Error: r.Error, Result: r.Result,
+		Error: r.Error, Result: r.Result, Transcript: r.Transcript,
+		Language: r.Language, MaxDuration: time.Duration(r.MaxDurNs),
 	}, nil
 }
 
@@ -125,7 +129,8 @@ func (s *Jobs) Put(ctx context.Context, j gateway.Job, ttl time.Duration) error 
 	raw, err := json.Marshal(jobRecord{
 		ID: j.ID, Owner: string(j.Owner), Upstream: j.Upstream, UploadID: j.UploadID, MediaType: j.MediaType,
 		State: string(j.State), QueuedAt: j.QueuedAt, StartedAt: j.StartedAt, FinishedAt: j.FinishedAt,
-		Error: j.Error, Result: j.Result,
+		Error: j.Error, Result: j.Result, Transcript: j.Transcript,
+		Language: j.Language, MaxDurNs: int64(j.MaxDuration),
 	})
 	if err != nil {
 		return fmt.Errorf("redis: job record: %w", err)
@@ -239,8 +244,8 @@ func (s *Events) Delete(ctx context.Context, owner gateway.Identity, jobID strin
 func (s *Uploads) Begin(ctx context.Context, u gateway.Upload, ttl time.Duration) error {
 	key := uploadKey(u.ID)
 	_, err := s.c.TxPipelined(ctx, func(p goredis.Pipeliner) error {
-		p.HSet(ctx, key, "owner", string(u.Owner), "size", u.Size, "sha256", hex.EncodeToString(u.SHA256),
-			"offset", u.Offset, "state", string(u.State))
+		p.HSet(ctx, key, "owner", string(u.Owner), "purpose", string(u.Purpose), "size", u.Size,
+			"sha256", hex.EncodeToString(u.SHA256), "offset", u.Offset, "state", string(u.State))
 		p.PExpire(ctx, key, ttl)
 		return nil
 	})
@@ -266,7 +271,7 @@ func (s *Uploads) Get(ctx context.Context, id string) (gateway.Upload, error) {
 		return gateway.Upload{}, fmt.Errorf("redis: upload record: %w", err)
 	}
 	return gateway.Upload{
-		ID: id, Owner: gateway.Identity(m["owner"]), Size: size, SHA256: sum, Offset: offset,
+		ID: id, Owner: gateway.Identity(m["owner"]), Purpose: gateway.UploadPurpose(m["purpose"]), Size: size, SHA256: sum, Offset: offset,
 		State: gateway.UploadState(m["state"]),
 	}, nil
 }

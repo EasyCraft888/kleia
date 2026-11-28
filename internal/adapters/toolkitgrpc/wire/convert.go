@@ -98,6 +98,41 @@ func ExtractedTextFromProto(p *toolkitpb.ExtractedText) ports.ExtractedText {
 	return out
 }
 
+// TranscriptToProto converts a transcript; its provider stays on the
+// desktop.
+func TranscriptToProto(t ports.Transcript) *toolkitpb.Transcript {
+	out := &toolkitpb.Transcript{Language: t.Language, Duration: durationpb.New(t.Duration), Decoder: t.Decoder}
+	for _, s := range t.Segments {
+		out.Segments = append(out.Segments, &toolkitpb.Transcript_Segment{
+			Start: durationpb.New(s.Start), End: durationpb.New(s.End), Text: s.Text,
+		})
+	}
+	return out
+}
+
+// TranscriptFromProto converts a transcript, with no provider.
+func TranscriptFromProto(p *toolkitpb.Transcript) ports.Transcript {
+	out := ports.Transcript{Language: p.GetLanguage(), Duration: p.GetDuration().AsDuration(), Decoder: p.GetDecoder()}
+	for _, s := range p.GetSegments() {
+		out.Segments = append(out.Segments, ports.TranscriptSegment{
+			Start: s.GetStart().AsDuration(), End: s.GetEnd().AsDuration(), Text: s.GetText(),
+		})
+	}
+	return out
+}
+
+// UploadPurposeFromProto converts an upload's purpose; unspecified, or a
+// newer client's, is "", which the core refuses.
+func UploadPurposeFromProto(p toolkitpb.UploadPurpose) gateway.UploadPurpose {
+	switch p { //nolint:exhaustive // the others are refused
+	case toolkitpb.UploadPurpose_UPLOAD_PURPOSE_DOCUMENT:
+		return gateway.PurposeDocument
+	case toolkitpb.UploadPurpose_UPLOAD_PURPOSE_AUDIO:
+		return gateway.PurposeAudio
+	}
+	return ""
+}
+
 // jobStates maps the core's job states to the proto's.
 var jobStates = map[gateway.JobState]toolkitpb.JobState{
 	gateway.JobQueued:    toolkitpb.JobState_JOB_STATE_QUEUED,
@@ -117,6 +152,8 @@ func UpdateToProto(u gateway.Update) *toolkitpb.WatchResponse {
 		out.Event = &toolkitpb.WatchResponse_Error{Error: ToStatus(u.Err).Proto()}
 	case u.Result != nil:
 		out.Event = &toolkitpb.WatchResponse_Document{Document: ExtractedTextToProto(*u.Result)}
+	case u.Transcript != nil:
+		out.Event = &toolkitpb.WatchResponse_Transcript{Transcript: TranscriptToProto(*u.Transcript)}
 	default:
 		out.Event = &toolkitpb.WatchResponse_Progress{Progress: &toolkitpb.Progress{
 			State: jobStates[u.State], QueuePosition: uint32(max(u.QueuePosition, 0)), //nolint:gosec // a queue's place

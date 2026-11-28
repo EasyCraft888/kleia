@@ -1,7 +1,9 @@
 package remotetranscriber
 
 import (
+	"encoding/binary"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,11 +50,11 @@ func TestChunksCoverTheSoundWithoutOverlap(t *testing.T) {
 		{0, 10 * time.Second}, {10 * time.Second, 10 * time.Second}, {20 * time.Second, 5 * time.Second},
 	} {
 		p := got[i]
-		if p.offset != want.offset || p.duration != want.duration || p.name != wavName {
+		if p.Offset != want.offset || p.Duration != want.duration || p.Format != "wav" {
 			t.Errorf("chunk %d: %+v", i, p)
 		}
-		back, err := wavPCM(p.data)
-		if err != nil || len(back) != int(p.duration/time.Second)*32000 {
+		back, err := wavPCM(p.Data)
+		if err != nil || len(back) != int(p.Duration/time.Second)*32000 {
 			t.Errorf("chunk %d: %d bytes %v", i, len(back), err)
 		}
 	}
@@ -107,7 +109,7 @@ func TestSniffNamesTheFormat(t *testing.T) {
 }
 
 func TestDecodeArgsAreFixedWithTheOutputLast(t *testing.T) {
-	args := decodeArgs("/tmp/in", "/tmp/out.wav", 15*time.Minute)
+	args := decodeArgs("/tmp/in", "/tmp/out.wav", 15*time.Minute, codecWAV)
 	if args[len(args)-1] != "/tmp/out.wav" {
 		t.Errorf("output not last: %v", args)
 	}
@@ -120,9 +122,47 @@ func TestDecodeArgsAreFixedWithTheOutputLast(t *testing.T) {
 	if !found {
 		t.Errorf("no -t 901: %v", args)
 	}
-	for _, a := range decodeArgs("/tmp/in", "/tmp/out.wav", 0) {
+	for _, a := range decodeArgs("/tmp/in", "/tmp/out.wav", 0, codecWAV) {
 		if a == "-t" {
 			t.Errorf("a cap without a limit")
+		}
+	}
+	// FLAC for the toolkit: the same sound, another codec and container.
+	wav := strings.Join(decodeArgs("/tmp/in", "/tmp/out", 0, codecWAV), " ")
+	flac := strings.Join(decodeArgs("/tmp/in", "/tmp/out", 0, codecFLAC), " ")
+	for _, want := range []string{"-vn -map 0:a:0 -ac 1 -ar 16000"} {
+		if !strings.Contains(wav, want) || !strings.Contains(flac, want) {
+			t.Errorf("both keep %q: %s / %s", want, wav, flac)
+		}
+	}
+	if !strings.Contains(wav, "-c:a pcm_s16le -f wav") || !strings.Contains(flac, "-c:a flac -f flac") {
+		t.Errorf("codecs: %s / %s", wav, flac)
+	}
+}
+
+// flacHead is the start of a FLAC file: its STREAMINFO with rate,
+// channels and samples.
+func flacHead(rate, channels, samples uint64) []byte {
+	b := make([]byte, 8+34)
+	copy(b, "fLaC")
+	b[4], b[7] = 0x80, 34 // last block, STREAMINFO, 34 bytes
+	v := rate<<44 | (channels-1)<<41 | 15<<36 | samples
+	binary.BigEndian.PutUint64(b[18:], v)
+	return b
+}
+
+func TestFLACDurationReadsTheStreamInfo(t *testing.T) {
+	if d, err := flacDuration(flacHead(16000, 1, 16000*90)); err != nil || d != 90*time.Second {
+		t.Errorf("90 s: %s %v", d, err)
+	}
+	for name, b := range map[string][]byte{
+		"stereo":   flacHead(16000, 2, 16000),
+		"44.1 kHz": flacHead(44100, 1, 44100),
+		"short":    []byte("fLaC"),
+		"not flac": append([]byte("OggS"), make([]byte, 64)...),
+	} {
+		if _, err := flacDuration(b); !errors.Is(err, ports.ErrAudioUnreadable) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

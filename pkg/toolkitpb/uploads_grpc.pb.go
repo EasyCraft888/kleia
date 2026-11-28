@@ -36,10 +36,13 @@ const (
 // Uploads receives a file in chunks. An upload belongs to the identity
 // that began it: another identity gets NotFound.
 type UploadsClient interface {
-	// Begin opens an upload of size bytes whose SHA-256 is sha256. A
-	// document over 100 MiB is refused (document_analysis.too_large), and so
-	// is an upload the gateway's disk budget cannot hold
-	// (settings.provider_busy, ResourceExhausted).
+	// Begin opens an upload of size bytes whose SHA-256 is sha256, for the
+	// purpose its job will have. A document over 100 MiB is refused
+	// (document_analysis.too_large), a recording over the gateway's audio
+	// limit too (transcription.file_too_large, InvalidArgument), and so is
+	// an upload the gateway's disk budget cannot hold
+	// (settings.provider_busy, ResourceExhausted). An unspecified purpose is
+	// InvalidArgument.
 	Begin(ctx context.Context, in *BeginRequest, opts ...grpc.CallOption) (*BeginResponse, error)
 	// Append writes chunk (at most 8 MiB) at offset. An offset below the
 	// confirmed one rewrites nothing and returns the confirmed offset; one
@@ -109,10 +112,13 @@ func (c *uploadsClient) Abort(ctx context.Context, in *AbortRequest, opts ...grp
 // Uploads receives a file in chunks. An upload belongs to the identity
 // that began it: another identity gets NotFound.
 type UploadsServer interface {
-	// Begin opens an upload of size bytes whose SHA-256 is sha256. A
-	// document over 100 MiB is refused (document_analysis.too_large), and so
-	// is an upload the gateway's disk budget cannot hold
-	// (settings.provider_busy, ResourceExhausted).
+	// Begin opens an upload of size bytes whose SHA-256 is sha256, for the
+	// purpose its job will have. A document over 100 MiB is refused
+	// (document_analysis.too_large), a recording over the gateway's audio
+	// limit too (transcription.file_too_large, InvalidArgument), and so is
+	// an upload the gateway's disk budget cannot hold
+	// (settings.provider_busy, ResourceExhausted). An unspecified purpose is
+	// InvalidArgument.
 	Begin(context.Context, *BeginRequest) (*BeginResponse, error)
 	// Append writes chunk (at most 8 MiB) at offset. An offset below the
 	// confirmed one rewrites nothing and returns the confirmed offset; one

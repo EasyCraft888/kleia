@@ -10,6 +10,7 @@ option go_package = "github.com/easycraft/kleia/pkg/toolkitpb;toolkitpb";
 import "google/protobuf/duration.proto";
 import "google/rpc/status.proto";
 import "kleia/toolkit/v1/documents.proto";
+import "kleia/toolkit/v1/transcription.proto";
 
 // Jobs follows a job. A job belongs to the identity that submitted it:
 // another identity gets NotFound.
@@ -52,7 +53,8 @@ message WatchResponse {
     Progress progress = 2;
     ExtractedText document = 3;
     google.rpc.Status error = 4;
-    // Tag 5 is reserved for the transcript of a transcription job (E45-4).
+    // transcript is a transcription job's result (E45-4).
+    Transcript transcript = 5;
   }
 }
 

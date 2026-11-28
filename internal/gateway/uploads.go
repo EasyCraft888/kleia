@@ -6,19 +6,30 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"strconv"
+
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
-// ErrInvalidUpload is a Begin with no size, or a SHA-256 that is not 32
-// bytes.
+// ErrInvalidUpload is a Begin with no size, a SHA-256 that is not 32
+// bytes, or no purpose.
 var ErrInvalidUpload = errors.New("gateway: invalid upload")
 
-// BeginUpload opens an upload of size bytes whose SHA-256 is sum, for the
-// caller, and returns its id. A document over Limits.DocumentBytes is
-// document_analysis.too_large; an upload the disk budget cannot hold is
-// ErrUploadBudget, coded settings.provider_busy. The budget check and the
-// file's preallocation hold one lock: two Begins never both fit in the
-// same room.
+// BeginUpload is BeginUploadFor a document.
 func (g *Gateway) BeginUpload(ctx context.Context, size int64, sum []byte) (string, error) {
+	return g.BeginUploadFor(ctx, PurposeDocument, size, sum)
+}
+
+// BeginUploadFor opens an upload of size bytes whose SHA-256 is sum, for
+// the caller and purpose, and returns its id. A purpose whose capability
+// the gateway does not serve is ErrNotConfigured; a document over
+// Limits.DocumentBytes is document_analysis.too_large, a recording over
+// Limits.AudioBytes transcription.file_too_large {limit (MiB), source:
+// provider}; an upload the disk budget cannot hold is ErrUploadBudget,
+// coded settings.provider_busy. The budget check and the file's
+// preallocation hold one lock: two Begins never both fit in the same room.
+func (g *Gateway) BeginUploadFor(ctx context.Context, purpose UploadPurpose, size int64, sum []byte) (string, error) {
 	j, err := g.jobsFor()
 	if err != nil {
 		return "", err
@@ -30,8 +41,8 @@ func (g *Gateway) BeginUpload(ctx context.Context, size int64, sum []byte) (stri
 	if size <= 0 || len(sum) != sha256.Size {
 		return "", fmt.Errorf("gateway: %d bytes, a %d-byte digest: %w", size, len(sum), ErrInvalidUpload)
 	}
-	if size > j.limits.DocumentBytes {
-		return "", fmt.Errorf("gateway: %d bytes: %w", size, tooLarge(j.limits.DocumentBytes))
+	if err := j.fits(purpose, size); err != nil {
+		return "", err
 	}
 	j.upMu.Lock()
 	defer j.upMu.Unlock()
@@ -47,12 +58,12 @@ func (g *Gateway) BeginUpload(ctx context.Context, size int64, sum []byte) (stri
 	if err := j.files.Create(id, size); err != nil {
 		return "", fmt.Errorf("gateway: create the upload: %w", err)
 	}
-	u := Upload{ID: id, Owner: owner, Size: size, SHA256: bytes.Clone(sum), State: UploadReceiving}
+	u := Upload{ID: id, Owner: owner, Purpose: purpose, Size: size, SHA256: bytes.Clone(sum), State: UploadReceiving}
 	if err := j.uploads.Begin(ctx, u, uploadTTL); err != nil {
 		_ = j.files.Remove(id)
 		return "", fmt.Errorf("gateway: record the upload: %w", err)
 	}
-	j.log.Info("toolkit upload: begun", "upload", id, "identity", string(owner), "size", size)
+	j.log.Info("toolkit upload: begun", "upload", id, "identity", string(owner), "purpose", string(purpose), "size", size)
 	return id, nil
 }
 
@@ -96,6 +107,31 @@ func (g *Gateway) AppendUpload(ctx context.Context, id string, offset int64, chu
 		return u, nil
 	}
 	return j.verify(ctx, u)
+}
+
+// fits checks an upload's purpose and its size against the purpose's
+// limit.
+func (j *jobs) fits(purpose UploadPurpose, size int64) error {
+	switch purpose {
+	case PurposeDocument:
+		if j.queues[upstreamDocling] == nil && j.queues[upstreamPandoc] == nil {
+			return notConfigured(ports.CapabilityDocumentAnalysis)
+		}
+		if size > j.limits.DocumentBytes {
+			return fmt.Errorf("gateway: %d bytes: %w", size, tooLarge(j.limits.DocumentBytes))
+		}
+	case PurposeAudio:
+		if j.queues[upstreamSpeaches] == nil {
+			return notConfigured(ports.CapabilityTranscription)
+		}
+		if size > j.limits.AudioBytes {
+			return fmt.Errorf("gateway: %d bytes: %w", size, errcode.Wrap(errcode.TranscriptionFileTooLarge, errAudioTooLarge,
+				"limit", strconv.FormatInt((j.limits.AudioBytes+mib-1)/mib, 10), "source", "provider"))
+		}
+	default:
+		return fmt.Errorf("gateway: purpose %q: %w", purpose, ErrInvalidUpload)
+	}
+	return nil
 }
 
 // verify checks a complete upload's SHA-256.

@@ -49,9 +49,22 @@ type apiError struct {
 	} `json:"error"`
 }
 
-// send uploads the pieces one after another and merges the answers. The
-// first request that fails ends the call, logged once (never a cancel).
-func (t *Transcriber) send(ctx context.Context, key string, req ports.TranscribeRequest, pieces []piece, report func(int)) (ports.Transcript, error) {
+// httpSender is the sender of the OpenAI audio API: each piece posted to
+// <BaseURL>/audio/transcriptions with the model and the provider's key.
+type httpSender struct {
+	opts      Options
+	maxUpload int64
+}
+
+// Send uploads the pieces one after another and merges the answers. The
+// key is read first; the first request that fails ends the call, logged
+// once (never a cancel).
+func (t *httpSender) Send(ctx context.Context, pieces []Piece, req ports.TranscribeRequest, report func(int)) (ports.Transcript, error) {
+	key, err := t.key(ctx)
+	if err != nil {
+		warn(t.opts.Provider.ID, 0, err)
+		return ports.Transcript{}, err
+	}
 	lang := strings.ToLower(strings.TrimSpace(req.Language))
 	format := formatVerbose
 	var tr ports.Transcript
@@ -80,14 +93,30 @@ func (t *Transcriber) send(ctx context.Context, key string, req ports.Transcribe
 	return tr, nil
 }
 
+// key is the provider's key; "" when it has none to send.
+func (t *httpSender) key(ctx context.Context) (string, error) {
+	ref := t.opts.Provider.APIKey
+	if ref == "" {
+		return "", nil
+	}
+	if t.opts.Secrets == nil {
+		return "", keyMissing(t.opts.Provider.ID, errors.New("remotetranscriber: no keychain"))
+	}
+	key, err := t.opts.Secrets.Get(ctx, ref)
+	if err != nil {
+		return "", keyMissing(t.opts.Provider.ID, err)
+	}
+	return key, nil
+}
+
 // merge adds an answer to the transcript, its times moved by the offset of
 // its piece. A json answer is one segment, timed by its piece.
-func merge(tr *ports.Transcript, a answer, p piece, plain bool) {
+func merge(tr *ports.Transcript, a answer, p Piece, plain bool) {
 	reported := time.Duration(0)
 	if a.Duration != nil {
 		reported = seconds(*a.Duration)
 	}
-	length := p.duration
+	length := p.Duration
 	if length == 0 {
 		length = reported
 	}
@@ -97,13 +126,13 @@ func merge(tr *ports.Transcript, a answer, p piece, plain bool) {
 	}
 	if plain || (len(a.Segments) == 0 && strings.TrimSpace(a.Text) != "") {
 		if strings.TrimSpace(a.Text) != "" {
-			tr.Segments = append(tr.Segments, ports.TranscriptSegment{Start: p.offset, End: p.offset + length, Text: a.Text})
+			tr.Segments = append(tr.Segments, ports.TranscriptSegment{Start: p.Offset, End: p.Offset + length, Text: a.Text})
 		}
 		return
 	}
 	for _, s := range a.Segments {
 		tr.Segments = append(tr.Segments, ports.TranscriptSegment{
-			Start: p.offset + seconds(s.Start), End: p.offset + seconds(s.End), Text: s.Text,
+			Start: p.Offset + seconds(s.Start), End: p.Offset + seconds(s.End), Text: s.Text,
 		})
 	}
 }
@@ -112,7 +141,7 @@ func seconds(s float64) time.Duration { return time.Duration(s * float64(time.Se
 
 // upload sends one piece and reads its answer. status is the provider's
 // HTTP status, zero when none came.
-func (t *Transcriber) upload(ctx context.Context, key string, p piece, lang, format string) (answer, int, error) {
+func (t *httpSender) upload(ctx context.Context, key string, p Piece, lang, format string) (answer, int, error) {
 	body, contentType, err := form(t.opts.Model, format, lang, p)
 	if err != nil {
 		return answer{}, 0, fmt.Errorf("remotetranscriber: form: %w: %w", ports.ErrTranscriberUnavailable, err)
@@ -153,7 +182,7 @@ func (t *Transcriber) upload(ctx context.Context, key string, p piece, lang, for
 }
 
 // form is the multipart body of a request.
-func form(model, format, lang string, p piece) ([]byte, string, error) {
+func form(model, format, lang string, p Piece) ([]byte, string, error) {
 	var b bytes.Buffer
 	w := multipart.NewWriter(&b)
 	fields := [][2]string{{"model", model}, {"response_format", format}}
@@ -165,11 +194,11 @@ func form(model, format, lang string, p piece) ([]byte, string, error) {
 			return nil, "", fmt.Errorf("%s: %w", f[0], err)
 		}
 	}
-	file, err := w.CreateFormFile("file", p.name)
+	file, err := w.CreateFormFile("file", "audio."+p.Format)
 	if err != nil {
 		return nil, "", fmt.Errorf("file: %w", err)
 	}
-	if _, err := file.Write(p.data); err != nil {
+	if _, err := file.Write(p.Data); err != nil {
 		return nil, "", fmt.Errorf("file: %w", err)
 	}
 	if err := w.Close(); err != nil {
@@ -181,7 +210,7 @@ func form(model, format, lang string, p piece) ([]byte, string, error) {
 // statusError maps a failed status to the error of the call. Every one
 // keeps a sentinel of the port; the settings codes and the upload limit
 // say what the user can do.
-func (t *Transcriber) statusError(status int, body []byte) error {
+func (t *httpSender) statusError(status int, body []byte) error {
 	var e apiError
 	_ = json.Unmarshal(body, &e) // a body that is not an error object has no param and no code
 	param, code := e.Error.Param, e.Error.Code
@@ -196,7 +225,7 @@ func (t *Transcriber) statusError(status int, body []byte) error {
 		return unsupported(id, cause)
 	case status == http.StatusRequestEntityTooLarge:
 		// The provider's own limit is lower than the configured one.
-		return errcode.Wrap(errcode.TranscriptionFileTooLarge, cause, "limit", t.limitMiB(), "source", "provider")
+		return errcode.Wrap(errcode.TranscriptionFileTooLarge, cause, "limit", limitMiB(t.maxUpload), "source", "provider")
 	case status == http.StatusBadRequest && param == "response_format":
 		return fmt.Errorf("remotetranscriber: status %d: %w", status, errFormatRefused)
 	case status == http.StatusBadRequest && (param == "language" || code == "unsupported_language"):

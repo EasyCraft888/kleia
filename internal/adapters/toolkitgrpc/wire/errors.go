@@ -73,6 +73,12 @@ var sentinels = []sentinel{
 	// A document's own failures, kept by a job's record (E45-3).
 	{"document.encrypted", ports.ErrDocumentEncrypted, codes.FailedPrecondition},
 	{"document.unreadable", ports.ErrDocumentUnreadable, codes.InvalidArgument},
+	// A recording's failures, kept by a job's record (E45-4).
+	{"transcription.unavailable", ports.ErrTranscriberUnavailable, codes.Unavailable},
+	{"transcription.audio_unreadable", ports.ErrAudioUnreadable, codes.InvalidArgument},
+	{"transcription.language_unsupported", ports.ErrLanguageUnsupported, codes.InvalidArgument},
+	{"transcription.audio_too_long", ports.ErrAudioTooLong, codes.InvalidArgument},
+	{"toolkit.upload_purpose", gateway.ErrUploadPurpose, codes.FailedPrecondition},
 }
 
 // Registry is the sentinels' registry as the gateway's core asks it
@@ -99,8 +105,9 @@ func (Registry) Sentinel(name string) (error, bool) {
 // unavailable is, per capability, the sentinel a transport failure without
 // an ErrorInfo becomes on the client.
 var unavailable = map[ports.Capability]error{
-	ports.CapabilityEmbedding:   ports.ErrEmbeddingUnavailable,
-	ports.CapabilityVectorStore: ports.ErrKnowledgeStoreUnreachable,
+	ports.CapabilityEmbedding:     ports.ErrEmbeddingUnavailable,
+	ports.CapabilityVectorStore:   ports.ErrKnowledgeStoreUnreachable,
+	ports.CapabilityTranscription: ports.ErrTranscriberUnavailable,
 }
 
 func sentinelOf(err error) (sentinel, bool) {

@@ -50,6 +50,12 @@ type Upstreams struct {
 	Documents ports.TextExtractor
 	// Books converts EPUB books, ports.EPUBMediaType (pandoc-server).
 	Books ports.TextExtractor
+	// Transcriber transcribes a recording whole (the remote transcriber on
+	// speaches, without ffmpeg).
+	Transcriber ports.Transcriber
+	// TranscriptionModel is the one model Transcriber serves; empty is
+	// ports.ToolkitTranscriptionModel.
+	TranscriptionModel string
 }
 
 // Info describes the gateway (Toolkit.Info).
@@ -66,8 +72,8 @@ type Deps struct {
 	// Version is the gateway's build version.
 	Version string
 
-	// The jobs and uploads (Redis, a directory). Without all four, the
-	// document capability is not served.
+	// The jobs and uploads (Redis, a directory). Without all four, neither
+	// the document capability nor transcription is served.
 	JobStore    JobStore
 	JobEvents   JobEvents
 	Uploads     Uploads
@@ -101,13 +107,16 @@ type Gateway struct {
 	indexMu sync.Mutex
 	indexes map[indexKey]Index // the opened indexes, never evicted
 
-	jobs *jobs // nil: no document capability
+	jobs *jobs // nil: neither documents nor transcription
 }
 
 // New returns the gateway over d's upstreams.
 func New(d Deps) *Gateway {
 	if d.Upstreams.EmbeddingModel == "" {
 		d.Upstreams.EmbeddingModel = ports.ToolkitEmbeddingModel
+	}
+	if d.Upstreams.TranscriptionModel == "" {
+		d.Upstreams.TranscriptionModel = ports.ToolkitTranscriptionModel
 	}
 	if d.Upstreams.Collection == "" {
 		d.Upstreams.Collection = DefaultCollection
@@ -123,6 +132,9 @@ func (g *Gateway) Info() Info {
 	}
 	if g.jobs != nil && (g.up.Documents != nil || g.up.Books != nil) {
 		caps = append(caps, ports.CapabilityDocumentAnalysis)
+	}
+	if g.jobs != nil && g.up.Transcriber != nil {
+		caps = append(caps, ports.CapabilityTranscription)
 	}
 	if g.up.Index != nil {
 		caps = append(caps, ports.CapabilityVectorStore)

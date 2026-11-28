@@ -43,6 +43,12 @@ var (
 	// ErrInvalidTransition: a state change the state machine does not
 	// allow. It is logged.
 	ErrInvalidTransition = errors.New("gateway: invalid job transition")
+	// ErrUploadPurpose: a Submit over an upload begun for another purpose
+	// (a document's upload submitted for a transcription).
+	ErrUploadPurpose = errors.New("gateway: upload of another purpose")
+	// errAudioTooLarge is the cause of a recording over Limits.AudioBytes,
+	// coded transcription.file_too_large.
+	errAudioTooLarge = errors.New("gateway: recording too large")
 )
 
 // JobState is where a job is in its state machine (transition).
@@ -90,15 +96,21 @@ type Job struct {
 	Upstream string
 	UploadID string
 	// MediaType is the document's media type.
-	MediaType  string
-	State      JobState
-	QueuedAt   time.Time
-	StartedAt  time.Time
-	FinishedAt time.Time
+	MediaType string
+	// Language and MaxDuration are a transcription's request (E45-4).
+	Language    string
+	MaxDuration time.Duration
+	State       JobState
+	QueuedAt    time.Time
+	StartedAt   time.Time
+	FinishedAt  time.Time
 	// Error is the failure of a failed job.
 	Error *JobError
-	// Result is the text of a succeeded job, kept until Ack.
+	// Result is the text of a succeeded document job, kept until Ack.
 	Result *ports.ExtractedText
+	// Transcript is the transcript of a succeeded transcription job, kept
+	// until Ack; its Provider is empty.
+	Transcript *ports.Transcript
 }
 
 // JobError is a job's failure as it is stored: the error code and its
@@ -126,12 +138,24 @@ const (
 	UploadVerified UploadState = "verified"
 )
 
+// UploadPurpose is what an upload is for: the job it feeds and the limit
+// that applies to it (E45-4).
+type UploadPurpose string
+
+// The purposes of an upload.
+const (
+	PurposeDocument UploadPurpose = "document"
+	PurposeAudio    UploadPurpose = "audio"
+)
+
 // Upload is an upload's session (Uploads); its bytes are UploadFiles'.
 type Upload struct {
-	ID     string
-	Owner  Identity
-	Size   int64
-	SHA256 []byte
+	ID    string
+	Owner Identity
+	// Purpose is set at Begin; empty is PurposeDocument.
+	Purpose UploadPurpose
+	Size    int64
+	SHA256  []byte
 	// Offset is the confirmed offset: the bytes received so far.
 	Offset int64
 	State  UploadState

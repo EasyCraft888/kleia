@@ -19,8 +19,10 @@ type Update struct {
 	// not queued.
 	QueuePosition int
 	Elapsed       time.Duration
-	// Result is a succeeded job's text.
+	// Result is a succeeded document job's text.
 	Result *ports.ExtractedText
+	// Transcript is a succeeded transcription job's transcript.
+	Transcript *ports.Transcript
 	// Err is a failed, canceled or lost job's failure: the stored error,
 	// context.Canceled, or ErrJobLost.
 	Err error
@@ -92,6 +94,13 @@ func (j *jobs) final(job Job, cursor string) Update {
 	u := j.progress(job, cursor)
 	switch job.State { //nolint:exhaustive // called on a finished or lost job only
 	case JobSucceeded:
+		if job.Upstream == upstreamSpeaches {
+			u.Transcript = job.Transcript
+			if u.Transcript == nil {
+				u.Transcript = &ports.Transcript{}
+			}
+			break
+		}
 		u.Result = job.Result
 		if u.Result == nil {
 			u.Result = &ports.ExtractedText{}

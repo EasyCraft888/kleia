@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"slices"
 	"sync"
 	"time"
@@ -18,9 +19,11 @@ type jobKey struct {
 // Only the keys are queued: the records are the JobStore's. It holds for
 // one gateway process (ADR 0084).
 type queue struct {
-	name      string
-	extractor ports.TextExtractor
-	limits    Queue
+	name       string
+	capability ports.Capability
+	// run calls the upstream on a job's upload.
+	run    func(ctx context.Context, job Job, data []byte) (jobResult, error)
+	limits Queue
 
 	mu    sync.Mutex
 	items []jobKey
@@ -29,8 +32,38 @@ type queue struct {
 	ready chan struct{}
 }
 
+// jobResult is what an upstream answered: a document's text or a
+// recording's transcript.
+type jobResult struct {
+	text       *ports.ExtractedText
+	transcript *ports.Transcript
+}
+
+// newQueue is the queue of a document upstream.
 func newQueue(name string, e ports.TextExtractor, l Queue) *queue {
-	return &queue{name: name, extractor: e, limits: l, ready: make(chan struct{}, l.Size)}
+	return &queue{
+		name: name, capability: ports.CapabilityDocumentAnalysis, limits: l, ready: make(chan struct{}, l.Size),
+		run: func(ctx context.Context, job Job, data []byte) (jobResult, error) {
+			text, err := e.Extract(ctx, data, job.MediaType)
+			return jobResult{text: &text}, err //nolint:wrapcheck // wrapped by execute
+		},
+	}
+}
+
+// newTranscriptionQueue is the queue of the transcription upstream: the
+// recording whole, with the job's language and duration limit.
+func newTranscriptionQueue(t ports.Transcriber, l Queue) *queue {
+	return &queue{
+		name: upstreamSpeaches, capability: ports.CapabilityTranscription, limits: l, ready: make(chan struct{}, l.Size),
+		run: func(ctx context.Context, job Job, data []byte) (jobResult, error) {
+			tr, err := t.Transcribe(ctx, ports.TranscribeRequest{Data: data, Language: job.Language, MaxDuration: job.MaxDuration}, nil)
+			if err != nil {
+				return jobResult{}, err //nolint:wrapcheck // wrapped by execute
+			}
+			tr.Provider = ""
+			return jobResult{transcript: &tr}, nil
+		},
+	}
 }
 
 // full tells the queue holds as many jobs as it may. Called under q.mu.
@@ -83,6 +116,9 @@ type Queue struct {
 type Limits struct {
 	// DocumentBytes bounds a document's upload (100 MiB).
 	DocumentBytes int64
+	// AudioBytes bounds a recording's upload
+	// (KLEIA_TOOLKIT_AUDIO_MAX_BYTES, 256 MiB).
+	AudioBytes int64
 	// ChunkBytes bounds one Append's chunk (8 MiB).
 	ChunkBytes int64
 	// BudgetBytes bounds the uploads on disk together
@@ -101,6 +137,10 @@ type Limits struct {
 	Documents Queue
 	// Books is pandoc-server's queue (KLEIA_TOOLKIT_PANDOC_…).
 	Books Queue
+	// Transcriptions is speaches' queue (KLEIA_TOOLKIT_SPEACHES_…). Its
+	// timeout, 115 min, stays below the desktop's cap for the default
+	// max_audio_minutes of 60 (twice the duration).
+	Transcriptions Queue
 }
 
 const mib = 1 << 20
@@ -109,6 +149,7 @@ const mib = 1 << 20
 func DefaultLimits() Limits {
 	return Limits{
 		DocumentBytes: 100 * mib,
+		AudioBytes:    256 * mib,
 		ChunkBytes:    8 * mib,
 		BudgetBytes:   2 << 30,
 		// Under the server's 64 MiB send limit, with room for the framing.
@@ -117,6 +158,8 @@ func DefaultLimits() Limits {
 		Sweep:       5 * time.Minute,
 		Documents:   Queue{Workers: 1, Size: 16, Timeout: 300 * time.Second},
 		Books:       Queue{Workers: 2, Size: 16, Timeout: 300 * time.Second},
+		// Transcriptions: one speaches worker, 115 min per recording.
+		Transcriptions: Queue{Workers: 1, Size: 16, Timeout: 115 * time.Minute},
 	}
 }
 
@@ -130,6 +173,7 @@ func (l Limits) withDefaults() Limits {
 		return v
 	}
 	l.DocumentBytes = pick(l.DocumentBytes, d.DocumentBytes)
+	l.AudioBytes = pick(l.AudioBytes, d.AudioBytes)
 	l.ChunkBytes = pick(l.ChunkBytes, d.ChunkBytes)
 	l.BudgetBytes = pick(l.BudgetBytes, d.BudgetBytes)
 	l.ResultBytes = pick(l.ResultBytes, d.ResultBytes)
@@ -137,6 +181,7 @@ func (l Limits) withDefaults() Limits {
 	l.Sweep = time.Duration(pick(int64(l.Sweep), int64(d.Sweep)))
 	l.Documents = l.Documents.withDefaults(d.Documents)
 	l.Books = l.Books.withDefaults(d.Books)
+	l.Transcriptions = l.Transcriptions.withDefaults(d.Transcriptions)
 	return l
 }
 

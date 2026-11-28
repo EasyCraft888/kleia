@@ -25,11 +25,66 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// UploadPurpose is what an upload is for (E45-4).
+type UploadPurpose int32
+
+const (
+	UploadPurpose_UPLOAD_PURPOSE_UNSPECIFIED UploadPurpose = 0
+	// DOCUMENT feeds a Documents job (100 MiB at most).
+	UploadPurpose_UPLOAD_PURPOSE_DOCUMENT UploadPurpose = 1
+	// AUDIO feeds a Transcription job (KLEIA_TOOLKIT_AUDIO_MAX_BYTES).
+	UploadPurpose_UPLOAD_PURPOSE_AUDIO UploadPurpose = 2
+)
+
+// Enum value maps for UploadPurpose.
+var (
+	UploadPurpose_name = map[int32]string{
+		0: "UPLOAD_PURPOSE_UNSPECIFIED",
+		1: "UPLOAD_PURPOSE_DOCUMENT",
+		2: "UPLOAD_PURPOSE_AUDIO",
+	}
+	UploadPurpose_value = map[string]int32{
+		"UPLOAD_PURPOSE_UNSPECIFIED": 0,
+		"UPLOAD_PURPOSE_DOCUMENT":    1,
+		"UPLOAD_PURPOSE_AUDIO":       2,
+	}
+)
+
+func (x UploadPurpose) Enum() *UploadPurpose {
+	p := new(UploadPurpose)
+	*p = x
+	return p
+}
+
+func (x UploadPurpose) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UploadPurpose) Descriptor() protoreflect.EnumDescriptor {
+	return file_kleia_toolkit_v1_uploads_proto_enumTypes[0].Descriptor()
+}
+
+func (UploadPurpose) Type() protoreflect.EnumType {
+	return &file_kleia_toolkit_v1_uploads_proto_enumTypes[0]
+}
+
+func (x UploadPurpose) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UploadPurpose.Descriptor instead.
+func (UploadPurpose) EnumDescriptor() ([]byte, []int) {
+	return file_kleia_toolkit_v1_uploads_proto_rawDescGZIP(), []int{0}
+}
+
 type BeginRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Size  uint64                 `protobuf:"varint,1,opt,name=size,proto3" json:"size,omitempty"`
 	// sha256 is the SHA-256 of the whole file, 32 bytes.
-	Sha256        []byte `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Sha256 []byte `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	// purpose is what the upload is for: the job it feeds, and the limit
+	// that applies to it.
+	Purpose       UploadPurpose `protobuf:"varint,3,opt,name=purpose,proto3,enum=kleia.toolkit.v1.UploadPurpose" json:"purpose,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -76,6 +131,13 @@ func (x *BeginRequest) GetSha256() []byte {
 		return x.Sha256
 	}
 	return nil
+}
+
+func (x *BeginRequest) GetPurpose() UploadPurpose {
+	if x != nil {
+		return x.Purpose
+	}
+	return UploadPurpose_UPLOAD_PURPOSE_UNSPECIFIED
 }
 
 type BeginResponse struct {
@@ -425,10 +487,11 @@ var File_kleia_toolkit_v1_uploads_proto protoreflect.FileDescriptor
 
 const file_kleia_toolkit_v1_uploads_proto_rawDesc = "" +
 	"\n" +
-	"\x1ekleia/toolkit/v1/uploads.proto\x12\x10kleia.toolkit.v1\":\n" +
+	"\x1ekleia/toolkit/v1/uploads.proto\x12\x10kleia.toolkit.v1\"u\n" +
 	"\fBeginRequest\x12\x12\n" +
 	"\x04size\x18\x01 \x01(\x04R\x04size\x12\x16\n" +
-	"\x06sha256\x18\x02 \x01(\fR\x06sha256\",\n" +
+	"\x06sha256\x18\x02 \x01(\fR\x06sha256\x129\n" +
+	"\apurpose\x18\x03 \x01(\x0e2\x1f.kleia.toolkit.v1.UploadPurposeR\apurpose\",\n" +
 	"\rBeginResponse\x12\x1b\n" +
 	"\tupload_id\x18\x01 \x01(\tR\buploadId\"Z\n" +
 	"\rAppendRequest\x12\x1b\n" +
@@ -446,7 +509,11 @@ const file_kleia_toolkit_v1_uploads_proto_rawDesc = "" +
 	"\bcomplete\x18\x03 \x01(\bR\bcomplete\"+\n" +
 	"\fAbortRequest\x12\x1b\n" +
 	"\tupload_id\x18\x01 \x01(\tR\buploadId\"\x0f\n" +
-	"\rAbortResponse2\xb7\x02\n" +
+	"\rAbortResponse*f\n" +
+	"\rUploadPurpose\x12\x1e\n" +
+	"\x1aUPLOAD_PURPOSE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17UPLOAD_PURPOSE_DOCUMENT\x10\x01\x12\x18\n" +
+	"\x14UPLOAD_PURPOSE_AUDIO\x10\x022\xb7\x02\n" +
 	"\aUploads\x12H\n" +
 	"\x05Begin\x12\x1e.kleia.toolkit.v1.BeginRequest\x1a\x1f.kleia.toolkit.v1.BeginResponse\x12K\n" +
 	"\x06Append\x12\x1f.kleia.toolkit.v1.AppendRequest\x1a .kleia.toolkit.v1.AppendResponse\x12K\n" +
@@ -465,31 +532,34 @@ func file_kleia_toolkit_v1_uploads_proto_rawDescGZIP() []byte {
 	return file_kleia_toolkit_v1_uploads_proto_rawDescData
 }
 
+var file_kleia_toolkit_v1_uploads_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_kleia_toolkit_v1_uploads_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_kleia_toolkit_v1_uploads_proto_goTypes = []any{
-	(*BeginRequest)(nil),   // 0: kleia.toolkit.v1.BeginRequest
-	(*BeginResponse)(nil),  // 1: kleia.toolkit.v1.BeginResponse
-	(*AppendRequest)(nil),  // 2: kleia.toolkit.v1.AppendRequest
-	(*AppendResponse)(nil), // 3: kleia.toolkit.v1.AppendResponse
-	(*StatusRequest)(nil),  // 4: kleia.toolkit.v1.StatusRequest
-	(*StatusResponse)(nil), // 5: kleia.toolkit.v1.StatusResponse
-	(*AbortRequest)(nil),   // 6: kleia.toolkit.v1.AbortRequest
-	(*AbortResponse)(nil),  // 7: kleia.toolkit.v1.AbortResponse
+	(UploadPurpose)(0),     // 0: kleia.toolkit.v1.UploadPurpose
+	(*BeginRequest)(nil),   // 1: kleia.toolkit.v1.BeginRequest
+	(*BeginResponse)(nil),  // 2: kleia.toolkit.v1.BeginResponse
+	(*AppendRequest)(nil),  // 3: kleia.toolkit.v1.AppendRequest
+	(*AppendResponse)(nil), // 4: kleia.toolkit.v1.AppendResponse
+	(*StatusRequest)(nil),  // 5: kleia.toolkit.v1.StatusRequest
+	(*StatusResponse)(nil), // 6: kleia.toolkit.v1.StatusResponse
+	(*AbortRequest)(nil),   // 7: kleia.toolkit.v1.AbortRequest
+	(*AbortResponse)(nil),  // 8: kleia.toolkit.v1.AbortResponse
 }
 var file_kleia_toolkit_v1_uploads_proto_depIdxs = []int32{
-	0, // 0: kleia.toolkit.v1.Uploads.Begin:input_type -> kleia.toolkit.v1.BeginRequest
-	2, // 1: kleia.toolkit.v1.Uploads.Append:input_type -> kleia.toolkit.v1.AppendRequest
-	4, // 2: kleia.toolkit.v1.Uploads.Status:input_type -> kleia.toolkit.v1.StatusRequest
-	6, // 3: kleia.toolkit.v1.Uploads.Abort:input_type -> kleia.toolkit.v1.AbortRequest
-	1, // 4: kleia.toolkit.v1.Uploads.Begin:output_type -> kleia.toolkit.v1.BeginResponse
-	3, // 5: kleia.toolkit.v1.Uploads.Append:output_type -> kleia.toolkit.v1.AppendResponse
-	5, // 6: kleia.toolkit.v1.Uploads.Status:output_type -> kleia.toolkit.v1.StatusResponse
-	7, // 7: kleia.toolkit.v1.Uploads.Abort:output_type -> kleia.toolkit.v1.AbortResponse
-	4, // [4:8] is the sub-list for method output_type
-	0, // [0:4] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	0, // 0: kleia.toolkit.v1.BeginRequest.purpose:type_name -> kleia.toolkit.v1.UploadPurpose
+	1, // 1: kleia.toolkit.v1.Uploads.Begin:input_type -> kleia.toolkit.v1.BeginRequest
+	3, // 2: kleia.toolkit.v1.Uploads.Append:input_type -> kleia.toolkit.v1.AppendRequest
+	5, // 3: kleia.toolkit.v1.Uploads.Status:input_type -> kleia.toolkit.v1.StatusRequest
+	7, // 4: kleia.toolkit.v1.Uploads.Abort:input_type -> kleia.toolkit.v1.AbortRequest
+	2, // 5: kleia.toolkit.v1.Uploads.Begin:output_type -> kleia.toolkit.v1.BeginResponse
+	4, // 6: kleia.toolkit.v1.Uploads.Append:output_type -> kleia.toolkit.v1.AppendResponse
+	6, // 7: kleia.toolkit.v1.Uploads.Status:output_type -> kleia.toolkit.v1.StatusResponse
+	8, // 8: kleia.toolkit.v1.Uploads.Abort:output_type -> kleia.toolkit.v1.AbortResponse
+	5, // [5:9] is the sub-list for method output_type
+	1, // [1:5] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_kleia_toolkit_v1_uploads_proto_init() }
@@ -502,13 +572,14 @@ func file_kleia_toolkit_v1_uploads_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kleia_toolkit_v1_uploads_proto_rawDesc), len(file_kleia_toolkit_v1_uploads_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_kleia_toolkit_v1_uploads_proto_goTypes,
 		DependencyIndexes: file_kleia_toolkit_v1_uploads_proto_depIdxs,
+		EnumInfos:         file_kleia_toolkit_v1_uploads_proto_enumTypes,
 		MessageInfos:      file_kleia_toolkit_v1_uploads_proto_msgTypes,
 	}.Build()
 	File_kleia_toolkit_v1_uploads_proto = out.File

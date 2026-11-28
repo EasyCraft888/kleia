@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -21,6 +22,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/pandoc"
 	"github.com/easycraft/kleia/internal/adapters/redis"
+	"github.com/easycraft/kleia/internal/adapters/remotetranscriber"
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc/server"
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc/wire"
 	"github.com/easycraft/kleia/internal/adapters/uploaddir"
@@ -134,7 +136,34 @@ func upstreams(cfg gateway.Config) (gateway.Upstreams, error) {
 		}
 		up.Books = books
 	}
+	if cfg.SpeachesURL != "" {
+		t, err := speaches(cfg)
+		if err != nil {
+			return up, fmt.Errorf("speaches upstream: %w", err)
+		}
+		up.Transcriber, up.TranscriptionModel = t, cfg.TranscriptionModel
+	}
 	return up, nil
+}
+
+// speaches is the transcription upstream: the remote transcriber on
+// speaches' OpenAI audio API, the recording whole, with no ffmpeg and no
+// key, and an HTTP client with no timeout: the job's context sets the
+// deadline (KLEIA_TOOLKIT_SPEACHES_TIMEOUT).
+func speaches(cfg gateway.Config) (ports.Transcriber, error) {
+	model := cfg.TranscriptionModel
+	if model == "" {
+		model = ports.ToolkitTranscriptionModel
+	}
+	t, err := remotetranscriber.New(remotetranscriber.Options{
+		Provider: ports.ProviderConfig{ID: ports.KleiaToolkit, Kind: "openai", BaseURL: cfg.SpeachesURL + "/v1", Local: true},
+		Model:    model,
+		HTTP:     &http.Client{},
+	})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // wrapped by upstreams
+	}
+	return t, nil
 }
 
 // jobStores connects the jobs' and uploads' stores: Redis, required, and

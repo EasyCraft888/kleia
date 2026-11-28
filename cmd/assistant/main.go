@@ -398,7 +398,7 @@ func run() error {
 	cliDeps, programs := newCLIDeps(config.Current, dirs)
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
-	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
+	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner, toolkit)
 	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings(), projectResolver), cliDeps, cal, people,
 		projectResolver)
 	if err != nil {

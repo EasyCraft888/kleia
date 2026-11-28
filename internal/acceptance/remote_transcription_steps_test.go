@@ -85,6 +85,10 @@ type upload struct {
 	wavBits              int
 	wavSeconds           float64
 	isWAV                bool
+	// isFLAC and flacSeconds read a FLAC file's STREAMINFO (E45-4).
+	isFLAC              bool
+	flacRate, flacChans int
+	flacSeconds         float64
 }
 
 // answerQueue is the provider: request i gets the cassette i, and keeps
@@ -172,6 +176,7 @@ func readUpload(req *http.Request, body []byte) (upload, error) {
 		case "file":
 			u.fileName, u.fileSum, u.fileSize = part.FileName(), sha256.Sum256(data), len(data)
 			u.wavRate, u.wavChannels, u.wavBits, u.wavSeconds, u.isWAV = wavInfo(data)
+			u.flacRate, u.flacChans, u.flacSeconds, u.isFLAC = flacInfo(data)
 		}
 	}
 }
@@ -205,6 +210,31 @@ func wavInfo(b []byte) (rate, channels, bits int, seconds float64, ok bool) {
 	return 0, 0, 0, 0, false
 }
 
+// flacInfo reads the STREAMINFO of a FLAC file: its rate, channels and
+// length.
+func flacInfo(b []byte) (rate, channels int, seconds float64, ok bool) {
+	if len(b) < 8+34 || string(b[:4]) != "fLaC" || b[4]&0x7f != 0 {
+		return 0, 0, 0, false
+	}
+	v := binary.BigEndian.Uint64(b[18:26])
+	rate, channels = int(v>>44), int((v>>41)&0x7)+1 //nolint:gosec // 20 and 3 bits
+	if rate == 0 {
+		return 0, 0, 0, false
+	}
+	return rate, channels, float64(v&(1<<36-1)) / float64(rate), true
+}
+
+// silentFLAC is d of silence, 16 kHz mono, as far as the STREAMINFO of a
+// FLAC file tells (what Kleia reads of it; no frame follows).
+func silentFLAC(d time.Duration) []byte {
+	b := make([]byte, 8+34)
+	copy(b, "fLaC")
+	b[4], b[7] = 0x80, 34 // the last block, STREAMINFO, 34 bytes
+	samples := uint64(d.Seconds() * 16000)
+	binary.BigEndian.PutUint64(b[18:], 16000<<44|15<<36|samples)
+	return b
+}
+
 // silentWAV is d of silence, 16 kHz mono s16le, as ffmpeg writes it.
 func silentWAV(d time.Duration) []byte {
 	samples := int(d.Seconds() * 16000)
@@ -228,7 +258,8 @@ func silentWAV(d time.Duration) []byte {
 // fakeFFmpeg is the system ffmpeg: a locator that finds it when it is
 // installed, and a runner that writes the recording's length of silence
 // to the output, the last argument (a file, or "-" / "pipe:…" for the
-// standard output), cut at "-t" when it is given.
+// standard output), cut at "-t" when it is given: a WAV file, or a FLAC
+// one for "-f flac".
 type fakeFFmpeg struct {
 	installed bool
 	path      string
@@ -263,6 +294,9 @@ func (f *fakeFFmpeg) Run(ctx context.Context, req ports.ProcessRequest) (ports.P
 		}
 	}
 	wav := silentWAV(d)
+	if len(req.Args) > 1 && req.Args[len(req.Args)-2] == "flac" {
+		wav = silentFLAC(d)
+	}
 	out := req.Args[len(req.Args)-1]
 	if out == "-" || strings.HasPrefix(out, "pipe:") {
 		limit := req.MaxOutput

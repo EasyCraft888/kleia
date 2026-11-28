@@ -42,12 +42,28 @@ func newUUID() string {
 }
 
 // SubmitDocument queues the conversion job jobID of the caller's complete
-// upload uploadID: an EPUB book (ports.EPUBMediaType) on the Books
-// upstream, any other document on Documents. Submitting a known job id
-// over the same upload returns the job as it stands, or queues it again
-// when it is lost; over another upload it is ErrJobExists. A full queue is
-// ErrQueueFull, coded settings.provider_busy, and deletes the upload.
+// upload uploadID, begun for PurposeDocument: an EPUB book
+// (ports.EPUBMediaType) on the Books upstream, any other document on
+// Documents. Submitting a known job id over the same upload returns the
+// job as it stands, or queues it again when it is lost; over another
+// upload it is ErrJobExists. A full queue is ErrQueueFull, coded
+// settings.provider_busy, and deletes the upload.
 func (g *Gateway) SubmitDocument(ctx context.Context, jobID, uploadID, mediaType string) (Job, error) {
+	upstream := upstreamDocling
+	if base, _, _ := strings.Cut(mediaType, ";"); strings.EqualFold(strings.TrimSpace(base), ports.EPUBMediaType) {
+		upstream = upstreamPandoc
+	}
+	return g.submit(ctx, PurposeDocument, Job{ID: jobID, Upstream: upstream, UploadID: uploadID, MediaType: mediaType})
+}
+
+// submit queues the caller's job fresh (its id, upstream, upload and
+// request) over a complete upload of purpose, the rules every capability
+// shares: a known job id over the same upload is returned as it stands,
+// or queued again when it is lost, and over another upload is
+// ErrJobExists; an upload of another purpose is ErrUploadPurpose; a full
+// queue is ErrQueueFull and deletes the upload, which the client does not
+// send again.
+func (g *Gateway) submit(ctx context.Context, purpose UploadPurpose, fresh Job) (Job, error) {
 	j, err := g.jobsFor()
 	if err != nil {
 		return Job{}, err
@@ -56,7 +72,8 @@ func (g *Gateway) SubmitDocument(ctx context.Context, jobID, uploadID, mediaType
 	if err != nil {
 		return Job{}, err
 	}
-	if jobID, err = ParseJobID(jobID); err != nil {
+	jobID, err := ParseJobID(fresh.ID)
+	if err != nil {
 		return Job{}, err
 	}
 	j.subMu.Lock()
@@ -64,39 +81,47 @@ func (g *Gateway) SubmitDocument(ctx context.Context, jobID, uploadID, mediaType
 	job, err := j.store.Get(ctx, owner, jobID)
 	switch {
 	case err == nil:
-		if job.UploadID != uploadID {
+		if job.UploadID != fresh.UploadID {
 			return Job{}, fmt.Errorf("gateway: job %s: %w", jobID, ErrJobExists)
 		}
 		if job.State != JobLost {
 			return job, nil
 		}
 	case errors.Is(err, ErrJobNotFound):
-		upstream := upstreamDocling
-		if base, _, _ := strings.Cut(mediaType, ";"); strings.EqualFold(strings.TrimSpace(base), ports.EPUBMediaType) {
-			upstream = upstreamPandoc
-		}
-		job = Job{ID: jobID, Owner: owner, Upstream: upstream, UploadID: uploadID, MediaType: mediaType}
+		job = fresh
+		job.ID, job.Owner = jobID, owner
 	default:
 		return Job{}, fmt.Errorf("gateway: read the job: %w", err)
 	}
 	q, ok := j.queues[job.Upstream]
 	if !ok {
-		return Job{}, notConfigured(ports.CapabilityDocumentAnalysis)
+		return Job{}, notConfigured(capabilityOf(purpose))
 	}
-	u, err := j.upload(ctx, uploadID)
+	u, err := j.upload(ctx, job.UploadID)
 	if err != nil {
 		return Job{}, err
 	}
-	if u.State != UploadVerified {
-		return Job{}, fmt.Errorf("gateway: upload %s: %w", uploadID, ErrUploadIncomplete)
+	if u.Purpose != purpose && (u.Purpose != "" || purpose != PurposeDocument) {
+		return Job{}, fmt.Errorf("gateway: upload %s: %w", job.UploadID, ErrUploadPurpose)
 	}
-	job, err = j.enqueue(ctx, q, job)
+	if u.State != UploadVerified {
+		return Job{}, fmt.Errorf("gateway: upload %s: %w", job.UploadID, ErrUploadIncomplete)
+	}
+	queued, err := j.enqueue(ctx, q, job)
 	if errors.Is(err, ErrQueueFull) {
 		// The client does not retry a busy toolkit: its upload goes now,
 		// out of the disk budget.
-		j.dropUpload(ctx, uploadID)
+		j.dropUpload(ctx, job.UploadID)
 	}
-	return job, err
+	return queued, err
+}
+
+// capabilityOf is the capability an upload's purpose feeds.
+func capabilityOf(p UploadPurpose) ports.Capability {
+	if p == PurposeAudio {
+		return ports.CapabilityTranscription
+	}
+	return ports.CapabilityDocumentAnalysis
 }
 
 // enqueue records job queued, new or lost, and appends it to q; a full q

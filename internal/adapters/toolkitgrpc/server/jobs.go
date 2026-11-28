@@ -25,7 +25,7 @@ func size(n uint64) int64 {
 }
 
 func (s uploadsService) Begin(ctx context.Context, req *toolkitpb.BeginRequest) (*toolkitpb.BeginResponse, error) {
-	id, err := s.g.BeginUpload(ctx, size(req.GetSize()), req.GetSha256())
+	id, err := s.g.BeginUploadFor(ctx, wire.UploadPurposeFromProto(req.GetPurpose()), size(req.GetSize()), req.GetSha256())
 	if err != nil {
 		return nil, failure(err)
 	}
@@ -68,6 +68,21 @@ func (s documentsService) Submit(ctx context.Context, req *toolkitpb.DocumentsSu
 		return nil, failure(err)
 	}
 	return &toolkitpb.DocumentsSubmitResponse{}, nil
+}
+
+// transcriptionService is kleia.toolkit.v1.Transcription.
+type transcriptionService struct {
+	toolkitpb.UnimplementedTranscriptionServer
+	g *gateway.Gateway
+}
+
+func (s transcriptionService) Submit(ctx context.Context, req *toolkitpb.TranscriptionSubmitRequest) (*toolkitpb.TranscriptionSubmitResponse, error) {
+	_, err := s.g.SubmitTranscription(ctx, req.GetJobId(), req.GetUploadId(), req.GetLanguage(), req.GetModel(),
+		req.GetMaxDuration().AsDuration())
+	if err != nil {
+		return nil, failure(err)
+	}
+	return &toolkitpb.TranscriptionSubmitResponse{}, nil
 }
 
 // jobsService is kleia.toolkit.v1.Jobs.

@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -72,17 +70,9 @@ func (t *toolkitWorld) gateway() error {
 	if t.gw != nil || t.down {
 		return nil
 	}
-	u, err := url.Parse(t.endpoint.BaseURL())
+	addr, err := gatewayAddress(t.endpoint.BaseURL())
 	if err != nil {
-		return fmt.Errorf("toolkit address: %w", err)
-	}
-	addr := u.Host
-	if u.Port() == "" {
-		port := "80"
-		if u.Scheme == "https" {
-			port = "443"
-		}
-		addr = net.JoinHostPort(u.Hostname(), port)
+		return err
 	}
 	t.gw, err = startJobsGateway(addr, t.jobs, t.key)
 	return err

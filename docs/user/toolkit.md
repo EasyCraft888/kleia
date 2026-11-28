@@ -14,15 +14,15 @@ online service:
   the **semantic index** itself.
 
 The three are reached through one address, `http://127.0.0.1:8765`, where
-the toolkit's gateway answers Kleia over gRPC. For now the gateway serves
-the embeddings, the semantic index and the documents: transcription through the toolkit comes
-back in a coming version.
+the toolkit's gateway answers Kleia over gRPC.
 
-A document is sent to the toolkit in small pieces, then read in its turn,
-one at a time: a long document can take several minutes (Kleia waits up
-to 30 minutes). Behind the gateway, a small database (Redis) keeps track
-of the documents being read, and a disk volume holds them until they are
-read.
+A document or a recording is sent to the toolkit in small pieces, then
+read or transcribed in its turn, one at a time: a long document can take
+several minutes (Kleia waits up to 30 minutes), a long recording longer
+(Kleia waits up to twice the longest recording it accepts, two hours
+with the default of 60 minutes). Behind the gateway, a small database
+(Redis) keeps track of the work in progress, and a disk volume holds the
+files until they are read.
 
 ## Before you start
 
@@ -112,7 +112,23 @@ anywhere else. If it is busy (too many documents waiting, or no room left
 for a new one), Kleia says "The Kleia toolkit is busy: try again in a few
 minutes." and does not retry by itself (the semantic search lists the
 document as not indexed and tries it again at its next pass); a document the toolkit took more
-than 30 minutes to read gets its own message.
+than 30 minutes to read gets its own message, and so does a recording it
+took more than twice the duration limit to transcribe.
+
+A recording goes to the toolkit whole, never cut. With ffmpeg installed,
+Kleia sends a video's sound alone, compressed without loss (FLAC), so
+its picture never leaves your computer; a recording the toolkit takes as
+it is (MP3, M4A, WAV…) goes as it is. The toolkit refuses a recording
+over its own size limit, 256 MiB by default
+(`KLEIA_TOOLKIT_AUDIO_MAX_BYTES` on the toolkit's side), and one longer
+than the duration limit of your settings, even when no ffmpeg measured
+it on your computer.
+
+If you raise the duration limit of recordings (`max_audio_minutes`, see
+[Configuration](configuration.md)) above 60 minutes, raise the toolkit's
+own limit too: `KLEIA_TOOLKIT_SPEACHES_TIMEOUT` (115 minutes by default)
+must stay below twice your limit, or the toolkit gives up on a long
+recording before Kleia does.
 
 A toolkit started with `KLEIA_TOOLKIT_API_KEY` requires that key: type it
 in the **API key** field of the same section and save (see
@@ -159,15 +175,17 @@ sending it your content.
 
 What the toolkit keeps, and for how long:
 
-- a document is kept on the toolkit's disk until it is read, then deleted;
-  one Kleia gives up before it is read (the toolkit busy, a read
-  cancelled) is deleted at once, and one whose sending was never completed
-  after 1 hour at most;
-- the text read from it is kept in the toolkit's database until Kleia
-  collects it, 15 minutes at most; the database's append-only file on the
-  toolkit's disk may hold it a while longer, until the database compacts
-  that file;
-- the toolkit's logs name no document and hold none of its text.
+- a document or a recording is kept on the toolkit's disk until it is
+  read or transcribed, then deleted; one Kleia gives up before it is read
+  (the toolkit busy, a read cancelled) is deleted at once, and one whose
+  sending was never completed after 1 hour at most;
+- the text read from it, or its transcript, is kept in the toolkit's
+  database until Kleia collects it, 15 minutes at most; the database's
+  append-only file on the toolkit's disk may hold it a while longer, until
+  the database compacts that file; the transcript of a recording over the
+  duration limit is dropped, never kept;
+- the toolkit's logs name no document nor recording and hold none of
+  their text.
 
 The images and the models are downloaded from Docker Hub, GitHub, Quay and
 Hugging Face the first time; after that, the services work offline. SearXNG,

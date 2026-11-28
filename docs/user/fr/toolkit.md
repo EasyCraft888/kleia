@@ -14,15 +14,16 @@ sans rien envoyer à un service en ligne :
   `qdrant`, l'**index sémantique** lui-même.
 
 Les trois sont joignables à une seule adresse, `http://127.0.0.1:8765`, où
-la passerelle de la boîte à outils répond à Kleia en gRPC. Pour l'instant la
-passerelle sert les embeddings, l'index sémantique et les documents : la transcription par la
-boîte à outils revient dans une prochaine version.
+la passerelle de la boîte à outils répond à Kleia en gRPC.
 
-Un document est envoyé à la boîte à outils en petits morceaux, puis lu à
-son tour, un à la fois : un long document peut prendre plusieurs minutes
-(Kleia attend jusqu'à 30 minutes). Derrière la passerelle, une petite base
-de données (Redis) suit les documents en cours de lecture, et un volume
-disque les garde jusqu'à ce qu'ils soient lus.
+Un document ou un enregistrement est envoyé à la boîte à outils en petits
+morceaux, puis lu ou transcrit à son tour, un à la fois : un long document
+peut prendre plusieurs minutes (Kleia attend jusqu'à 30 minutes), un long
+enregistrement davantage (Kleia attend jusqu'au double de la durée
+maximale qu'il accepte, deux heures avec les 60 minutes par défaut).
+Derrière la passerelle, une petite base de données (Redis) suit le travail
+en cours, et un volume disque garde les fichiers jusqu'à ce qu'ils soient
+lus.
 
 ## Avant de commencer
 
@@ -124,7 +125,25 @@ occupée : réessayez dans quelques minutes. » et ne réessaie pas tout seul
 (la recherche sémantique liste le document comme non indexé et le reprend
 à son passage suivant) ;
 un document que la boîte à outils a mis plus de 30 minutes à lire a son
-propre message.
+propre message, tout comme un enregistrement qu'elle a mis plus du double
+de la durée maximale à transcrire.
+
+Un enregistrement part entier vers la boîte à outils, jamais découpé. Avec
+ffmpeg installé, Kleia n'envoie que le son d'une vidéo, compressé sans
+perte (FLAC), si bien que son image ne quitte jamais votre ordinateur ; un
+enregistrement que la boîte à outils accepte tel quel (MP3, M4A, WAV…)
+part tel quel. La boîte à outils refuse un enregistrement au-delà de sa
+propre limite de taille, 256 Mio par défaut
+(`KLEIA_TOOLKIT_AUDIO_MAX_BYTES` côté boîte à outils), et celui qui dure
+plus que la durée maximale de vos réglages, même si aucun ffmpeg ne l'a
+mesuré sur votre ordinateur.
+
+Si vous relevez la durée maximale des enregistrements
+(`max_audio_minutes`, voir [Configuration](configuration.md)) au-delà de
+60 minutes, relevez aussi celle de la boîte à outils :
+`KLEIA_TOOLKIT_SPEACHES_TIMEOUT` (115 minutes par défaut) doit rester
+sous le double de votre durée maximale, sinon la boîte à outils abandonne
+un long enregistrement avant Kleia.
 
 Une boîte à outils lancée avec `KLEIA_TOOLKIT_API_KEY` demande cette clé :
 saisissez-la dans le champ **Clé d’API** de la même section et enregistrez
@@ -174,17 +193,19 @@ accord avant de lui envoyer votre contenu.
 
 Ce que la boîte à outils garde, et combien de temps :
 
-- un document est gardé sur le disque de la boîte à outils jusqu'à ce qu'il
-  soit lu, puis supprimé ; celui que Kleia abandonne avant sa lecture
-  (boîte à outils occupée, lecture annulée) est supprimé aussitôt, et celui
-  dont l'envoi n'a jamais été terminé au bout d'une heure au plus ;
-- le texte qui en est lu est gardé dans la base de données de la boîte à
-  outils jusqu'à ce que Kleia le récupère, 15 minutes au plus ; le fichier
-  journal de la base (append-only) sur le disque de la boîte à outils peut
-  le garder un peu plus longtemps, jusqu'à ce que la base compacte ce
-  fichier ;
-- les journaux de la boîte à outils ne nomment aucun document et n'en
-  contiennent aucun texte.
+- un document ou un enregistrement est gardé sur le disque de la boîte à
+  outils jusqu'à ce qu'il soit lu ou transcrit, puis supprimé ; celui que
+  Kleia abandonne avant sa lecture (boîte à outils occupée, lecture
+  annulée) est supprimé aussitôt, et celui dont l'envoi n'a jamais été
+  terminé au bout d'une heure au plus ;
+- le texte qui en est lu, ou sa transcription, est gardé dans la base de
+  données de la boîte à outils jusqu'à ce que Kleia le récupère, 15 minutes
+  au plus ; le fichier journal de la base (append-only) sur le disque de la
+  boîte à outils peut le garder un peu plus longtemps, jusqu'à ce que la
+  base compacte ce fichier ; la transcription d'un enregistrement trop long
+  est abandonnée, jamais gardée ;
+- les journaux de la boîte à outils ne nomment aucun document ni
+  enregistrement et n'en contiennent aucun texte.
 
 Les images et les modèles sont téléchargés depuis Docker Hub, GitHub, Quay
 et Hugging Face la première fois ; ensuite, les services fonctionnent hors

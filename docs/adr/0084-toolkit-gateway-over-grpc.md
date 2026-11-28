@@ -218,6 +218,19 @@ rebuilds the same coded error wrapping the same sentinel, so `errors.Is`
 callers and the interface's codes are unchanged. The status message names
 the code and the sentinel only, never an upstream's text.
 
+Transcription's sentinels (E45-4), final names never renamed:
+
+| Name | Sentinel | gRPC code |
+| --- | --- | --- |
+| `transcription.unavailable` | `ports.ErrTranscriberUnavailable` | `Unavailable` |
+| `transcription.audio_unreadable` | `ports.ErrAudioUnreadable` | `InvalidArgument` |
+| `transcription.language_unsupported` | `ports.ErrLanguageUnsupported` | `InvalidArgument` |
+| `transcription.audio_too_long` | `ports.ErrAudioTooLong` | `InvalidArgument` |
+| `toolkit.upload_purpose` | `gateway.ErrUploadPurpose` | `FailedPrecondition` |
+
+A transport failure of a transcription call is
+`ports.ErrTranscriberUnavailable` on the client.
+
 | Error | gRPC code |
 | --- | --- |
 | the gateway's key refused (`gateway.ErrUnauthenticated`) | `Unauthenticated` |
@@ -286,9 +299,55 @@ nil one is `ErrNotConfigured` for its route only. This replaces ADR 0067's
 `pandoc.Protected` (DRM) runs on the desktop before anything is uploaded,
 and again on the gateway.
 
-**Uploads** (`uploads.proto`). `Begin{size, sha256}` returns a server
-UUID; a document over 100 MiB is `document_analysis.too_large`, and an
-upload the disk budget cannot hold (`KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES`, the
+**Transcription (E45-4).** `Upstreams.Transcriber` is a
+`ports.Transcriber`: the remote transcriber (`remotetranscriber.New`) on
+speaches (`KLEIA_TOOLKIT_SPEACHES_URL` + `/v1`, kind `openai`, local),
+with no ffmpeg, no key and an HTTP client with no timeout (the job's
+context sets the deadline). It serves **one model**
+(`KLEIA_TOOLKIT_TRANSCRIPTION_MODEL`, default
+`ports.ToolkitTranscriptionModel`): `Transcription.Submit{job_id,
+upload_id, language, model, max_duration}` refuses another with
+`settings.provider_unsupported` {id, capability: transcription}, as
+`Embed` does. The worker sends the recording **whole** and enforces
+`max_duration` on speaches' answer: one longer is
+`ports.ErrAudioTooLong`, its text dropped and never kept, so a recording
+too long fails as it does on the desktop (`attachment.too_long`) even when
+no ffmpeg measured it there. `Transcript{language, duration, segments,
+decoder}` is the `WatchResponse`'s tag 5; its provider is not on the wire,
+the desktop sets it.
+
+On the desktop, `remotetranscriber` is split in two: the `Transcriber`
+prepares (the format sniffed from the bytes, the system ffmpeg's measure
+and decode, the choice to send a file as it is, the chunks, and the
+duration check on the answer, shared by both senders), and a **`Sender`**
+sends `[]Piece{Data, Format, Offset, Duration}`. The HTTP sender of the
+OpenAI audio API is built in (the key read after the decode); the Kleia
+toolkit's is `toolkitgrpc.Client.TranscriptionSender`, passed as
+`Options.Toolkit` (toolkitgrpc imports remotetranscriber, never the
+reverse). For the toolkit, ffmpeg decodes to **16 kHz mono FLAC**
+(`-vn -map 0:a:0 -ac 1 -ar 16000 -c:a flac -f flac`, its length read from
+STREAMINFO) instead of WAV chunks, in one piece; a file speaches takes and
+that carries no picture still goes as it is; `Decoder` stays
+`ffmpeg-system`. The gRPC sender refuses more than one piece, reports 0
+then 100, and caps the whole job (upload, queue, transcription) at
+**twice `MaxDuration`** (2 h without one): past it,
+`settings.provider_timeout` {id, capability: transcription}, which the
+interface words for a recording, and the job is cancelled. A gateway out
+of reach is `settings.provider_unreachable` {id: `kleia_toolkit`}, as an
+HTTP provider out of reach is. `ToolkitSettings.Provider()` still feeds
+the consent check (`transcription.consented_to` keeps `<url>/v1`) until
+E45-7.
+
+**Uploads** (`uploads.proto`). `Begin{size, sha256, purpose}` returns a
+server UUID. The **purpose** (`DOCUMENT` or `AUDIO`; unspecified is
+`InvalidArgument`) is kept with the session: it picks the limit, and a
+`Submit` over an upload of the other purpose is `FailedPrecondition`
+(`toolkit.upload_purpose`); a purpose whose capability the gateway does
+not configure is refused at `Begin`. A document over 100 MiB is
+`document_analysis.too_large`, a recording over
+`KLEIA_TOOLKIT_AUDIO_MAX_BYTES` (256 MiB by default)
+`transcription.file_too_large` {limit (MiB), source: provider}
+(`InvalidArgument`), and an upload the disk budget cannot hold (`KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES`, the
 sum of the files' sizes, computed and never stored) is
 `settings.provider_busy`; the check and the file's preallocation hold one
 lock. `Append{upload_id, offset, chunk}` takes at most 8 MiB (the server
@@ -302,20 +361,26 @@ SHA-256, offset, receiving or verified) lives 1 h, renewed by each Append;
 the bytes are one file per upload id in `KLEIA_TOOLKIT_UPLOAD_DIR`, the
 file named by the server's UUID only.
 
-**Jobs** (`documents.proto`, `jobs.proto`). `Documents.Submit{job_id,
-upload_id, media_type}` takes a job id the client chose (a canonical UUID)
+**Jobs** (`documents.proto`, `transcription.proto`, `jobs.proto`).
+`Documents.Submit{job_id, upload_id, media_type}` and
+`Transcription.Submit` take a job id the client chose (a canonical UUID)
 over a verified upload. A known id over the same upload returns the job,
 or queues it again when it is lost; over another upload it is
 `AlreadyExists`. Each upstream has one bounded in-process FIFO:
 
-| Variable | Docling | Pandoc |
-| --- | --- | --- |
-| `KLEIA_TOOLKIT_<UPSTREAM>_WORKERS` | 1 | 2 |
-| `KLEIA_TOOLKIT_<UPSTREAM>_QUEUE` | 16 | 16 |
-| `KLEIA_TOOLKIT_<UPSTREAM>_TIMEOUT` (per job) | 300 s | 300 s |
+| Variable | Docling | Pandoc | Speaches |
+| --- | --- | --- | --- |
+| `KLEIA_TOOLKIT_<UPSTREAM>_WORKERS` | 1 | 2 | 1 |
+| `KLEIA_TOOLKIT_<UPSTREAM>_QUEUE` | 16 | 16 | 16 |
+| `KLEIA_TOOLKIT_<UPSTREAM>_TIMEOUT` (per job) | 300 s | 300 s | 115 min |
 
+Speaches' timeout stays below the desktop's cap for the default
+`max_audio_minutes` (60, so 120 min): a user who raises it raises the
+gateway's timeout too. A dictation submitted while a long recording runs
+waits behind it in the queue: busy means a full queue, not a running job.
 A full queue is `settings.provider_busy`, at once. A worker reads the
-upload into memory (memory ≈ workers × 100 MiB), calls the upstream under
+upload into memory (memory ≈ workers × 100 MiB for the documents, ≈
+workers × 2 × the audio limit for speaches), calls the upstream under
 the job's own context, deletes the upload as soon as the upstream
 answered, whatever the answer, and records the outcome. The record
 (`job:{identity}:{job_id}`) keeps the error code, its params and the
@@ -336,10 +401,10 @@ result the gateway cannot send in one 64 MiB message is
 Any other change is `ErrInvalidTransition`, logged. Every Redis key has a
 TTL (`volatile-lru`); `queue_position` and `elapsed` are computed on read.
 `Jobs.Watch{job_id, after}` streams `WatchResponse{cursor; oneof {Progress,
-ExtractedText, google.rpc.Status}}`: the current state first when `after`
+ExtractedText, google.rpc.Status, Transcript}}`: the current state first when `after`
 is empty, otherwise the changes after the cursor (an opaque Redis stream
 id), a `Progress` keepalive about every 30 s, then the outcome; a lost job
-ends with `Aborted`. Tag 5 is kept for E45-4's transcript.
+ends with `Aborted`. The transcript is tag 5 (E45-4).
 
 **Restart.** `Run` moves every job a previous process left queued or
 running to lost, and publishes it, before any worker starts. The sweeper
@@ -356,8 +421,9 @@ resubmissions on lost, `NotFound` or a checksum mismatch (a gone upload
 means a new upload); `ResourceExhausted` fails at once with
 `settings.provider_busy` (an indexing pass lists the document as not
 indexed and tries it again at its next pass); 90 s with no message is
-`settings.provider_unreachable`; the cap, 30 min per document, is
-`settings.provider_timeout`; a cancelled caller sends `Cancel` on a fresh
+`settings.provider_unreachable`; the cap, 30 min per document and twice
+the duration limit per recording, is `settings.provider_timeout` {id,
+capability}; a cancelled caller sends `Cancel` on a fresh
 5 s context; the result is acknowledged. Every call of the flow, the
 `Watch` stream included, is keyed (E45-2's resolver).
 
@@ -439,7 +505,8 @@ Traefik labels) is E45-7.
 ## Consequences
 
 - Caddy and `toolkit/Caddyfile` are gone; `GET /health` is
-  `grpc.health.v1`. Until E45-4, the toolkit's transcription is unreachable
+  `grpc.health.v1`. Since E45-4, the toolkit's transcription goes through
+  the gateway's jobs too; between E45-1 and E45-4 it was unreachable
   from the desktop.
 - The gateway needs Redis and a volume for the uploads; it refuses to
   start without `KLEIA_TOOLKIT_REDIS_URL`.

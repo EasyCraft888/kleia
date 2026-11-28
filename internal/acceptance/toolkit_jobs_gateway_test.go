@@ -3,6 +3,8 @@ package acceptance_test
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path"
 	"time"
@@ -50,7 +52,9 @@ type gatewayJobs struct {
 	docling, pandoc string
 	// doclingTimeout is docling-serve's own timeout; 0 is the default.
 	doclingTimeout time.Duration
-	limits         gateway.Limits
+	// transcriber is the speaches upstream (E45-4); nil is none.
+	transcriber ports.Transcriber
+	limits      gateway.Limits
 	// lose names, by method, the call whose answer is lost after the
 	// gateway did the work ("kleia.toolkit.v1.Uploads/Append": 2).
 	lose map[string]int
@@ -80,6 +84,23 @@ func startJobsGateway(addr string, jobs *gatewayJobs, key string) (*fakeGateway,
 	return g, g.serve()
 }
 
+// gatewayAddress is the host:port a toolkit's base URL dials, the port
+// of its scheme when it names none.
+func gatewayAddress(base string) (string, error) {
+	u, err := url.Parse(base)
+	if err != nil {
+		return "", fmt.Errorf("toolkit address: %w", err)
+	}
+	if u.Port() != "" {
+		return u.Host, nil
+	}
+	port := "80"
+	if u.Scheme == "https" {
+		port = "443"
+	}
+	return net.JoinHostPort(u.Hostname(), port), nil
+}
+
 // restart stops the gateway and starts it again over the same stores: the
 // jobs it was running are lost.
 func (g *fakeGateway) restart() error {
@@ -99,6 +120,7 @@ func (j *gatewayJobs) wire(deps *gateway.Deps) error {
 	if j.docling != "" {
 		deps.Upstreams.Documents = docling.Extractor(j.docling, docling.Options{ID: ports.KleiaToolkit, Timeout: j.doclingTimeout})
 	}
+	deps.Upstreams.Transcriber = j.transcriber
 	if j.pandoc != "" {
 		books, err := pandoc.New(pandoc.Options{ID: ports.KleiaToolkit, URL: j.pandoc})
 		if err != nil {

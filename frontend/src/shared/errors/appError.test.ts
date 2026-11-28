@@ -85,6 +85,21 @@ describe('errorMessage', () => {
     ).toContain('dépasse les 25 Mio')
   })
 
+  it('words a recording the toolkit took too long on apart from a document', () => {
+    expect(
+      errorMessage(translator, {
+        code: 'settings.provider_timeout',
+        params: { id: 'kleia_toolkit', capability: 'transcription' },
+      }),
+    ).toContain('transcrire l’enregistrement')
+    expect(
+      errorMessage(translator, {
+        code: 'settings.provider_timeout',
+        params: { id: 'kleia_toolkit', capability: 'document_analysis' },
+      }),
+    ).toContain('lire le document')
+  })
+
   it('names the unit of a document over a reader limit, never its raw code', () => {
     expect(
       errorMessage(translator, { code: 'document_analysis.too_large', params: { limit: '50', unit: 'mib' } }),

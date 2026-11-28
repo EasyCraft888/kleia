@@ -55,6 +55,10 @@ func (f *ffmpeg) Run(_ context.Context, req ports.ProcessRequest) (ports.Process
 	if f.err != nil || f.exit != 0 {
 		return ports.ProcessResult{ExitCode: f.exit}, f.err
 	}
+	out := req.Args[len(req.Args)-1]
+	if req.Args[len(req.Args)-2] == "flac" {
+		return ports.ProcessResult{}, os.WriteFile(out, flacFile(f.seconds), 0o600)
+	}
 	data := f.seconds * 32000
 	b := make([]byte, 44+data)
 	copy(b, "RIFF")
@@ -68,7 +72,17 @@ func (f *ffmpeg) Run(_ context.Context, req ports.ProcessRequest) (ports.Process
 	binary.LittleEndian.PutUint16(b[34:], 16)
 	copy(b[36:], "data")
 	binary.LittleEndian.PutUint32(b[40:], uint32(data)) //nolint:gosec // a test recording
-	return ports.ProcessResult{}, os.WriteFile(req.Args[len(req.Args)-1], b, 0o600)
+	return ports.ProcessResult{}, os.WriteFile(out, b, 0o600)
+}
+
+// flacFile is a 16 kHz mono FLAC file of seconds, as far as its STREAMINFO
+// tells: no frames follow it.
+func flacFile(seconds int) []byte {
+	b := make([]byte, 8+34)
+	copy(b, "fLaC")
+	b[4], b[7] = 0x80, 34
+	binary.BigEndian.PutUint64(b[18:], 16000<<44|15<<36|uint64(seconds)*16000) //nolint:gosec // a test length
+	return b
 }
 
 // server answers each request with the next answer, and keeps the uploads.

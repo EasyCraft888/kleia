@@ -3,9 +3,8 @@
 # (speaches, faster-whisper) and embeddings (llama-server), behind its
 # gateway (cmd/toolkit-gateway, ADR 0084), which Kleia reaches over gRPC on
 # this computer only: http://127.0.0.1:8765 (ports.DefaultToolkitURL).
-# The gateway serves the embeddings and the documents (docling, pandoc);
-# until E45-4, speaches runs but nothing reaches it. Its jobs live in
-# Redis, required: `task toolkit:up` writes KLEIA_TOOLKIT_REDIS_PASSWORD
+# The gateway serves the embeddings, the documents (docling, pandoc) and
+# transcription (speaches). Its jobs live in Redis, required: `task toolkit:up` writes KLEIA_TOOLKIT_REDIS_PASSWORD
 # into .env once.
 #
 #   task toolkit:up                          # or: docker compose up -d --build
@@ -47,12 +46,21 @@ services:
       KLEIA_TOOLKIT_UPLOAD_DIR: "/var/lib/kleia-toolkit/uploads"
       # What the uploads waiting for their job may hold on disk together.
       KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES: "${KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES:-2147483648}"
+      # Transcription (E45-4): each recording goes to speaches whole. One
+      # worker reads it into memory: memory ≈ workers × 2 × the audio
+      # limit. The timeout stays below Kleia's wait, twice its
+      # max_audio_minutes (60 by default): raise both together.
+      KLEIA_TOOLKIT_SPEACHES_URL: "http://speaches:8000"
+      KLEIA_TOOLKIT_AUDIO_MAX_BYTES: "${KLEIA_TOOLKIT_AUDIO_MAX_BYTES:-268435456}"
+      KLEIA_TOOLKIT_SPEACHES_TIMEOUT: "${KLEIA_TOOLKIT_SPEACHES_TIMEOUT:-115m}"
     volumes:
       - uploads:/var/lib/kleia-toolkit/uploads
     depends_on:
       embeddings:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      speaches:
         condition: service_healthy
 
   # The gateway's jobs and uploads' records (E45-3), on the compose

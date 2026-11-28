@@ -42,7 +42,7 @@ type Transcript struct {
 	// Duration is the length of the audio.
 	Duration time.Duration
 	Segments []TranscriptSegment
-	// Decoder names what decoded the file to 16 kHz mono WAV
+	// Decoder names what decoded the file to 16 kHz mono WAV or FLAC
 	// ("ffmpeg-system"); "" when the file was sent as it is to a provider.
 	// Transcripts stored before E38-16 may say "ffmpeg-downloaded".
 	Decoder string
