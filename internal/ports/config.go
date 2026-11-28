@@ -646,12 +646,12 @@ type TranscriptionSettings struct {
 	MaxUploadMiB int
 }
 
-// ConsentMissing tells whether sending recordings to p, the chosen
-// provider, needs a consent the settings do not hold: the sound leaves the
-// computer (LeavesMachine) and no consent was given, or one was given for
-// another address.
-func (t TranscriptionSettings) ConsentMissing(p ProviderConfig) bool {
-	return LeavesMachine(p.BaseURL, p.Trusted) && (t.ConsentedAt.IsZero() || t.ConsentedTo != p.BaseURL)
+// ConsentMissing tells whether sending recordings to baseURL (the chosen
+// provider's, or the Kleia toolkit's BaseURL()) needs a consent the
+// settings do not hold: the sound leaves the computer (LeavesMachine) and
+// no consent was given, or one was given for another address.
+func (t TranscriptionSettings) ConsentMissing(baseURL string, trusted bool) bool {
+	return LeavesMachine(baseURL, trusted) && (t.ConsentedAt.IsZero() || t.ConsentedTo != baseURL)
 }
 
 // UploadLimitMiB is the upload limit of the chosen provider, in MiB.

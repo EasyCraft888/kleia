@@ -545,7 +545,7 @@ func toolkitUsedBy(s *ports.Settings, t ports.ToolkitSettings, at time.Time) {
 	}
 	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {ports.KleiaToolkit}}
 	if !at.IsZero() {
-		s.Transcription.ConsentedAt, s.Transcription.ConsentedTo = at, t.Provider().BaseURL
+		s.Transcription.ConsentedAt, s.Transcription.ConsentedTo = at, t.BaseURL()
 		s.Documents.ConsentedAt = map[string]time.Time{ports.KleiaToolkit: at}
 	}
 }

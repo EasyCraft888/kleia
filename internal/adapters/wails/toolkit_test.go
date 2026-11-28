@@ -133,7 +133,7 @@ func TestToolkitSetNeedsAConsentOffLoopback(t *testing.T) {
 	}
 	s := store.Current()
 	want := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
-	if !s.Transcription.ConsentedAt.Equal(want) || s.Transcription.ConsentedTo != "https://new.example.com/v1" {
+	if !s.Transcription.ConsentedAt.Equal(want) || s.Transcription.ConsentedTo != "https://new.example.com" {
 		t.Errorf("transcription %+v", s.Transcription)
 	}
 	if !s.Knowledge.Embedder.ConsentedAt.Equal(want) {

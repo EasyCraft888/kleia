@@ -3,9 +3,10 @@
 - Status: accepted
 - Date: 2026-11-28
 - Supersedes: [0065](0065-self-hosted-toolkit.md) in part (§ One base URL,
-  three standard APIs; "a Kleia protocol in front of the services" and "an
-  API key for the self-hosted toolkit" among the alternatives rejected;
-  § No credential), [0067](0067-epub-through-the-toolkit.md) in part (the
+  three standard APIs, the toolkit as a provider,
+  `ToolkitSettings.Provider()`, included; "a Kleia protocol in front of
+  the services" and "an API key for the self-hosted toolkit" among the
+  alternatives rejected; § No credential), [0067](0067-epub-through-the-toolkit.md) in part (the
   proxy's `/v1/convert/epub` route)
 - Cites: [0004](0004-mcp-rather-than-grpc.md)
 
@@ -334,9 +335,10 @@ then 100, and caps the whole job (upload, queue, transcription) at
 `settings.provider_timeout` {id, capability: transcription}, which the
 interface words for a recording, and the job is cancelled. A gateway out
 of reach is `settings.provider_unreachable` {id: `kleia_toolkit`}, as an
-HTTP provider out of reach is. `ToolkitSettings.Provider()` still feeds
-the consent check (`transcription.consented_to` keeps `<url>/v1`) until
-E45-7.
+HTTP provider out of reach is. Since E45-7 the consent is held for the
+toolkit's `BaseURL()` (see § Deployment). On the gateway, the speaches
+upstream's upload limit is `KLEIA_TOOLKIT_AUDIO_MAX_BYTES`, the limit a
+speaches 413 reports.
 
 **Uploads** (`uploads.proto`). `Begin{size, sha256, purpose}` returns a
 server UUID. The **purpose** (`DOCUMENT` or `AUDIO`; unspecified is
@@ -496,11 +498,48 @@ a password. No encryption at rest in v1.
 
 ### Deployment
 
-`compose.yaml` builds the gateway from
-`build/docker/Dockerfile.toolkit-gateway` (static, CGO-free, distroless)
-and publishes it on `127.0.0.1:8765`; the services behind it are reached on
-the compose network only. The server deployment (a Dokploy override,
-Traefik labels) is E45-7.
+**One stack file, one Dokploy override** (E45-7). `compose.yaml` is the
+only file that defines the services and pins their images. It builds the
+gateway from `build/docker/Dockerfile.toolkit-gateway` (static, CGO-free,
+distroless; image `kleia-toolkit-gateway:dev`, `pull_policy: build`) and
+publishes it on `127.0.0.1:8765`; every other service (the upstreams,
+Redis, Qdrant) is reached on the compose network only, with no port
+published. A published gateway image is a later decision: the stack builds
+from Git.
+
+`compose.dokploy.yaml` holds only the server's delta and is deployed with
+`-f compose.yaml -f compose.dokploy.yaml`:
+
+- the gateway alone joins the external `dokploy-network`, with
+  hand-written Traefik labels: the router `kleia-toolkit` on
+  `Host(${KLEIA_TOOLKIT_DOMAIN})`, the `websecure` entry point, the
+  `letsencrypt` resolver, and the service on port 8765 with
+  `scheme=h2c`. No domain is added in Dokploy's Domains tab: its
+  generated labels would forward HTTP/1.1. Redis, Qdrant and the
+  upstreams never join that network;
+- the key is required there (`${KLEIA_TOOLKIT_API_KEY:?}`).
+
+**Secrets are never defaulted.** Every secret is `${VAR:?}`: a missing one
+stops `docker compose` and names it. On loopback, `task toolkit:up`
+generates `KLEIA_TOOLKIT_REDIS_PASSWORD` into `.env` once and the gateway
+takes no key; on a server, the operator sets the domain, the key and the
+Redis password in Dokploy's Environment tab.
+
+**Qdrant is optional on loopback, always on a server.** The `qdrant`
+profile stays on loopback, and `task toolkit:up` exports
+`KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334` when it is named; without it
+the gateway hosts no index (`knowledge.store_not_hosted`). The override
+resets the profile (`profiles: !reset []`) and fixes the URL.
+
+**The toolkit is no longer a provider** (supersedes ADR 0065's
+`ToolkitSettings.Provider()`, which built `<url>/v1` with no key for the
+OpenAI clients; 0065 itself is not edited). `Provider()` and the
+`kleia_toolkit` branch of `ports.ResolveProvider` are removed: every call
+site that meets the `kleia_toolkit` choice takes the toolkit's identity
+(`BaseURL()`, `Trusted`, `APIKey`, `APIKeyFor`) and the gateway's client.
+The transcription's consent is held for `Toolkit.BaseURL()`: a stored
+`<url>/v1` no longer matches, and the consent is asked once again, failing
+closed, with no migration.
 
 ## Consequences
 
@@ -508,6 +547,8 @@ Traefik labels) is E45-7.
   `grpc.health.v1`. Since E45-4, the toolkit's transcription goes through
   the gateway's jobs too; between E45-1 and E45-4 it was unreachable
   from the desktop.
+- The toolkit deploys on a Dokploy server from the same `compose.yaml`;
+  an outdated gateway is redeployed from Dokploy.
 - The gateway needs Redis and a volume for the uploads; it refuses to
   start without `KLEIA_TOOLKIT_REDIS_URL`.
 - A second binary and a second composition root to build and ship.

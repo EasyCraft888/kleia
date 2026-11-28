@@ -109,8 +109,11 @@ type knowledgeInputs struct {
 	peopleAccts   ports.ModuleConfig
 	embedder      ports.KnowledgeEmbedder
 	provider      *ports.ProviderConfig
-	key           int
-	store         storeInputs
+	// toolkit is the Kleia toolkit's identity when the embedder names it
+	// (its address, trust and key binding): a new one re-applies it.
+	toolkit *ports.ToolkitSettings
+	key     int
+	store   storeInputs
 }
 
 func (in knowledgeInputs) equal(o knowledgeInputs) bool {
@@ -120,7 +123,7 @@ func (in knowledgeInputs) equal(o knowledgeInputs) bool {
 		reflect.DeepEqual(in.people, o.people) && reflect.DeepEqual(in.peopleAccts, o.peopleAccts) &&
 		in.embedder.CapabilityChoice == o.embedder.CapabilityChoice &&
 		in.embedder.Dimensions == o.embedder.Dimensions && in.key == o.key &&
-		reflect.DeepEqual(in.provider, o.provider) && in.store == o.store
+		reflect.DeepEqual(in.provider, o.provider) && reflect.DeepEqual(in.toolkit, o.toolkit) && in.store == o.store
 }
 
 // inputsOf is what s gives the indexer. Called with k.mu held.
@@ -145,14 +148,19 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 			}
 		}
 	}
-	// The provider of the choice, the Kleia toolkit's endpoint included: a
-	// new toolkit URL re-applies the embedder.
-	if p, ok := ports.ResolveProvider(s, s.Knowledge.Embedder.Provider); ok && s.Knowledge.Embedder.Chosen() {
-		in.provider = &p
-		in.key = k.keys[p.APIKey]
-		if p.ID == ports.KleiaToolkit {
-			// The toolkit's key (E45-2): a new or cleared key retries.
-			in.key = k.keys[s.Toolkit.APIKey]
+	// The provider of the choice, or the Kleia toolkit's identity: a new
+	// toolkit address or key re-applies the embedder.
+	switch e := s.Knowledge.Embedder; {
+	case !e.Chosen():
+	case e.Provider == ports.KleiaToolkit:
+		t := s.Toolkit
+		in.toolkit = &t
+		// The toolkit's key (E45-2): a new or cleared key retries.
+		in.key = k.keys[t.APIKey]
+	default:
+		if p, ok := ports.ResolveProvider(s, e.Provider); ok {
+			in.provider = &p
+			in.key = k.keys[p.APIKey]
 		}
 	}
 	return in
@@ -311,9 +319,10 @@ func (k *knowledgeEngine) service(
 	})
 }
 
-// probe is the "Test" of an embedder: the toolkit's gateway measures its
-// model (Embeddings.Model) for the Kleia toolkit, one embedding call to
-// the provider otherwise.
+// probe is the "Test" of an embedder: the toolkit's gateway, at the
+// toolkit's current settings, measures its model (Embeddings.Model) for
+// the Kleia toolkit (p names it, nothing more), one embedding call to the
+// provider otherwise.
 func (k *knowledgeEngine) probe(ctx context.Context, p ports.ProviderConfig, model string) (int, error) {
 	if p.ID == ports.KleiaToolkit {
 		return k.toolkit.ProbeEmbeddings(ctx, k.settings().Toolkit, model) //nolint:wrapcheck // the service maps the codes

@@ -121,7 +121,9 @@ var _ ports.Transcriber = (*Transcriber)(nil)
 // transcribe (another kind than "openai", no address) is
 // settings.provider_unsupported {id, capability}.
 func New(o Options) (*Transcriber, error) {
-	if o.Provider.Kind != "openai" || strings.TrimSpace(o.Provider.BaseURL) == "" {
+	// A sender of its own (the Kleia toolkit's gateway) needs no OpenAI
+	// endpoint: the provider is only its identity.
+	if o.Sender == nil && (o.Provider.Kind != "openai" || strings.TrimSpace(o.Provider.BaseURL) == "") {
 		return nil, unsupported(o.Provider.ID, fmt.Errorf("remotetranscriber: provider of kind %q at %q: %w",
 			o.Provider.Kind, o.Provider.BaseURL, ports.ErrTranscriberUnavailable))
 	}

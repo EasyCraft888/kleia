@@ -366,8 +366,9 @@ func TestSelectTheToolkitWithoutAClientIsUnsupported(t *testing.T) {
 	}
 }
 
-// Off loopback, the toolkit needs the transcription consent for
-// "<URL>/v1", unless it is trusted; an unreachable one is its code.
+// Off loopback, the toolkit needs the transcription consent for its
+// address (E45-7: one given for "<URL>/v1" before is asked again), unless
+// it is trusted.
 func TestCheckTheToolkitOffLoopback(t *testing.T) {
 	at := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	choice := ports.CapabilityChoice{Provider: ports.KleiaToolkit}
@@ -378,8 +379,9 @@ func TestCheckTheToolkitOffLoopback(t *testing.T) {
 	}{
 		"the default":         {ports.ToolkitSettings{}, "", false},
 		"remote, no consent":  {ports.ToolkitSettings{URL: "http://192.168.1.20:8765"}, "", true},
-		"remote, consented":   {ports.ToolkitSettings{URL: "http://192.168.1.20:8765"}, "http://192.168.1.20:8765/v1", false},
-		"remote, other place": {ports.ToolkitSettings{URL: "http://192.168.1.20:8765"}, "http://192.168.1.30:8765/v1", true},
+		"remote, consented":   {ports.ToolkitSettings{URL: "http://192.168.1.20:8765"}, "http://192.168.1.20:8765", false},
+		"remote, former /v1":  {ports.ToolkitSettings{URL: "http://192.168.1.20:8765"}, "http://192.168.1.20:8765/v1", true},
+		"remote, other place": {ports.ToolkitSettings{URL: "http://192.168.1.30:8765"}, "http://192.168.1.20:8765", true},
 		"remote, trusted":     {ports.ToolkitSettings{URL: "http://192.168.1.20:8765", Trusted: true}, "", false},
 	} {
 		s := ports.Settings{Toolkit: c.toolkit, Transcription: ports.TranscriptionSettings{

@@ -13,8 +13,9 @@ Feature: Transcription through the Kleia toolkit
 
   On this computer (localhost, 127.0.0.0/8, ::1) the toolkit gets no
   credential and needs no consent. On another host the sound leaves the
-  computer: the transcription consent is needed, given for
-  <toolkit URL>/v1, unless the toolkit is marked trusted. The toolkit
+  computer: the transcription consent is needed, given for the toolkit's
+  address (E45-7; one given for "<toolkit URL>/v1" before is asked
+  again), unless the toolkit is marked trusted. The toolkit
   transcribes long files whole: a recording over the upload limit
   (transcription.max_upload_mib, 25 MiB by default) is sent in one piece,
   never split, and a video's sound alone as FLAC. An unreachable toolkit
@@ -102,7 +103,8 @@ Feature: Transcription through the Kleia toolkit
     Examples:
       | case                         | consent                                                                                 |
       | no consent                   | the user gave no consent to send recordings                                             |
-      | a consent for another address | the configuration file holds the consent to send recordings to "http://192.168.1.30:8765/v1" |
+      | a consent for another address | the configuration file holds the consent to send recordings to "http://192.168.1.30:8765" |
+      | a consent for its former /v1 address | the configuration file holds the consent to send recordings to "http://192.168.1.20:8765/v1" |
 
   Scenario Outline: a toolkit on another host transcribes when <case>
     Given the Kleia toolkit answers in order:
@@ -117,7 +119,7 @@ Feature: Transcription through the Kleia toolkit
     Examples:
       | case                                    | trusted          | consent                                                                                 |
       | it is marked trusted                    | , marked trusted | the user gave no consent to send recordings                                             |
-      | the consent was given for its address   |                  | the configuration file holds the consent to send recordings to "http://192.168.1.20:8765/v1" |
+      | the consent was given for its address   |                  | the configuration file holds the consent to send recordings to "http://192.168.1.20:8765" |
 
   Scenario: an unreachable toolkit gives its code, logged once, and the recording goes nowhere else
     Given the application log is captured

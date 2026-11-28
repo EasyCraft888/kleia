@@ -149,16 +149,18 @@ func upstreams(cfg gateway.Config) (gateway.Upstreams, error) {
 // speaches is the transcription upstream: the remote transcriber on
 // speaches' OpenAI audio API, the recording whole, with no ffmpeg and no
 // key, and an HTTP client with no timeout: the job's context sets the
-// deadline (KLEIA_TOOLKIT_SPEACHES_TIMEOUT).
+// deadline (KLEIA_TOOLKIT_SPEACHES_TIMEOUT). Its upload limit is the
+// gateway's audio limit, the one a speaches 413 reports.
 func speaches(cfg gateway.Config) (ports.Transcriber, error) {
 	model := cfg.TranscriptionModel
 	if model == "" {
 		model = ports.ToolkitTranscriptionModel
 	}
 	t, err := remotetranscriber.New(remotetranscriber.Options{
-		Provider: ports.ProviderConfig{ID: ports.KleiaToolkit, Kind: "openai", BaseURL: cfg.SpeachesURL + "/v1", Local: true},
-		Model:    model,
-		HTTP:     &http.Client{},
+		Provider:       ports.ProviderConfig{ID: ports.KleiaToolkit, Kind: "openai", BaseURL: cfg.SpeachesURL + "/v1", Local: true},
+		Model:          model,
+		HTTP:           &http.Client{},
+		MaxUploadBytes: cfg.Limits.AudioBytes,
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // wrapped by upstreams

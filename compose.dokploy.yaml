@@ -1,0 +1,44 @@
+# The Kleia toolkit on a server behind Dokploy's Traefik (ADR 0084
+# § Deployment, E45-7): only the delta from compose.yaml, which keeps
+# every service and pin. Deployed together:
+#
+#   docker compose -f compose.yaml -f compose.dokploy.yaml up -d --build
+#
+# Set in Dokploy's Environment tab (written to .env, never defaulted):
+#   KLEIA_TOOLKIT_DOMAIN          the toolkit's domain, an A record to the server
+#   KLEIA_TOOLKIT_API_KEY         `openssl rand -hex 32` (32 characters or more)
+#   KLEIA_TOOLKIT_REDIS_PASSWORD  `openssl rand -hex 32`
+#
+# Add no domain in Dokploy's Domains tab: the router below is the only
+# one. Only the gateway joins dokploy-network; Redis, Qdrant and the
+# upstreams stay on the stack's own network. TLS ends at Traefik, which
+# forwards gRPC to the gateway in clear HTTP/2 (h2c).
+services:
+  gateway:
+    networks:
+      - default
+      - dokploy-network
+    environment:
+      # A public address: the key is required.
+      KLEIA_TOOLKIT_API_KEY: "${KLEIA_TOOLKIT_API_KEY:?set KLEIA_TOOLKIT_API_KEY (openssl rand -hex 32) in the Environment tab}"
+      # The semantic index is always on on a server.
+      KLEIA_TOOLKIT_QDRANT_URL: "http://qdrant:6334"
+    labels:
+      - "traefik.enable=true"
+      # The gateway is on two networks: Traefik reaches it on its own.
+      - "traefik.docker.network=dokploy-network"
+      - "traefik.http.routers.kleia-toolkit.rule=Host(`${KLEIA_TOOLKIT_DOMAIN:?set KLEIA_TOOLKIT_DOMAIN in the Environment tab}`)"
+      - "traefik.http.routers.kleia-toolkit.entrypoints=websecure"
+      - "traefik.http.routers.kleia-toolkit.tls=true"
+      - "traefik.http.routers.kleia-toolkit.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.kleia-toolkit.service=kleia-toolkit"
+      - "traefik.http.services.kleia-toolkit.loadbalancer.server.port=8765"
+      - "traefik.http.services.kleia-toolkit.loadbalancer.server.scheme=h2c"
+
+  # Always on, whatever the profiles.
+  qdrant:
+    profiles: !reset []
+
+networks:
+  dokploy-network:
+    external: true

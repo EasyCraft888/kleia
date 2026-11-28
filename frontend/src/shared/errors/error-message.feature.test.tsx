@@ -1,8 +1,10 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
 import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { expect, vi, type MockInstance } from 'vitest'
 import { isLocale } from '@/shared/i18n'
 import { renderInLocale } from '@/shared/i18n/testing'
+import { ErrorLinksProvider, type ErrorLinks } from './errorLinks'
 import { ErrorMessage } from './ErrorMessage'
 
 const feature = await loadFeature('./error-message.feature')
@@ -12,11 +14,15 @@ function rejection(code: string, params: Record<string, string> = {}): Error {
   return new Error(code, { cause: { code, params } })
 }
 
-function show(error: unknown, locale: string) {
+function show(error: unknown, locale: string, links?: ErrorLinks) {
   if (!isLocale(locale)) {
     throw new Error(`unknown locale ${locale}`)
   }
-  renderInLocale(<ErrorMessage error={error} />, locale)
+  const message = <ErrorMessage error={error} />
+  renderInLocale(
+    links === undefined ? message : <ErrorLinksProvider value={links}>{message}</ErrorLinksProvider>,
+    locale,
+  )
 }
 
 describeFeature(feature, ({ ScenarioOutline, Scenario, BeforeEachScenario, AfterEachScenario }) => {
@@ -57,6 +63,58 @@ describeFeature(feature, ({ ScenarioOutline, Scenario, BeforeEachScenario, After
     })
     And('the unknown code is logged', () => {
       expect(logged).toContainEqual([expect.stringContaining('plugin.exploded'), {}])
+    })
+  })
+
+  Scenario(
+    "an outdated toolkit's message links to its settings and to the update guide",
+    ({ Given, And, When, Then }) => {
+      const opened: string[] = []
+      let links: ErrorLinks | undefined
+      Given('the backend rejects a call with the code {string}', (_ctx, code: string) => {
+        error = rejection(code, { id: 'kleia_toolkit', required: '2', found: '1' })
+      })
+      And('the app can open the settings and the user guide', () => {
+        links = {
+          openSettings: (section) => {
+            opened.push(`settings:${section}`)
+          },
+          openGuide: (target) => {
+            opened.push(`guide:${target}`)
+          },
+        }
+      })
+      When('the error is shown in {string}', (_ctx, locale: string) => {
+        show(error, locale, links)
+      })
+      Then('the message is {string}', (_ctx, message: string) => {
+        expect(screen.getByRole('alert')).toHaveTextContent(message)
+      })
+      When('the user follows "Open Settings › Kleia toolkit"', async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'Open Settings › Kleia toolkit' }))
+      })
+      Then('the settings open at {string}', (_ctx, section: string) => {
+        expect(opened).toEqual([`settings:${section}`])
+      })
+      When('the user follows "How to update the toolkit"', async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'How to update the toolkit' }))
+      })
+      Then('the user guide opens at {string}', (_ctx, target: string) => {
+        expect(opened).toEqual(['settings:toolkit', `guide:${target}`])
+      })
+    },
+  )
+
+  Scenario("without the app's links, the message stands alone", ({ Given, When, Then }) => {
+    Given('the backend rejects a call with the code {string}', (_ctx, code: string) => {
+      error = rejection(code, { id: 'kleia_toolkit', required: '2', found: '1' })
+    })
+    When('the error is shown in {string}', (_ctx, locale: string) => {
+      show(error, locale)
+    })
+    Then('the message offers no link', () => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+      expect(screen.queryByRole('button')).toBeNull()
     })
   })
 })

@@ -24,7 +24,15 @@ import { ModelHeader, ModelPicker } from '@/features/models'
 import { NotesPanel, noteResultViews, scratchpadResultViews, type LeaveGuard, type NoteRequest } from '@/features/notes'
 import { ConversationProject, ProjectHeader, ProjectPage, ProjectsNav, useProjects } from '@/features/projects'
 import { Notifications, type NotificationEntry } from '@/features/notifications'
-import { SettingsView, SetupWizard, useLanguagePreference, useSetupAtStartup } from '@/features/settings'
+import {
+  isSettingsSection,
+  SettingsView,
+  SetupWizard,
+  useLanguagePreference,
+  useSetupAtStartup,
+  type Section,
+} from '@/features/settings'
+import { ErrorLinksProvider, type ErrorLinks } from '@/shared/errors'
 import { SkillsSection, skillResultViews, useEnabledSkills } from '@/features/skills'
 import { TasksPanel, taskResultViews } from '@/features/tasks'
 import { Validations } from '@/features/validation'
@@ -80,6 +88,8 @@ export function App() {
   useSetupAtStartup(openSetup)
   // The module page the settings open on, when a panel points to it.
   const [settingsModule, setSettingsModule] = useState<string | undefined>(undefined)
+  // The section the settings open on, when an error message points to it.
+  const [settingsSection, setSettingsSection] = useState<Section | undefined>(undefined)
   const setActiveId = useCallback((id: string | undefined) => {
     setActive(id)
     setScreen('chat')
@@ -142,12 +152,13 @@ export function App() {
       if (entry.conversation !== undefined && entry.conversation !== '') {
         setActiveId(entry.conversation)
       } else if (entry.view === 'settings') {
+        setSettingsSection(undefined)
         setScreen('settings')
       } else if (entry.view === 'costs') {
         show({ kind: 'costs' })
       }
     },
-    [setActiveId, show],
+    [setActiveId, show, setSettingsSection],
   )
 
   const createConversationId = useCallback(() => createConversation().then((c) => c.id), [])
@@ -200,9 +211,28 @@ export function App() {
     // dependency (there is no React Compiler in the build).
   }, [show, setNoteRequest])
 
+  // The links of the error messages (shared/errors): an outdated toolkit
+  // opens its settings section or the guide's update instructions.
+  const errorLinks = useMemo<ErrorLinks>(
+    () => ({
+      openSettings: (section) => {
+        if (isSettingsSection(section)) {
+          setSettingsModule(undefined)
+          setSettingsSection(section)
+          setScreen('settings')
+        }
+      },
+      openGuide: (target) => {
+        show({ kind: 'help', target })
+      },
+    }),
+    [show, setSettingsModule, setSettingsSection, setScreen],
+  )
+
   const open = (next: SidebarView) => {
     if (next.kind === 'settings') {
       setSettingsModule(undefined)
+      setSettingsSection(undefined)
       setScreen('settings')
       return
     }
@@ -241,6 +271,7 @@ export function App() {
               },
               onOpenModuleSettings: (moduleId) => {
                 setSettingsModule(moduleId)
+                setSettingsSection(undefined)
                 setScreen('settings')
               },
             }) ??
@@ -299,141 +330,147 @@ export function App() {
   }
 
   return (
-    <TooltipProvider>
-      <Shell
-        banner={<IncognitoIndicator />}
-        sidebar={
-          <Sidebar
-            pendingValidations={0}
-            {...(monthCost === undefined ? {} : { monthCost })}
-            active={
-              screen === 'settings'
-                ? { kind: 'settings' }
-                : screen === 'project' || view?.kind === 'file' || view?.kind === 'conversation'
-                  ? undefined
-                  : view
-            }
-            onNewConversation={newConversation}
-            search={<ConversationSearch onOpen={setActiveId} />}
-            bell={
-              <Notifications
-                onOpen={openNotification}
-                onOpenSettings={() => {
-                  open({ kind: 'settings' })
+    <ErrorLinksProvider value={errorLinks}>
+      <TooltipProvider>
+        <Shell
+          banner={<IncognitoIndicator />}
+          sidebar={
+            <Sidebar
+              pendingValidations={0}
+              {...(monthCost === undefined ? {} : { monthCost })}
+              active={
+                screen === 'settings'
+                  ? { kind: 'settings' }
+                  : screen === 'project' || view?.kind === 'file' || view?.kind === 'conversation'
+                    ? undefined
+                    : view
+              }
+              onNewConversation={newConversation}
+              search={<ConversationSearch onOpen={setActiveId} />}
+              bell={
+                <Notifications
+                  onOpen={openNotification}
+                  onOpenSettings={() => {
+                    open({ kind: 'settings' })
+                  }}
+                />
+              }
+              projects={
+                <ProjectsNav
+                  projects={projects}
+                  activeProjectId={screen === 'project' ? projectId : undefined}
+                  currentProjectId={active?.project}
+                  onOpenProject={openProject}
+                  renderConversations={(project) => (
+                    <ConversationList
+                      flat
+                      label={t('projects.sidebar.conversationsOf', {
+                        name: project.name,
+                      })}
+                      conversations={conversations.filter((c) => c.project === project.id)}
+                      {...listActions}
+                    />
+                  )}
+                />
+              }
+              conversations={<ConversationList conversations={conversations.filter(inRecent)} {...listActions} />}
+              onOpenNotifications={() => undefined}
+              onOpen={open}
+            />
+          }
+          header={
+            screen === 'project' && projectId !== undefined ? (
+              <ProjectHeader
+                key={projectId}
+                projectId={projectId}
+                onDeleted={() => {
+                  setScreen('chat')
+                }}
+                onConversationsDeleted={(ids) => {
+                  // The chat leaves a deleted conversation for an empty one.
+                  setActive((current) => (current !== undefined && ids.includes(current) ? undefined : current))
                 }}
               />
-            }
-            projects={
-              <ProjectsNav
-                projects={projects}
-                activeProjectId={screen === 'project' ? projectId : undefined}
-                currentProjectId={active?.project}
-                onOpenProject={openProject}
-                renderConversations={(project) => (
-                  <ConversationList
-                    flat
-                    label={t('projects.sidebar.conversationsOf', {
-                      name: project.name,
-                    })}
-                    conversations={conversations.filter((c) => c.project === project.id)}
-                    {...listActions}
-                  />
-                )}
-              />
-            }
-            conversations={<ConversationList conversations={conversations.filter(inRecent)} {...listActions} />}
-            onOpenNotifications={() => undefined}
-            onOpen={open}
-          />
-        }
-        header={
-          screen === 'project' && projectId !== undefined ? (
-            <ProjectHeader
+            ) : screen !== 'chat' ? (
+              <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
+                {screen === 'settings' ? t('settings.title') : t('settings.setup.title')}
+              </h1>
+            ) : (
+              <>
+                <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
+                  {active === undefined || active.title === '' ? t('conversations.untitled') : active.title}
+                </h1>
+                <ModelHeader conversationId={activeId} createConversation={createConversationWithId} />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('conversationPanel.open')}
+                  aria-pressed={view?.kind === 'conversation'}
+                  onClick={() => {
+                    show({ kind: 'conversation' })
+                  }}
+                >
+                  <SlidersHorizontal aria-hidden className="size-4" />
+                </Button>
+                <IncognitoControl />
+              </>
+            )
+          }
+          panel={panel}
+          onOpenPanel={() => {
+            setView(lastView)
+          }}
+        >
+          {screen === 'project' && projectId !== undefined ? (
+            <ProjectPage
               key={projectId}
               projectId={projectId}
-              onDeleted={() => {
+              onOpenConversation={setActiveId}
+              onBack={() => {
                 setScreen('chat')
               }}
-              onConversationsDeleted={(ids) => {
-                // The chat leaves a deleted conversation for an empty one.
-                setActive((current) => (current !== undefined && ids.includes(current) ? undefined : current))
+            />
+          ) : screen === 'setup' ? (
+            <SetupWizard
+              onDone={() => {
+                setScreen('chat')
+              }}
+              onOpenGuide={(page) => {
+                show({ kind: 'help', target: page })
               }}
             />
-          ) : screen !== 'chat' ? (
-            <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
-              {screen === 'settings' ? t('settings.title') : t('settings.setup.title')}
-            </h1>
+          ) : screen === 'settings' ? (
+            <SettingsView
+              key={`${settingsSection ?? ''}/${settingsModule ?? ''}`}
+              renderModuleExtra={renderModuleExtra}
+              renderSkills={() => <SkillsSection />}
+              onOpenSetup={openSetup}
+              onOpenGuide={(target) => {
+                show({ kind: 'help', target })
+              }}
+              {...(settingsModule === undefined
+                ? settingsSection === undefined
+                  ? {}
+                  : { initialSection: settingsSection }
+                : { initialSection: 'modules', initialModule: settingsModule })}
+            />
           ) : (
-            <>
-              <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
-                {active === undefined || active.title === '' ? t('conversations.untitled') : active.title}
-              </h1>
-              <ModelHeader conversationId={activeId} createConversation={createConversationWithId} />
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t('conversationPanel.open')}
-                aria-pressed={view?.kind === 'conversation'}
-                onClick={() => {
-                  show({ kind: 'conversation' })
-                }}
-              >
-                <SlidersHorizontal aria-hidden className="size-4" />
-              </Button>
-              <IncognitoControl />
-            </>
-          )
-        }
-        panel={panel}
-        onOpenPanel={() => {
-          setView(lastView)
-        }}
-      >
-        {screen === 'project' && projectId !== undefined ? (
-          <ProjectPage
-            key={projectId}
-            projectId={projectId}
-            onOpenConversation={setActiveId}
-            onBack={() => {
-              setScreen('chat')
-            }}
-          />
-        ) : screen === 'setup' ? (
-          <SetupWizard
-            onDone={() => {
-              setScreen('chat')
-            }}
-            onOpenGuide={(page) => {
-              show({ kind: 'help', target: page })
-            }}
-          />
-        ) : screen === 'settings' ? (
-          <SettingsView
-            key={settingsModule ?? ''}
-            renderModuleExtra={renderModuleExtra}
-            renderSkills={() => <SkillsSection />}
-            onOpenSetup={openSetup}
-            onOpenGuide={(target) => {
-              show({ kind: 'help', target })
-            }}
-            {...(settingsModule === undefined ? {} : { initialSection: 'modules', initialModule: settingsModule })}
-          />
-        ) : (
-          <ChatView
-            conversationId={activeId}
-            createConversation={createConversationId}
-            onConversationCreated={setActiveId}
-            resultViews={resultViews}
-            skills={enabledSkills}
-            onShowSources={() => {
-              open({ kind: 'help', target: 'external-content' })
-            }}
-          />
-        )}
-      </Shell>
-      <IncognitoAnnouncer />
-      <Validations />
-      <Toaster />
-    </TooltipProvider>
+            <ChatView
+              conversationId={activeId}
+              createConversation={createConversationId}
+              onConversationCreated={setActiveId}
+              resultViews={resultViews}
+              skills={enabledSkills}
+              onShowSources={() => {
+                open({ kind: 'help', target: 'external-content' })
+              }}
+            />
+          )}
+        </Shell>
+        <IncognitoAnnouncer />
+        <Validations />
+        <Toaster />
+      </TooltipProvider>
+    </ErrorLinksProvider>
   )
 }

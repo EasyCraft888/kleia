@@ -669,24 +669,27 @@ tel quel, vidéo comprise, et celui qui dépasse `max_upload_mib` (25 Mio par
 défaut) est refusé, avec la limite.
 
 `provider: kleia_toolkit` envoie les enregistrements à la boîte à outils Kleia
-que vous faites tourner, à son adresse (`http://127.0.0.1:8765` par défaut),
-sur son propre modèle si `model` est omis. Elle ne demande aucune clé, ni votre
-accord sur cet ordinateur, et reçoit les longs enregistrements entiers, jamais
-découpés, quel que soit `max_upload_mib` ; c'est sa propre limite de taille
-qui s'applique (256 Mio par défaut, réglée côté boîte à outils). Avec ffmpeg,
-seul le son d'une vidéo est envoyé, en FLAC (voir
-[Boîte à outils auto-hébergée](toolkit.md#l-utiliser-dans-kleia)).
+que vous faites tourner, à son adresse (`http://127.0.0.1:8765` par défaut,
+voir [Boîte à outils Kleia](#boite-a-outils-kleia)), sur son propre modèle
+si `model` est omis, avec la clé de la boîte à outils quand elle en a une.
+Elle ne demande pas votre accord sur cet ordinateur, et reçoit les longs
+enregistrements entiers, jamais découpés, quel que soit `max_upload_mib` ;
+c'est sa propre limite de taille qui s'applique (256 Mio par défaut, réglée
+côté boîte à outils). Avec ffmpeg, seul le son d'une vidéo est envoyé, en
+FLAC (voir [Boîte à outils auto-hébergée](toolkit.md#l-utiliser-dans-kleia)).
 Dans la section **Transcription**, **Fournisseur** la propose sous le nom
 **Boîte à outils Kleia** : laissez **Modèle** vide pour le modèle de la
 boîte à outils. Sur un autre ordinateur, sans confiance, Kleia demande le
-même accord que pour tout fournisseur.
+même accord que pour tout fournisseur, valable pour l'adresse de la boîte à
+outils (`consented_to` est cette adresse, `https://toolkit.example.com`).
 
 ## Boîte à outils Kleia
 
-La boîte à outils Kleia est la pile que vous faites tourner sur votre
-ordinateur avec Docker (voir [Boîte à outils auto-hébergée](toolkit.md)) :
-elle transcrit, lit les documents et calcule les embeddings de la recherche
-sémantique. La section `toolkit` est son adresse :
+La boîte à outils Kleia est la pile que vous faites tourner avec Docker,
+sur cet ordinateur ou sur un serveur à vous (voir
+[Boîte à outils auto-hébergée](toolkit.md)) : elle transcrit, lit les
+documents, calcule les embeddings de la recherche sémantique et peut
+héberger son index. La section `toolkit` est son adresse :
 
 ```yaml
 toolkit:
@@ -733,7 +736,9 @@ la clé ») : saisissez la bonne clé et enregistrez ; ou elle répond (« La
 boîte à outils répond. »). Une capacité qui appelle une boîte à outils
 refusant la clé échoue avec « Le fournisseur a refusé la clé d'API. » ;
 une qui appelle une boîte à outils qui n'est plus à jour échoue avec ce
-même message, et rien ne lui est envoyé.
+même message, suivi de liens vers **Réglages › Boîte à outils Kleia** et
+vers [Mettre à jour la boîte à outils](toolkit.md#mettre-a-jour-la-boite-a-outils),
+et rien ne lui est envoyé.
 
 Une adresse sur un autre ordinateur, non marquée de confiance, signifie que
 ce que traitent ces capacités quitte cet ordinateur : Kleia demande d'abord,
@@ -798,8 +803,9 @@ Un `idle_seconds` laissé par une version précédente de Kleia est ignoré, et
 retiré la prochaine fois que Kleia enregistre le fichier.
 
 Pour calculer les embeddings avec la boîte à outils Kleia, nommez-la comme
-fournisseur et omettez le modèle : Kleia envoie le modèle de la boîte à
-outils à `<url de la boîte à outils>/v1/embeddings`, sans clé ;
+fournisseur et omettez le modèle : Kleia demande à la passerelle de la
+boîte à outils, à l'adresse de [Boîte à outils Kleia](#boite-a-outils-kleia)
+et avec sa clé, les vecteurs du modèle de la boîte à outils ;
 `dimensions` est la taille des vecteurs de ce modèle.
 
 ```yaml
@@ -858,9 +864,9 @@ boîte à outils Kleia en garde un par ordinateur de lui-même.
 
 Kleia joint Qdrant par son API gRPC, jamais par son API REST : `url` est
 l'adresse gRPC du serveur, et son port est le port gRPC, 6334 si l'adresse
-n'en donne pas (`http://127.0.0.1:6334` pour le profil `qdrant` de la
-[boîte à outils Kleia](toolkit.md)). `https` se connecte en TLS, `http` en
-clair. Sur Qdrant Cloud, utilisez l'adresse du cluster avec son port gRPC
+n'en donne pas. `https` se connecte en TLS, `http` en
+clair. Le Qdrant du profil `qdrant` de la boîte à outils Kleia n'a pas
+d'adresse à lui : choisissez pour lui le type `kleia_toolkit`, pas `qdrant`. Sur Qdrant Cloud, utilisez l'adresse du cluster avec son port gRPC
 6334, pas le port REST 6333. gRPC passe par HTTP/2 : un Qdrant derrière un
 proxy qui ne relaie que HTTP/1.1 ne répond pas à Kleia.
 L'adresse n'est qu'un hôte et un port, sans chemin ni requête

@@ -106,27 +106,11 @@ func (t ToolkitSettings) BaseURL() string {
 // computer (ADR 0057): off loopback, unless it is marked trusted.
 func (t ToolkitSettings) LeavesMachine() bool { return LeavesMachine(t.BaseURL(), t.Trusted) }
 
-// Provider is the toolkit as a model provider, for the clients that speak
-// the OpenAI APIs (transcription, embeddings): id and kind KleiaToolkit /
-// "openai", base URL "<url>/v1", no key, Local (it costs nothing) and
-// Trusted copied.
-func (t ToolkitSettings) Provider() ProviderConfig {
-	return ProviderConfig{
-		ID: KleiaToolkit, Kind: "openai", BaseURL: t.BaseURL() + "/v1",
-		Local: true, Trusted: t.Trusted,
-	}
-}
-
-// ResolveProvider is the provider a capability choice names (ADR 0065):
-// the toolkit's endpoint as a provider (ToolkitSettings.Provider) for
-// KleiaToolkit, which no provider of the settings may take, otherwise the
-// provider of s.Providers with that id; false when there is none. The
-// transcriber, the embedder and their settings sections resolve a choice
-// through it alone.
+// ResolveProvider is the provider of s.Providers with that id; false when
+// there is none. KleiaToolkit is never one (no provider may take the id,
+// and the toolkit is reached through its gateway, ADR 0084): the callers
+// handle a choice naming the toolkit apart, with the toolkit's settings.
 func ResolveProvider(s Settings, id string) (ProviderConfig, bool) {
-	if id == KleiaToolkit {
-		return s.Toolkit.Provider(), true
-	}
 	for _, p := range s.Providers {
 		if p.ID == id {
 			return p, true

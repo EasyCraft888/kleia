@@ -442,7 +442,10 @@ being preselected by the setup wizard, and a capability with no provider
 answers `<capability>.not_configured`. The local SQLite index stays the
 default vector store. A model provider is an entry of the settings'
 providers; a service that serves no model (Qdrant, docling-serve) is an
-endpoint in its capability's settings; the toolkit uses the Kleia account.
+endpoint in its capability's settings; the Kleia toolkit is one address,
+trust flag and key of its own (`Settings.Toolkit`, ADRs 0065 and 0084),
+shared by every capability that names `kleia_toolkit` and reached through
+its gateway ([below](#kleia-toolkit-gateway)), never as a model provider.
 Content sent to a host other than loopback, and not marked `trusted`,
 asks a consent once, stored with the choice; a failing provider returns
 its error, never a silent fallback; incognito keeps the chosen providers
@@ -1304,14 +1307,17 @@ max_upload_mib}`; the provider is checked when the transcriber is built,
 not when the file is read). `remotetranscriber.Check(settings)` validates
 the choice without building it: `settings.unknown_provider`,
 `settings.provider_unsupported`, or `settings.consent_required` {`id`} when
-`TranscriptionSettings.ConsentMissing(provider)` (the sound leaves the
-machine with no consent for that address); `TranscriptionView.unavailable`
+`TranscriptionSettings.ConsentMissing(baseURL, trusted)` (the sound leaves
+the machine with no consent for that address); `TranscriptionView.unavailable`
 is its code. `remotetranscriber.Select(settings, opts)` builds it: an
 empty choice is `transcription.not_configured` (E38-16), an unknown id `settings.unknown_provider` {`id`}, another kind
 `settings.provider_unsupported`. The id `kleia_toolkit` (E38-13, ADR 0065)
-resolves, in `Check` and `Select` alike, to `Settings.Toolkit.Provider()`
-(`<toolkit URL>/v1`), with `ports.ToolkitTranscriptionModel` for an empty
-model and the same `ConsentMissing` rule on that provider; `Select` sends
+is no provider (E45-7, ADR 0084 § Deployment): `Check` applies
+`ConsentMissing` to the toolkit's `BaseURL()` and `Trusted` (a consent
+stored for `<url>/v1` before no longer matches and is asked again), and
+`Select` takes `ports.ToolkitTranscriptionModel` for an empty model, a
+provider naming the toolkit only (`ID`, so `New` asks no OpenAI endpoint of
+a transcriber with a `Sender`), and sends
 through `Options.Toolkit(settings.Toolkit, model)`, the gateway's
 `toolkitgrpc.Client.TranscriptionSender` that `cmd/assistant` passes
 (none: `settings.provider_unsupported`; ADR 0084, E45-4). Its transcriber
@@ -1372,7 +1378,7 @@ transcription's and the embedder's when they name the toolkit, and
 machine and a capability uses the toolkit, `Set` needs `consent`
 (`settings.consent_required` {`id: kleia_toolkit`} without it) and records
 it, dated by `ToolkitDeps.Now`, for each of them (the transcription's bound
-to `<url>/v1`). It logs one `toolkit endpoint changed` line (`kind`,
+to the toolkit's `BaseURL()`). It logs one `toolkit endpoint changed` line (`kind`,
 `leaves_machine`, `capabilities`; no address) and, for a key saved or
 cleared, one `toolkit key changed` line (`kind`, `saved`), and calls the composition
 root's `apply`, which moves the transcriber, the document router and the
@@ -1775,11 +1781,11 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
   names (`settings.unknown_provider` when it is gone); an empty choice is
   no embedder, `embedding.not_configured` (E38-17), never a hidden
   default.
-  `ports.ResolveProvider(settings, id)` resolves the name, for the
-  embedder, the transcriber and their settings sections alike:
-  `kleia_toolkit` is the toolkit's endpoint as a provider
-  (`ports.ToolkitSettings.Provider()`, ADR 0065: `<toolkit url>/v1`, no
-  key), any other id a provider of the settings; `Check(settings)` (run by
+  `ports.ResolveProvider(settings, id)` resolves the name of a provider of
+  the settings, for the embedder, the transcriber and their settings
+  sections alike; `kleia_toolkit` is never one (E45-7: the toolkit is
+  reached through its gateway, every call site handling it apart with the
+  toolkit's address, trust and key); `Check(settings)` (run by
   `Select`, so on every pass and search) refuses a toolkit off loopback,
   not trusted, with no `ConsentedAt` (`knowledge.embedder_consent_required`
   {`id`}, E38-21), whatever the file says;
@@ -2104,7 +2110,8 @@ source it adds or changes whose account the settings do not declare
 (`scope.ValidateAccounts`, `knowledge.unknown_account {account}`), while an
 unchanged one on a removed account still saves (ADR 0068 § Validation);
 `config.yaml` itself never checks accounts. `SetEmbedder` and `TestEmbedder` take the
-provider `kleia_toolkit` (`ports.ResolveProvider`, offered apart as
+provider `kleia_toolkit` (the toolkit's address and trust for the consent,
+its id alone for the probe; offered apart as
 `KnowledgeView.toolkit` with its `remote` flag), whose model may be left
 empty for the toolkit's. `SetEmbedder` never
 calls the provider: choosing a remote one (`ports.LeavesMachine`)
@@ -2308,11 +2315,43 @@ flowchart LR
   gets the check by being called on a client connection, with no code of
   its own. `CheckRevision` serves the section's `outdated` state
   (`ToolkitDeps.Info`), checked after health and before the key.
-- **Stack.** `compose.yaml` builds the gateway
-  (`build/docker/Dockerfile.toolkit-gateway`) and publishes it on
-  `127.0.0.1:8765`; the services behind it, Redis included (append-only
-  file, `volatile-lru`, a password `task toolkit:up` writes into `.env`),
-  are reached on the compose network only; the uploads live on a volume.
+- **Stack** (E45-7, ADR 0084 § Deployment). `compose.yaml` is the only
+  file that defines the services and pins their images; it builds the
+  gateway (`build/docker/Dockerfile.toolkit-gateway`, image
+  `kleia-toolkit-gateway:dev`, `pull_policy: build`, the root
+  `.dockerignore` as a fallback for its allow-list) and publishes it on
+  `127.0.0.1:8765`, with no key. Everything else is reached on the compose
+  network only, no port published: the upstreams, Redis (append-only file,
+  `volatile-lru`, `requirepass`), and Qdrant under the `qdrant` profile,
+  which the gateway uses when `KLEIA_TOOLKIT_QDRANT_URL` names it
+  (`task toolkit:up` exports `http://qdrant:6334` with the profile); the
+  uploads live on a volume. On a server, `compose.dokploy.yaml` is the
+  Dokploy delta, deployed with `-f compose.yaml -f compose.dokploy.yaml`:
+  the gateway alone joins the external `dokploy-network`, with hand-written
+  Traefik labels (router `kleia-toolkit`, `Host(${KLEIA_TOOLKIT_DOMAIN})`,
+  `websecure`, `letsencrypt`, service port 8765 with `scheme=h2c`), the key
+  required, and Qdrant always on (`profiles: !reset []`). No secret has a
+  default (`${VAR:?}`): `task toolkit:up` writes
+  `KLEIA_TOOLKIT_REDIS_PASSWORD` into `.env` once; on a server the
+  operator sets it, the key and the domain in Dokploy's Environment tab.
+  The acceptance scenarios of `features/toolkit/stack.feature` (`@network`,
+  out of CI) run against either.
+
+```mermaid
+flowchart LR
+  kleia["Kleia (desktop)"] -- "gRPC h2c, 127.0.0.1:8765" --> gateway
+  kleia -. "gRPC over TLS, https://domain + key" .-> traefik["Traefik (Dokploy)"]
+  traefik -. "h2c :8765, dokploy-network" .-> gateway
+  subgraph stack["compose network (nothing published but the gateway)"]
+    gateway["gateway"] --> embeddings["llama-server"]
+    gateway --> docling["docling-serve"]
+    gateway --> pandoc["pandoc-server"]
+    gateway --> speaches["speaches"]
+    gateway --> redis[("Redis")]
+    gateway --> qdrant[("Qdrant<br/>profile on loopback, always on a server")]
+    gateway --> uploads[("uploads volume")]
+  end
+```
 
 ## Incognito mode
 

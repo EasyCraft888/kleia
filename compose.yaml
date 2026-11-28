@@ -1,16 +1,26 @@
-# The self-hosted Kleia toolkit (ADR 0065, E38-20): document conversion
+# The self-hosted Kleia toolkit (ADR 0065, 0084): document conversion
 # (docling-serve), EPUB conversion (pandoc-server, ADR 0067), transcription
-# (speaches, faster-whisper) and embeddings (llama-server), behind its
-# gateway (cmd/toolkit-gateway, ADR 0084), which Kleia reaches over gRPC on
-# this computer only: http://127.0.0.1:8765 (ports.DefaultToolkitURL).
-# The gateway serves the embeddings, the documents (docling, pandoc) and
-# transcription (speaches). Its jobs live in Redis, required: `task toolkit:up` writes KLEIA_TOOLKIT_REDIS_PASSWORD
-# into .env once.
+# (speaches, faster-whisper), embeddings (llama-server) and, with the
+# qdrant profile, the semantic index (Qdrant), behind one gateway
+# (cmd/toolkit-gateway) that Kleia reaches over gRPC. This file is the only
+# one that defines the services and pins their images.
 #
-#   task toolkit:up                          # or: docker compose up -d --build
-#   docker compose --profile qdrant up -d    # + Qdrant (gRPC) on 127.0.0.1:6334
-#   docker compose --profile ollama up -d    # + Ollama on 127.0.0.1:11434
-#   docker compose --profile searxng up -d   # + SearXNG on 127.0.0.1:8888
+# On this computer: the gateway on http://127.0.0.1:8765
+# (ports.DefaultToolkitURL), with no key; nothing else is published.
+#
+#   task toolkit:up                     # builds the gateway, starts the stack
+#   PROFILES=qdrant task toolkit:up     # + the semantic index (Qdrant)
+#
+# Without Task, set the variables yourself (.env is read):
+#   KLEIA_TOOLKIT_REDIS_PASSWORD=<random> docker compose up -d --build
+#   KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334 docker compose --profile qdrant up -d --build
+#
+# On a server (Dokploy): this file plus compose.dokploy.yaml, the Traefik
+# delta (docs/user/toolkit.md, "On a server").
+#
+# No secret has a default: KLEIA_TOOLKIT_REDIS_PASSWORD is required (`task
+# toolkit:up` writes a random one into .env once); KLEIA_TOOLKIT_API_KEY is
+# optional here and required by the Dokploy override.
 #
 # Every image is pinned; the models are downloaded once into named volumes.
 # The model names match ports.ToolkitTranscriptionModel and
@@ -27,6 +37,7 @@ services:
     build:
       context: .
       dockerfile: build/docker/Dockerfile.toolkit-gateway
+    image: kleia-toolkit-gateway:dev
     pull_policy: build
     restart: unless-stopped
     ports:
@@ -199,15 +210,14 @@ services:
       retries: 5
       start_period: 30s
 
-  # Optional: the vector store of the knowledge index (ADR 0014), reached
-  # over its gRPC API only (ADR 0083): by the gateway's index (E45-5), and
-  # by Kleia's "qdrant" store kind on 127.0.0.1:6334.
+  # Optional on this computer, always on a server: the vector store of the
+  # gateway's semantic index (E45-5), reached over its gRPC API (ADR 0083)
+  # on the compose network only, never published. The gateway uses it when
+  # KLEIA_TOOLKIT_QDRANT_URL names it (`PROFILES=qdrant task toolkit:up`).
   qdrant:
     image: qdrant/qdrant:v1.20.2
     profiles: [qdrant]
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:6334:6334"
     volumes:
       - qdrant-data:/qdrant/storage
     healthcheck:

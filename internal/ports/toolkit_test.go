@@ -18,15 +18,6 @@ func TestToolkitDefaultsToTheLocalStack(t *testing.T) {
 	}
 }
 
-func TestToolkitProvider(t *testing.T) {
-	tk := ports.ToolkitSettings{URL: " https://toolkit.example.com/ ", Trusted: true}
-	p := tk.Provider()
-	want := ports.ProviderConfig{ID: ports.KleiaToolkit, Kind: "openai", BaseURL: "https://toolkit.example.com/v1", Local: true, Trusted: true}
-	if p.ID != want.ID || p.Kind != want.Kind || p.BaseURL != want.BaseURL || p.Local != want.Local || p.Trusted != want.Trusted || p.APIKey != "" {
-		t.Errorf("Provider = %+v", p)
-	}
-}
-
 func TestToolkitLeavesMachine(t *testing.T) {
 	for url, want := range map[string]bool{
 		"http://localhost:9000":     false,
@@ -48,8 +39,9 @@ func TestResolveProvider(t *testing.T) {
 		Providers: []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: "https://api.openai.com/v1"}},
 		Toolkit:   ports.ToolkitSettings{URL: "http://localhost:9000"},
 	}
-	if p, ok := ports.ResolveProvider(s, ports.KleiaToolkit); !ok || p.BaseURL != "http://localhost:9000/v1" {
-		t.Errorf("toolkit: %+v %v", p, ok)
+	// The toolkit is no provider (ADR 0084 § Deployment).
+	if p, ok := ports.ResolveProvider(s, ports.KleiaToolkit); ok {
+		t.Errorf("toolkit resolved as a provider: %+v", p)
 	}
 	if p, ok := ports.ResolveProvider(s, "openai"); !ok || p.ID != "openai" {
 		t.Errorf("openai: %+v %v", p, ok)

@@ -413,6 +413,10 @@
       "folder_invalid": "« {{folder}} » n’est pas le chemin absolu d’un dossier."
     }
   },
+  "errorLinks": {
+    "toolkitSettings": "Ouvrir Réglages › Boîte à outils Kleia",
+    "toolkitGuide": "Comment mettre à jour la boîte à outils"
+  },
   "shell": {
     "desk": "Bureau",
     "sidebar": "Barre latérale",

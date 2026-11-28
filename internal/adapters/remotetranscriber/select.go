@@ -24,19 +24,24 @@ func Select(s ports.Settings, o Options) (ports.Transcriber, error) {
 		return nil, errcode.Wrap(errcode.TranscriptionNotConfigured,
 			fmt.Errorf("remotetranscriber: no provider chosen: %w", ports.ErrTranscriberUnavailable))
 	}
-	p, err := chosen(s)
-	if err != nil {
-		return nil, err
-	}
-	o.Provider, o.Model = p, c.Model
-	if p.ID == ports.KleiaToolkit {
+	o.Model = c.Model
+	if c.Provider == ports.KleiaToolkit {
+		// The toolkit is no provider (ADR 0084 § Deployment): its gateway's
+		// sender, the provider only naming it.
 		if strings.TrimSpace(o.Model) == "" {
 			o.Model = ports.ToolkitTranscriptionModel
 		}
 		if o.Toolkit == nil {
-			return nil, unsupported(p.ID, fmt.Errorf("remotetranscriber: no toolkit client: %w", ports.ErrTranscriberUnavailable))
+			return nil, unsupported(ports.KleiaToolkit, fmt.Errorf("remotetranscriber: no toolkit client: %w", ports.ErrTranscriberUnavailable))
 		}
+		o.Provider = ports.ProviderConfig{ID: ports.KleiaToolkit}
 		o.Sender = o.Toolkit(s.Toolkit, o.Model)
+	} else {
+		p, err := chosen(s)
+		if err != nil {
+			return nil, err
+		}
+		o.Provider = p
 	}
 	t, err := New(o)
 	if err != nil {
@@ -45,10 +50,9 @@ func Select(s ports.Settings, o Options) (ports.Transcriber, error) {
 	return t, nil
 }
 
-// chosen is the provider the transcription choice of s names
-// (ports.ResolveProvider: the toolkit's endpoint for kleia_toolkit, else
-// the provider of the settings with that id; settings.unknown_provider when
-// there is none).
+// chosen is the provider of the settings the transcription choice of s
+// names; settings.unknown_provider when there is none (kleia_toolkit is
+// never one).
 func chosen(s ports.Settings) (ports.ProviderConfig, error) {
 	id := s.Transcription.Provider
 	p, ok := ports.ResolveProvider(s, id)
@@ -65,12 +69,19 @@ func chosen(s ports.Settings) (ports.ProviderConfig, error) {
 // {id, capability} when it cannot transcribe; settings.consent_required
 // {id} when the sound would leave the computer with no consent given for
 // the provider's address (a hand-written choice, a provider moved
-// elsewhere since the consent). The Kleia toolkit is checked as the
-// provider its endpoint is: no consent on loopback or when trusted, else
-// one given for "<toolkit URL>/v1".
+// elsewhere since the consent). The Kleia toolkit needs no consent on
+// loopback or when trusted, else one given for its address
+// (Toolkit.BaseURL(); one given for "<url>/v1" before E45-7 no longer
+// holds, and is asked again).
 func Check(s ports.Settings) error {
 	t := s.Transcription
 	if !t.Chosen() {
+		return nil
+	}
+	if t.Provider == ports.KleiaToolkit {
+		if t.ConsentMissing(s.Toolkit.BaseURL(), s.Toolkit.Trusted) {
+			return consentRequired(ports.KleiaToolkit)
+		}
 		return nil
 	}
 	p, err := chosen(s)
@@ -81,11 +92,17 @@ func Check(s ports.Settings) error {
 		return unsupported(p.ID, fmt.Errorf("remotetranscriber: provider of kind %q at %q: %w",
 			p.Kind, p.BaseURL, ports.ErrTranscriberUnavailable))
 	}
-	if t.ConsentMissing(p) {
-		return errcode.Wrap(errcode.SettingsConsentRequired,
-			fmt.Errorf("remotetranscriber: no consent for %s: %w", p.ID, ports.ErrTranscriberUnavailable), "id", p.ID)
+	if t.ConsentMissing(p.BaseURL, p.Trusted) {
+		return consentRequired(p.ID)
 	}
 	return nil
+}
+
+// consentRequired is the refusal of a choice whose sound would leave the
+// computer with no consent for its address.
+func consentRequired(id string) error {
+	return errcode.Wrap(errcode.SettingsConsentRequired,
+		fmt.Errorf("remotetranscriber: no consent for %s: %w", id, ports.ErrTranscriberUnavailable), "id", id)
 }
 
 // Following is the transcriber of the attachments and the dictation: it

@@ -57,9 +57,10 @@ func TestSelectTheToolkit(t *testing.T) {
 		t.Errorf("no toolkit client: %v", err)
 	}
 	s.Toolkit = ports.ToolkitSettings{URL: "https://toolkit.example.com", Trusted: true}
-	p, ok := ports.ResolveProvider(s, ports.KleiaToolkit)
-	if !ok || p.BaseURL != "https://toolkit.example.com/v1" || p.APIKey != "" || !p.Trusted {
-		t.Fatalf("toolkit provider: %+v", p)
+	// The toolkit is no provider (E45-7): Select builds it from the
+	// toolkit's settings alone.
+	if p, ok := ports.ResolveProvider(s, ports.KleiaToolkit); ok {
+		t.Fatalf("toolkit resolved as a provider: %+v", p)
 	}
 	if got := embedder.ModelOf(ports.CapabilityChoice{Provider: ports.KleiaToolkit, Model: "other"}); got != "other" {
 		t.Errorf("toolkit model named: %s", got)

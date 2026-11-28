@@ -413,6 +413,10 @@
       "folder_invalid": "“{{folder}}” is not an absolute folder path."
     }
   },
+  "errorLinks": {
+    "toolkitSettings": "Open Settings › Kleia toolkit",
+    "toolkitGuide": "How to update the toolkit"
+  },
   "shell": {
     "desk": "Desk",
     "sidebar": "Sidebar",

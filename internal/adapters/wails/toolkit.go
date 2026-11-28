@@ -331,7 +331,7 @@ func (s *ToolkitService) consent(settings *ports.Settings, users []ports.Capabil
 		switch c {
 		case ports.CapabilityTranscription:
 			settings.Transcription.ConsentedAt = now
-			settings.Transcription.ConsentedTo = settings.Toolkit.Provider().BaseURL
+			settings.Transcription.ConsentedTo = settings.Toolkit.BaseURL()
 		case ports.CapabilityEmbedding:
 			settings.Knowledge.Embedder.ConsentedAt = now
 		case ports.CapabilityDocumentAnalysis:

@@ -69,6 +69,11 @@ export const SECTIONS = [
 ] as const
 export type Section = (typeof SECTIONS)[number]
 
+/** Tells whether a name is a section of the settings (a link from outside). */
+export function isSettingsSection(name: string): name is Section {
+  return (SECTIONS as readonly string[]).includes(name)
+}
+
 const SECTION_ICONS: Record<Section, LucideIcon> = {
   general: SlidersHorizontal,
   providers: Bot,

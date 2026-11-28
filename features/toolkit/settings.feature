@@ -88,7 +88,7 @@ Feature: The Kleia toolkit endpoint in the settings
     When the user saves the toolkit address "https://toolkit.example.com", not trusted, consenting
     Then the configuration file holds the toolkit address "https://toolkit.example.com", not trusted
     And the configuration file records the toolkit consents of transcription, document analysis and embedding on "2026-11-26T09:00:00Z"
-    And the transcription consent is for the address "https://toolkit.example.com/v1"
+    And the transcription consent is for the address "https://toolkit.example.com"
 
   Scenario: a trusted address off loopback asks no consent
     Given transcription, document analysis and embedding use the toolkit on this computer
