@@ -12,7 +12,7 @@ catalog:
   "@types/react": "^19.1.12"
   "@types/react-dom": "^19.1.9"
   "@vitejs/plugin-react": "^4.7.0"
-  zod: "^3.25.76"
+  zod: "^4.6.6"
   "@nestjs/common": "^11.1.6"
   "@nestjs/core": "^11.1.6"
   "@nestjs/platform-express": "^11.1.6"
