@@ -67,6 +67,27 @@ them the app builds and runs, but does not offer Gmail
 ([ADR 0042](../adr/0042-gmail-kleia-client-only.md)). The tests never use
 them.
 
+## The gateway image
+
+The workflow `.github/workflows/gateway-image.yml` publishes the Kleia
+toolkit gateway (`cmd/toolkit-gateway`,
+[ADR 0084](../adr/0084-toolkit-gateway-over-grpc.md)) to Docker Hub. It runs
+after the CI workflow, only for a push to `main` whose run succeeded (its
+`ci-ok` job gates the run), never for a pull request. It builds
+`build/docker/Dockerfile.toolkit-gateway` for `linux/amd64` and
+`linux/arm64` from the commit CI validated and pushes two tags: `latest` and
+`sha-<first 12 characters of the commit>`.
+
+Set once in the repository's settings (Secrets and variables › Actions):
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| variable | `DOCKERHUB_REPOSITORY` | the image's name, e.g. `easycraft/kleia-toolkit-gateway` |
+| secret | `DOCKERHUB_USERNAME` | the Docker Hub account that pushes |
+| secret | `DOCKERHUB_TOKEN` | a Docker Hub access token with read and write access |
+
+Without them the workflow fails and names what is missing.
+
 ## Tickets and commits
 
 Work is split into tickets: a ticket `E<epic>-<ticket>` is a deliverable,

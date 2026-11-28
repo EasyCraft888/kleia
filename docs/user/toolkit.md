@@ -111,7 +111,8 @@ On a server, the toolkit runs behind Dokploy's Traefik, which serves it
 over `https://` on your domain, and requires an API key. The semantic
 index is always on. Its two compose files are `compose.yaml`, the same as
 on this computer, and `compose.dokploy.yaml`, which only adds the domain,
-the key and the proxy's network.
+the key and the proxy's network, and runs the published gateway image
+instead of building it.
 
 1. In Dokploy, create a **Compose** service from Git: the Kleia
    repository, its branch, and the compose path `./compose.yaml`. Then
@@ -119,26 +120,29 @@ the key and the proxy's network.
    **Advanced** tab, set the command to
 
    ```sh
-   compose -p <the service's app name> -f ./compose.yaml -f ./compose.dokploy.yaml up -d --build --remove-orphans
+   compose -p <the service's app name> -f ./compose.yaml -f ./compose.dokploy.yaml up -d --pull always --remove-orphans
    ```
 
-2. In the **Environment** tab, set three variables:
+2. In the **Environment** tab, set four variables:
 
    ```sh
+   KLEIA_TOOLKIT_GATEWAY_IMAGE=easycraft/kleia-toolkit-gateway:latest
    KLEIA_TOOLKIT_DOMAIN=toolkit.example.com
    KLEIA_TOOLKIT_API_KEY=<the output of: openssl rand -hex 32>
    KLEIA_TOOLKIT_REDIS_PASSWORD=<the output of: openssl rand -hex 32>
    ```
 
    The key needs at least 32 characters: the gateway refuses to start
-   with a shorter one. None of the three has a default: a deployment
-   without them stops and names the missing one.
+   with a shorter one. None of the four has a default: a deployment
+   without them stops and names the missing one. The image is the one
+   Kleia's project publishes on Docker Hub once its tests pass on `main`;
+   `:latest` follows it, a `:sha-…` tag pins one version.
 3. Add **no domain** in Dokploy's **Domains** tab: `compose.dokploy.yaml`
    already tells Traefik where the toolkit is, and serves it over HTTP/2,
    which gRPC needs.
 4. At your DNS provider, add an **A record** from the domain to the
-   server's IP address, then **Deploy**. The first deployment builds the
-   gateway and downloads the images and the models; Traefik gets the
+   server's IP address, then **Deploy**. The first deployment downloads
+   the gateway's image, the other images and the models; Traefik gets the
    domain's certificate from Let's Encrypt.
 5. In Kleia, open **Settings › Kleia toolkit**: type the address
    `https://toolkit.example.com` and the key in **API key**, then **Save**
@@ -233,7 +237,9 @@ docker compose up -d --build
 ```
 
 On a server, click **Deploy** again on the toolkit's service in Dokploy:
-it fetches the repository and rebuilds the gateway.
+it fetches the repository and pulls the gateway's image again.
+With a `:sha-…` tag, change `KLEIA_TOOLKIT_GATEWAY_IMAGE` to the newer tag
+first.
 
 The models stay downloaded. Then open **Settings › Kleia toolkit**: it says
 "The toolkit answers." once the new gateway is up, and Kleia uses it at the

@@ -504,8 +504,17 @@ gateway from `build/docker/Dockerfile.toolkit-gateway` (static, CGO-free,
 distroless; image `kleia-toolkit-gateway:dev`, `pull_policy: build`) and
 publishes it on `127.0.0.1:8765`; every other service (the upstreams,
 Redis, Qdrant) is reached on the compose network only, with no port
-published. A published gateway image is a later decision: the stack builds
-from Git.
+published. On this computer the stack builds the gateway from Git.
+
+**A published gateway image** (E45-8). The workflow
+`.github/workflows/gateway-image.yml` runs after CI succeeded on a push to
+`main` (its `ci-ok` job gates the run) and pushes the image of the commit
+CI validated, for `linux/amd64` and `linux/arm64`, to the Docker Hub
+repository named by the Actions variable `DOCKERHUB_REPOSITORY`, tagged
+`latest` and `sha-<12 characters>`. The Dockerfile cross-compiles on the
+build platform. A server never builds: `compose.dokploy.yaml` resets the
+gateway's `build`, takes its image from `KLEIA_TOOLKIT_GATEWAY_IMAGE` (no
+default) and pulls it on every deployment (`pull_policy: always`).
 
 `compose.dokploy.yaml` holds only the server's delta and is deployed with
 `-f compose.yaml -f compose.dokploy.yaml`:

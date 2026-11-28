@@ -2,9 +2,11 @@
 # § Deployment, E45-7): only the delta from compose.yaml, which keeps
 # every service and pin. Deployed together:
 #
-#   docker compose -f compose.yaml -f compose.dokploy.yaml up -d --build
+#   docker compose -f compose.yaml -f compose.dokploy.yaml up -d --pull always
 #
 # Set in Dokploy's Environment tab (written to .env, never defaulted):
+#   KLEIA_TOOLKIT_GATEWAY_IMAGE   the published gateway image (E45-8), e.g.
+#                                 easycraft/kleia-toolkit-gateway:latest
 #   KLEIA_TOOLKIT_DOMAIN          the toolkit's domain, an A record to the server
 #   KLEIA_TOOLKIT_API_KEY         `openssl rand -hex 32` (32 characters or more)
 #   KLEIA_TOOLKIT_REDIS_PASSWORD  `openssl rand -hex 32`
@@ -15,6 +17,11 @@
 # forwards gRPC to the gateway in clear HTTP/2 (h2c).
 services:
   gateway:
+    # The image the gateway-image workflow publishes once CI is green on
+    # main (E45-8): the server pulls it and never builds.
+    image: "${KLEIA_TOOLKIT_GATEWAY_IMAGE:?set KLEIA_TOOLKIT_GATEWAY_IMAGE (e.g. easycraft/kleia-toolkit-gateway:latest) in the Environment tab}"
+    build: !reset null
+    pull_policy: always
     networks:
       - default
       - dokploy-network

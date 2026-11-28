@@ -2330,10 +2330,14 @@ flowchart LR
   the gateway alone joins the external `dokploy-network`, with hand-written
   Traefik labels (router `kleia-toolkit`, `Host(${KLEIA_TOOLKIT_DOMAIN})`,
   `websecure`, `letsencrypt`, service port 8765 with `scheme=h2c`), the key
-  required, and Qdrant always on (`profiles: !reset []`). No secret has a
+  required, Qdrant always on (`profiles: !reset []`), and the gateway's
+  `build` reset: the server pulls the image the `gateway-image` workflow
+  publishes on Docker Hub after CI is green on `main`, named by
+  `KLEIA_TOOLKIT_GATEWAY_IMAGE` (`pull_policy: always`). No secret has a
   default (`${VAR:?}`): `task toolkit:up` writes
   `KLEIA_TOOLKIT_REDIS_PASSWORD` into `.env` once; on a server the
-  operator sets it, the key and the domain in Dokploy's Environment tab.
+  operator sets it, the key, the domain and the image in Dokploy's
+  Environment tab.
   The acceptance scenarios of `features/toolkit/stack.feature` (`@network`,
   out of CI) run against either.
 

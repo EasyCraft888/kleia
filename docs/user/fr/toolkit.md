@@ -118,7 +118,8 @@ Sur un serveur, la boîte à outils tourne derrière le Traefik de Dokploy,
 qui la sert en `https://` sur votre domaine, et demande une clé d'API.
 L'index sémantique y est toujours actif. Ses deux fichiers compose sont
 `compose.yaml`, le même que sur cet ordinateur, et `compose.dokploy.yaml`,
-qui ajoute seulement le domaine, la clé et le réseau du proxy.
+qui ajoute seulement le domaine, la clé et le réseau du proxy, et lance
+l'image publiée de la passerelle au lieu de la construire.
 
 1. Dans Dokploy, créez un service **Compose** depuis Git : le dépôt Kleia,
    sa branche, et le chemin compose `./compose.yaml`. Faites ensuite
@@ -126,26 +127,30 @@ qui ajoute seulement le domaine, la clé et le réseau du proxy.
    service, réglez la commande sur
 
    ```sh
-   compose -p <le nom d'application du service> -f ./compose.yaml -f ./compose.dokploy.yaml up -d --build --remove-orphans
+   compose -p <le nom d'application du service> -f ./compose.yaml -f ./compose.dokploy.yaml up -d --pull always --remove-orphans
    ```
 
-2. Dans l'onglet **Environment**, définissez trois variables :
+2. Dans l'onglet **Environment**, définissez quatre variables :
 
    ```sh
+   KLEIA_TOOLKIT_GATEWAY_IMAGE=easycraft/kleia-toolkit-gateway:latest
    KLEIA_TOOLKIT_DOMAIN=toolkit.example.com
    KLEIA_TOOLKIT_API_KEY=<la sortie de : openssl rand -hex 32>
    KLEIA_TOOLKIT_REDIS_PASSWORD=<la sortie de : openssl rand -hex 32>
    ```
 
    La clé doit faire au moins 32 caractères : la passerelle refuse de
-   démarrer avec une clé plus courte. Aucune des trois n'a de valeur par
+   démarrer avec une clé plus courte. Aucune des quatre n'a de valeur par
    défaut : un déploiement sans elles s'arrête et nomme celle qui manque.
+   L'image est celle que le projet Kleia publie sur Docker Hub une fois ses
+   tests passés sur `main` ; `:latest` la suit, une étiquette `:sha-…`
+   fige une version.
 3. N'ajoutez **aucun domaine** dans l'onglet **Domains** de Dokploy :
    `compose.dokploy.yaml` indique déjà à Traefik où est la boîte à outils,
    et la sert en HTTP/2, dont gRPC a besoin.
 4. Chez votre fournisseur DNS, ajoutez un **enregistrement A** du domaine
    vers l'adresse IP du serveur, puis **Deploy**. Le premier déploiement
-   construit la passerelle et télécharge les images et les modèles ;
+   télécharge l'image de la passerelle, les autres images et les modèles ;
    Traefik obtient le certificat du domaine auprès de Let's Encrypt.
 5. Dans Kleia, ouvrez **Réglages › Boîte à outils Kleia** : saisissez
    l'adresse `https://toolkit.example.com` et la clé dans **Clé d’API**,
@@ -249,8 +254,9 @@ docker compose up -d --build
 ```
 
 Sur un serveur, cliquez à nouveau sur **Deploy** sur le service de la
-boîte à outils dans Dokploy : il récupère le dépôt et reconstruit la
-passerelle.
+boîte à outils dans Dokploy : il récupère le dépôt et télécharge à nouveau
+l'image de la passerelle. Avec une étiquette `:sha-…`, remplacez d'abord
+`KLEIA_TOOLKIT_GATEWAY_IMAGE` par la plus récente.
 
 Les modèles restent téléchargés. Ouvrez ensuite **Réglages › Boîte à outils
 Kleia** : elle indique « La boîte à outils répond. » une fois la nouvelle

@@ -4,18 +4,24 @@
 # Dockerfile.toolkit-gateway.dockerignore sends only the Go sources.
 #
 #   docker build -f build/docker/Dockerfile.toolkit-gateway --build-arg VERSION=1.0.0 .
+#
+# The builder runs on the build machine's platform and cross-compiles for
+# the target one, so a multi-platform build (the gateway-image workflow:
+# linux/amd64 and linux/arm64) never compiles under emulation.
 
 ARG GO_IMAGE=golang:1.26-alpine
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot
 
-FROM ${GO_IMAGE} AS builder
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS builder
 ARG VERSION=dev
+ARG TARGETOS=linux
+ARG TARGETARCH
 WORKDIR /src
 COPY . .
 # go build fetches only the modules the gateway imports (not the
 # desktop's), kept in a cache between builds.
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
     -o /out/toolkit-gateway ./cmd/toolkit-gateway
 # The uploads' folder, owned by nonroot: a named volume mounted there
 # starts with this ownership (KLEIA_TOOLKIT_UPLOAD_DIR, E45-3).
