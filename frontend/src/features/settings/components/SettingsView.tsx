@@ -199,6 +199,9 @@ export function SettingsView({
               setModuleId('email')
               setEditAccount(account)
             }}
+            onOpenToolkit={() => {
+              setSection('toolkit')
+            }}
           />
         )
         break

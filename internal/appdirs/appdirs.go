@@ -28,6 +28,10 @@ type Dirs struct {
 	// Models holds the downloaded models (the speech models of the local
 	// transcription; no embedding model since E38-17).
 	Models string
+	// Installation is the file holding this installation's id, a random
+	// UUID: the toolkit's gateway keeps one semantic index per computer
+	// (ADR 0084 § Index). It never goes in the settings.
+	Installation string
 }
 
 // Default returns the locations under os.UserConfigDir.
@@ -53,6 +57,8 @@ func In(root string) Dirs {
 		Attachments: filepath.Join(data, "attachments"),
 		Knowledge:   filepath.Join(data, "knowledge.db"),
 		Models:      filepath.Join(data, "models"),
+		// The id of this installation (ADR 0084 § Index).
+		Installation: filepath.Join(data, "installation-id"),
 	}
 }
 
@@ -64,5 +70,5 @@ func (d Dirs) ConfigFile() string {
 // Protected returns the locations forbidden to the files module, whatever the
 // folders the user allows.
 func (d Dirs) Protected() []string {
-	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Attachments, d.Knowledge, d.Models}
+	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Attachments, d.Knowledge, d.Models, d.Installation}
 }

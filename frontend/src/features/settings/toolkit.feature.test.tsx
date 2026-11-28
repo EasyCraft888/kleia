@@ -274,6 +274,30 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     },
   )
 
+  Scenario(
+    'the embeddings and the index of the semantic search are one capability of the consent',
+    ({ Given, When, And, Then }) => {
+      Given('the toolkit is used by "embedding" and "vector_store"', usedBy('embedding', 'vector_store'))
+      When('I open the section "Kleia toolkit"', openToolkit)
+      And('I type the address "https://toolkit.example.com" and click "Save"', async () => {
+        await typeAddress('https://toolkit.example.com')
+        await save()
+      })
+      Then(
+        'the dialog "Send your content to toolkit.example.com?" names "Semantic search (embeddings and index)" once',
+        async () => {
+          const dialog = await screen.findByRole('dialog', { name: 'Send your content to toolkit.example.com?' })
+          expect(dialog.textContent.split('Semantic search (embeddings and index)')).toHaveLength(2)
+        },
+      )
+      When('I click "Send to this toolkit" in the dialog', clickInDialog('Send to this toolkit'))
+      Then(
+        'the toolkit is saved at "https://toolkit.example.com", not trusted, with consent',
+        savedToolkit('https://toolkit.example.com', false, true),
+      )
+    },
+  )
+
   Scenario('cancelling the consent saves nothing', ({ Given, When, And, Then }) => {
     Given('the toolkit is used by "document_analysis"', usedBy('document_analysis'))
     When('I open the section "Kleia toolkit"', openToolkit)

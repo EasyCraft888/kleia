@@ -33,6 +33,9 @@ services:
     environment:
       KLEIA_TOOLKIT_EMBEDDINGS_URL: "http://embeddings:8080"
       KLEIA_TOOLKIT_API_KEY: "${KLEIA_TOOLKIT_API_KEY:-}"
+      # The semantic index (E45-5): set by `task toolkit:up PROFILES=qdrant`
+      # to the qdrant service below; unset, the gateway hosts no index.
+      KLEIA_TOOLKIT_QDRANT_URL: "${KLEIA_TOOLKIT_QDRANT_URL:-}"
     depends_on:
       embeddings:
         condition: service_healthy
@@ -138,7 +141,8 @@ services:
       start_period: 30s
 
   # Optional: the vector store of the knowledge index (ADR 0014), reached
-  # over its gRPC API only (ADR 0083).
+  # over its gRPC API only (ADR 0083): by the gateway's index (E45-5), and
+  # by Kleia's "qdrant" store kind on 127.0.0.1:6334.
   qdrant:
     image: qdrant/qdrant:v1.20.2
     profiles: [qdrant]

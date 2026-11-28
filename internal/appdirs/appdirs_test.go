@@ -54,3 +54,14 @@ func TestKnowledgeAndModelsAreProtected(t *testing.T) {
 		}
 	}
 }
+
+// The installation id lives in the data folder and is a protected zone.
+func TestInstallationIsProtected(t *testing.T) {
+	d := appdirs.In(filepath.FromSlash("/root/Kleia"))
+	if d.Installation != filepath.FromSlash("/root/Kleia/data/installation-id") {
+		t.Fatalf("installation %s", d.Installation)
+	}
+	if !slices.Contains(d.Protected(), d.Installation) {
+		t.Errorf("%s is not protected", d.Installation)
+	}
+}

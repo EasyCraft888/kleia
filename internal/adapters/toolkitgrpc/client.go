@@ -49,6 +49,10 @@ type Options struct {
 	// call (E45-2); nil reads none: a saved key is
 	// settings.keychain_unavailable.
 	Secrets ports.Secrets
+	// Installation is this installation's id (<data>/installation-id),
+	// sent on the Index calls only: the gateway keeps one index per
+	// computer.
+	Installation string
 }
 
 // Client holds the connections to the toolkit gateway: one for the toolkit

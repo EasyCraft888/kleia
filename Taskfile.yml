@@ -169,7 +169,8 @@ tasks:
   toolkit:up:
     desc: Builds the toolkit gateway and starts the self-hosted Kleia toolkit on 127.0.0.1:8765, over gRPC (Docker; models downloaded once; ADR 0065, 0084). PROFILES="qdrant searxng" adds optional services
     cmds:
-      - docker compose{{range (splitList " " (.PROFILES | default ""))}}{{if .}} --profile {{.}}{{end}}{{end}} up -d --build
+      # With the qdrant profile, the gateway hosts the semantic index on it (E45-5).
+      - '{{if has "qdrant" (splitList " " (.PROFILES | default ""))}}KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334 {{end}}docker compose{{range (splitList " " (.PROFILES | default ""))}}{{if .}} --profile {{.}}{{end}}{{end}} up -d --build'
 
   toolkit:down:
     desc: Stops the Kleia toolkit, every profile included; its models stay in their volumes

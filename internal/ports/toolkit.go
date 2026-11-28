@@ -108,7 +108,7 @@ func ResolveProvider(s Settings, id string) (ProviderConfig, bool) {
 
 // ToolkitUsers are the capabilities whose choice names the toolkit, in a
 // fixed order: transcription, document analysis (a type of the effective
-// routing table lists the module KleiaToolkit), embedding. A new toolkit
+// routing table lists the module KleiaToolkit), embedding, vector store. A new toolkit
 // address moves them all at once.
 func ToolkitUsers(s Settings) []Capability {
 	var users []Capability
@@ -123,6 +123,9 @@ func ToolkitUsers(s Settings) []Capability {
 	}
 	if s.Knowledge.Embedder.Provider == KleiaToolkit {
 		users = append(users, CapabilityEmbedding)
+	}
+	if s.Knowledge.Store.Provider == KleiaToolkit {
+		users = append(users, CapabilityVectorStore)
 	}
 	return users
 }

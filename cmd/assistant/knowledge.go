@@ -132,6 +132,9 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 		accounts:      s.Modules[email.ID], peopleAccts: s.Modules[contacts.ID],
 		embedder: s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store),
 	}
+	if s.Knowledge.Store.Provider == ports.KleiaToolkit {
+		in.store = toolkitStoreInputs(s)
+	}
 	for _, sc := range s.Knowledge.Scopes {
 		for _, src := range sc.Sources {
 			switch src.Kind {
@@ -193,7 +196,7 @@ func (k *knowledgeEngine) remember(s ports.Settings) bool {
 		if k.indexer != nil {
 			k.indexer.Trigger()
 		}
-		closeIndex(k.index.set(k.indexFor(s.Knowledge.Store)))
+		closeIndex(k.index.set(k.indexOf(s)))
 	}
 	k.last = in
 	return changed

@@ -41,6 +41,8 @@ type fakeGateway struct {
 	upstream *providerServer
 	srv      *grpc.Server
 	key      string // the key the gateway requires; "" for none (E45-2)
+	// index is the gateway's Qdrant upstream (E45-5); nil: no index.
+	index *qdrantFake
 
 	mu    sync.Mutex
 	calls []gatewayCall
@@ -100,6 +102,9 @@ func (g *fakeGateway) serve() error {
 		}
 		up.Embedder = e
 	}
+	if g.index != nil {
+		up.Index = g.openIndex
+	}
 	record := grpc.ChainUnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
 		md, _ := metadata.FromIncomingContext(ctx)
 		g.mu.Lock()
@@ -107,8 +112,15 @@ func (g *fakeGateway) serve() error {
 		g.mu.Unlock()
 		return next(ctx, req)
 	})
+	recordStream := grpc.ChainStreamInterceptor(func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, next grpc.StreamHandler) error {
+		md, _ := metadata.FromIncomingContext(ss.Context())
+		g.mu.Lock()
+		g.calls = append(g.calls, gatewayCall{method: info.FullMethod, md: md.Copy()})
+		g.mu.Unlock()
+		return next(srv, ss)
+	})
 	lis := bufconn.Listen(1 << 20)
-	srv := server.New(gateway.New(gateway.Deps{Upstreams: up, Version: "acceptance"}), gateway.SingleKey(g.key), record)
+	srv := server.New(gateway.New(gateway.Deps{Upstreams: up, Version: "acceptance"}), gateway.SingleKey(g.key), record, recordStream)
 	go func() { _ = srv.Serve(lis) }()
 	g.srv = srv
 	gatewaysMu.Lock()
@@ -191,3 +203,28 @@ func upstreamRequests(reqs []providerRequest, model string) error {
 // methodName is a method's full name as a step names it:
 // "kleia.toolkit.v1.Embeddings/Model".
 func methodName(full string) string { return strings.TrimPrefix(full, "/") }
+
+// openIndex is the gateway's Index upstream: the Qdrant index of a
+// collection on the gateway's fake Qdrant server, as cmd/toolkit-gateway
+// opens it.
+func (g *fakeGateway) openIndex(collection string) (gateway.Index, error) {
+	idx, err := openQdrantIndex(qdrantRig{url: g.index.url(), collection: collection, dial: g.index.dialOptions()})
+	if err != nil {
+		return nil, err
+	}
+	x, ok := idx.(gateway.Index)
+	if !ok {
+		return nil, fmt.Errorf("the Qdrant index %T has no Check", idx)
+	}
+	return x, nil
+}
+
+// moveTo restarts the gateway, with its upstreams, at addr (host:port).
+func (g *fakeGateway) moveTo(addr string) error {
+	g.stop()
+	g.addr, g.url = addr, "http://"+addr
+	return g.serve()
+}
+
+// toolkitAt is the toolkit's settings naming the gateway g.
+func toolkitAt(g *fakeGateway) ports.ToolkitSettings { return ports.ToolkitSettings{URL: g.url} }

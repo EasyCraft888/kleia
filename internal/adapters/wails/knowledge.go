@@ -115,6 +115,9 @@ type KnowledgeEmbedderTestView struct {
 type KnowledgeProviderView struct {
 	ID     string `json:"id"`
 	Remote bool   `json:"remote"`
+	// URL is the Kleia toolkit's address, for the toolkit's offer only: its
+	// index uses it (E45-5).
+	URL string `json:"url,omitempty"`
 }
 
 // KnowledgeScopeView is a named scope (ADR 0064) and its sources: files
@@ -159,9 +162,15 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 			Dimensions: settings.Knowledge.Embedder.Dimensions,
 		},
 		Progress: s.deps.Progress(),
-		Toolkit:  &KnowledgeProviderView{ID: ports.KleiaToolkit, Remote: settings.Toolkit.LeavesMachine()},
+		Toolkit: &KnowledgeProviderView{
+			ID: ports.KleiaToolkit, Remote: settings.Toolkit.LeavesMachine(), URL: settings.Toolkit.BaseURL(),
+		},
 	}
-	v.Store = storeState(settings.Knowledge.Store, v.Progress, storeErr)
+	if settings.Knowledge.Store.Provider == ports.KleiaToolkit {
+		v.Store = toolkitStoreState(settings.Toolkit, settings.Knowledge.Store, v.Progress, storeErr)
+	} else {
+		v.Store = storeState(settings.Knowledge.Store, v.Progress, storeErr)
+	}
 	for _, sc := range settings.Knowledge.Scopes {
 		v.Scopes = append(v.Scopes, KnowledgeScopeView{
 			ID: sc.ID, Name: sc.Name, Default: sc.ID == settings.Knowledge.DefaultScope, Sources: sourceViews(sc, indexed),

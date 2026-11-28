@@ -10,12 +10,14 @@ sans rien envoyer à un service en ligne :
   transformés en texte, avec OCR (docling), et livres EPUB découpés en
   chapitres (pandoc) ;
 - les **embeddings** de la recherche sémantique (le modèle multilingue
-  granite, celui que Kleia utilise sur cet ordinateur).
+  granite, celui que Kleia utilise sur cet ordinateur), et, avec le profil
+  `qdrant`, l'**index sémantique** lui-même.
 
 Les trois sont joignables à une seule adresse, `http://127.0.0.1:8765`, où
 la passerelle de la boîte à outils répond à Kleia en gRPC. Pour l'instant la
-passerelle ne sert que les embeddings : la transcription et l'analyse de
-documents par la boîte à outils reviennent dans une prochaine version.
+passerelle ne sert que les embeddings et l'index sémantique : la
+transcription et l'analyse de documents par la boîte à outils reviennent
+dans une prochaine version.
 
 ## Avant de commencer
 
@@ -69,9 +71,29 @@ PROFILES="qdrant searxng" task toolkit:up
 docker compose --profile qdrant --profile searxng up -d
 ```
 
-Donnez ensuite chaque adresse à Kleia là où le service se choisit : Qdrant
-dans **Réglages › Recherche sémantique**, Ollama comme fournisseur, SearXNG
-dans les réglages de la recherche web.
+Avec `qdrant`, la passerelle de la boîte à outils y héberge l'index
+sémantique : choisissez **Boîte à outils Kleia** comme stockage des vecteurs
+dans **Réglages › Recherche sémantique** (voir [plus bas](#index-semantique)).
+Son adresse permet aussi à Kleia de l'utiliser directement, comme stockage
+**Qdrant**. Donnez Ollama à Kleia comme fournisseur, et SearXNG dans les
+réglages de la recherche web.
+
+## Index sémantique
+
+Démarrée avec le profil `qdrant`, la passerelle héberge l'index sémantique
+de Kleia (`task toolkit:up` règle `KLEIA_TOOLKIT_QDRANT_URL` pour cela). Sur
+un serveur, réglez `KLEIA_TOOLKIT_QDRANT_URL` sur l'adresse gRPC de Qdrant,
+et `KLEIA_TOOLKIT_QDRANT_API_KEY` s'il a une clé ; les noms des collections
+commencent par `KLEIA_TOOLKIT_QDRANT_COLLECTION` (`kleia` par défaut). Sans
+lui, Kleia indique « Cette boîte à outils Kleia n'héberge pas d'index
+sémantique ».
+
+La boîte à outils garde **un index par ordinateur** : chaque installation
+de Kleia a son propre identifiant, et l'index d'un ordinateur n'est jamais
+cherché depuis un autre. Un ordinateur réinstallé, ou dont le dossier de
+données de Kleia a été supprimé, démarre un nouvel index : l'ancien reste
+sur le serveur, dans sa collection `kleia-<identifiant>`, jusqu'à ce que
+vous l'y supprimiez.
 
 ## L'utiliser dans Kleia
 
@@ -79,7 +101,8 @@ Ouvrez **Réglages › Boîte à outils Kleia** et gardez l'adresse
 `http://127.0.0.1:8765`, celle par défaut (voir
 [Configuration](configuration.md#boite-a-outils-kleia)). Choisissez ensuite la boîte à
 outils Kleia pour les capacités voulues : transcription, analyse de
-documents, recherche sémantique.
+documents, recherche sémantique (les embeddings, et le stockage des
+vecteurs).
 
 Si la boîte à outils ne tourne pas, Kleia le dit et n'envoie votre contenu
 nulle part ailleurs.

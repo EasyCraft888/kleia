@@ -19,6 +19,9 @@ func TestStoreFailureKeepsTheStoreCodes(t *testing.T) {
 		{errcode.Wrap(errcode.SettingsProviderKeyMissing, fmt.Errorf("k: %w", ports.ErrKnowledgeStoreKey), "id", "qdrant"), errcode.SettingsProviderKeyMissing},
 		{errcode.Wrap(errcode.SettingsKeychainUnavailable, fmt.Errorf("k: %w", ports.ErrKnowledgeStoreKey)), errcode.SettingsKeychainUnavailable},
 		{fmt.Errorf("plain: %w", ports.ErrKnowledgeStoreUnreachable), errcode.KnowledgeStoreUnreachable},
+		{errcode.Wrap(errcode.SettingsProviderUnauthorized, fmt.Errorf("k: %w", ports.ErrKnowledgeStoreUnauthorized), "id", ports.KleiaToolkit), errcode.SettingsProviderUnauthorized},
+		{errcode.Wrap(errcode.SettingsInsecureTransport, fmt.Errorf("t: %w", ports.ErrKnowledgeStoreKey), "id", ports.KleiaToolkit), errcode.SettingsInsecureTransport},
+		{errcode.Wrap(errcode.KnowledgeStoreNotHosted, fmt.Errorf("t: %w", ports.ErrKnowledgeStoreUnreachable), "id", ports.KleiaToolkit), errcode.KnowledgeStoreNotHosted},
 	} {
 		got, ok := knowledge.StoreFailure(c.err)
 		if !ok || got.Code != c.code || errors.Unwrap(got) != nil {

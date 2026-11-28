@@ -38,6 +38,12 @@ type Upstreams struct {
 	// EmbeddingModel is the one model Embedder serves; empty is
 	// ports.ToolkitEmbeddingModel.
 	EmbeddingModel string
+	// Index opens the semantic index of a collection (the Qdrant adapter,
+	// ADR 0083); it sends no request. Nil: no semantic index.
+	Index func(collection string) (Index, error)
+	// Collection is the base of the collections' names; empty is
+	// DefaultCollection.
+	Collection string
 }
 
 // Info describes the gateway (Toolkit.Info).
@@ -64,12 +70,18 @@ type Gateway struct {
 	mu        sync.Mutex
 	dims      int           // the embedding model's dimensions, measured once
 	measuring chan struct{} // closed when the measure in progress ends; nil when none
+
+	indexMu sync.Mutex
+	indexes map[indexKey]Index // the opened indexes, never evicted
 }
 
 // New returns the gateway over d's upstreams.
 func New(d Deps) *Gateway {
 	if d.Upstreams.EmbeddingModel == "" {
 		d.Upstreams.EmbeddingModel = ports.ToolkitEmbeddingModel
+	}
+	if d.Upstreams.Collection == "" {
+		d.Upstreams.Collection = DefaultCollection
 	}
 	return &Gateway{up: d.Upstreams, version: d.Version}
 }
@@ -79,6 +91,9 @@ func (g *Gateway) Info() Info {
 	caps := []ports.Capability{}
 	if g.up.Embedder != nil {
 		caps = append(caps, ports.CapabilityEmbedding)
+	}
+	if g.up.Index != nil {
+		caps = append(caps, ports.CapabilityVectorStore)
 	}
 	return Info{Version: g.version, APIRevision: APIRevision, Capabilities: caps}
 }

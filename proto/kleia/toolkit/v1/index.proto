@@ -1,0 +1,174 @@
+// The semantic index of the Kleia toolkit gateway (ADR 0084 § Index): Kleia's
+// own index API (ports.KnowledgeIndex plus Check), never Qdrant's. One index
+// per computer: every call carries the caller's installation id in the
+// metadata "kleia-installation", and the gateway derives the collection from
+// the caller's identity and that id. No message names a collection.
+syntax = "proto3";
+
+package kleia.toolkit.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/easycraft/kleia/pkg/toolkitpb;toolkitpb";
+
+// Index mirrors ports.KnowledgeIndex. A zero time is an unset Timestamp;
+// times are UTC.
+service Index {
+  // SetModel declares the model of the vectors to come; rebuild is true
+  // when the index was emptied for it.
+  rpc SetModel(IndexSetModelRequest) returns (IndexSetModelResponse);
+  // Model is the model of the index, unset before the first SetModel.
+  rpc Model(IndexModelRequest) returns (IndexModelResponse);
+  // Upsert replaces every chunk of a source. The source comes first and
+  // exactly once, then batches of chunks of at most 4 MiB, in their order.
+  // The gateway writes once, at the end of the stream (at most 64 MiB): a
+  // broken stream writes nothing.
+  rpc Upsert(stream IndexUpsertRequest) returns (IndexUpsertResponse);
+  // Search returns the most relevant chunks first.
+  rpc Search(IndexSearchRequest) returns (IndexSearchResponse);
+  // Forget removes a source with all its chunks.
+  rpc Forget(IndexForgetRequest) returns (IndexForgetResponse);
+  // Sources lists the indexed sources, by kind then reference.
+  rpc Sources(IndexSourcesRequest) returns (IndexSourcesResponse);
+  // Check tests the caller's index, reading only.
+  rpc Check(IndexCheckRequest) returns (IndexCheckResponse);
+}
+
+// EmbeddingModel mirrors ports.EmbeddingModel.
+message EmbeddingModel {
+  string id = 1;
+  int32 dimensions = 2;
+}
+
+// KnowledgeRef mirrors ports.KnowledgeRef.
+message KnowledgeRef {
+  string kind = 1;
+  string ref = 2;
+}
+
+// UpsertSource is the source an Upsert writes. Its chunk count and the
+// time it is indexed are set by the server.
+message UpsertSource {
+  KnowledgeRef ref = 1;
+  string fingerprint = 2;
+}
+
+// KnowledgeSource mirrors ports.KnowledgeSource, as Sources lists it.
+message KnowledgeSource {
+  KnowledgeRef ref = 1;
+  string fingerprint = 2;
+  int32 chunks = 3;
+  google.protobuf.Timestamp indexed_at = 4;
+}
+
+// KnowledgeChunk mirrors ports.KnowledgeChunk.
+message KnowledgeChunk {
+  string text = 1;
+  repeated float vector = 2;
+  KnowledgeMeta meta = 3;
+}
+
+// ChunkBatch is a batch of the chunks of an Upsert, in their order.
+message ChunkBatch {
+  repeated KnowledgeChunk chunks = 1;
+}
+
+// KnowledgeMeta mirrors ports.KnowledgeMeta.
+message KnowledgeMeta {
+  string account = 1;
+  repeated string folders = 2;
+  string sender = 3;
+  string sender_domain = 4;
+  google.protobuf.Timestamp date = 5;
+  int32 page = 6;
+  string chapter = 7;
+  string project = 8;
+}
+
+// KnowledgeQuery mirrors ports.KnowledgeQuery. An absent filter searches
+// the whole index; a filter with no clause matches nothing (ADR 0064).
+message KnowledgeQuery {
+  string text = 1;
+  repeated float vector = 2;
+  int32 limit = 3;
+  KnowledgeFilter filter = 4;
+}
+
+// KnowledgeFilter mirrors ports.KnowledgeFilter.
+message KnowledgeFilter {
+  repeated KnowledgeClause clauses = 1;
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+}
+
+// KnowledgeClause mirrors ports.KnowledgeClause.
+message KnowledgeClause {
+  string kind = 1;
+  repeated string refs = 2;
+  repeated string except_refs = 3;
+  repeated KnowledgeMatch meta = 4;
+  google.protobuf.Timestamp since = 5;
+}
+
+// KnowledgeMatch mirrors ports.KnowledgeMatch.
+message KnowledgeMatch {
+  string field = 1;
+  repeated string values = 2;
+  bool not = 3;
+}
+
+// KnowledgeHit mirrors ports.KnowledgeHit; it carries no vector.
+message KnowledgeHit {
+  KnowledgeRef ref = 1;
+  int32 chunk = 2;
+  string text = 3;
+  KnowledgeMeta meta = 4;
+  double score = 5;
+}
+
+message IndexSetModelRequest {
+  EmbeddingModel model = 1;
+}
+
+message IndexSetModelResponse {
+  bool rebuild = 1;
+}
+
+message IndexModelRequest {}
+
+message IndexModelResponse {
+  EmbeddingModel model = 1;
+}
+
+message IndexUpsertRequest {
+  oneof part {
+    UpsertSource source = 1;
+    ChunkBatch chunks = 2;
+  }
+}
+
+message IndexUpsertResponse {}
+
+message IndexSearchRequest {
+  KnowledgeQuery query = 1;
+}
+
+message IndexSearchResponse {
+  repeated KnowledgeHit hits = 1;
+}
+
+message IndexForgetRequest {
+  KnowledgeRef ref = 1;
+}
+
+message IndexForgetResponse {}
+
+message IndexSourcesRequest {}
+
+message IndexSourcesResponse {
+  repeated KnowledgeSource sources = 1;
+}
+
+message IndexCheckRequest {}
+
+message IndexCheckResponse {}

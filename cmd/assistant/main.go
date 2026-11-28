@@ -45,6 +45,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/project"
 	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/calendar"
@@ -257,7 +258,14 @@ func run() error {
 	// mail of the email sources (ADR 0068) and the contacts (ADR 0081).
 	// The Kleia toolkit is reached through its gateway, over gRPC (ADR
 	// 0084): one client, its connection following the toolkit's address.
-	toolkit := toolkitgrpc.New(toolkitgrpc.Options{Secrets: secrets})
+	// Its semantic index is this installation's (<data>/installation-id):
+	// without an id, the toolkit's index fails with
+	// knowledge.store_unreachable.
+	installation, err := toolkitgrpc.InstallationID(dirs.Installation)
+	if err != nil {
+		slog.Warn("installation id unavailable", "code", string(errcode.KnowledgeStoreUnreachable))
+	}
+	toolkit := toolkitgrpc.New(toolkitgrpc.Options{Secrets: secrets, Installation: installation})
 	defer func() { _ = toolkit.Close() }()
 	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, toolkit, notesFiles, convs, store, documents, desktop.EmitData,
 		knowledge.NewContactRules(contactResolver{dir: peopleDir}), mailFeed, contacts.NewFeed(people))

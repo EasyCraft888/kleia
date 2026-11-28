@@ -235,6 +235,8 @@
       "store_unauthorized": "The knowledge server refused the API key, or the key can only read.",
       "store_rejected": "The vector store refused the request: check its version (Qdrant 1.10 or later) and the collection.",
       "store_foreign_collection": "The collection “{{collection}}” already exists on the server and is not Kleia's. Choose another collection name.",
+      "store_not_hosted": "This Kleia toolkit does not host a semantic index. Enable it on the server (see the Kleia toolkit page of the user guide), or choose another store.",
+      "store_consent_required": "Kleia needs your consent before sending your files to the Kleia toolkit, which is on another computer: choose the Kleia toolkit again in Settings › Semantic search, or mark the toolkit trusted in Settings › Kleia toolkit.",
       "invalid_scope": "A scope needs an id of its own (“{{id}}” is empty or already used).",
       "invalid_scope_name": "Give the scope a name.",
       "default_scope_missing": "The default scope “{{id}}” is not among the scopes.",
@@ -1345,6 +1347,11 @@
         "collectionHint": "Empty: “kleia”. Kleia never deletes a collection that is not its own.",
         "trusted": "Trusted server",
         "trustedHint": "A server of your own network: no consent is asked before sending it your files.",
+        "toolkit": "Kleia toolkit",
+        "toolkitHint": "The toolkit's index, one per computer: no address, collection or key to give here.",
+        "toolkitUses": "Uses the Kleia toolkit at {{address}}.",
+        "toolkitChange": "Change it in the Kleia toolkit section",
+        "toolkitUnauthorized": "The toolkit's Qdrant refused the toolkit's own key: its operator must check KLEIA_TOOLKIT_QDRANT_API_KEY on the server.",
         "test": "Test the connection",
         "tested": "Connected to the server.",
         "save": "Change the store",
@@ -1476,7 +1483,7 @@
       "capability": {
         "transcription": "Transcription",
         "document_analysis": "Documents",
-        "embedding": "Semantic search"
+        "embedding": "Semantic search (embeddings and index)"
       },
       "consentTitle": "Send your content to {{host}}?",
       "consentDescription": "This toolkit is on another computer. What these capabilities process is sent there: {{capabilities}}.",

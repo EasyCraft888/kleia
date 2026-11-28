@@ -17,7 +17,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c != (gateway.Config{Listen: ":8765", EmbeddingModel: ports.ToolkitEmbeddingModel}) {
+	if c != (gateway.Config{Listen: ":8765", EmbeddingModel: ports.ToolkitEmbeddingModel, QdrantCollection: gateway.DefaultCollection}) {
 		t.Errorf("defaults %+v", c)
 	}
 }
@@ -34,6 +34,7 @@ func TestLoadConfigReadsTheEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := gateway.Config{Listen: "127.0.0.1:9000", APIKey: key, EmbeddingsURL: "http://embeddings:8080", EmbeddingModel: "other"}
+	want.QdrantCollection = gateway.DefaultCollection
 	if c != want {
 		t.Errorf("config %+v, want %+v", c, want)
 	}
@@ -69,5 +70,33 @@ func TestLoadConfigRefuses(t *testing.T) {
 		if _, err := gateway.LoadConfig(env(m)); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestLoadConfigReadsTheIndex(t *testing.T) {
+	c, err := gateway.LoadConfig(env(map[string]string{
+		"KLEIA_TOOLKIT_QDRANT_URL":        " http://qdrant:6334/ ",
+		"KLEIA_TOOLKIT_QDRANT_API_KEY":    "secret",
+		"KLEIA_TOOLKIT_QDRANT_COLLECTION": "Team_index-2",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.QdrantURL != "http://qdrant:6334" || c.QdrantAPIKey != "secret" || c.QdrantCollection != "Team_index-2" {
+		t.Errorf("config %+v", c)
+	}
+	for name, m := range map[string]map[string]string{
+		"a non-http Qdrant URL":       {"KLEIA_TOOLKIT_QDRANT_URL": "grpc://qdrant:6334"},
+		"a collection with a dot":     {"KLEIA_TOOLKIT_QDRANT_COLLECTION": "kleia.v1"},
+		"a collection with a space":   {"KLEIA_TOOLKIT_QDRANT_COLLECTION": "my index"},
+		"a collection too long":       {"KLEIA_TOOLKIT_QDRANT_COLLECTION": strings.Repeat("k", 65)},
+		"a collection with an accent": {"KLEIA_TOOLKIT_QDRANT_COLLECTION": "clé"},
+	} {
+		if _, err := gateway.LoadConfig(env(m)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := gateway.LoadConfig(env(map[string]string{"KLEIA_TOOLKIT_QDRANT_COLLECTION": strings.Repeat("k", 64)})); err != nil {
+		t.Errorf("64 characters: %v", err)
 	}
 }

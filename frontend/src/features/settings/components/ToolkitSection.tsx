@@ -22,6 +22,8 @@ const CAPABILITY_KEYS = {
   transcription: 'settings.toolkit.capability.transcription',
   document_analysis: 'settings.toolkit.capability.document_analysis',
   embedding: 'settings.toolkit.capability.embedding',
+  // The toolkit's index is the same semantic search as its embeddings: one entry.
+  vector_store: 'settings.toolkit.capability.embedding',
 } as const
 
 const HEALTH_KEYS: Record<
@@ -45,7 +47,9 @@ function Endpoint({ view, run, addressError }: { view: ToolkitView; run: Run; ad
   const [trusted, setTrusted] = useState(view.trusted)
   const [apiKey, setApiKey] = useState('')
   const [confirming, setConfirming] = useState(false)
-  const capabilities = (view.capabilities ?? []).map((c) => (isCapability(c) ? t(CAPABILITY_KEYS[c]) : c)).join(', ')
+  const capabilities = [
+    ...new Set((view.capabilities ?? []).map((c) => (isCapability(c) ? t(CAPABILITY_KEYS[c]) : c))),
+  ].join(', ')
   const address = url.trim() === '' ? view.defaultURL : url.trim()
   const typedKey = apiKey.trim()
   const moved = url.trim() !== view.url || trusted !== view.trusted

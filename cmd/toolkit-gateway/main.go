@@ -44,6 +44,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	indexes, err := indexUpstream(cfg)
+	if err != nil {
+		return err
+	}
+	defer indexes.close()
+	if indexes != nil {
+		up.Index, up.Collection = indexes.open, cfg.QdrantCollection
+	}
 	g := gateway.New(gateway.Deps{Upstreams: up, Version: version})
 	srv := server.New(g, gateway.SingleKey(cfg.APIKey))
 

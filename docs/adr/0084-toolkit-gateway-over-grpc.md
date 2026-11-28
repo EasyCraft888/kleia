@@ -91,8 +91,8 @@ ports conversions and the error mapping both sides share;
 
 The contract is the protobuf package **`kleia.toolkit.v1`** under
 `proto/kleia/toolkit/v1/`, **one file per service** (`toolkit.proto`,
-`embeddings.proto`, then `uploads`, `jobs`, `documents`, `transcription`,
-`index`), generated into `pkg/toolkitpb` (committed). Codegen uses `buf`
+`embeddings.proto`, `index.proto`, then `uploads`, `jobs`, `documents`,
+`transcription`), generated into `pkg/toolkitpb` (committed). Codegen uses `buf`
 with `protoc-gen-go` and `protoc-gen-go-grpc`, pinned as `go tool`
 directives in `go.mod`; `task proto` regenerates.
 
@@ -164,8 +164,9 @@ A coded error (`internal/errcode`) leaves the gateway as a gRPC status
 carrying an `ErrorInfo`: domain `kleia.toolkit`, reason the error code,
 metadata its params plus, for a port sentinel, its name from a **fixed
 registry** (`embedding.unauthorized`, `embedding.rate_limited`,
-`embedding.unavailable`, `embedding.mismatch`, then
-`knowledge_store.unreachable`…; a name is never reused). The client
+`embedding.unavailable`, `embedding.mismatch`, `knowledge.model_mismatch`,
+`knowledge.unknown_kind`, `knowledge_store.unreachable`,
+`knowledge_store.unauthorized`…; a name is never reused). The client
 rebuilds the same coded error wrapping the same sentinel, so `errors.Is`
 callers and the interface's codes are unchanged. The status message names
 the code and the sentinel only, never an upstream's text.
@@ -220,10 +221,53 @@ the desktop decodes it. Details: E45-3 and E45-4.
 ### Index
 
 The Qdrant index is reached through Kleia's own index API
-(`ports.KnowledgeIndex`), never Qdrant's API passed through. **One index
-per computer**: each installation sends its id and the gateway derives the
-collection from identity and installation; no message lets a client name a
-collection. Details: E45-5.
+(`ports.KnowledgeIndex`), never Qdrant's API passed through:
+`index.proto`'s `Index` service (`SetModel`, `Model`, `Upsert`, `Search`,
+`Forget`, `Sources`, `Check`), messages named `Index<Rpc>Request/Response`.
+A filter's presence is kept (absent searches everything, a filter with no
+clause matches nothing, ADR 0064); a zero time is an unset `Timestamp`,
+times are UTC; a hit carries no vector. The gateway serves it on the
+Qdrant adapter of [ADR 0083](0083-qdrant-over-grpc.md), which computes the
+BM25 vectors; `KLEIA_TOOLKIT_QDRANT_URL` (empty: no index),
+`KLEIA_TOOLKIT_QDRANT_API_KEY` and `KLEIA_TOOLKIT_QDRANT_COLLECTION` (the
+base of the names, `kleia` by default, `[A-Za-z0-9_-]`, 64 characters at
+most) configure it, and an invalid one stops the gateway.
+
+- **One index per computer.** Each installation of Kleia keeps a random
+  UUID in `<data>/installation-id` (never in the settings) and sends it in
+  the metadata `kleia-installation` of every Index call. The gateway
+  derives the collection: `<base>-<installation>` for `default`,
+  `<base>-<identity>-<installation>` otherwise; no message lets a client
+  name a collection, and one computer's content is not searchable from
+  another. A call with no id, several, or one not a canonical lowercase
+  UUID is `knowledge.store_rejected` and reaches nothing. The id separates
+  computers, not users: it is not a credential (any key holder can name
+  any installation); separating users stays the identity's job. The
+  model is per collection, so per identity and computer.
+- **Writes.** `Upsert` is a client stream: the source first and once (its
+  chunk count and indexing time are the server's), then batches of chunks
+  of at most 4 MiB in their order. The gateway gathers at most 64 MiB and
+  writes once at the end of the stream: a broken or cancelled stream writes
+  nothing, since unary batches would each replace the source. Anything else
+  is `knowledge.store_rejected` (`InvalidArgument`).
+- **Test.** `Check` is keyed and read-only: the adapter's `Check` on the
+  caller's collection.
+- **No index.** A gateway with no Qdrant upstream, or older than the index,
+  answers `Unimplemented`; the desktop reads it as
+  `knowledge.store_not_hosted` {id: `kleia_toolkit`}, on the test and as the
+  reason a pass stopped, and never falls back to the local index. The
+  gateway's key refused is `settings.provider_unauthorized`; Qdrant
+  refusing the gateway's own key is `knowledge.store_unauthorized`
+  (`PermissionDenied`). Every failure of an Index call is the store's
+  (`ports.ErrKnowledgeStore*`), never the embedder's.
+- **Consent.** The store kind `kleia_toolkit` keeps only its consent: it
+  uses the toolkit's address, trust and key. When the toolkit leaves the
+  machine, choosing it records the consent, and a new toolkit address
+  withdraws it with the other capabilities' (`ports.ToolkitUsers` lists
+  `vector_store`); without it, every call is
+  `knowledge.store_consent_required` and nothing is sent.
+- **Orphans.** A collection whose computer is gone (data folder wiped,
+  reinstalled) stays on the server until its operator deletes it.
 
 ### Data minimisation
 
@@ -244,8 +288,8 @@ Traefik labels) is E45-7.
 
 - Caddy and `toolkit/Caddyfile` are gone; `GET /health` is
   `grpc.health.v1`. Until E45-3 and E45-4, the gateway serves the
-  embeddings only: the toolkit's transcription and document conversion are
-  unreachable from the desktop.
+  embeddings and, with a Qdrant upstream, the index only: the toolkit's
+  transcription and document conversion are unreachable from the desktop.
 - A second binary and a second composition root to build and ship.
 - `buf`, `protoc-gen-go` and `protoc-gen-go-grpc` join `go.mod` as tools;
   the CI lint job fetches `main` for `buf breaking`.

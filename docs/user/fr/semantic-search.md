@@ -277,8 +277,8 @@ et celui d'un compte que vous retirez des réglages.
 objet, son expéditeur et son texte, est envoyé au moteur de recherche et
 conservé dans le stockage des vecteurs, comme le contenu de vos fichiers.
 Quand le moteur est un fournisseur sur un autre ordinateur, ou que le
-stockage est un serveur Qdrant sur un autre ordinateur non marqué de
-confiance, enregistrer une source e-mail vous le demande d'abord et nomme
+stockage est un serveur Qdrant ou la boîte à outils Kleia sur un autre
+ordinateur non marqué de confiance, enregistrer une source e-mail vous le demande d'abord et nomme
 où part le courrier (« Le contenu de vos e-mails indexés est envoyé à
 openai. ») ; **Annuler** n'enregistre rien. Un module de documents sur un
 autre ordinateur que vous avez déjà autorisé à lire vos documents (voir
@@ -440,6 +440,20 @@ accord, pas plus qu'un serveur que vous marquez **Serveur de confiance**,
 un serveur de votre propre réseau par exemple. Seuls les fichiers et e-mails
 que vous avez choisis sont indexés : rien de ce qui est écrit en mode
 incognito n'atteint le stockage.
+
+Vous pouvez aussi choisir **Boîte à outils Kleia** : l'index vit avec la
+[boîte à outils Kleia](toolkit.md#index-semantique), quand sa passerelle en
+héberge un. Il n'y a ni adresse, ni clé, ni collection à donner : la
+section montre l'adresse de la boîte à outils (« Utilise la boîte à outils
+Kleia à … »), qui se change dans **Réglages › Boîte à outils Kleia**. La
+boîte à outils garde un index par ordinateur : ce que cet ordinateur indexe
+n'est jamais trouvé depuis un autre. **Tester la connexion** demande à la
+boîte à outils de vérifier son index, en lecture seule ; une boîte à outils
+qui n'en héberge pas le dit (« Cette boîte à outils Kleia n'héberge pas
+d'index sémantique. »). Une boîte à outils sur un autre ordinateur, non
+marquée de confiance, reçoit le contenu de chaque fichier indexé : la
+confirmation le dit, et confirmer vaut accord. Une nouvelle adresse de la
+boîte à outils le retire, comme pour ses autres capacités.
 
 Changer de stockage réindexe tout dans le nouveau, qui démarre vide ;
 l'ancien est laissé tel quel, et y revenir n'indexe que ce qui a changé

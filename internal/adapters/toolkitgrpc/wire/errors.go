@@ -45,12 +45,18 @@ var sentinels = []sentinel{
 	{"embedding.rate_limited", ports.ErrEmbeddingRateLimited, codes.ResourceExhausted},
 	{"embedding.unavailable", ports.ErrEmbeddingUnavailable, codes.Unavailable},
 	{"embedding.mismatch", ports.ErrEmbeddingMismatch, codes.Internal},
+	{"knowledge.model_mismatch", ports.ErrKnowledgeModelMismatch, codes.FailedPrecondition},
+	{"knowledge.unknown_kind", ports.ErrKnowledgeUnknownKind, codes.InvalidArgument},
+	{"knowledge_store.unreachable", ports.ErrKnowledgeStoreUnreachable, codes.Unavailable},
+	// Qdrant refused the gateway's own credential.
+	{"knowledge_store.unauthorized", ports.ErrKnowledgeStoreUnauthorized, codes.PermissionDenied},
 }
 
 // unavailable is, per capability, the sentinel a transport failure without
 // an ErrorInfo becomes on the client.
 var unavailable = map[ports.Capability]error{
-	ports.CapabilityEmbedding: ports.ErrEmbeddingUnavailable,
+	ports.CapabilityEmbedding:   ports.ErrEmbeddingUnavailable,
+	ports.CapabilityVectorStore: ports.ErrKnowledgeStoreUnreachable,
 }
 
 func sentinelOf(err error) (sentinel, bool) {
@@ -139,6 +145,9 @@ func codeOf(err error, s sentinel, known, coded bool) codes.Code {
 func FromStatus(ctx context.Context, c ports.Capability, err error) error {
 	if err == nil {
 		return nil
+	}
+	if stored := storeStatus(c, err); stored != nil {
+		return fmt.Errorf("toolkit: %w", stored)
 	}
 	st, ok := status.FromError(err)
 	if !ok {

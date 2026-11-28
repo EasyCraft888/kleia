@@ -287,6 +287,13 @@ const (
 	// KnowledgeStoreForeignCollection: the collection {collection} exists on
 	// the server and is not Kleia's; it is never deleted.
 	KnowledgeStoreForeignCollection Code = "knowledge.store_foreign_collection"
+	// KnowledgeStoreNotHosted: the Kleia toolkit {id} hosts no semantic
+	// index (its gateway has no Qdrant upstream, or predates it, E45-5).
+	KnowledgeStoreNotHosted Code = "knowledge.store_not_hosted"
+	// KnowledgeStoreConsentRequired: the indexed content would leave the
+	// computer for the Kleia toolkit {id} with no consent given (a choice
+	// written by hand, or a toolkit moved since, E45-5).
+	KnowledgeStoreConsentRequired Code = "knowledge.store_consent_required"
 	// MemoryNotFound: the memory {id} does not exist.
 	MemoryNotFound Code = "memory.not_found"
 	// MemoryIncognito: no memory is saved during an incognito conversation
@@ -864,6 +871,8 @@ func Catalogue() []Code {
 		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
 		KnowledgeDocumentTooLarge, KnowledgeDocumentEncrypted, KnowledgeDocumentUnreadable, KnowledgeDocumentNoText,
 		KnowledgeInvalidAttachmentSize, KnowledgeUnknownAttachmentType,
+		// E45-5
+		KnowledgeStoreNotHosted, KnowledgeStoreConsentRequired,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,

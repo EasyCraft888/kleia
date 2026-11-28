@@ -10,12 +10,13 @@ online service:
   into text, with OCR (docling), and EPUB books split into chapters
   (pandoc);
 - **embeddings** for semantic search (the granite multilingual model, the
-  same one Kleia uses on this computer).
+  same one Kleia uses on this computer), and, with the `qdrant` profile,
+  the **semantic index** itself.
 
 The three are reached through one address, `http://127.0.0.1:8765`, where
 the toolkit's gateway answers Kleia over gRPC. For now the gateway serves
-the embeddings only: transcription and document analysis through the
-toolkit come back in a coming version.
+the embeddings and the semantic index only: transcription and document
+analysis through the toolkit come back in a coming version.
 
 ## Before you start
 
@@ -66,16 +67,34 @@ PROFILES="qdrant searxng" task toolkit:up
 docker compose --profile qdrant --profile searxng up -d
 ```
 
-Then give each address to Kleia where the service is chosen: Qdrant in
-**Settings › Semantic search**, Ollama as a provider, SearXNG in the web
-search settings.
+With `qdrant`, the toolkit's gateway hosts the semantic index on it: choose
+**Kleia toolkit** as the vector store in **Settings › Semantic search** (see
+[below](#the-semantic-index)). Its address also lets Kleia use it directly,
+as the **Qdrant** store. Give Ollama to Kleia as a provider, and SearXNG in
+the web search settings.
+
+## The semantic index
+
+Started with the `qdrant` profile, the gateway hosts Kleia's semantic
+index (`task toolkit:up` sets `KLEIA_TOOLKIT_QDRANT_URL` for it). On a
+server, set `KLEIA_TOOLKIT_QDRANT_URL` to Qdrant's gRPC address, and
+`KLEIA_TOOLKIT_QDRANT_API_KEY` if it has a key; the collections' names
+start with `KLEIA_TOOLKIT_QDRANT_COLLECTION` (`kleia` by default). Without
+it, Kleia says "This Kleia toolkit does not host a semantic index".
+
+The toolkit keeps **one index per computer**: each installation of Kleia
+has its own id, and the index of one computer is never searched from
+another. A computer reinstalled, or whose Kleia data folder was deleted,
+starts a new index: the old one stays on the server, in its collection
+`kleia-<id>`, until you delete it there.
 
 ## Use it in Kleia
 
 Open **Settings › Kleia toolkit** and keep the address
 `http://127.0.0.1:8765`, the default (see
 [Configuration](configuration.md#kleia-toolkit)). Then choose the Kleia toolkit for the
-capabilities you want: transcription, document analysis, semantic search.
+capabilities you want: transcription, document analysis, semantic search
+(the embeddings, and the vector store).
 
 If the toolkit is not running, Kleia says so and does not send your content
 anywhere else.

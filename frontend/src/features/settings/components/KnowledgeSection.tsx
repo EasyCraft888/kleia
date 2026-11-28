@@ -319,10 +319,12 @@ function Embedder({ view, run }: { view: KnowledgeView; run: (a: () => Promise<u
 export interface KnowledgeSectionProps {
   /** Opens an email account in Settings › Emails, to sign in again. */
   onReconnect?: (account: string) => void
+  /** Opens Settings › Kleia toolkit, where the toolkit's address is changed. */
+  onOpenToolkit?: () => void
 }
 
 /** Semantic search: the indexed sources, the progress, the embedder and the vector store. */
-export function KnowledgeSection({ onReconnect }: KnowledgeSectionProps = {}) {
+export function KnowledgeSection({ onReconnect, onOpenToolkit }: KnowledgeSectionProps = {}) {
   const { t } = useTranslation()
   const { view, failure, run } = useKnowledge()
   return (
@@ -342,6 +344,7 @@ export function KnowledgeSection({ onReconnect }: KnowledgeSectionProps = {}) {
             key={`${view.store.kind}/${view.store.url}/${view.store.collection}/${String(view.store.trusted)}`}
             view={view}
             run={run}
+            {...(onOpenToolkit === undefined ? {} : { onOpenToolkit })}
           />
         </>
       )}

@@ -104,6 +104,10 @@ func storeOf(v KnowledgeStoreView) (ports.KnowledgeStore, error) {
 	switch v.Kind {
 	case "":
 		return ports.KnowledgeStore{}, nil
+	case ports.KleiaToolkit:
+		// The toolkit's index uses the toolkit's address and trust: the
+		// form's are ignored.
+		return ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: v.Kind}}, nil
 	case ports.KnowledgeStoreQdrant:
 	default:
 		return ports.KnowledgeStore{}, fail(errcode.New(errcode.SettingsUnknownProvider, "id", v.Kind))
@@ -145,10 +149,12 @@ func (s *KnowledgeService) SetStore(v KnowledgeStoreView) error {
 	// needs it typed again (SetStoreKey). A key typed before any address
 	// is bound to the first one.
 	choice.APIKey, choice.APIKeyFor = previous.APIKey, previous.APIKeyFor
-	if choice.APIKey != "" && choice.APIKeyFor == "" && !choice.Local() {
+	if choice.APIKey != "" && choice.APIKeyFor == "" && choice.Provider == ports.KnowledgeStoreQdrant {
 		choice.APIKeyFor = choice.URL
 	}
-	if !choice.Local() && ports.LeavesMachine(choice.URL, choice.Trusted) {
+	if choice.Provider == ports.KleiaToolkit {
+		toolkitStoreConsent(&choice, previous, settings.Toolkit, s.deps.Now())
+	} else if !choice.Local() && ports.LeavesMachine(choice.URL, choice.Trusted) {
 		same := previous.Provider == choice.Provider && previous.URL == choice.URL && previous.Collection == choice.Collection
 		choice.ConsentedAt = previous.ConsentedAt
 		if !same || choice.ConsentedAt.IsZero() {
@@ -211,6 +217,10 @@ func (s *KnowledgeService) TestStore(ctx context.Context, v KnowledgeStoreView) 
 	if s.deps.CheckStore == nil {
 		return fail(errcode.New(errcode.KnowledgeStoreUnreachable))
 	}
+	if store.Provider == ports.KleiaToolkit {
+		// The toolkit's key is the toolkit's: no store key to read.
+		return fail(s.deps.CheckStore(ctx, store))
+	}
 	saved := s.deps.Store.Current().Knowledge.Store
 	store.APIKey, store.APIKeyFor = saved.APIKey, saved.APIKeyFor
 	if key := strings.TrimSpace(v.APIKey); key != "" {
@@ -234,4 +244,33 @@ type typedStoreKey struct{}
 func TypedStoreKey(ctx context.Context) (string, bool) {
 	key, ok := ctx.Value(typedStoreKey{}).(string)
 	return key, ok
+}
+
+// toolkitStoreConsent records the consent to the toolkit's index when the
+// toolkit at t leaves the machine: kept while the toolkit's index stays
+// chosen, dated now otherwise.
+func toolkitStoreConsent(choice *ports.KnowledgeStore, previous ports.KnowledgeStore, t ports.ToolkitSettings, now time.Time) {
+	if !t.LeavesMachine() {
+		return
+	}
+	choice.ConsentedAt = previous.ConsentedAt
+	if previous.Provider != ports.KleiaToolkit || choice.ConsentedAt.IsZero() {
+		choice.ConsentedAt = now.UTC().Truncate(time.Second)
+	}
+}
+
+// toolkitStoreState is the toolkit's index as the section shows it: the
+// toolkit's address, remote when content leaves the machine for it, and
+// its failure; there is no store key to check.
+func toolkitStoreState(t ports.ToolkitSettings, s ports.KnowledgeStore, p knowledge.Progress, listing string) KnowledgeStoreStateView {
+	v := KnowledgeStoreStateView{
+		Kind: s.Provider, URL: t.BaseURL(), Trusted: t.Trusted, Remote: t.LeavesMachine(), ConsentedAt: s.ConsentedAt,
+	}
+	switch {
+	case listing != "":
+		v.Error = listing
+	case p.State == knowledge.Failed && knowledge.StoreCode(p.Error):
+		v.Error = string(p.Error)
+	}
+	return v
 }

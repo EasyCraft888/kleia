@@ -49,6 +49,8 @@ const backend = vi.hoisted(() => {
     // The scopes beside the default one, which holds the sources (E23-5).
     scopes: [] as Scope[],
     providers: [] as { id: string; remote: boolean }[],
+    // The Kleia toolkit's offer (E45-5): its address, and whether content leaves the computer for it.
+    toolkit: undefined as { id: string; remote: boolean; url: string } | undefined,
     embedder: { provider: '', model: '', dimensions: 0 },
     picked: [] as string[],
     test: { dimensions: 0 } as { dimensions: number } | { code: string; params: Record<string, string> },
@@ -72,6 +74,7 @@ const backend = vi.hoisted(() => {
           providers: state.providers,
           embedder: state.embedder,
           store: state.store,
+          toolkit: state.toolkit ?? null,
           progress: { state: 'idle', files: 13, done: 13 },
         }),
       Choose: () => {
@@ -139,6 +142,12 @@ const backend = vi.hoisted(() => {
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/knowledgeservice', () => backend.knowledge)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice', () => backend.settings)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice', () => backend.models)
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/toolkitservice', () => ({
+  View: () =>
+    Promise.resolve({ url: '', defaultURL: 'http://127.0.0.1:8765', trusted: false, remote: false, capabilities: [] }),
+  Health: () => Promise.resolve({ answers: true }),
+  Set: () => Promise.resolve(),
+}))
 vi.mock('@wailsio/runtime', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   Events: {
@@ -185,6 +194,7 @@ function sourceRow(path: string): HTMLElement {
 describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachScenario }) => {
   BeforeEachScenario(() => {
     backend.state.store = { ...LOCAL_STORE }
+    backend.state.toolkit = undefined
     backend.state.storeTest = { code: 'knowledge.store_unreachable' }
     backend.state.calls = []
     backend.state.scopes = []
@@ -599,6 +609,153 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
       ).toBeVisible()
     })
   })
+  // E45-5: the Kleia toolkit's index.
+  const chooseToolkitStore = async () => {
+    await userEvent.click(within(storeGroup()).getByRole('radio', { name: 'Kleia toolkit' }))
+  }
+  const toolkitAt = (url: string, remote: boolean) => () => {
+    backend.state.toolkit = { id: 'kleia_toolkit', remote, url }
+  }
+  const toolkitStore = (url: string, error: string) => () => {
+    backend.state.toolkit = { id: 'kleia_toolkit', remote: false, url }
+    backend.state.store = { ...LOCAL_STORE, kind: 'kleia_toolkit', url, error }
+  }
+
+  Scenario(
+    "choosing the Kleia toolkit's index on another computer asks the consent and announces a full reindex",
+    ({ Given, When, And, Then }) => {
+      Given(
+        'the Kleia toolkit is at "https://toolkit.example.com", on another computer',
+        toolkitAt('https://toolkit.example.com', true),
+      )
+      When('I open the section "Semantic search"', openSection)
+      And('I choose the vector store "Kleia toolkit"', chooseToolkitStore)
+      Then('the vector store shows "Uses the Kleia toolkit at https://toolkit.example.com."', () => {
+        expect(
+          within(storeGroup()).getByText(/Uses the Kleia toolkit at https:\/\/toolkit\.example\.com\./),
+        ).toBeVisible()
+      })
+      And('the vector store asks for no address, key or collection', () => {
+        const group = storeGroup()
+        expect(within(group).queryByRole('textbox', { name: 'Address' })).toBeNull()
+        expect(within(group).queryByLabelText('API key')).toBeNull()
+        expect(within(group).queryByRole('textbox', { name: 'Collection' })).toBeNull()
+      })
+      When('I click "Change the store"', async () => {
+        await clickInStore('Change the store')
+      })
+      Then(
+        'the dialog "Index everything again?" says "The content of your indexed files is sent to toolkit.example.com."',
+        () => {
+          expect(within(reindexDialog()).getByText(`${LEAVES} toolkit.example.com.`)).toBeVisible()
+        },
+      )
+      When('I click "Change and reindex"', async () => {
+        await userEvent.click(within(reindexDialog()).getByRole('button', { name: 'Change and reindex' }))
+      })
+      Then("the Kleia toolkit's index is saved, with no address and no key", async () => {
+        await waitFor(() => {
+          expect(calls('setStore')).toEqual([[{ kind: 'kleia_toolkit', url: '', collection: '', trusted: false }]])
+        })
+        expect(calls('setStoreKey')).toEqual([])
+      })
+    },
+  )
+
+  Scenario(
+    "the Kleia toolkit's index on this computer announces the reindex without asking the consent",
+    ({ Given, When, And, Then }) => {
+      Given(
+        'the Kleia toolkit is at "http://127.0.0.1:8765", on this computer',
+        toolkitAt('http://127.0.0.1:8765', false),
+      )
+      When('I open the section "Semantic search"', openSection)
+      And('I choose the vector store "Kleia toolkit"', chooseToolkitStore)
+      And('I click "Change the store"', async () => {
+        await clickInStore('Change the store')
+      })
+      Then('the dialog "Index everything again?" does not say that content leaves the computer', () => {
+        expect(reindexDialog()).toBeVisible()
+        expect(within(reindexDialog()).queryByText(new RegExp(LEAVES))).toBeNull()
+      })
+    },
+  )
+
+  Scenario(
+    "testing the Kleia toolkit's index shows a toolkit with no index, translated",
+    ({ Given, When, And, Then }) => {
+      Given(
+        'the Kleia toolkit is at "http://127.0.0.1:8765", on this computer',
+        toolkitAt('http://127.0.0.1:8765', false),
+      )
+      And('the store test answers "knowledge.store_not_hosted"', () => {
+        backend.state.storeTest = { code: 'knowledge.store_not_hosted' }
+      })
+      When('I open the section "Semantic search"', openSection)
+      And('I choose the vector store "Kleia toolkit"', chooseToolkitStore)
+      And('I click "Test the connection"', async () => {
+        await clickInStore('Test the connection')
+      })
+      Then(
+        'the vector store shows "This Kleia toolkit does not host a semantic index. Enable it on the server (see the Kleia toolkit page of the user guide), or choose another store."',
+        async () => {
+          expect(
+            await within(storeGroup()).findByText(
+              'This Kleia toolkit does not host a semantic index. Enable it on the server (see the Kleia toolkit page of the user guide), or choose another store.',
+            ),
+          ).toBeVisible()
+        },
+      )
+      And("the Kleia toolkit's index was tested", () => {
+        expect(calls('testStore')).toEqual([[{ kind: 'kleia_toolkit', url: '', collection: '', trusted: false }]])
+      })
+      And('the store is not saved yet', () => {
+        expect(calls('setStore')).toEqual([])
+      })
+    },
+  )
+
+  Scenario("the toolkit's Qdrant refusing its key asks for no key", ({ Given, When, Then, And }) => {
+    Given(
+      'the vector store is the Kleia toolkit\'s index at "http://127.0.0.1:8765" and its last error is "knowledge.store_unauthorized"',
+      toolkitStore('http://127.0.0.1:8765', 'knowledge.store_unauthorized'),
+    )
+    When('I open the section "Semantic search"', openSection)
+    Then(
+      'the vector store offers "On this computer (default)", "Qdrant" and "Kleia toolkit", "Kleia toolkit" chosen',
+      () => {
+        const group = storeGroup()
+        expect(within(group).getByRole('radio', { name: 'On this computer (default)' })).not.toBeChecked()
+        expect(within(group).getByRole('radio', { name: 'Qdrant' })).not.toBeChecked()
+        expect(within(group).getByRole('radio', { name: 'Kleia toolkit' })).toBeChecked()
+      },
+    )
+    And(
+      'the vector store shows "The toolkit\'s Qdrant refused the toolkit\'s own key: its operator must check KLEIA_TOOLKIT_QDRANT_API_KEY on the server."',
+      () => {
+        expect(
+          within(storeGroup()).getByText(
+            "The toolkit's Qdrant refused the toolkit's own key: its operator must check KLEIA_TOOLKIT_QDRANT_API_KEY on the server.",
+          ),
+        ).toBeVisible()
+      },
+    )
+  })
+
+  Scenario("the toolkit's address is changed in the Kleia toolkit section", ({ Given, When, Then, And }) => {
+    Given(
+      'the vector store is the Kleia toolkit\'s index at "http://127.0.0.1:8765" and its last error is ""',
+      toolkitStore('http://127.0.0.1:8765', ''),
+    )
+    When('I open the section "Semantic search"', openSection)
+    And('I click "Change it in the Kleia toolkit section"', async () => {
+      await clickInStore('Change it in the Kleia toolkit section')
+    })
+    Then('the section "Kleia toolkit" is shown', async () => {
+      expect(await screen.findByRole('heading', { level: 2, name: 'Kleia toolkit' })).toBeVisible()
+    })
+  })
+
   const scopeArticle = (name: string) => screen.getByRole('article', { name })
   const workScope = (path: string) => {
     backend.state.scopes = [

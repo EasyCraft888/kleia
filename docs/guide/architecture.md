@@ -1706,6 +1706,22 @@ a failure with the store. `wails.KnowledgeService` has `SetStore`, `SetStoreKey`
 and `TestStore` (`KnowledgeDeps.CheckStore`, the read-only `Check`, with the
 key typed in the form when given, else the keychain's).
 
+The provider `kleia_toolkit` (E45-5) is the Kleia toolkit's index, through
+its gateway ([below](#kleia-toolkit-gateway)): no URL, collection or key of
+its own, only `ConsentedAt`; it uses the toolkit's address, trust and key.
+`toolkitgrpc.Client.StoreIndex(settings)` opens it, refused with
+`knowledge.store_consent_required` while the toolkit leaves the machine
+with no consent recorded (`KnowledgeStore.ToolkitConsentMissing`); its
+store inputs are the kind, the toolkit's `BaseURL()` and whether the
+consent is missing. `ports.ToolkitUsers` lists `vector_store` after
+`embedding`, so a new toolkit address withdraws the store's consent with
+the others (`ToolkitService.Set` records it again with the user's).
+`CheckStore` runs the gateway's `Index.Check`. Each installation keeps its
+id, a random UUID, in `<data>/installation-id` (`appdirs.Dirs.Installation`,
+protected; `toolkitgrpc.InstallationID`, rewritten when invalid; never in
+the settings): without it, the toolkit's index fails with
+`knowledge.store_unreachable`.
+
 ### No embedded embedder
 
 Since E38-17 Kleia embeds no embedding runtime and downloads no embedding
@@ -2111,6 +2127,7 @@ flowchart LR
     server["toolkitgrpc/server<br/>auth · log interceptors"] --> core["internal/gateway<br/>Identities · Upstreams"]
   end
   core -- "ports.Embedder" --> llama["llama-server"]
+  core -- "gateway.Index (qdrant adapter)" --> qdrant["Qdrant (gRPC)"]
 ```
 
 - **Contract.** `proto/kleia/toolkit/v1/`, one file per service
@@ -2162,6 +2179,24 @@ flowchart LR
   `context.Canceled` only when its own context is done
   (`wire.FromStatus(ctx, …)`), the capability's unavailable sentinel
   otherwise.
+- **Index** (E45-5): `index.proto`'s `Index` service mirrors
+  `ports.KnowledgeIndex` plus `Check`; `Upsert` is a client stream (the
+  source, then batches of at most 4 MiB), written once at its end, at most
+  64 MiB (`gateway.Upsert`): a broken stream writes nothing. Every call is
+  keyed (`keyed(ctx, t)`; a key that cannot be sent is the store's,
+  `ports.ErrKnowledgeStoreKey`) and carries the installation id in the
+  metadata `kleia-installation`; one
+  missing, repeated or not a canonical UUID is `knowledge.store_rejected`
+  before the core is called. `Gateway.IndexFor` derives the collection,
+  `<base>-<installation>` for `default`, `<base>-<identity>-<installation>`
+  otherwise, and opens it once through `Upstreams.Index(collection)` (the
+  Qdrant adapter, BM25 computed there; `KLEIA_TOOLKIT_QDRANT_URL`,
+  `_API_KEY`, `_COLLECTION`, base `kleia`); `cmd/toolkit-gateway` closes
+  every index after the server stops. No message names a collection; the
+  logs carry the identity, never the installation or the collection. On the
+  desktop, `toolkitgrpc.Client.Index`/`StoreIndex`/`CheckIndex` read every
+  failure as the store's: a gateway with no index (`Unimplemented`) is
+  `knowledge.store_not_hosted {id: kleia_toolkit}`, never the local index.
 - **Stack.** `compose.yaml` builds the gateway
   (`build/docker/Dockerfile.toolkit-gateway`) and publishes it on
   `127.0.0.1:8765`; the services behind it are reached on the compose

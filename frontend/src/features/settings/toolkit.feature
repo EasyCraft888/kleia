@@ -42,6 +42,15 @@ Feature: The Kleia toolkit in the settings
     When I click "Send to this toolkit" in the dialog
     Then the toolkit is saved at "https://toolkit.example.com", not trusted, with consent
 
+  @E45-5
+  Scenario: the embeddings and the index of the semantic search are one capability of the consent
+    Given the toolkit is used by "embedding" and "vector_store"
+    When I open the section "Kleia toolkit"
+    And I type the address "https://toolkit.example.com" and click "Save"
+    Then the dialog "Send your content to toolkit.example.com?" names "Semantic search (embeddings and index)" once
+    When I click "Send to this toolkit" in the dialog
+    Then the toolkit is saved at "https://toolkit.example.com", not trusted, with consent
+
   Scenario: cancelling the consent saves nothing
     Given the toolkit is used by "document_analysis"
     When I open the section "Kleia toolkit"

@@ -235,6 +235,8 @@
       "store_unauthorized": "Le serveur de connaissances a refusé la clé d'API, ou la clé ne permet que la lecture.",
       "store_rejected": "Le serveur de vecteurs a refusé la requête : vérifiez sa version (Qdrant 1.10 ou plus récent) et la collection.",
       "store_foreign_collection": "La collection « {{collection}} » existe déjà sur le serveur et n'appartient pas à Kleia. Choisissez un autre nom de collection.",
+      "store_not_hosted": "Cette boîte à outils Kleia n'héberge pas d'index sémantique. Activez-le sur le serveur (voir la page Boîte à outils Kleia du guide), ou choisissez un autre stockage.",
+      "store_consent_required": "Kleia a besoin de votre accord avant d'envoyer vos fichiers à la boîte à outils Kleia, qui est sur un autre ordinateur : choisissez de nouveau la boîte à outils Kleia dans Réglages › Recherche sémantique, ou marquez la boîte à outils comme de confiance dans Réglages › Boîte à outils Kleia.",
       "invalid_scope": "Un périmètre a besoin d'un identifiant à lui (« {{id}} » est vide ou déjà pris).",
       "invalid_scope_name": "Donnez un nom au périmètre.",
       "default_scope_missing": "Le périmètre par défaut « {{id}} » ne fait pas partie des périmètres.",
@@ -1345,6 +1347,11 @@
         "collectionHint": "Vide : « kleia ». Kleia ne supprime jamais une collection qui n'est pas la sienne.",
         "trusted": "Serveur de confiance",
         "trustedHint": "Un serveur de votre propre réseau : aucun consentement n'est demandé avant de lui envoyer vos fichiers.",
+        "toolkit": "Boîte à outils Kleia",
+        "toolkitHint": "L'index de la boîte à outils, un par ordinateur : aucune adresse, collection ou clé à donner ici.",
+        "toolkitUses": "Utilise la boîte à outils Kleia à {{address}}.",
+        "toolkitChange": "La changer dans la section Boîte à outils Kleia",
+        "toolkitUnauthorized": "Le Qdrant de la boîte à outils a refusé la clé de la boîte à outils elle-même : son administrateur doit vérifier KLEIA_TOOLKIT_QDRANT_API_KEY sur le serveur.",
         "test": "Tester la connexion",
         "tested": "Connecté au serveur.",
         "save": "Changer de stockage",
@@ -1476,7 +1483,7 @@
       "capability": {
         "transcription": "Transcription",
         "document_analysis": "Documents",
-        "embedding": "Recherche sémantique"
+        "embedding": "Recherche sémantique (vecteurs et index)"
       },
       "consentTitle": "Envoyer votre contenu à {{host}} ?",
       "consentDescription": "Cette boîte à outils est sur un autre ordinateur. Ce que traitent ces capacités y est envoyé : {{capabilities}}.",

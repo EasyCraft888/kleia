@@ -3,6 +3,7 @@ package ports_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -110,6 +111,40 @@ func TestToolkitKeyTransport(t *testing.T) {
 	} {
 		if got := c.tk.KeyTransportAllowed(); got != c.allowed {
 			t.Errorf("%+v: KeyTransportAllowed = %t, want %t", c.tk, got, c.allowed)
+		}
+	}
+}
+
+func TestToolkitUsersEndWithTheVectorStore(t *testing.T) {
+	var s ports.Settings
+	s.Knowledge.Embedder.Provider = ports.KleiaToolkit
+	s.Knowledge.Store.Provider = ports.KleiaToolkit
+	want := []ports.Capability{ports.CapabilityEmbedding, ports.CapabilityVectorStore}
+	if users := ports.ToolkitUsers(s); !slices.Equal(users, want) {
+		t.Errorf("users = %v, want %v", users, want)
+	}
+}
+
+func TestToolkitStoreConsentMissing(t *testing.T) {
+	remote := ports.ToolkitSettings{URL: "https://toolkit.example.com"}
+	toolkit := ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}}
+	consented := toolkit
+	consented.ConsentedAt = time.Unix(1, 0)
+	qdrant := ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KnowledgeStoreQdrant}}
+	for _, c := range []struct {
+		name    string
+		store   ports.KnowledgeStore
+		toolkit ports.ToolkitSettings
+		want    bool
+	}{
+		{"remote, no consent", toolkit, remote, true},
+		{"remote, consented", consented, remote, false},
+		{"remote, trusted", toolkit, ports.ToolkitSettings{URL: remote.URL, Trusted: true}, false},
+		{"loopback", toolkit, ports.ToolkitSettings{}, false},
+		{"another kind", qdrant, remote, false},
+	} {
+		if got := c.store.ToolkitConsentMissing(c.toolkit); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
 		}
 	}
 }

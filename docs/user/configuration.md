@@ -650,7 +650,8 @@ http or https is refused. The section says whether the toolkit answers
 saves at once, whether the toolkit runs or not. It also names the
 capabilities that use the toolkit: each one chooses it in its own section,
 **Transcription**, **Documents** ("Use the Kleia toolkit", see
-[Documents](documents.md)) and **Semantic search**.
+[Documents](documents.md)) and **Semantic search** (its embeddings and its
+index, named once).
 
 A toolkit may require an **API key** (the `KLEIA_TOOLKIT_API_KEY` it was
 started with). Type it in **API key** and **Save**: Kleia keeps it in the
@@ -743,6 +744,27 @@ knowledge:
     dimensions: 768  # the size of the toolkit model's vectors
 ```
 
+The index can live with the toolkit too, when its gateway hosts one (the
+`qdrant` profile, see [Kleia toolkit](toolkit.md#the-semantic-index)). The
+store then has no address, collection or key: it uses the toolkit's, set in
+[Kleia toolkit](#kleia-toolkit).
+
+```yaml
+knowledge:
+  store:
+    kind: kleia_toolkit
+    consented_at: 2026-11-26T09:00:00Z  # written by Kleia, for a toolkit on another computer
+```
+
+The toolkit keeps one index per computer: each installation of Kleia sends
+the id kept in its data folder (`installation-id`), and the index of one
+computer is never searched from another. A toolkit on another computer, not
+marked trusted, needs your consent, withdrawn when the toolkit's address
+changes; until it is given again, indexing stops with "Kleia needs your
+consent before sending your files to the Kleia toolkit". A toolkit whose
+gateway hosts no index answers "This Kleia toolkit does not host a semantic
+index", and nothing goes to the index of this computer instead.
+
 On this computer the toolkit needs no consent; on another host Kleia asks
 it, unless the toolkit is marked `trusted`. If the toolkit does not answer,
 indexing stops with an error: your files are never sent to another engine.
@@ -759,7 +781,8 @@ modules of [Documents](documents.md) within `max_document_mib` and
 Hidden folders and Kleia's own folders are skipped. A provider receives the content of the
 indexed files. Changing the embedder indexes everything again, and so does
 changing the store, into the new one; the previous store is left as it is.
-Use one Qdrant collection per computer.
+With the `qdrant` kind, use one Qdrant collection per computer; the Kleia
+toolkit's index keeps one per computer by itself.
 
 Kleia reaches Qdrant over its gRPC API, never its REST API: `url` is the
 server's gRPC address, and its port is the gRPC port, 6334 when the address

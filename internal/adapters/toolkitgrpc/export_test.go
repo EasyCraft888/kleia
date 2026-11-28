@@ -7,3 +7,11 @@ var (
 )
 
 const MaxBatchBytes = maxBatchBytes
+
+// Exported for the tests of the index (E45-5).
+var (
+	CanonicalUUID = canonicalUUID
+	ChunkBatches  = chunkBatches
+)
+
+const MaxUpsertBatch = maxUpsertBatch

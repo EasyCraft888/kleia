@@ -269,3 +269,29 @@ func TestKnowledgeEmailAttachmentLimits(t *testing.T) {
 		t.Errorf("types %v", got.Knowledge.EmailAttachments.Types)
 	}
 }
+
+func TestKnowledgeStoreOfTheToolkitKeepsOnlyItsConsent(t *testing.T) {
+	s := yamlconfig.Defaults()
+	s.Knowledge.Store = ports.KnowledgeStore{
+		CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit},
+		ConsentedAt:      time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC),
+	}
+	data, err := yamlconfig.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "url:") || strings.Contains(string(data), "collection:") {
+		t.Errorf("the toolkit's store writes an address or a collection:\n%s", data)
+	}
+	got, problems := yamlconfig.Parse(data)
+	if g := got.Knowledge.Store; len(problems) != 0 || g.Provider != ports.KleiaToolkit || !g.ConsentedAt.Equal(s.Knowledge.Store.ConsentedAt) {
+		t.Fatalf("%v %+v\n%s", problems, g, data)
+	}
+	got, problems = yamlconfig.Parse([]byte("version: 1\nknowledge:\n  store: {kind: kleia_toolkit, url: 'http://x', collection: c, trusted: true}\n"))
+	if g := got.Knowledge.Store; len(problems) != 0 || g.URL != "" || g.Collection != "" || g.Trusted || !g.ConsentedAt.IsZero() {
+		t.Errorf("the toolkit's store read %v %+v", problems, g)
+	}
+	if _, problems = yamlconfig.Parse([]byte("version: 1\nknowledge:\n  store: {kind: kleia_toolkit, consented_at: yesterday}\n")); len(problems) == 0 {
+		t.Error("a bad consent date accepted")
+	}
+}

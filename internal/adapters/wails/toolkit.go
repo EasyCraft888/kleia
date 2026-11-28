@@ -265,6 +265,9 @@ func withdrawToolkitConsents(s *ports.Settings) {
 	if s.Knowledge.Embedder.Provider == ports.KleiaToolkit {
 		s.Knowledge.Embedder.ConsentedAt = time.Time{}
 	}
+	if s.Knowledge.Store.Provider == ports.KleiaToolkit {
+		s.Knowledge.Store.ConsentedAt = time.Time{}
+	}
 	if _, given := s.Documents.ConsentedAt[ports.KleiaToolkit]; given {
 		s.Documents = s.Documents.Clone()
 		delete(s.Documents.ConsentedAt, ports.KleiaToolkit)
@@ -289,6 +292,7 @@ func (s *ToolkitService) consent(settings *ports.Settings, users []ports.Capabil
 			}
 			settings.Documents.ConsentedAt[ports.KleiaToolkit] = now
 		case ports.CapabilityVectorStore:
+			settings.Knowledge.Store.ConsentedAt = now
 		}
 	}
 }

@@ -702,7 +702,8 @@ outils ne répond pas ») ; elle s'affiche et enregistre tout de suite,
 qu'elle tourne ou non. Elle nomme aussi les capacités qui l'utilisent :
 chacune la choisit dans sa propre section, **Transcription**,
 **Documents** (« Utiliser la boîte à outils Kleia », voir
-[Documents](documents.md)) et **Recherche sémantique**.
+[Documents](documents.md)) et **Recherche sémantique** (ses embeddings et
+son index, nommés une fois).
 
 Une boîte à outils peut demander une **clé d’API** (le
 `KLEIA_TOOLKIT_API_KEY` avec lequel elle a été lancée). Saisissez-la dans
@@ -798,6 +799,30 @@ knowledge:
     dimensions: 768  # la taille des vecteurs du modèle de la boîte à outils
 ```
 
+L'index peut aussi vivre avec la boîte à outils, quand sa passerelle en
+héberge un (le profil `qdrant`, voir [Boîte à outils
+Kleia](toolkit.md#index-semantique)). Le stockage n'a alors ni adresse, ni
+collection, ni clé : il utilise celles de la boîte à outils, réglées dans
+[Boîte à outils Kleia](#boite-a-outils-kleia).
+
+```yaml
+knowledge:
+  store:
+    kind: kleia_toolkit
+    consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia, pour une boîte à outils sur un autre ordinateur
+```
+
+La boîte à outils garde un index par ordinateur : chaque installation de
+Kleia envoie l'identifiant gardé dans son dossier de données
+(`installation-id`), et l'index d'un ordinateur n'est jamais cherché depuis
+un autre. Une boîte à outils sur un autre ordinateur, non marquée de
+confiance, demande votre accord, retiré quand l'adresse de la boîte à
+outils change ; tant qu'il n'est pas redonné, l'indexation s'arrête sur
+« Kleia a besoin de votre accord avant d'envoyer vos fichiers à la boîte à
+outils Kleia ». Une boîte à outils dont la passerelle n'héberge pas d'index
+répond « Cette boîte à outils Kleia n'héberge pas d'index sémantique », et
+rien ne part dans l'index de cet ordinateur à la place.
+
 Sur cet ordinateur, la boîte à outils ne demande aucun accord ; sur un autre
 hôte, Kleia le demande, sauf si la boîte à outils est marquée `trusted`. Si
 elle ne répond pas, l'indexation s'arrête sur une erreur : vos fichiers ne
@@ -817,8 +842,9 @@ sémantique](semantic-search.md)), de même que les documents PDF et Office
 indexé du tout. Les dossiers cachés et les propres dossiers de Kleia sont
 ignorés. Un fournisseur reçoit le contenu des
 fichiers indexés. Changer d'embedder réindexe tout, de même que changer de
-stockage, dans le nouveau ; l'ancien est laissé tel quel. Utilisez une
-collection Qdrant par ordinateur.
+stockage, dans le nouveau ; l'ancien est laissé tel quel. Avec le type
+`qdrant`, utilisez une collection Qdrant par ordinateur ; l'index de la
+boîte à outils Kleia en garde un par ordinateur de lui-même.
 
 Kleia joint Qdrant par son API gRPC, jamais par son API REST : `url` est
 l'adresse gRPC du serveur, et son port est le port gRPC, 6334 si l'adresse
