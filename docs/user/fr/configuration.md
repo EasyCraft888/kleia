@@ -805,3 +805,8 @@ n'en donne pas (`http://127.0.0.1:6334` pour le profil `qdrant` de la
 clair. Sur Qdrant Cloud, utilisez l'adresse du cluster avec son port gRPC
 6334, pas le port REST 6333. gRPC passe par HTTP/2 : un Qdrant derrière un
 proxy qui ne relaie que HTTP/1.1 ne répond pas à Kleia.
+L'adresse n'est qu'un hôte et un port, sans chemin ni requête
+(`https://host/qdrant` est refusée). Un stockage enregistré sur le port REST
+6333 doit passer au port gRPC 6334 ; la clé étant liée à l'adresse,
+saisissez-la de nouveau après le changement, et confirmez de nouveau le
+consentement pour un serveur sur un autre ordinateur.

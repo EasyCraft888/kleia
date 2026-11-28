@@ -191,6 +191,14 @@ func TestKnowledgeCodeKeepsTheStoreCodes(t *testing.T) {
 	if got := knowledgeCode(errors.New("boom")); got != errcode.KnowledgeEmbedderUnavailable {
 		t.Fatalf("other code %s", got)
 	}
+	// An address saved before it was checked, with a path: the index
+	// refuses it, and that is the store's failure, not the embedder's.
+	k := &knowledgeEngine{}
+	x := k.indexFor(ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: "qdrant"}, URL: "https://host/qdrant"})
+	_, err := x.Sources(context.Background())
+	if c, ok := knowledge.StoreFailure(err); !ok || c.Code != errcode.SettingsInvalidURL || knowledgeCode(err) != errcode.SettingsInvalidURL {
+		t.Fatalf("address with a path: %v", err)
+	}
 }
 
 // memSettings is a settings store of the default settings.

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/easycraft/kleia/internal/adapters/qdrant"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
 	"github.com/easycraft/kleia/internal/ports"
@@ -97,7 +98,8 @@ func storeState(s ports.KnowledgeStore, p knowledge.Progress, listing string) Kn
 }
 
 // storeOf validates the form: a Qdrant store needs an http or https
-// address; an empty collection is the default one.
+// address with no path or query (qdrant.CheckAddress: the index would
+// refuse it); an empty collection is the default one.
 func storeOf(v KnowledgeStoreView) (ports.KnowledgeStore, error) {
 	switch v.Kind {
 	case "":
@@ -109,6 +111,9 @@ func storeOf(v KnowledgeStoreView) (ports.KnowledgeStore, error) {
 	url, err := normalizeBaseURL(v.URL)
 	if err == nil && url == "" {
 		err = errcode.New(errcode.SettingsInvalidURL)
+	}
+	if err == nil {
+		err = qdrant.CheckAddress(url)
 	}
 	if err != nil {
 		return ports.KnowledgeStore{}, fail(err)

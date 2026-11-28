@@ -32,6 +32,11 @@ const apiKeyHeader = "api-key"
 // caller turns it into an empty answer; it never leaves the package.
 var errNotFound = errors.New("qdrant: not found")
 
+// errClosing is a Canceled status while the caller's context is not done:
+// the connection was closed under the call, the index replaced by another
+// store's. The store is unreachable, but nothing is wrong with it.
+var errClosing = errors.New("qdrant: connection closing")
+
 // invoke runs one call to the server and returns its answer. kind names the
 // call in the log, never its content.
 func invoke[T any](ctx context.Context, x *Index, kind string, rpc func(context.Context) (T, error)) (T, error) {
@@ -43,6 +48,8 @@ func invoke[T any](ctx context.Context, x *Index, kind string, rpc func(context.
 		return out, fmt.Errorf("qdrant: %w", ctx.Err())
 	case ctx.Value(quiet{}) != nil:
 		// A connection test logs its own outcome, once.
+	case errors.Is(err, errClosing):
+		slog.Debug("qdrant: request cut by the closing connection", "endpoint", kind)
 	default:
 		slog.Warn("qdrant: request failed", "endpoint", kind, "code", codeOf(err))
 	}
@@ -81,6 +88,10 @@ func fromStatus(err error) error {
 		return errNotFound
 	case codes.InvalidArgument, codes.FailedPrecondition:
 		return rejected(fmt.Errorf("qdrant: %s", code))
+	case codes.Canceled:
+		// The caller's cancellation is told apart by invoke, before this
+		// error is read: here, the connection closed.
+		return unreachable(errClosing)
 	default:
 		// Unavailable, DeadlineExceeded, and anything else: a server
 		// that cannot be used, an answer that cannot be read included.

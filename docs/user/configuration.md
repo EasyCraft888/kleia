@@ -748,3 +748,8 @@ has none (`http://127.0.0.1:6334` for the `qdrant` profile of the
 text. On Qdrant Cloud, use the cluster's address with its gRPC port 6334,
 not the REST port 6333. gRPC runs over HTTP/2: a Qdrant behind a proxy
 that only forwards HTTP/1.1 does not answer Kleia.
+The address is a host and a port only, with no path or query
+(`https://host/qdrant` is refused). A store saved on the REST port 6333 must
+be changed to the gRPC port 6334; the key is bound to the address, so type
+it again after the change, and confirm the consent again for a server on
+another computer.

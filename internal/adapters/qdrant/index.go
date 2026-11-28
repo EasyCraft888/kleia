@@ -42,8 +42,10 @@ import (
 
 	pb "github.com/qdrant/go-client/qdrant"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/keepalive"
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -126,13 +128,10 @@ func New(o Options) (*Index, error) {
 	if now == nil {
 		now = time.Now
 	}
-	opts := append([]grpc.DialOption{
-		grpc.WithTransportCredentials(creds),
-		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxResponse)),
-	}, o.DialOptions...)
-	conn, err := grpc.NewClient(target, opts...)
+	conn, err := grpc.NewClient(target, dialOptions(creds, o.DialOptions)...)
 	if err != nil {
-		return nil, fmt.Errorf("qdrant: server address: %w", errcode.Wrap(errcode.SettingsInvalidURL, err))
+		return nil, fmt.Errorf("qdrant: server address: %w",
+			errcode.Wrap(errcode.SettingsInvalidURL, fmt.Errorf("%w: %w", ports.ErrKnowledgeStoreUnreachable, err)))
 	}
 	return &Index{
 		conn: conn, server: pb.NewQdrantClient(conn), collections: pb.NewCollectionsClient(conn), points: pb.NewPointsClient(conn),
@@ -140,13 +139,50 @@ func New(o Options) (*Index, error) {
 	}, nil
 }
 
+// Reconnection and liveness of the connection. The connection lives as
+// long as the store is chosen: after a server restart it must come back
+// within seconds, not after gRPC's default backoff (up to 120 s), and a
+// connection the network silently dropped must fail at the next ping, not
+// at the call's deadline. No ping without a call in flight
+// (PermitWithoutStream): Qdrant would answer GOAWAY too_many_pings.
+var (
+	reconnect = grpc.ConnectParams{
+		Backoff:           backoff.Config{BaseDelay: time.Second, Multiplier: 1.6, Jitter: 0.2, MaxDelay: 5 * time.Second},
+		MinConnectTimeout: 10 * time.Second,
+	}
+	liveness = keepalive.ClientParameters{Time: 30 * time.Second, Timeout: 10 * time.Second}
+)
+
+// dialOptions are the connection's options, then the caller's.
+func dialOptions(creds credentials.TransportCredentials, extra []grpc.DialOption) []grpc.DialOption {
+	return append([]grpc.DialOption{
+		grpc.WithTransportCredentials(creds),
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxResponse)),
+		grpc.WithConnectParams(reconnect),
+		grpc.WithKeepaliveParams(liveness),
+	}, extra...)
+}
+
+// CheckAddress tells whether raw is a server address the index accepts:
+// http or https, a host, an optional port, and no user, path, query or
+// fragment. The settings check it at save and test, so that an address
+// the index would refuse is never saved. It fails with
+// settings.invalid_url.
+func CheckAddress(raw string) error {
+	_, _, err := dialTarget(raw)
+	return err
+}
+
 // dialTarget reads a server's address: its gRPC target, host:port, and the
-// credentials of its scheme. The address has no path, query or fragment.
+// credentials of its scheme. The address has no path, query or fragment. An
+// address refused is a failure of the store (ErrKnowledgeStoreUnreachable)
+// with the code settings.invalid_url: the settings show it with the store.
 func dialTarget(raw string) (string, credentials.TransportCredentials, error) {
 	u, err := url.Parse(strings.TrimRight(raw, "/"))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
 		u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-		return "", nil, fmt.Errorf("qdrant: server address: %w", errcode.New(errcode.SettingsInvalidURL))
+		return "", nil, fmt.Errorf("qdrant: server address: %w",
+			errcode.Wrap(errcode.SettingsInvalidURL, fmt.Errorf("%w: invalid address", ports.ErrKnowledgeStoreUnreachable)))
 	}
 	port := u.Port()
 	if port == "" {

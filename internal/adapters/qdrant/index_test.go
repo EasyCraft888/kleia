@@ -13,7 +13,9 @@ import (
 	"time"
 
 	pb "github.com/qdrant/go-client/qdrant"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -303,8 +305,11 @@ func TestFilterTranslation(t *testing.T) {
 
 func TestNewChecksTheOptions(t *testing.T) {
 	for _, u := range []string{"", "qdrant:6334", "ftp://host", "http://", "http://h/?a=b", "http://h/path", "http://u:p@h", "http://h/#f"} {
-		if _, err := New(Options{URL: u}); !isCode(err, errcode.SettingsInvalidURL) {
+		if _, err := New(Options{URL: u}); !isCode(err, errcode.SettingsInvalidURL) || !errors.Is(err, ports.ErrKnowledgeStoreUnreachable) {
 			t.Fatalf("URL %q: %v", u, err)
+		}
+		if err := CheckAddress(u); !isCode(err, errcode.SettingsInvalidURL) {
+			t.Fatalf("CheckAddress %q: %v", u, err)
 		}
 	}
 	if _, err := New(Options{URL: "http://h", APIKey: keyRef}); err == nil {
@@ -312,6 +317,9 @@ func TestNewChecksTheOptions(t *testing.T) {
 	}
 	if _, err := New(Options{URL: "http://h", APIKey: "Not a ref", Secrets: secrets{}}); err == nil {
 		t.Fatal("an invalid key reference accepted")
+	}
+	if err := CheckAddress("https://qdrant.example.com:6334/"); err != nil {
+		t.Fatalf("CheckAddress: %v", err)
 	}
 	x, err := New(Options{URL: "http://h:6333/"})
 	if err != nil || x.collection != DefaultCollection || x.now == nil {
@@ -330,6 +338,45 @@ func TestNewChecksTheOptions(t *testing.T) {
 	}
 }
 
+func TestConnectionReconnectsFastAndPingsUnderCalls(t *testing.T) {
+	b := reconnect.Backoff
+	if b.BaseDelay != time.Second || b.Multiplier != 1.6 || b.Jitter != 0.2 || b.MaxDelay != 5*time.Second ||
+		reconnect.MinConnectTimeout != 10*time.Second {
+		t.Fatalf("reconnect %+v", reconnect)
+	}
+	if liveness.Time != 30*time.Second || liveness.Timeout != 10*time.Second || liveness.PermitWithoutStream {
+		t.Fatalf("liveness %+v", liveness)
+	}
+	extra := grpc.WithUserAgent("test")
+	opts := dialOptions(insecure.NewCredentials(), []grpc.DialOption{extra})
+	if len(opts) != 5 || opts[4] != extra {
+		t.Fatalf("the caller's options do not come last: %d options", len(opts))
+	}
+}
+
+func TestSearchCutByTheClosingConnectionIsQuiet(t *testing.T) {
+	log := captureLog(t)
+	arrived := make(chan struct{})
+	s := newServer(t, func(ctx context.Context, method string, _ proto.Message) (proto.Message, error) {
+		if method != pointsQuery {
+			return nil, nil
+		}
+		close(arrived)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	x := s.index(t, nil)
+	go func() {
+		<-arrived
+		_ = x.Close()
+	}()
+	_, err := x.Search(context.Background(), ports.KnowledgeQuery{Text: "budget"})
+	wantCode(t, err, errcode.KnowledgeStoreUnreachable, ports.ErrKnowledgeStoreUnreachable)
+	if strings.Contains(log.String(), "level=WARN") {
+		t.Fatalf("a call cut by Close is logged as a warning: %q", log.String())
+	}
+}
+
 func TestStatusCodesMapToErrorCodes(t *testing.T) {
 	for _, c := range []struct {
 		code     codes.Code
@@ -344,6 +391,7 @@ func TestStatusCodesMapToErrorCodes(t *testing.T) {
 		{codes.DeadlineExceeded, errcode.KnowledgeStoreUnreachable, ports.ErrKnowledgeStoreUnreachable},
 		{codes.Internal, errcode.KnowledgeStoreUnreachable, ports.ErrKnowledgeStoreUnreachable},
 		{codes.Unknown, errcode.KnowledgeStoreUnreachable, ports.ErrKnowledgeStoreUnreachable},
+		{codes.Canceled, errcode.KnowledgeStoreUnreachable, ports.ErrKnowledgeStoreUnreachable},
 	} {
 		err := fromStatus(status.Error(c.code, "confidential"))
 		wantCode(t, err, c.want, c.sentinel)
