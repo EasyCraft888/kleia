@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Go 1.26 or later
+- Go 1.27 or later
 - [Task](https://taskfile.dev) (`brew install go-task`)
 - [golangci-lint](https://golangci-lint.run) v2 (`brew install golangci-lint`)
 - Wails v3 CLI: `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`

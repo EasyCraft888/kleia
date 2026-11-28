@@ -1,6 +1,6 @@
 module github.com/easycraft/kleia
 
-go 1.26.0
+go 1.27.4
 
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.13.0
