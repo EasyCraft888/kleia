@@ -44,40 +44,64 @@ Subject to grill: $ARGUMENTS
 - **Edge cases**: concurrency, partial failure, replay, missing or wrong data.
 - **Acceptance criteria**: the test that goes from red to green.
 
-## Repository-specific
+## Kleia-specific
 
-Before grilling, read `jq '.product' .claude/board.json`, then `CLAUDE.md` if
-it exists, the decisions in `.product.decisions` and the documents in
-`.product.context` the plan touches. Use them as ammunition, not decoration:
+Before grilling, read `jq '.product' .claude/board.json`, `CLAUDE.md`, the
+ADR index `docs/adr/README.md` (statuses, supersessions, amendments) and the
+documents in `.product.context` the plan touches (specifications,
+architecture, design brief). If the plan names a ticket or epic (`[EX-n]`),
+read its issue on GitHub (`gh issue view`) and its `blockedBy` links. Use
+them as ammunition, not decoration:
 
-- **Vertical slice**: does the plan describe an end-to-end observable
-  behaviour, or a horizontal layer built ahead ("storage now, we'll wire it
+- **Vertical slice**: does the plan describe a behaviour the user sees in the
+  app, or a horizontal layer built ahead ("the port now, we'll wire it
   later")? If the latter, attack there.
-- **Definition of Done**: which Gherkin scenario (`.product.acceptance`) or
-  which command (`.commands`) demonstrates the behaviour, and how do we see it
-  go from red to green?
-- **Atomicity**: does a write touching several records hold as one block, and
-  which test proves it? A new cross-cutting mechanism (events, queue, cache)
-  is a decision in its own right.
-- **Derived state**: are we persisting a state the domain should derive on
-  read?
-- **Transitions**: does the state change appear in the intended state
-  machine? what does the code do with an illegal transition — refuse it, or
-  "recover" it?
-- **Hard-coded special cases**: does it hard-code a key, a label or a rule
-  that should come from data or configuration?
-- **Cost and latency**: does a network or LLM call start from a path that must
-  stay fast? do the suites replace that port? what avoids paying twice for the
-  same computation?
-- **Security and privacy**: does the plan weaken a boundary (permission,
-  secret, user data) the design sets?
-- **Domain purity**: does the domain gain a dependency, an I/O, a clock read,
-  an import crossing a layer boundary? does a date arrive as data?
-- **Design divergence**: if the plan departs from a document in
-  `.product.context`, which one is updated — and is the decision recorded in
-  `.product.decisions` with the reason, in the same commit?
-- **Out of scope**: does the plan touch what the specifications or the current
-  milestone declare out of scope? If so, say it right away.
+- **Definition of Done**: which Gherkin scenario — `features/<domain>/*.feature`
+  for Go, a `.feature` next to the component for the frontend — tagged
+  `@EX-n`, goes from red to green? Is `task check` the gate? (ADR 0007)
+- **Security core**: does every new tool call go through policy → Command →
+  journal (ADR 0005, amended by 0021, 0025, 0060, 0069)? What does the user
+  confirm, and what summary do they see (0070)? Which permission constraints
+  apply (0079)? A handler can raise the untrusted mark, never lower it (0012).
+- **Untrusted content**: where does the data the model reads come from —
+  email HTML, web pages, MCP tools, plugins, attachments (0013, 0022, 0047,
+  0048)? Is it marked untrusted, and what can it trigger once marked?
+- **Hexagonal boundaries**: does `internal/domain`, `ports`, `command`,
+  `registry`, `fsguard` or `appdirs` gain an import of an adapter, module,
+  plugin or Wails? Is anything wired outside `cmd/assistant`? Loosening
+  depguard is not an answer — fix the design.
+- **Domain purity**: does the domain gain an I/O or a clock read? Does a date
+  arrive as data? Is a state persisted that should be derived on read?
+- **Frontend boundaries**: is a `features/<name>` imported only through its
+  `index.ts`, never from another feature? Does `shared/` stay below
+  `features` and `app`? Are Wails bindings confined to an `api/` folder?
+  Tailwind + shadcn/ui + Lucide only (E7).
+- **Language and i18n**: everything English (ADR 0008); UI text only through
+  the `en`/`fr` locale files; the backend returns error codes + params, never
+  human text.
+- **Cost, latency, models**: does an LLM or network call start from a path
+  that must stay fast? Which provider serves the capability (0057)? Do the
+  tests replace it with `llmtest` or recorded responses — never
+  `task record:llm` without asking, never the network outside `@network`?
+- **Privacy and local-first**: does user data leave the machine, and through
+  which boundary (optional server 0045, toolkit 0065)? Secrets in the
+  keychain? Incognito suspends the recording, never the checks (0036).
+- **Plugins, MCP, sub-agents**: if touched — Wasm ABI, signature, crash
+  (0031–0035), MCP client and catalog (0013, 0043), sub-agents and profiles
+  (0059–0063).
+- **Hard-coded special cases**: does it hard-code a key, a label, a provider
+  or a rule that should come from data or configuration?
+- **Coverage**: Go 85% of statements, frontend 70% on every metric — does the
+  plan say how the new code is covered? Lowering a minimum needs asking.
+- **Design divergence**: does the plan depart from an accepted ADR or a
+  document in `.product.context`? Then a new ADR supersedes it (never rewrite
+  an accepted one) + a row in `docs/adr/README.md` + a sidebar entry in
+  `docs/.vitepress/config.mts`, in the same change.
+- **User guide**: an interface change updates its page in `docs/user/`, its
+  French translation in `docs/user/fr/` and `docs/user/toc.json`.
+- **Out of scope**: does the plan touch what the specifications or the epic
+  declare out of scope, or a ticket still blocked by another epic? If so, say
+  it right away.
 
 ## End of session
 
@@ -90,12 +114,12 @@ summary:
 **Intention** — the problem, in one sentence.
 **Decisions taken** — decision → reason (one line each).
 **Assumptions** — what we hold true without having verified it.
-**Constraints** — technical, GDPR, product.
+**Constraints** — technical, security core, privacy / local-first, product.
 **Risks / open questions** — what remains unresolved, and the impact if it goes wrong.
 **Out of scope** — explicitly set aside.
-**Slice** — the proposed vertical split + the DoD (Gherkin scenarios + demo).
-**Docs impact** — documents in `.product.context` to update, decisions to record in `.product.decisions`, if any.
+**Slice** — the vertical split into `[EX-n]` tickets + the DoD (`@EX-n` Gherkin scenarios + a demo in `task dev`).
+**Docs impact** — ADRs to add or supersede, `.product.context` documents to update, user-guide pages (en + fr).
 ```
 
-Offer to write it into `.product.decisions` or next to the documents in
-`.product.context` — don't write it without agreement.
+Offer to write it as a draft ADR in `docs/adr/` or into the ticket's issue
+thread — don't write it without agreement.
