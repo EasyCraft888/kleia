@@ -4,10 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net"
-	"net/http"
 	"sync"
-	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/qdrant"
@@ -24,23 +21,6 @@ import (
 // fills it; the previous one is left as it is (switching back reindexes
 // only what changed). A remote store that fails is never replaced by the
 // local index.
-
-// Timeouts of the requests to a Qdrant server.
-const (
-	qdrantDialTimeout    = 10 * time.Second
-	qdrantRequestTimeout = 30 * time.Second
-)
-
-// qdrantClient is the HTTP client of the Qdrant index: 10 s to connect,
-// 30 s per request.
-func qdrantClient() *http.Client {
-	dialer := &net.Dialer{Timeout: qdrantDialTimeout, KeepAlive: 30 * time.Second}
-	transport := &http.Transport{
-		Proxy: http.ProxyFromEnvironment, DialContext: dialer.DialContext, ForceAttemptHTTP2: true,
-		MaxIdleConns: 10, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: qdrantDialTimeout,
-	}
-	return &http.Client{Transport: transport, Timeout: qdrantRequestTimeout}
-}
 
 // storeInputs is what the index depends on in the settings: the kind, the
 // address and the collection of the store, its key reference, and how many
@@ -69,7 +49,7 @@ func (k *knowledgeEngine) indexFor(s ports.KnowledgeStore) ports.KnowledgeIndex 
 		return k.local
 	}
 	x, err := qdrant.New(qdrant.Options{
-		URL: s.URL, APIKey: s.APIKey, Secrets: keyFor(s, k.secrets), Collection: s.Collection, HTTP: k.client,
+		URL: s.URL, APIKey: s.APIKey, Secrets: keyFor(s, k.secrets), Collection: s.Collection, DialOptions: k.dial,
 	})
 	if err != nil {
 		slog.Warn("knowledge: vector store", "kind", s.Provider, "code", knowledgeCode(err))
@@ -86,11 +66,12 @@ func (k *knowledgeEngine) checkStore(ctx context.Context, store ports.KnowledgeS
 		secrets = typedKey{ref: store.APIKey, key: key}
 	}
 	x, err := qdrant.New(qdrant.Options{
-		URL: store.URL, APIKey: store.APIKey, Secrets: secrets, Collection: store.Collection, HTTP: k.client,
+		URL: store.URL, APIKey: store.APIKey, Secrets: secrets, Collection: store.Collection, DialOptions: k.dial,
 	})
 	if err != nil {
 		return fmt.Errorf("knowledge store: %w", err)
 	}
+	defer closeIndex(x)
 	return x.Check(ctx) //nolint:wrapcheck // the code is the outcome, the service classifies it
 }
 
@@ -142,10 +123,21 @@ func (s *storeIndex) get() ports.KnowledgeIndex {
 	return s.current
 }
 
-func (s *storeIndex) set(x ports.KnowledgeIndex) {
+// set swaps the index and returns the one it replaces.
+func (s *storeIndex) set(x ports.KnowledgeIndex) ports.KnowledgeIndex {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	old := s.current
 	s.current = x
+	return old
+}
+
+// closeIndex closes a Qdrant index, its connection to the server; the
+// local index and an index that could not open have nothing to close.
+func closeIndex(x ports.KnowledgeIndex) {
+	if q, ok := x.(*qdrant.Index); ok {
+		_ = q.Close()
+	}
 }
 
 //nolint:wrapcheck // the methods below pass the chosen index's errors through: the callers wrap

@@ -1337,6 +1337,7 @@
         "qdrant": "Qdrant",
         "qdrantHint": "A Qdrant server you host or rent, version 1.10 or later.",
         "address": "Address",
+        "addressHint": "Its gRPC address, port 6334 by default: http://127.0.0.1:6334, or https:// for TLS.",
         "apiKey": "API key",
         "apiKeyHint": "Kept in the system keychain, for this address only. Leave it empty to keep the saved key.",
         "collection": "Collection",

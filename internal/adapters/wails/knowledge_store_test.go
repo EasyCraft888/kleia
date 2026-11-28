@@ -42,6 +42,14 @@ func TestKnowledgeStoreChoice(t *testing.T) {
 	svc, store := newStoreService(t, wails.KnowledgeDeps{Secrets: keys})
 	wantStoreCode(t, svc.SetStore(wails.KnowledgeStoreView{Kind: "milvus", URL: "http://x"}), errcode.SettingsUnknownProvider)
 	wantStoreCode(t, svc.SetStore(wails.KnowledgeStoreView{Kind: "qdrant"}), errcode.SettingsInvalidURL)
+	// The index dials host:port: an address with a path or a query is
+	// refused at save, not saved then failing at the first pass.
+	for _, u := range []string{"https://host/qdrant", "http://host:6334/?api=1"} {
+		wantStoreCode(t, svc.SetStore(wails.KnowledgeStoreView{Kind: "qdrant", URL: u}), errcode.SettingsInvalidURL)
+	}
+	if !store.Current().Knowledge.Store.Local() {
+		t.Fatal("an address with a path was saved")
+	}
 	if err := svc.SetStoreKey(context.Background(), "  qd-key "); err != nil {
 		t.Fatal(err)
 	}
@@ -172,6 +180,7 @@ func TestKnowledgeTestStore(t *testing.T) {
 		t.Fatalf("the local index is not tested: %v", err)
 	}
 	wantStoreCode(t, svc.TestStore(context.Background(), wails.KnowledgeStoreView{Kind: "qdrant", URL: "ftp://x"}), errcode.SettingsInvalidURL)
+	wantStoreCode(t, svc.TestStore(context.Background(), wails.KnowledgeStoreView{Kind: "qdrant", URL: "https://host/qdrant"}), errcode.SettingsInvalidURL)
 	wantStoreCode(t, svc.TestStore(context.Background(), wails.KnowledgeStoreView{Kind: "qdrant", URL: "https://q.example", APIKey: "typed"}),
 		errcode.KnowledgeStoreUnauthorized)
 	wantStoreCode(t, svc.TestStore(context.Background(), wails.KnowledgeStoreView{Kind: "qdrant", URL: "https://q.example"}),

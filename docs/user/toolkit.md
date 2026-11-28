@@ -56,7 +56,7 @@ only:
 
 | Profile | Service | Address |
 | --- | --- | --- |
-| `qdrant` | [Qdrant](https://qdrant.tech), a search engine for [semantic search](semantic-search.md) | `http://127.0.0.1:6333` |
+| `qdrant` | [Qdrant](https://qdrant.tech), a search engine for [semantic search](semantic-search.md) | `http://127.0.0.1:6334` (gRPC) |
 | `ollama` | [Ollama](https://ollama.com), local language models | `http://127.0.0.1:11434` |
 | `searxng` | [SearXNG](https://docs.searxng.org), for [web search](web-search.md), JSON output on | `http://127.0.0.1:8888` |
 

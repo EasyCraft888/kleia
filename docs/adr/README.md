@@ -59,7 +59,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Accepted (supplements 0003, 0005) |
 | [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Accepted (amends 0025 in part) |
 | [0057](0057-provider-choice-per-capability.md) | Provider choice per capability | Accepted (supersedes in part 0014, 0037, 0039; superseded in part by 0065) |
-| [0058](0058-qdrant-knowledge-index.md) | Qdrant as an optional remote knowledge index | Accepted (amends 0014 in part; amended in part by 0064, 0066) |
+| [0058](0058-qdrant-knowledge-index.md) | Qdrant as an optional remote knowledge index | Accepted (amends 0014 in part; amended in part by 0064, 0066; superseded in part by 0083) |
 | [0059](0059-sub-agents.md) | Sub-agents | Accepted (completed by 0060, superseded in part by 0061, amended by 0063) |
 | [0060](0060-tool-model-usage.md) | Usage of a tool's model calls | Accepted (amended by 0061) |
 | [0061](0061-background-sub-agents.md) | Background sub-agents | Accepted (completed by 0062, amended by 0063) |
@@ -76,5 +76,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0080](0080-calendar.md) | Calendar | Accepted |
 | [0081](0081-contacts.md) | Contacts | Accepted (amends 0048, 0064 in part) |
 | [0082](0082-projects.md) | Projects | Accepted (amends 0064, 0069, 0079 in part) |
+| [0083](0083-qdrant-over-grpc.md) | Qdrant over gRPC | Accepted (supersedes 0058 in part) |
 
 To add a decision, copy an existing record with the next number.

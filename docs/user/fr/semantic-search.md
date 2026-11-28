@@ -409,7 +409,9 @@ trouvent moins de choses tant que ce n'est pas terminé.
 Le stockage des vecteurs est l'endroit où vit l'index. Par défaut, il est
 **Sur cet ordinateur**, dans le dossier de Kleia. Vous pouvez choisir
 **Qdrant** à la place : un serveur Qdrant (version 1.10 ou plus récente) que
-vous hébergez ou louez. Indiquez son **Adresse** (`http://` ou `https://`),
+vous hébergez ou louez. Indiquez son **Adresse** (`http://` ou `https://`) :
+son adresse gRPC, port 6334 si aucun n'est donné, pas le port REST 6333
+(détails dans [Configuration](configuration.md#recherche-semantique)) ;
 sa **Clé d'API** s'il en a une, et une **Collection** (vide : `kleia`).
 Utilisez une collection par ordinateur : chaque passe retire de la
 collection les fichiers et e-mails qui ne sont pas des sources de cet

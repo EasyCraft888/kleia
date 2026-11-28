@@ -7,15 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"time"
 
 	"github.com/cucumber/godog"
 	"go.yaml.in/yaml/v3"
+	"google.golang.org/grpc"
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -124,8 +123,12 @@ func (w *storeChoiceWorld) check(ctx context.Context, store reflect.Value) error
 	if err != nil {
 		return err
 	}
+	var dial []grpc.DialOption
+	if qdw != nil && qdw.fake != nil {
+		dial = qdw.fake.dialOptions() // the scenario's server, whatever its address
+	}
 	idx, err := openQdrantIndex(qdrantRig{url: url, apiKey: ports.SecretRef(key), secrets: w.keychain,
-		collection: collection, client: &http.Client{Timeout: 5 * time.Second}, now: func() time.Time { return qdrantNow }})
+		collection: collection, dial: dial, now: func() time.Time { return qdrantNow }})
 	if err != nil {
 		return err
 	}
@@ -166,17 +169,7 @@ func fileStore(ctx context.Context) (map[string]any, error) {
 }
 
 // qdrantReadRequest tells whether a request only reads the server.
-func qdrantReadRequest(r qdrantRequest) bool {
-	path, _, _ := strings.Cut(r.path, "?")
-	switch r.method {
-	case http.MethodGet:
-		return true
-	case http.MethodPost:
-		return strings.HasSuffix(path, "/points/scroll") || strings.HasSuffix(path, "/points/query") ||
-			strings.HasSuffix(path, "/points/count") || strings.HasSuffix(path, "/points")
-	}
-	return false
-}
+func qdrantReadRequest(r qdrantRequest) bool { return qdrantReads[r.method] }
 
 func initStoreChoice(sc *godog.ScenarioContext) {
 	world := func() (*storeChoiceWorld, error) {
@@ -255,7 +248,7 @@ func initStoreChoice(sc *godog.ScenarioContext) {
 		}
 		idx, err := openQdrantIndex(qdrantRig{url: fake.url(), apiKey: qdrantKeyRef,
 			secrets:    &mutableSecrets{values: map[ports.SecretRef]string{qdrantKeyRef: fake.key}},
-			collection: name, client: fake.srv.Client(), now: func() time.Time { return qdrantNow }})
+			collection: name, dial: fake.dialOptions(), now: func() time.Time { return qdrantNow }})
 		if err != nil {
 			return fmt.Errorf("opening Kleia's index: %w", err)
 		}
@@ -272,26 +265,7 @@ func initStoreChoice(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		put := func(path, body string) error {
-			req, err := http.NewRequestWithContext(ctx, http.MethodPut, fake.url()+path, bytes.NewBufferString(body))
-			if err != nil {
-				return fmt.Errorf("request: %w", err)
-			}
-			req.Header.Set("api-key", fake.key)
-			resp, err := fake.srv.Client().Do(req)
-			if err != nil {
-				return fmt.Errorf("PUT %s: %w", path, err)
-			}
-			_ = resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				return fmt.Errorf("PUT %s: %s", path, resp.Status)
-			}
-			return nil
-		}
-		if err := put("/collections/"+name, `{"vectors":{"image":{"size":4,"distance":"Dot"}}}`); err != nil {
-			return err
-		}
-		return put("/collections/"+name+"/points", `{"points":[{"id":1,"vector":{"image":[1,0,0,0]},"payload":{"name":"holiday"}}]}`)
+		return fake.createForeign(ctx, name)
 	})
 	step(sc, `^the Qdrant server reports the version "([^"]+)"$`, func(version string) error {
 		fake, err := server()
@@ -337,7 +311,7 @@ func initStoreChoice(sc *godog.ScenarioContext) {
 		}
 		for _, r := range fake.since(w.mark) {
 			if !qdrantReadRequest(r) {
-				return fmt.Errorf("the test wrote to the Qdrant server: %s %s %s", r.method, r.path, r.body)
+				return fmt.Errorf("the test wrote to the Qdrant server: %s %s", r.method, r.body)
 			}
 		}
 		return nil

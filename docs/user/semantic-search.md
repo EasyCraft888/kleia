@@ -370,7 +370,9 @@ less until it is done.
 The vector store is where the index lives. By default it is **On this
 computer**, in Kleia's folder. You can choose **Qdrant** instead: a Qdrant
 server (version 1.10 or later) you host or rent. Give its **Address**
-(`http://` or `https://`), its **API key** if it has one, and a
+(`http://` or `https://`): its gRPC address, port 6334 when none is given,
+not the REST port 6333 (details in
+[Configuration](configuration.md#semantic-search)); its **API key** if it has one, and a
 **Collection** (empty: `kleia`). Use one collection per computer: each pass
 forgets from the collection the files and emails that are not this
 computer's sources, so two computers writing the same collection undo each

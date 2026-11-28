@@ -5,7 +5,7 @@
 # http://127.0.0.1:8765 (ports.DefaultToolkitURL).
 #
 #   task toolkit:up                          # or: docker compose up -d
-#   docker compose --profile qdrant up -d    # + Qdrant on 127.0.0.1:6333
+#   docker compose --profile qdrant up -d    # + Qdrant (gRPC) on 127.0.0.1:6334
 #   docker compose --profile ollama up -d    # + Ollama on 127.0.0.1:11434
 #   docker compose --profile searxng up -d   # + SearXNG on 127.0.0.1:8888
 #
@@ -141,17 +141,18 @@ services:
       retries: 5
       start_period: 30s
 
-  # Optional: the vector store of the knowledge index (ADR 0014).
+  # Optional: the vector store of the knowledge index (ADR 0014), reached
+  # over its gRPC API only (ADR 0083).
   qdrant:
     image: qdrant/qdrant:v1.20.2
     profiles: [qdrant]
     restart: unless-stopped
     ports:
-      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
     volumes:
       - qdrant-data:/qdrant/storage
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6334"]
       interval: 10s
       timeout: 5s
       retries: 5

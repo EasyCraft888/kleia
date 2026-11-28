@@ -1,8 +1,8 @@
 // Package qdrant implements ports.KnowledgeIndex on a Qdrant server the
-// user hosts or rents (ADR 0058), over Qdrant's REST API with a client of
-// its own. It behaves as the SQLite index: the same contract
-// (features/knowledge/index.feature, filtered-index.feature) runs against
-// both.
+// user hosts or rents (ADR 0058), over Qdrant's gRPC API with the official
+// Go client's generated stubs. It behaves as the SQLite index: the same
+// contract (features/knowledge/index.feature, filtered-index.feature) runs
+// against both.
 //
 // The index is one collection, "kleia" by default, holding three kinds of
 // points, told apart by their payload's type:
@@ -17,7 +17,7 @@
 //     "dense" (cosine, at the model's size) and a sparse vector "bm25"
 //     (client-side term counts, weighted by the server's idf modifier).
 //
-// A search is one Query API call fusing a dense and a sparse prefetch by
+// A search is one Query call fusing a dense and a sparse prefetch by
 // Reciprocal Rank Fusion, the search's filter set on each prefetch
 // (ADR 0064). Every failure is a code; nothing is written on
 // the user's machine.
@@ -26,13 +26,13 @@ package qdrant
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
+	"net"
 	"net/url"
 	"sort"
 	"strconv"
@@ -40,12 +40,22 @@ import (
 	"sync"
 	"time"
 
+	pb "github.com/qdrant/go-client/qdrant"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/backoff"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/keepalive"
+
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
 // DefaultCollection is the collection of the index when Options names none.
 const DefaultCollection = "kleia"
+
+// DefaultPort is the gRPC port of a server whose address names none.
+const DefaultPort = "6334"
 
 // Names of the collection's vectors.
 const (
@@ -65,7 +75,9 @@ const (
 
 // Options configure the index.
 type Options struct {
-	// URL is the server's address, e.g. http://127.0.0.1:6333.
+	// URL is the server's gRPC address, e.g. http://127.0.0.1:6334: http
+	// is a plaintext connection, https a TLS one checked against the
+	// system's roots; without a port, 6334.
 	URL string
 	// APIKey is the keychain reference of the server's key; empty for a
 	// server without a key. The key is read from Secrets at each request.
@@ -73,22 +85,23 @@ type Options struct {
 	Secrets ports.Secrets
 	// Collection is the collection's name; empty is DefaultCollection.
 	Collection string
-	// HTTP is the client of the requests; nil is a client with a timeout.
-	// The index uses a copy of it that follows no redirect.
-	HTTP *http.Client
+	// DialOptions are added to the connection's options (tests reach an
+	// in-memory server through them).
+	DialOptions []grpc.DialOption
 	// Now is the clock of IndexedAt; nil is time.Now.
 	Now func() time.Time
 }
 
 // Index is the knowledge index on a Qdrant collection.
 type Index struct {
-	server     string // the server's URL, without a trailing slash
-	collection string
-	base       string // the collection's URL
-	apiKey     ports.SecretRef
-	secrets    ports.Secrets
-	http       *http.Client
-	now        func() time.Time
+	conn        *grpc.ClientConn
+	server      pb.QdrantClient
+	collections pb.CollectionsClient
+	points      pb.PointsClient
+	collection  string
+	apiKey      ports.SecretRef
+	secrets     ports.Secrets
+	now         func() time.Time
 
 	mu      sync.Mutex
 	model   *ports.EmbeddingModel // the model last read or set; nil: not read yet
@@ -97,14 +110,12 @@ type Index struct {
 
 var _ ports.KnowledgeIndex = (*Index)(nil)
 
-// defaultTimeout bounds a request when Options gives no client.
-const defaultTimeout = 30 * time.Second
-
-// New checks the options and returns the index. It sends no request.
+// New checks the options and returns the index. It sends no request: the
+// connection opens at the first call.
 func New(o Options) (*Index, error) {
-	u, err := url.Parse(strings.TrimRight(o.URL, "/"))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("qdrant: server address: %w", errcode.New(errcode.SettingsInvalidURL))
+	target, creds, err := dialTarget(o.URL)
+	if err != nil {
+		return nil, err
 	}
 	if o.APIKey != "" && (!o.APIKey.Valid() || o.Secrets == nil) {
 		return nil, fmt.Errorf("qdrant: the key reference %q needs a keychain: %w", o.APIKey, errcode.New(errcode.SettingsInvalid))
@@ -113,18 +124,85 @@ func New(o Options) (*Index, error) {
 	if collection == "" {
 		collection = DefaultCollection
 	}
-	client := o.HTTP
-	if client == nil {
-		client = &http.Client{Timeout: defaultTimeout}
-	}
 	now := o.Now
 	if now == nil {
 		now = time.Now
 	}
+	conn, err := grpc.NewClient(target, dialOptions(creds, o.DialOptions)...)
+	if err != nil {
+		return nil, fmt.Errorf("qdrant: server address: %w",
+			errcode.Wrap(errcode.SettingsInvalidURL, fmt.Errorf("%w: %w", ports.ErrKnowledgeStoreUnreachable, err)))
+	}
 	return &Index{
-		server: u.String(), collection: collection, base: u.String() + "/collections/" + url.PathEscape(collection),
-		apiKey: o.APIKey, secrets: o.Secrets, http: noRedirect(client), now: now,
+		conn: conn, server: pb.NewQdrantClient(conn), collections: pb.NewCollectionsClient(conn), points: pb.NewPointsClient(conn),
+		collection: collection, apiKey: o.APIKey, secrets: o.Secrets, now: now,
 	}, nil
+}
+
+// Reconnection and liveness of the connection. The connection lives as
+// long as the store is chosen: after a server restart it must come back
+// within seconds, not after gRPC's default backoff (up to 120 s), and a
+// connection the network silently dropped must fail at the next ping, not
+// at the call's deadline. No ping without a call in flight
+// (PermitWithoutStream): Qdrant would answer GOAWAY too_many_pings.
+var (
+	reconnect = grpc.ConnectParams{
+		Backoff:           backoff.Config{BaseDelay: time.Second, Multiplier: 1.6, Jitter: 0.2, MaxDelay: 5 * time.Second},
+		MinConnectTimeout: 10 * time.Second,
+	}
+	liveness = keepalive.ClientParameters{Time: 30 * time.Second, Timeout: 10 * time.Second}
+)
+
+// dialOptions are the connection's options, then the caller's.
+func dialOptions(creds credentials.TransportCredentials, extra []grpc.DialOption) []grpc.DialOption {
+	return append([]grpc.DialOption{
+		grpc.WithTransportCredentials(creds),
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxResponse)),
+		grpc.WithConnectParams(reconnect),
+		grpc.WithKeepaliveParams(liveness),
+	}, extra...)
+}
+
+// CheckAddress tells whether raw is a server address the index accepts:
+// http or https, a host, an optional port, and no user, path, query or
+// fragment. The settings check it at save and test, so that an address
+// the index would refuse is never saved. It fails with
+// settings.invalid_url.
+func CheckAddress(raw string) error {
+	_, _, err := dialTarget(raw)
+	return err
+}
+
+// dialTarget reads a server's address: its gRPC target, host:port, and the
+// credentials of its scheme. The address has no path, query or fragment. An
+// address refused is a failure of the store (ErrKnowledgeStoreUnreachable)
+// with the code settings.invalid_url: the settings show it with the store.
+func dialTarget(raw string) (string, credentials.TransportCredentials, error) {
+	u, err := url.Parse(strings.TrimRight(raw, "/"))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return "", nil, fmt.Errorf("qdrant: server address: %w",
+			errcode.Wrap(errcode.SettingsInvalidURL, fmt.Errorf("%w: invalid address", ports.ErrKnowledgeStoreUnreachable)))
+	}
+	port := u.Port()
+	if port == "" {
+		port = DefaultPort
+	}
+	creds := insecure.NewCredentials()
+	if u.Scheme == "https" {
+		creds = credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12}) // nil RootCAs: the system's roots
+	}
+	// passthrough: the address is dialled as given, the way an HTTP
+	// client would, rather than resolved once by gRPC.
+	return "passthrough:///" + net.JoinHostPort(u.Hostname(), port), creds, nil
+}
+
+// Close closes the connection to the server. A call after Close fails.
+func (x *Index) Close() error {
+	if err := x.conn.Close(); err != nil {
+		return fmt.Errorf("qdrant: close: %w", err)
+	}
+	return nil
 }
 
 // pointID is the id of a point: a UUID derived from what the point is, so
@@ -153,29 +231,8 @@ func pointID(typ, kind, ref string, ord int) string {
 
 var metaID = pointID(typeMeta, "", "", 0)
 
-// point is a point of an upsert.
-type point struct {
-	ID      string         `json:"id"`
-	Vector  map[string]any `json:"vector"`
-	Payload map[string]any `json:"payload"`
-}
-
-type match struct {
-	Key   string `json:"key"`
-	Match struct {
-		Value any `json:"value"`
-	} `json:"match"`
-}
-
-func is(key string, value any) match {
-	m := match{Key: key}
-	m.Match.Value = value
-	return m
-}
-
-type filter struct {
-	Must []match `json:"must"`
-}
+// is matches a keyword field on one value.
+func is(key, value string) *pb.Condition { return pb.NewMatchKeyword(key, value) }
 
 func (x *Index) cachedModel() (ports.EmbeddingModel, bool) {
 	x.mu.Lock()
@@ -194,21 +251,20 @@ func (x *Index) remember(m ports.EmbeddingModel) {
 
 // Model reads the model of the meta point, zero when there is none.
 func (x *Index) Model(ctx context.Context) (ports.EmbeddingModel, error) {
-	var p struct {
-		Payload struct {
-			Model      string `json:"model"`
-			Dimensions int    `json:"dimensions"`
-		} `json:"payload"`
-	}
-	err := x.call(ctx, "points.get", http.MethodGet, "/points/"+metaID, nil, &p)
-	if errors.Is(err, errNotFound) {
+	res, err := invoke(ctx, x, "points.get", func(c context.Context) (*pb.GetResponse, error) {
+		return x.points.Get(c, &pb.GetPoints{
+			CollectionName: x.collection, Ids: []*pb.PointId{pb.NewID(metaID)}, WithPayload: pb.NewWithPayload(true),
+		})
+	})
+	if errors.Is(err, errNotFound) || (err == nil && len(res.GetResult()) == 0) {
 		x.remember(ports.EmbeddingModel{})
 		return ports.EmbeddingModel{}, nil
 	}
 	if err != nil {
 		return ports.EmbeddingModel{}, err
 	}
-	m := ports.EmbeddingModel{ID: p.Payload.Model, Dimensions: p.Payload.Dimensions}
+	p := res.GetResult()[0].GetPayload()
+	m := ports.EmbeddingModel{ID: p["model"].GetStringValue(), Dimensions: int(p["dimensions"].GetIntegerValue())}
 	x.remember(m)
 	return m, nil
 }
@@ -235,47 +291,80 @@ func (x *Index) SetModel(ctx context.Context, m ports.EmbeddingModel) (bool, err
 			return false, err
 		}
 	}
-	if err := x.call(ctx, "collections.delete", http.MethodDelete, "", nil, nil); err != nil && !errors.Is(err, errNotFound) {
+	if _, err := invoke(ctx, x, "collections.delete", func(c context.Context) (*pb.CollectionOperationResponse, error) {
+		return x.collections.Delete(c, &pb.DeleteCollection{CollectionName: x.collection})
+	}); err != nil && !errors.Is(err, errNotFound) {
 		return false, err
 	}
 	x.remember(ports.EmbeddingModel{})
-	create := map[string]any{
-		"vectors":        map[string]any{denseVector: map[string]any{"size": m.Dimensions, "distance": "Cosine"}},
-		"sparse_vectors": map[string]any{sparseName: map[string]any{"modifier": "idf"}},
-	}
-	if err := found(x.call(ctx, "collections.create", http.MethodPut, "", create, nil)); err != nil {
+	if err := x.create(ctx, m); err != nil {
 		return false, err
 	}
-	for _, field := range payloadIndexes {
-		in := map[string]any{"field_name": field[0], "field_schema": field[1]}
-		if err := found(x.call(ctx, "collections.index", http.MethodPut, "/index?wait=true", in, nil)); err != nil {
-			return false, err
-		}
-	}
-	meta := point{ID: metaID, Vector: map[string]any{}, Payload: map[string]any{"type": typeMeta, "model": m.ID, "dimensions": m.Dimensions}}
-	if err := x.upsert(ctx, []point{meta}); err != nil {
+	meta := &pb.PointStruct{Id: pb.NewID(metaID), Vectors: noVector(), Payload: map[string]*pb.Value{
+		"type": pb.NewValueString(typeMeta), "model": pb.NewValueString(m.ID), "dimensions": pb.NewValueInt(int64(m.Dimensions)),
+	}}
+	if err := x.upsert(ctx, []*pb.PointStruct{meta}); err != nil {
 		return false, err
 	}
 	x.remember(m)
 	return true, nil
 }
 
+// create creates the collection at the model's size, with its payload
+// indexes.
+func (x *Index) create(ctx context.Context, m ports.EmbeddingModel) error {
+	_, err := invoke(ctx, x, "collections.create", func(c context.Context) (*pb.CollectionOperationResponse, error) {
+		return x.collections.Create(c, &pb.CreateCollection{
+			CollectionName: x.collection,
+			VectorsConfig: pb.NewVectorsConfigMap(map[string]*pb.VectorParams{
+				denseVector: {Size: uint64(m.Dimensions), Distance: pb.Distance_Cosine}, //nolint:gosec // Dimensions > 0, checked by SetModel
+			}),
+			SparseVectorsConfig: pb.NewSparseVectorsConfig(map[string]*pb.SparseVectorParams{
+				sparseName: {Modifier: pb.Modifier_Idf.Enum()},
+			}),
+		})
+	})
+	if err := found(err); err != nil {
+		return err
+	}
+	for _, field := range payloadIndexes {
+		wait := true
+		_, err := invoke(ctx, x, "collections.index", func(c context.Context) (*pb.PointsOperationResponse, error) {
+			return x.points.CreateFieldIndex(c, &pb.CreateFieldIndexCollection{
+				CollectionName: x.collection, Wait: &wait, FieldName: field.name, FieldType: field.schema.Enum(),
+			})
+		})
+		if err := found(err); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// noVector is the vectors of a point that has none: the meta and source
+// points.
+func noVector() *pb.Vectors { return pb.NewVectorsMap(map[string]*pb.Vector{}) }
+
 // payloadIndexes are the payload fields a filter reads and their schema:
 // the type of point, the source, and the chunk's metadata (ADR 0064). A
 // collection created before the metadata has no index on them: Qdrant then
 // filters without one.
-var payloadIndexes = [][2]string{
-	{"type", "keyword"}, {"kind", "keyword"}, {"ref", "keyword"},
-	{"account", "keyword"}, {"folder", "keyword"}, {"sender", "keyword"}, {"sender_domain", "keyword"}, {"date", "integer"},
-	{"project", "keyword"},
+var payloadIndexes = []struct {
+	name   string
+	schema pb.FieldType
+}{
+	{"type", pb.FieldType_FieldTypeKeyword}, {"kind", pb.FieldType_FieldTypeKeyword}, {"ref", pb.FieldType_FieldTypeKeyword},
+	{"account", pb.FieldType_FieldTypeKeyword}, {"folder", pb.FieldType_FieldTypeKeyword}, {"sender", pb.FieldType_FieldTypeKeyword},
+	{"sender_domain", pb.FieldType_FieldTypeKeyword}, {"date", pb.FieldType_FieldTypeInteger},
+	{"project", pb.FieldType_FieldTypeKeyword},
 }
 
 // minVersion is the oldest Qdrant the index works with: the Query API, its
 // RRF fusion and the idf modifier of sparse vectors come with 1.10.
 var minVersion = [2]int{1, 10}
 
-// checkVersion reads the server's version once (GET /); an older server,
-// or one that tells no version, is refused.
+// checkVersion reads the server's version once (HealthCheck); an older
+// server, or one that tells no version, is refused.
 func (x *Index) checkVersion(ctx context.Context) error {
 	x.mu.Lock()
 	checked := x.checked
@@ -283,20 +372,17 @@ func (x *Index) checkVersion(ctx context.Context) error {
 	if checked {
 		return nil
 	}
-	var root struct {
-		Version string `json:"version"`
-	}
-	err := x.send(ctx, "server.version", http.MethodGet, x.server+"/", nil, func(body []byte) error {
-		if err := json.Unmarshal(body, &root); err != nil {
-			return unreachable(fmt.Errorf("qdrant: version: %w", err))
-		}
-		if !atLeast(root.Version, minVersion) {
-			return rejected(fmt.Errorf("qdrant: version %q, want %d.%d or later", root.Version, minVersion[0], minVersion[1]))
-		}
-		return nil
+	reply, err := invoke(ctx, x, "server.version", func(c context.Context) (*pb.HealthCheckReply, error) {
+		return x.server.HealthCheck(c, &pb.HealthCheckRequest{})
 	})
-	if errors.Is(err, errNotFound) {
+	switch {
+	case errors.Is(err, errNotFound):
 		err = rejected(errors.New("qdrant: the server tells no version"))
+	case err == nil && !atLeast(reply.GetVersion(), minVersion):
+		err = rejected(fmt.Errorf("qdrant: version %q, want %d.%d or later", reply.GetVersion(), minVersion[0], minVersion[1]))
+		if ctx.Value(quiet{}) == nil {
+			slog.Warn("qdrant: request failed", "endpoint", "server.version", "code", codeOf(err))
+		}
 	}
 	if err != nil {
 		return err
@@ -352,28 +438,22 @@ func (x *Index) Check(ctx context.Context) error {
 // shape (the dense vector "dense" and the sparse vector "bm25" only): a
 // collection of the user's is never deleted.
 func (x *Index) checkOwned(ctx context.Context) error {
-	var info struct {
-		PointsCount *int `json:"points_count"`
-		Config      struct {
-			Params struct {
-				Vectors       map[string]json.RawMessage `json:"vectors"`
-				SparseVectors map[string]json.RawMessage `json:"sparse_vectors"`
-			} `json:"params"`
-		} `json:"config"`
-	}
-	err := x.call(ctx, "collections.get", http.MethodGet, "", nil, &info)
+	res, err := invoke(ctx, x, "collections.get", func(c context.Context) (*pb.GetCollectionInfoResponse, error) {
+		return x.collections.Get(c, &pb.GetCollectionInfoRequest{CollectionName: x.collection})
+	})
+	info := res.GetResult()
 	switch {
 	case errors.Is(err, errNotFound):
 		return nil
 	case err != nil:
 		return err
-	case info.PointsCount != nil && *info.PointsCount == 0:
+	case info.PointsCount != nil && info.GetPointsCount() == 0:
 		return nil
 	}
-	p := info.Config.Params
-	_, dense := p.Vectors[denseVector]
-	_, sparse := p.SparseVectors[sparseName]
-	if len(p.Vectors) == 1 && dense && len(p.SparseVectors) == 1 && sparse {
+	p := info.GetConfig().GetParams()
+	vectors := p.GetVectorsConfig().GetParamsMap().GetMap() // nil for one unnamed vector
+	sparse := p.GetSparseVectorsConfig().GetMap()
+	if len(vectors) == 1 && vectors[denseVector] != nil && len(sparse) == 1 && sparse[sparseName] != nil {
 		return nil
 	}
 	return fmt.Errorf("qdrant: the collection is not Kleia's: %w",
@@ -389,8 +469,11 @@ func (x *Index) currentModel(ctx context.Context) (ports.EmbeddingModel, error) 
 
 // upsert writes points. A collection gone since the model was read has no
 // model any more: the vectors are refused, as before any SetModel.
-func (x *Index) upsert(ctx context.Context, points []point) error {
-	err := x.call(ctx, "points.upsert", http.MethodPut, "/points?wait=true", map[string]any{"points": points}, nil)
+func (x *Index) upsert(ctx context.Context, points []*pb.PointStruct) error {
+	wait := true
+	_, err := invoke(ctx, x, "points.upsert", func(c context.Context) (*pb.PointsOperationResponse, error) {
+		return x.points.Upsert(c, &pb.UpsertPoints{CollectionName: x.collection, Wait: &wait, Points: points})
+	})
 	if errors.Is(err, errNotFound) {
 		x.remember(ports.EmbeddingModel{})
 		return fmt.Errorf("qdrant: the collection is gone: %w", ports.ErrKnowledgeModelMismatch)
@@ -420,50 +503,78 @@ func (x *Index) Upsert(ctx context.Context, src ports.KnowledgeSource, chunks []
 	if err := x.Forget(ctx, src.KnowledgeRef); err != nil {
 		return err
 	}
-	points := make([]point, 0, len(chunks))
+	points := make([]*pb.PointStruct, 0, len(chunks))
 	for i, c := range chunks {
-		vector := map[string]any{denseVector: c.Vector}
-		if s := bm25Vector(c.Text); len(s.Indices) > 0 {
-			vector[sparseName] = s
-		}
-		payload := map[string]any{"type": typeChunk, "kind": src.Kind, "ref": src.Ref, "ord": i, "text": c.Text}
-		for field, value := range map[string]string{
-			"account": c.Meta.Account, "sender": c.Meta.Sender, "sender_domain": c.Meta.SenderDomain, "project": c.Meta.Project,
-		} {
-			if value != "" {
-				payload[field] = value
-			}
-		}
-		if len(c.Meta.Folders) > 0 {
-			payload["folder"] = c.Meta.Folders // an array: a match on it is a match on any of its values
-		}
-		if !c.Meta.Date.IsZero() {
-			payload["date"] = c.Meta.Date.Unix()
-		}
-		if c.Meta.Page > 0 {
-			payload["page"] = c.Meta.Page // shown with the passage, not indexed: never a filter (ADR 0066)
-		}
-		if c.Meta.Chapter != "" {
-			payload["chapter"] = c.Meta.Chapter // shown with the passage, never a filter (ADR 0067)
-		}
-		points = append(points, point{ID: pointID(typeChunk, src.Kind, src.Ref, i), Vector: vector, Payload: payload})
+		points = append(points, &pb.PointStruct{
+			Id: pb.NewID(pointID(typeChunk, src.Kind, src.Ref, i)), Vectors: chunkVectors(c), Payload: chunkPayload(src, i, c),
+		})
 	}
 	for start := 0; start < len(points); start += pointsBatch {
 		if err := x.upsert(ctx, points[start:min(start+pointsBatch, len(points))]); err != nil {
 			return err
 		}
 	}
-	source := point{ID: pointID(typeSource, src.Kind, src.Ref, 0), Vector: map[string]any{}, Payload: map[string]any{
-		"type": typeSource, "kind": src.Kind, "ref": src.Ref, "fingerprint": src.Fingerprint,
-		"indexed_at": x.now().UnixNano(), "chunks": len(chunks),
+	source := &pb.PointStruct{Id: pb.NewID(pointID(typeSource, src.Kind, src.Ref, 0)), Vectors: noVector(), Payload: map[string]*pb.Value{
+		"type": pb.NewValueString(typeSource), "kind": pb.NewValueString(src.Kind), "ref": pb.NewValueString(src.Ref),
+		"fingerprint": pb.NewValueString(src.Fingerprint), "indexed_at": pb.NewValueInt(x.now().UnixNano()),
+		"chunks": pb.NewValueInt(int64(len(chunks))),
 	}}
-	return x.upsert(ctx, []point{source})
+	return x.upsert(ctx, []*pb.PointStruct{source})
+}
+
+// chunkVectors are the dense and sparse vectors of a chunk, in the fields
+// every Qdrant since 1.10 reads.
+//
+//nolint:staticcheck // data and indices are deprecated by newer servers, which still read them; the dense/sparse oneof is unknown to a 1.10 one
+func chunkVectors(c ports.KnowledgeChunk) *pb.Vectors {
+	vectors := map[string]*pb.Vector{denseVector: {Data: c.Vector}}
+	if s := bm25Vector(c.Text); len(s.Indices) > 0 {
+		vectors[sparseName] = &pb.Vector{Data: s.Values, Indices: &pb.SparseIndices{Data: s.Indices}}
+	}
+	return pb.NewVectorsMap(vectors)
+}
+
+// chunkPayload is the payload of a chunk: its source, its position, its
+// text and the metadata it has.
+func chunkPayload(src ports.KnowledgeSource, ord int, c ports.KnowledgeChunk) map[string]*pb.Value {
+	payload := map[string]*pb.Value{
+		"type": pb.NewValueString(typeChunk), "kind": pb.NewValueString(src.Kind), "ref": pb.NewValueString(src.Ref),
+		"ord": pb.NewValueInt(int64(ord)), "text": pb.NewValueString(c.Text),
+	}
+	for field, value := range map[string]string{
+		"account": c.Meta.Account, "sender": c.Meta.Sender, "sender_domain": c.Meta.SenderDomain, "project": c.Meta.Project,
+		"chapter": c.Meta.Chapter, // shown with the passage, never a filter (ADR 0067)
+	} {
+		if value != "" {
+			payload[field] = pb.NewValueString(value)
+		}
+	}
+	if len(c.Meta.Folders) > 0 {
+		// An array: a match on it is a match on any of its values.
+		folders := make([]*pb.Value, 0, len(c.Meta.Folders))
+		for _, f := range c.Meta.Folders {
+			folders = append(folders, pb.NewValueString(f))
+		}
+		payload["folder"] = pb.NewValueFromList(folders...)
+	}
+	if !c.Meta.Date.IsZero() {
+		payload["date"] = pb.NewValueInt(c.Meta.Date.Unix())
+	}
+	if c.Meta.Page > 0 {
+		payload["page"] = pb.NewValueInt(int64(c.Meta.Page)) // shown with the passage, not indexed: never a filter (ADR 0066)
+	}
+	return payload
 }
 
 // Forget deletes every point of a source, its source point and its chunks.
 func (x *Index) Forget(ctx context.Context, ref ports.KnowledgeRef) error {
-	in := map[string]any{"filter": filter{Must: []match{is("kind", ref.Kind), is("ref", ref.Ref)}}}
-	err := x.call(ctx, "points.delete", http.MethodPost, "/points/delete?wait=true", in, nil)
+	wait := true
+	_, err := invoke(ctx, x, "points.delete", func(c context.Context) (*pb.PointsOperationResponse, error) {
+		return x.points.Delete(c, &pb.DeletePoints{
+			CollectionName: x.collection, Wait: &wait,
+			Points: pb.NewPointsSelectorFilter(&pb.Filter{Must: []*pb.Condition{is("kind", ref.Kind), is("ref", ref.Ref)}}),
+		})
+	})
 	if errors.Is(err, errNotFound) {
 		return nil
 	}
@@ -473,42 +584,34 @@ func (x *Index) Forget(ctx context.Context, ref ports.KnowledgeRef) error {
 // Sources scrolls the source points, sorted by kind then reference.
 func (x *Index) Sources(ctx context.Context) ([]ports.KnowledgeSource, error) {
 	var out []ports.KnowledgeSource
-	var offset any
+	var offset *pb.PointId
 	for {
-		in := map[string]any{"filter": filter{Must: []match{is("type", typeSource)}}, "limit": scrollPage, "with_payload": true, "with_vector": false}
-		if offset != nil {
-			in["offset"] = offset
+		limit := uint32(scrollPage)
+		in := &pb.ScrollPoints{
+			CollectionName: x.collection, Filter: &pb.Filter{Must: []*pb.Condition{is("type", typeSource)}},
+			Limit: &limit, Offset: offset, WithPayload: pb.NewWithPayload(true), WithVectors: pb.NewWithVectors(false),
 		}
-		var page struct {
-			Points []struct {
-				Payload struct {
-					Kind        string `json:"kind"`
-					Ref         string `json:"ref"`
-					Fingerprint string `json:"fingerprint"`
-					IndexedAt   int64  `json:"indexed_at"`
-					Chunks      int    `json:"chunks"`
-				} `json:"payload"`
-			} `json:"points"`
-			Next any `json:"next_page_offset"`
-		}
-		err := x.call(ctx, "points.scroll", http.MethodPost, "/points/scroll", in, &page)
+		page, err := invoke(ctx, x, "points.scroll", func(c context.Context) (*pb.ScrollResponse, error) {
+			return x.points.Scroll(c, in)
+		})
 		if errors.Is(err, errNotFound) {
 			return nil, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		for _, p := range page.Points {
+		for _, p := range page.GetResult() {
+			v := p.GetPayload()
 			out = append(out, ports.KnowledgeSource{
-				KnowledgeRef: ports.KnowledgeRef{Kind: p.Payload.Kind, Ref: p.Payload.Ref},
-				Fingerprint:  p.Payload.Fingerprint, Chunks: p.Payload.Chunks,
-				IndexedAt: time.Unix(0, p.Payload.IndexedAt).UTC(),
+				KnowledgeRef: ports.KnowledgeRef{Kind: v["kind"].GetStringValue(), Ref: v["ref"].GetStringValue()},
+				Fingerprint:  v["fingerprint"].GetStringValue(), Chunks: int(v["chunks"].GetIntegerValue()),
+				IndexedAt: time.Unix(0, v["indexed_at"].GetIntegerValue()).UTC(),
 			})
 		}
-		if page.Next == nil || len(page.Points) == 0 {
+		if page.GetNextPageOffset() == nil || len(page.GetResult()) == 0 {
 			break
 		}
-		offset = page.Next
+		offset = page.GetNextPageOffset()
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Kind != out[j].Kind {
@@ -517,209 +620,4 @@ func (x *Index) Sources(ctx context.Context) ([]ports.KnowledgeSource, error) {
 		return out[i].Ref < out[j].Ref
 	})
 	return out, nil
-}
-
-// searchLimits are the number of results and of candidates per list of a
-// search, as the SQLite index takes them.
-func searchLimits(asked int) (limit, candidates int) {
-	limit = asked
-	if limit <= 0 {
-		limit = ports.KnowledgeDefaultResults
-	}
-	limit = min(limit, ports.KnowledgeMaxResults)
-	return limit, max(4*limit, minCandidate)
-}
-
-// searchQuery is the body of the search's one Query API request: the
-// vector and the words prefetched and fused by RRF, or the one of them the
-// query has. nil when the query has neither.
-func searchQuery(q ports.KnowledgeQuery, limit, candidates int) map[string]any {
-	var prefetch []map[string]any
-	if len(q.Vector) > 0 {
-		prefetch = append(prefetch, map[string]any{"query": q.Vector, "using": denseVector, "limit": candidates})
-	}
-	if s := bm25Vector(q.Text); len(s.Indices) > 0 {
-		prefetch = append(prefetch, map[string]any{"query": s, "using": sparseName, "limit": candidates})
-	}
-	if q.Filter != nil {
-		// On each prefetch: the candidates of both lists are inside the
-		// filter before they are fused.
-		f := searchFilter(*q.Filter)
-		for _, p := range prefetch {
-			p["filter"] = f
-		}
-	}
-	var body map[string]any
-	switch len(prefetch) {
-	case 0:
-		return nil
-	case 1:
-		body = prefetch[0]
-	default:
-		body = map[string]any{"prefetch": prefetch, "query": map[string]any{"fusion": "rrf"}}
-	}
-	body["limit"] = limit
-	body["with_payload"] = []string{"kind", "ref", "ord", "text", "account", "folder", "sender", "sender_domain", "date", "page", "chapter", "project"}
-	return body
-}
-
-// searchFilter is a filter as Qdrant reads it: chunk points, matching one
-// of the clauses (should), in the date range. A filter with no clause
-// matches nothing: a should of none would match everything, so it becomes
-// a condition no point meets.
-func searchFilter(f ports.KnowledgeFilter) map[string]any {
-	clauses := make([]any, 0, len(f.Clauses))
-	for _, c := range f.Clauses {
-		must := []any{is("kind", c.Kind)}
-		if len(c.Refs) > 0 {
-			must = append(must, isAny("ref", c.Refs))
-		}
-		var mustNot []any
-		if len(c.ExceptRefs) > 0 {
-			mustNot = append(mustNot, isAny("ref", c.ExceptRefs))
-		}
-		for _, m := range c.Meta {
-			switch {
-			case !metaFields[m.Field]:
-				must = append(must, map[string]any{"has_id": []any{}}) // an unknown field is never met
-			case m.Not:
-				mustNot = append(mustNot, isAny(m.Field, m.Values))
-			default:
-				must = append(must, isAny(m.Field, m.Values))
-			}
-		}
-		if !c.Since.IsZero() {
-			must = append(must, map[string]any{"key": "date", "range": map[string]any{"gte": ceilUnix(c.Since)}})
-		}
-		clause := map[string]any{"must": must}
-		if len(mustNot) > 0 {
-			clause["must_not"] = mustNot
-		}
-		clauses = append(clauses, clause)
-	}
-	must := []any{is("type", typeChunk)}
-	if len(clauses) == 0 {
-		must = append(must, map[string]any{"has_id": []any{}})
-	} else {
-		must = append(must, map[string]any{"should": clauses})
-	}
-	if !f.From.IsZero() || !f.To.IsZero() {
-		bounds := map[string]any{}
-		if !f.From.IsZero() {
-			bounds["gte"] = ceilUnix(f.From)
-		}
-		if !f.To.IsZero() {
-			bounds["lte"] = f.To.Unix()
-		}
-		must = append(must, map[string]any{"key": "date", "range": bounds})
-	}
-	return map[string]any{"must": must}
-}
-
-// ceilUnix is the first whole second at or after t: the dates of the
-// chunks are whole seconds.
-func ceilUnix(t time.Time) int64 {
-	if t.Nanosecond() > 0 {
-		return t.Unix() + 1
-	}
-	return t.Unix()
-}
-
-// metaFields are the metadata fields a filter may read.
-var metaFields = map[string]bool{
-	ports.KnowledgeFieldAccount: true, ports.KnowledgeFieldFolder: true, ports.KnowledgeFieldSender: true,
-	ports.KnowledgeFieldSenderDomain: true, ports.KnowledgeFieldProject: true,
-}
-
-// isAny matches a field among values. An empty set matches nothing, as
-// Qdrant's match any of none does.
-func isAny(key string, values []string) map[string]any {
-	if values == nil {
-		values = []string{}
-	}
-	return map[string]any{"key": key, "match": map[string]any{"any": values}}
-}
-
-// Search sends one query to the server.
-func (x *Index) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports.KnowledgeHit, error) {
-	limit, candidates := searchLimits(q.Limit)
-	if len(q.Vector) > 0 {
-		m, err := x.currentModel(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if m.Dimensions == 0 {
-			return nil, nil // nothing indexed yet
-		}
-		if len(q.Vector) != m.Dimensions {
-			return nil, fmt.Errorf("qdrant: query of %d values, the model %s has %d: %w",
-				len(q.Vector), m.ID, m.Dimensions, ports.ErrKnowledgeModelMismatch)
-		}
-	}
-	body := searchQuery(q, limit, candidates)
-	if body == nil {
-		return nil, nil
-	}
-	var res struct {
-		Points []struct {
-			Score   float64 `json:"score"`
-			Payload struct {
-				Kind         string  `json:"kind"`
-				Ref          string  `json:"ref"`
-				Ord          int     `json:"ord"`
-				Text         string  `json:"text"`
-				Account      string  `json:"account"`
-				Folder       folders `json:"folder"`
-				Sender       string  `json:"sender"`
-				SenderDomain string  `json:"sender_domain"`
-				Date         *int64  `json:"date"`
-				Page         int     `json:"page"`
-				Chapter      string  `json:"chapter"`
-				Project      string  `json:"project"`
-			} `json:"payload"`
-		} `json:"points"`
-	}
-	err := x.call(ctx, "points.query", http.MethodPost, "/points/query", body, &res)
-	if errors.Is(err, errNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, x.heal(err)
-	}
-	hits := make([]ports.KnowledgeHit, 0, len(res.Points))
-	for _, p := range res.Points {
-		h := ports.KnowledgeHit{
-			KnowledgeRef: ports.KnowledgeRef{Kind: p.Payload.Kind, Ref: p.Payload.Ref},
-			Chunk:        p.Payload.Ord, Text: p.Payload.Text, Score: p.Score,
-			Meta: ports.KnowledgeMeta{
-				Account: p.Payload.Account, Folders: p.Payload.Folder, Sender: p.Payload.Sender, SenderDomain: p.Payload.SenderDomain,
-				Page: p.Payload.Page, Chapter: p.Payload.Chapter, Project: p.Payload.Project,
-			},
-		}
-		if p.Payload.Date != nil {
-			h.Meta.Date = time.Unix(*p.Payload.Date, 0).UTC()
-		}
-		hits = append(hits, h)
-	}
-	return hits, nil
-}
-
-// folders reads the folder payload of a chunk: an array, or the one string
-// of a point written before folders were multi-valued (ADR 0068).
-type folders []string
-
-func (f *folders) UnmarshalJSON(raw []byte) error {
-	var one string
-	if err := json.Unmarshal(raw, &one); err == nil {
-		if one != "" {
-			*f = folders{one}
-		}
-		return nil
-	}
-	var many []string
-	if err := json.Unmarshal(raw, &many); err != nil {
-		return fmt.Errorf("qdrant: folder payload: %w", err)
-	}
-	*f = many
-	return nil
 }

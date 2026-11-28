@@ -1,14 +1,15 @@
 package qdrant
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"net/http"
+	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -18,115 +19,89 @@ import (
 // (settings.provider_key_missing {id: qdrant}).
 const providerID = "qdrant"
 
-// maxResponse bounds what is read of a response.
+// maxResponse bounds the size of an answer.
 const maxResponse = 32 << 20
 
-// errNotFound is a 404: the collection or the point does not exist. Every
+// callTimeout bounds one call to the server.
+const callTimeout = 30 * time.Second
+
+// apiKeyHeader is the metadata the key is sent in.
+const apiKeyHeader = "api-key"
+
+// errNotFound is a NotFound status: the collection does not exist. Every
 // caller turns it into an empty answer; it never leaves the package.
 var errNotFound = errors.New("qdrant: not found")
 
-// envelope is the shape of every Qdrant answer.
-type envelope struct {
-	Result json.RawMessage `json:"result"`
-}
+// errClosing is a Canceled status while the caller's context is not done:
+// the connection was closed under the call, the index replaced by another
+// store's. The store is unreachable, but nothing is wrong with it.
+var errClosing = errors.New("qdrant: connection closing")
 
-// call sends one request to the collection's endpoint and decodes its
-// result into out (nil: the result is ignored).
-func (x *Index) call(ctx context.Context, kind, method, path string, in, out any) error {
-	return x.send(ctx, kind, method, x.base+path, in, func(body []byte) error {
-		var env envelope
-		if err := json.Unmarshal(body, &env); err != nil {
-			return unreachable(fmt.Errorf("qdrant: response: %w", err))
-		}
-		if out == nil {
-			return nil
-		}
-		if err := json.Unmarshal(env.Result, out); err != nil {
-			return unreachable(fmt.Errorf("qdrant: result: %w", err))
-		}
-		return nil
-	})
-}
-
-// send sends one request to url and hands the answer's body to decode.
-// kind names the endpoint in the log, never its content. The key is read
-// from the keychain at each call and sent in the api-key header only.
-func (x *Index) send(ctx context.Context, kind, method, url string, in any, decode func([]byte) error) error {
-	body, err := x.do(ctx, method, url, in)
-	if err == nil {
-		err = decode(body)
-	}
+// invoke runs one call to the server and returns its answer. kind names the
+// call in the log, never its content.
+func invoke[T any](ctx context.Context, x *Index, kind string, rpc func(context.Context) (T, error)) (T, error) {
+	out, err := send(ctx, x, rpc)
 	switch {
 	case err == nil || errors.Is(err, errNotFound):
 	case ctx.Err() != nil:
 		// The caller stopped: not a failure of the store.
-		return fmt.Errorf("qdrant: %w", ctx.Err())
+		return out, fmt.Errorf("qdrant: %w", ctx.Err())
 	case ctx.Value(quiet{}) != nil:
 		// A connection test logs its own outcome, once.
+	case errors.Is(err, errClosing):
+		slog.Debug("qdrant: request cut by the closing connection", "endpoint", kind)
 	default:
 		slog.Warn("qdrant: request failed", "endpoint", kind, "code", codeOf(err))
 	}
-	return err
+	return out, err
+}
+
+// send runs rpc within the call's deadline. The key is read from the
+// keychain at each call and sent in the api-key metadata only.
+func send[T any](ctx context.Context, x *Index, rpc func(context.Context) (T, error)) (T, error) {
+	var zero T
+	key, err := x.key(ctx)
+	if err != nil {
+		return zero, err
+	}
+	c, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	if key != "" {
+		c = metadata.AppendToOutgoingContext(c, apiKeyHeader, key)
+	}
+	out, err := rpc(c)
+	if err != nil {
+		return zero, fromStatus(err)
+	}
+	return out, nil
+}
+
+// fromStatus turns the status of a failed call into its code. Only the
+// status code is kept: the server's message may quote what was sent.
+func fromStatus(err error) error {
+	code := status.Code(err)
+	switch code {
+	case codes.Unauthenticated, codes.PermissionDenied:
+		return errcode.Wrap(errcode.KnowledgeStoreUnauthorized,
+			fmt.Errorf("qdrant: %s: %w", code, ports.ErrKnowledgeStoreUnauthorized))
+	case codes.NotFound:
+		return errNotFound
+	case codes.InvalidArgument, codes.FailedPrecondition:
+		return rejected(fmt.Errorf("qdrant: %s", code))
+	case codes.Canceled:
+		// The caller's cancellation is told apart by invoke, before this
+		// error is read: here, the connection closed.
+		return unreachable(errClosing)
+	default:
+		// Unavailable, DeadlineExceeded, and anything else: a server
+		// that cannot be used, an answer that cannot be read included.
+		return unreachable(fmt.Errorf("qdrant: %s", code))
+	}
 }
 
 // quiet marks the context of a connection test: its requests are not
 // logged one by one.
 type quiet struct{}
-
-func (x *Index) do(ctx context.Context, method, url string, in any) ([]byte, error) {
-	key, err := x.key(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var body io.Reader = http.NoBody
-	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
-			return nil, fmt.Errorf("qdrant: request: %w", err)
-		}
-		body = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, url, body)
-	if err != nil {
-		return nil, unreachable(fmt.Errorf("qdrant: request: %w", err))
-	}
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if key != "" {
-		req.Header.Set("api-key", key)
-	}
-	resp, err := x.http.Do(req)
-	if err != nil {
-		return nil, unreachable(fmt.Errorf("qdrant: %w", err))
-	}
-	defer func() { _ = resp.Body.Close() }()
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, errcode.Wrap(errcode.KnowledgeStoreUnauthorized,
-			fmt.Errorf("qdrant: %s: %w", resp.Status, ports.ErrKnowledgeStoreUnauthorized))
-	case resp.StatusCode == http.StatusNotFound:
-		return nil, errNotFound
-	case resp.StatusCode == http.StatusBadRequest:
-		return nil, rejected(fmt.Errorf("qdrant: %s", resp.Status))
-	case resp.StatusCode/100 != 2:
-		// A redirect lands here too: it is never followed (noRedirect).
-		return nil, unreachable(fmt.Errorf("qdrant: %s", resp.Status))
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
-	if err != nil {
-		return nil, unreachable(fmt.Errorf("qdrant: response: %w", err))
-	}
-	return b, nil
-}
-
-// noRedirect returns a shallow copy of client that follows no redirect: the
-// key never goes to another address than the one the user gave.
-func noRedirect(client *http.Client) *http.Client {
-	c := *client
-	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &c
-}
 
 // key reads the server's key from the keychain; "" for a server without
 // one.
@@ -149,7 +124,7 @@ func (x *Index) key(ctx context.Context) (string, error) {
 	return key, nil
 }
 
-// found turns a 404 where none is expected into an unreachable store.
+// found turns a NotFound where none is expected into an unreachable store.
 func found(err error) error {
 	if errors.Is(err, errNotFound) {
 		return unreachable(err)
@@ -157,8 +132,8 @@ func found(err error) error {
 	return err
 }
 
-// rejected is a request the server refused (400): an older Qdrant, or a
-// collection of another shape.
+// rejected is a request the server refused (InvalidArgument,
+// FailedPrecondition): an older Qdrant, or a collection of another shape.
 func rejected(cause error) error {
 	return errcode.Wrap(errcode.KnowledgeStoreRejected, cause)
 }

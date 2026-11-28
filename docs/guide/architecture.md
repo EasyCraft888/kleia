@@ -1635,9 +1635,12 @@ protected zones.
 
 `internal/adapters/qdrant` is a second implementation, on a Qdrant server
 the user hosts or rents (ADR 0058); the SQLite index stays the default. `New(Options{URL, APIKey,
-Secrets, Collection, HTTP, Now})` talks to Qdrant's REST API with a client
-of its own, the key read from `ports.Secrets` at each request and sent in
-the `api-key` header; no redirect is followed. `SetModel` checks once that
+Secrets, Collection, DialOptions, Now})` talks to Qdrant's gRPC API (ADR 0083)
+through the generated stubs of the official Go client, over a connection of
+its own: the URL's port is the gRPC port (6334 when absent), `https` means
+TLS, and the key is read from `ports.Secrets` at each call and sent as the
+`api-key` metadata. Each call has a 30 s deadline; `Close` releases the
+connection when the engine replaces the index. `SetModel` checks once that
 the server is Qdrant 1.10 or later and never deletes a collection that is
 not Kleia's (no meta point, not empty, not Kleia's vectors). One collection (`kleia` by default) holds a meta point
 (the model and its dimensions), a source point per source (no vector) and a

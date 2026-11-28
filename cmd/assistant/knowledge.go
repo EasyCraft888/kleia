@@ -3,11 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"reflect"
 	"slices"
 	"sync"
 	"time"
+
+	"google.golang.org/grpc"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
@@ -26,9 +27,11 @@ import (
 // 0057; none is embedding.not_configured, E38-17) and the background
 // indexer of the user's sources.
 type knowledgeEngine struct {
-	local   *sqlite.Knowledge // the local index, kept open whatever the store
-	index   *storeIndex       // the index of the chosen store
-	client  *http.Client      // the client of a Qdrant store
+	local *sqlite.Knowledge // the local index, kept open whatever the store
+	index *storeIndex       // the index of the chosen store
+	// dial are added to a Qdrant store's connection options (tests reach
+	// an in-memory server through them); nil in the application.
+	dial    []grpc.DialOption
 	indexer *knowledge.Indexer
 	current func() (ports.Embedder, error)
 	secrets ports.Secrets // the providers' and the store's keys
@@ -183,7 +186,7 @@ func (k *knowledgeEngine) remember(s ports.Settings) bool {
 		if k.indexer != nil {
 			k.indexer.Trigger()
 		}
-		k.index.set(k.indexFor(s.Knowledge.Store))
+		closeIndex(k.index.set(k.indexFor(s.Knowledge.Store)))
 	}
 	k.last = in
 	return changed
@@ -267,7 +270,7 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 		AttachmentLimits: func() ports.KnowledgeAttachmentLimits { return settings().Knowledge.EmailAttachments },
 	})
 	engine := &knowledgeEngine{
-		local: local, index: index, client: qdrantClient(), indexer: indexer, current: current, secrets: secrets,
+		local: local, index: index, indexer: indexer, current: current, secrets: secrets,
 		settings: settings, contacts: people,
 	}
 	engine.remember(settings())
@@ -329,7 +332,8 @@ func (k *knowledgeEngine) search(conversations ports.ConversationSettingsStore, 
 	})
 }
 
-// Close closes the local index.
+// Close closes the local index and the chosen store's.
 func (k *knowledgeEngine) Close() {
+	closeIndex(k.index.get())
 	_ = k.local.Close()
 }

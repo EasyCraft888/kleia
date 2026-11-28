@@ -691,9 +691,9 @@ knowledge:
   # No store: the index on this computer (the default).
   store:
     kind: qdrant
-    url: https://qdrant.example.com:6333  # http or https
+    url: https://qdrant.example.com:6334  # its gRPC address, http or https
     api_key: provider/qdrant  # a reference to the keychain, written by Kleia; never the key itself
-    api_key_for: https://qdrant.example.com:6333  # written by Kleia: the address the key was typed for, the only one it is sent to
+    api_key_for: https://qdrant.example.com:6334  # written by Kleia: the address the key was typed for, the only one it is sent to
     collection: kleia  # the default
     trusted: false  # true: a server of your own, no consent asked
     consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your files to that server
@@ -740,3 +740,16 @@ Hidden folders and Kleia's own folders are skipped. A provider receives the cont
 indexed files. Changing the embedder indexes everything again, and so does
 changing the store, into the new one; the previous store is left as it is.
 Use one Qdrant collection per computer.
+
+Kleia reaches Qdrant over its gRPC API, never its REST API: `url` is the
+server's gRPC address, and its port is the gRPC port, 6334 when the address
+has none (`http://127.0.0.1:6334` for the `qdrant` profile of the
+[Kleia toolkit](toolkit.md)). `https` connects over TLS, `http` in plain
+text. On Qdrant Cloud, use the cluster's address with its gRPC port 6334,
+not the REST port 6333. gRPC runs over HTTP/2: a Qdrant behind a proxy
+that only forwards HTTP/1.1 does not answer Kleia.
+The address is a host and a port only, with no path or query
+(`https://host/qdrant` is refused). A store saved on the REST port 6333 must
+be changed to the gRPC port 6334; the key is bound to the address, so type
+it again after the change, and confirm the consent again for a server on
+another computer.
