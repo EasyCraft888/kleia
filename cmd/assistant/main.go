@@ -42,6 +42,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/history"
 	"github.com/easycraft/kleia/internal/domain/incognito"
 	"github.com/easycraft/kleia/internal/domain/policy"
+	"github.com/easycraft/kleia/internal/domain/project"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
@@ -224,6 +225,10 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("history: %w", err)
 	}
+	// The project a conversation belongs to, looked up live at each use
+	// (ADR 0082): the one resolver every reader of a project's settings
+	// shares; its settings hold the link, kleia.db the projects.
+	projectResolver := project.NewResolver(convs.Settings(), store)
 
 	// Kleia's notes, one Markdown file per note in the data folder: a source
 	// of the semantic search, and the store of the notes module below.
@@ -261,8 +266,9 @@ func run() error {
 	}()
 	semantic.indexer.Start(knowledgeCtx)
 	// Kleia's memory as the memory module and the memory list write to it:
-	// every save and deletion keeps the knowledge index in step.
-	memories := semantic.memories(store)
+	// every save, deletion and move keeps the knowledge index in step, and
+	// tells the views (memories:changed).
+	memories := wails.NotifyingMemories(semantic.memories(store), func() { desktop.Emit(wails.MemoriesChangedEvent) })
 
 	// The attachments keeper deletes the conversations: through Kleia, a
 	// deleted conversation leaves the knowledge index at once.
@@ -276,15 +282,22 @@ func run() error {
 	// A model summarizes the command of a confirmation while the user reads
 	// it (ADR 0070); the switch is in Settings › General.
 	explainer := explain.New(models, tracker, func() bool { return config.Current().ExplainsCommands() }, preferences.ShownLanguage)
+	// The project service, built once the core is: "this project" granted
+	// from a dialog is saved through it.
+	var projects *project.Service
 	core, err := command.NewCore(command.Deps{
 		Incognito: incog,
 		Policy:    rules,
 		// Each conversation's own rules, which can only restrict the user's
 		// (ADR 0069): the core reads them itself, on each call.
 		Permissions: convs.Permissions(),
+		// Each conversation's project, whose rules are a ceiling between
+		// the user's and the conversation's (ADR 0082).
+		Projects: projectResolver,
 		// What the user grants a conversation from a permission request is
-		// saved with its settings (ADR 0079).
-		Grants: convs.Grants(),
+		// saved with its settings (ADR 0079), "this project" in its project
+		// (ADR 0082).
+		Grants: project.NewGrants(convs.Grants(), projectResolver, func() *project.Service { return projects }),
 		// An incognito conversation's grants stay in its memory store: it
 		// never saves one to the user's defaults (ADR 0036, ADR 0079).
 		IsIncognito: convs.IsIncognito,
@@ -312,7 +325,7 @@ func run() error {
 	}
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
-	filesDeps := filesDeps(config.Current, dirs, documents)
+	filesDeps := filesDeps(config.Current, dirs, documents, projectResolver)
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -320,8 +333,9 @@ func run() error {
 	// editable by hand. Its tools and the tasks view share one store; every
 	// change refreshes the views.
 	tasks := todo.NewStore(todo.Deps{
-		Path:    filepath.Join(dirs.Data, todo.FileName),
-		Changed: func() { desktop.Emit(wails.TasksChangedEvent) },
+		Path:     filepath.Join(dirs.Data, todo.FileName),
+		Changed:  func() { desktop.Emit(wails.TasksChangedEvent) },
+		Projects: projectResolver,
 	})
 	if err := registerTools(core, tools, tasks.Handlers()); err != nil {
 		return fmt.Errorf("tasks: %w", err)
@@ -332,7 +346,7 @@ func run() error {
 	// the views. Every write through Kleia keeps the knowledge index in step.
 	noteStore := semantic.notes(notesFiles)
 	notesChanged := func() { desktop.Emit(wails.NotesChangedEvent) }
-	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore, Changed: notesChanged})); err != nil {
+	if err := registerTools(core, tools, notes.Handlers(notes.Deps{Store: noteStore, Changed: notesChanged, Projects: projectResolver})); err != nil {
 		return fmt.Errorf("notes: %w", err)
 	}
 	// Scratchpad module (ADR 0052): the model's working document of each
@@ -372,7 +386,8 @@ func run() error {
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
 	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
-	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cliDeps, cal, people)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings(), projectResolver), cliDeps, cal, people,
+		projectResolver)
 	if err != nil {
 		return err
 	}
@@ -464,6 +479,8 @@ func run() error {
 		Scratchpads: scratchpads,
 		// The conversations' instructions, after the global prompt (ADR 0069).
 		Settings: convs.Settings(),
+		// The project's instructions, before the conversation's (E30-6).
+		Projects: projectResolver,
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
@@ -508,16 +525,52 @@ func run() error {
 	// "Yes, always, even in contaminated conversations" saved to the
 	// user's defaults goes through the settings' own lock.
 	defaultGrantsSaver.saveWith(func(g ports.Grant) error { return wails.SaveDefaultGrant(settingsService, g) })
+	// Deleting a conversation, from the list or with its project.
+	removeConversation := func(ctx context.Context, id ports.ConversationID) error {
+		// A running request would save the conversation again.
+		if err := sessions.Stop(ctx, id); err != nil {
+			return err //nolint:wrapcheck // the context's error, classified at the boundary
+		}
+		return attachments.DeleteConversation(ctx, id) //nolint:wrapcheck // already coded
+	}
+	// Projects (ADR 0082): kept in kleia.db; a conversation's project is in
+	// its settings, which only the project service sets. A move re-applies
+	// the new ceiling to the conversation's own settings.
+	projects, err = project.New(project.Deps{
+		Store:              store,
+		Settings:           convs,
+		Open:               convs.OpenIn,
+		DeleteConversation: removeConversation,
+		Forget:             core.ForgetConversation,
+		Ceiling:            core.Policy,
+		Tools:              tools.Names,
+		IsIncognito:        convs.IsIncognito,
+		// An incognito conversation is never in a project: none is created
+		// in one while new conversations stay in memory.
+		Incognito: func() bool { st := convs.State(); return st.Active && st.Switches.History },
+		// The search scopes a project may name (E30-4).
+		Knowledge: func() ports.KnowledgeSettings { return config.Current().Knowledge },
+		// The model a project may name, and the switch of a conversation
+		// moved into it (E30-6).
+		Models: session.NewModelSwitch(sessions),
+	})
+	if err != nil {
+		return fmt.Errorf("projects: %w", err)
+	}
 	desktop.Bind(wails.Services{
-		Preferences: preferences,
-		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
-			func(ctx context.Context, id ports.ConversationID) error {
-				// A running request would save the conversation again.
-				if err := sessions.Stop(ctx, id); err != nil {
-					return err //nolint:wrapcheck // the context's error, classified at the boundary
-				}
-				return attachments.DeleteConversation(ctx, id) //nolint:wrapcheck // already coded
+		Preferences:   preferences,
+		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open), removeConversation),
+		// Projects and their conversations, changed by the user only.
+		// Its Permissions section: a project can only restrict the user's
+		// rules; its working folders stay within the user's allowed folders
+		// (ADR 0082).
+		Projects: wails.WithProjectFolders(
+			wails.WithProjectPermissions(wails.NewProjectService(projects, convs, desktop.Emit), wails.ProjectPermissionsDeps{
+				Defaults:  func() []ports.PermissionRule { return config.Current().Permissions },
+				Grantable: canGrant,
+				Kinds:     tools.TargetKinds,
 			}),
+			func() []string { return config.Current().AllowedFolders }, dirs.Protected(), desktop.PickFolder),
 		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
 			wails.WithBlobs(blobs), wails.WithTextExtractor(documents),
@@ -543,6 +596,11 @@ func run() error {
 		Tasks: wails.NewTasksService(tasks),
 		// The notes view: direct actions of the user on the notes folder.
 		Notes: wails.NewNotesService(noteStore, notesChanged),
+		// The items of the projects (E30-7): the Items section of a
+		// project's page and "move to project" in the panels.
+		ProjectItems: wails.NewProjectItemsService(wails.ProjectItemsDeps{
+			Projects: store, Notes: noteStore, Tasks: tasks, Memories: memories, NotesChanged: notesChanged,
+		}),
 		// The MCP servers section: a change starts or stops the server at once.
 		MCP: wails.NewMCPService(config, secrets, mcpServers, wails.WithKleiaClients(kleiaClients)),
 		// The semantic search section: each change saves and starts a pass.
@@ -600,6 +658,9 @@ func run() error {
 			Accounts:   func() []string { return slices.Sorted(maps.Keys(config.Current().Modules[email.ID].Accounts)) },
 			PickFolder: desktop.PickFolder,
 			Kinds:      tools.TargetKinds,
+			// A project conversation shows its project's scope (E30-4) and
+			// its rules sit under its project's (E30-3).
+			Projects: projectResolver,
 		}),
 	})
 	if err := desktop.Run(); err != nil {
@@ -634,7 +695,7 @@ func visionModule(settings func() ports.Settings, models *catalog.Catalog, ledge
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
 	memories ports.MemoryStore, incognito ports.Incognito, convs memory.Conversations, mail email.Deps, knowledgeSearch command.Handler, cliDeps cli.Deps,
-	cal calendar.Deps, people contacts.Deps,
+	cal calendar.Deps, people contacts.Deps, projects ports.ConversationProjects,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search, as is the SearXNG address.
@@ -670,7 +731,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", websearch.FetchName, err)
 	}
-	remember, err := wrapAll(core, memory.New(memories, time.Now, incognito, convs))
+	remember, err := wrapAll(core, memory.New(memories, time.Now, incognito, convs, projects))
 	if err != nil {
 		return nil, err
 	}
@@ -708,14 +769,17 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 // the preview of the interface. A file under the user's Downloads folder, or
 // carrying the system's download marker, is external content. files.read
 // reads the PDF, Office and image files through the router of document
-// analysis, like attachments (E42-46); the preview stays text only.
-func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs, documents ports.TextExtractor) files.Deps {
+// analysis, like attachments (E42-46); the preview stays text only. In a
+// conversation of a project with working folders, the tools reach only
+// those still allowed (E30-5); the user's own preview is not narrowed.
+func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs, documents ports.TextExtractor, projects ports.ConversationProjects) files.Deps {
 	var downloads []string
 	if home, err := os.UserHomeDir(); err == nil {
 		downloads = append(downloads, filepath.Join(home, "Downloads"))
 	}
 	return files.Deps{
 		Settings:   settings,
+		Roots:      files.ProjectRoots(settings, projects),
 		Protected:  dirs.Protected(),
 		Downloaded: files.DownloadDetector(downloads...),
 		Extractor:  documents,

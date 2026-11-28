@@ -107,12 +107,14 @@
       "unknown_account_kind": "The account kind “{{kind}}” does not exist.",
       "account_test_unsupported": "The accounts of the module “{{module}}” cannot be tested.",
       "sign_in_required": "Sign the account “{{id}}” in before saving it.",
-      "invalid_subagents": "Choose between 1 and {{max}} sub-agents at once."
+      "invalid_subagents": "Choose between 1 and {{max}} sub-agents at once.",
+      "scope_set_by_project": "This conversation is in a project: its search scope is set by the project."
     },
     "command": {
       "invalid_arguments": "The tool arguments are invalid.",
       "conversation_settings_unavailable": "The conversation’s settings could not be read: the tool was refused.",
-      "grant_unsaved": "The permission could not be saved in the conversation’s settings: it was not granted."
+      "grant_unsaved": "The permission could not be saved in the conversation’s settings: it was not granted.",
+      "project_unavailable": "The conversation’s project could not be read: the tool was refused."
     },
     "approval": {
       "not_found": "This validation is no longer pending."
@@ -390,6 +392,18 @@
       "too_large": "This document is over the {{limit}} MiB this reader takes.",
       "too_large§pages": "This document is over the {{limit}} pages this reader takes.",
       "too_large§tokens": "This document is too long for this reader: its text would exceed {{limit}} tokens."
+    },
+    "project": {
+      "not_found": "This project no longer exists.",
+      "name_empty": "Give the project a name.",
+      "name_too_long": "A project name holds at most 100 characters, on one line.",
+      "name_taken": "A project is already called “{{name}}”.",
+      "archived": "This project is archived: unarchive it to add conversations to it.",
+      "incognito": "An incognito conversation cannot belong to a project.",
+      "not_empty": "This project still holds conversations: choose whether to move them out or delete them.",
+      "folder_not_allowed": "“{{folder}}” is not inside a folder you allow in the settings.",
+      "folder_protected": "“{{folder}}” is in a protected zone of Kleia.",
+      "folder_invalid": "“{{folder}}” is not an absolute folder path."
     }
   },
   "shell": {
@@ -716,6 +730,10 @@
     "onceUnavailable": "Unavailable: this conversation forbids the tool, only a rule of the conversation can allow it",
     "conversationAboveCeiling": "Unavailable: your own rules are stricter for this tool, and a conversation can never go further than them. Grant it once, or change your rules in Settings.",
     "conversationUnavailable": "Unavailable for this request",
+    "project": "For this project",
+    "projectUnavailable": "Unavailable: your own rules are stricter for this tool, and a project can never go further than them.",
+    "projectHint": "Saved in the project: it holds for every conversation of this project.",
+    "conversationAboveProject": "Unavailable: the project’s rules are stricter for this tool, and a conversation can never go further than them. Grant it once, or for this project.",
     "note": "Note for the model if you refuse (optional)",
     "shortcuts": "⌘↵ approve · Esc refuse",
     "refuse": "Refuse",
@@ -808,6 +826,7 @@
       "always": "Yes, always, even in contaminated conversations",
       "where": "Where to save it",
       "conversation": "This conversation",
+      "project": "This project",
       "defaults": "My defaults (every conversation)",
       "warning": "This conversation contains external content that may try to steer the assistant. Read the action before approving it.",
       "alwaysWarning": "This conversation contains external content that may try to steer the assistant. “Yes, always” lets this tool run without asking from now on, even in contaminated conversations. You can revoke it in Settings › Permissions or in the conversation panel.",
@@ -2180,7 +2199,9 @@
       "useDefault": "Use my default ({{name}})",
       "useDefaultUnnamed": "Use my default",
       "missing": "The scope chosen for this conversation was deleted: your default scope applies.",
-      "noScopes": "You have no search scope yet: create one in Settings › Semantic search."
+      "noScopes": "You have no search scope yet: create one in Settings › Semantic search.",
+      "fromProject": "This conversation is in a project: it searches the project’s scope.",
+      "fromProjectMissing": "The scope of this conversation’s project was deleted: your default scope applies."
     },
     "permissions": {
       "description": "What the assistant may do in this conversation. A conversation can only be stricter than your permissions.",
@@ -2325,6 +2346,120 @@
         "mobile": "mobile",
         "other": "other"
       }
+    }
+  },
+  "projects": {
+    "permissions": {
+      "title": "Permissions",
+      "description": "What the assistant may do in the conversations of this project. A project can only be stricter than your permissions, and its conversations than the project.",
+      "general": "General",
+      "levelOf": "Level of {{tool}}",
+      "differs": "Your default: {{level}}",
+      "noTools": "No tool is registered.",
+      "contaminatedGrants": "These tools run without asking in every conversation of this project, even once it contains external content. They come on top of those of Settings › Permissions."
+    },
+    "page": {
+      "loading": "Loading the project…",
+      "back": "Back to the conversations"
+    },
+    "instructions": {
+      "title": "Instructions and model",
+      "label": "Instructions for this project",
+      "hint": "Added to the assistant’s instructions in every conversation of this project, before the conversation’s own, from the next message.",
+      "save": "Save",
+      "saved": "Saved.",
+      "model": "Model of the project",
+      "defaultModel": "Use the default model",
+      "modelOption": "{{model}} ({{provider}})",
+      "modelHint": "New conversations of this project start on this model; a conversation moved into the project switches to it.",
+      "modelMissing": "The model of this project is no longer offered: its new conversations start on the default model."
+    },
+    "scope": {
+      "title": "Search scope",
+      "description": "Where the assistant searches when it looks into your documents in the conversations of this project.",
+      "label": "Search scope of the project",
+      "useDefault": "Use my default ({{name}})",
+      "useDefaultUnnamed": "Use my default",
+      "missing": "The scope of this project was deleted: your default scope applies.",
+      "create": "Create a scope for this project",
+      "sources": "The sources of a scope are edited in Settings › Semantic search."
+    },
+    "folders": {
+      "title": "Working folders",
+      "description": "In this project’s conversations, the files tools reach only these folders, among the ones you allow in the settings.",
+      "notAllowed": "No longer allowed: remove it",
+      "empty": "No working folder: the files tools reach every folder you allow in the settings.",
+      "add": "Add a folder…",
+      "remove": "Remove {{path}}"
+    },
+    "items": {
+      "title": "Notes, tasks and memory",
+      "notes": "Notes",
+      "tasks": "Tasks",
+      "memories": "Memories",
+      "loading": "Loading the items…",
+      "empty": "No note, task or memory is attached to this project yet.",
+      "none": "None yet.",
+      "hint": "Attach a note, a task or a memory to this project from the Notes, Tasks and Memory panels.",
+      "filter": "Project",
+      "all": "All projects",
+      "noProject": "No project",
+      "moveOne": "Move to a project: {{name}}"
+    },
+    "sidebar": {
+      "title": "Projects",
+      "new": "New project",
+      "nameLabel": "Project name",
+      "expand": "Show the conversations of {{name}}",
+      "collapse": "Hide the conversations of {{name}}",
+      "conversationsOf": "Conversations of {{name}}",
+      "archived": "Archived ({{count}})",
+      "archivedList": "Archived projects"
+    },
+    "header": {
+      "actions": "Actions for the project “{{name}}”",
+      "nameLabel": "Project name",
+      "rename": "Rename",
+      "archive": "Archive",
+      "unarchive": "Unarchive",
+      "delete": "Delete",
+      "archived": "Archived",
+      "missing": "Project not found"
+    },
+    "delete": {
+      "title": "Delete the project “{{name}}”?",
+      "empty": "Its settings are deleted. This cannot be undone.",
+      "withConversations_one": "“{{name}}” holds {{count}} conversation. What becomes of it?",
+      "withConversations_other": "“{{name}}” holds {{count}} conversations. What becomes of them?",
+      "loading": "Looking for its conversations…",
+      "cancel": "Cancel",
+      "confirm": "Delete the project",
+      "joined": "A conversation joined the project meanwhile.",
+      "moveOut_one": "Move it out of the project",
+      "moveOut_other": "Move them out of the project",
+      "deleteConversations_one": "Delete it too",
+      "deleteConversations_other": "Delete them too"
+    },
+    "conversations": {
+      "title": "Conversations",
+      "description": "The conversations of this project share its settings below.",
+      "new": "New conversation",
+      "empty": "No conversation in this project yet.",
+      "archived": "This project is archived: unarchive it to start a conversation in it.",
+      "untitled": "New conversation"
+    },
+    "move": {
+      "title": "Project",
+      "none": "No project",
+      "trigger": "Move to…",
+      "out": "Out of the project",
+      "noOther": "No other project",
+      "moved": "Moved to “{{name}}”.",
+      "movedOut": "Moved out of the project.",
+      "droppedRules": "Rules looser than the project allows were removed: {{list}}.",
+      "droppedGrants": "Permissions the project forbids were removed: {{list}}.",
+      "modelChanged": "The conversation now uses the project’s model.",
+      "modelError": "The conversation keeps its model: the project’s could not be selected."
     }
   }
 }

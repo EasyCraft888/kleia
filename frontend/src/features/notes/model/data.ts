@@ -7,6 +7,8 @@ export interface NoteSummary {
   title: string
   /** RFC 3339: the version of the note, sent back with a save. */
   updated: string
+  /** The project the note is attached to, "" for none (the views only). */
+  project?: string
 }
 
 /** A full note. */
@@ -37,7 +39,11 @@ export function parseSummary(value: unknown): NoteSummary | undefined {
   ) {
     return undefined
   }
-  return { id: value['id'], title: value['title'], updated: value['updated'] }
+  const summary: NoteSummary = { id: value['id'], title: value['title'], updated: value['updated'] }
+  if (typeof value['project'] === 'string' && value['project'] !== '') {
+    summary.project = value['project']
+  }
+  return summary
 }
 
 /** A full note; undefined when it is not one. */

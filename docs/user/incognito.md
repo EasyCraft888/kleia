@@ -14,7 +14,8 @@ included. A screen reader announces the change.
 
 Turning incognito on or off **always starts a new conversation**. The
 conversation you were in is not changed, and an incognito conversation is
-discarded when the mode ends: nothing is kept of it.
+discarded when the mode ends: nothing is kept of it. An incognito
+conversation is never in a [project](projects.md#conversations-in-a-project).
 
 ## The three switches
 

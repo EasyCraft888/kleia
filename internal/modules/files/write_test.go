@@ -1,6 +1,7 @@
 package files
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -173,7 +174,7 @@ func TestWriteAtomicLeavesNothingOnFailure(t *testing.T) {
 }
 
 func TestEntryWithoutSettings(t *testing.T) {
-	if (Deps{}).isAllowedFolder(nil, "/") {
+	if (Deps{}).isAllowedFolder(context.Background(), nil, "/") {
 		t.Fatal("no settings, no allowed folder")
 	}
 }

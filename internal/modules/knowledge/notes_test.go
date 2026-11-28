@@ -29,7 +29,7 @@ func newMemNotes() *memNotes { return &memNotes{notes: map[string]ports.Note{}} 
 
 var day = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 
-func (m *memNotes) Create(_ context.Context, title, body string) (ports.Note, error) {
+func (m *memNotes) Create(_ context.Context, title, body string, _ ports.ProjectID) (ports.Note, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.writeErr != nil {
@@ -61,12 +61,15 @@ func (m *memNotes) Update(_ context.Context, id string, change ports.NoteUpdate)
 	if change.Body != nil {
 		n.Body = *change.Body
 	}
+	if change.Project != nil {
+		n.Project = *change.Project
+	}
 	n.Updated = n.Updated.Add(time.Minute)
 	m.notes[id] = n
 	return n, nil
 }
 
-func (m *memNotes) List(context.Context) ([]ports.Note, error) {
+func (m *memNotes) List(context.Context, ports.ProjectFilter) ([]ports.Note, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.listErr != nil {
@@ -80,9 +83,11 @@ func (m *memNotes) List(context.Context) ([]ports.Note, error) {
 	return out, nil
 }
 
-func (m *memNotes) Search(context.Context, string) ([]ports.NoteHit, error) { return nil, nil }
+func (m *memNotes) Search(context.Context, string, ports.ProjectFilter) ([]ports.NoteHit, error) {
+	return nil, nil
+}
 
-func (m *memNotes) Delete(_ context.Context, id string) (ports.Note, error) {
+func (m *memNotes) Delete(_ context.Context, id string, _ ports.ProjectFilter) (ports.Note, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	n, ok := m.notes[id]
@@ -147,8 +152,8 @@ func (m *memIndex) holds(kind string) []string {
 func TestNotesAreIndexedLikeFiles(t *testing.T) {
 	e := newNotesEnv(t, nil)
 	ctx := context.Background()
-	a, _ := e.notes.Create(ctx, "Call the notary", "Ask about the deed.")
-	b, _ := e.notes.Create(ctx, "Groceries", "Milk.")
+	a, _ := e.notes.Create(ctx, "Call the notary", "Ask about the deed.", "")
+	b, _ := e.notes.Create(ctx, "Groceries", "Milk.", "")
 	if err := e.ix.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +186,7 @@ func TestNotesAreIndexedLikeFiles(t *testing.T) {
 
 	// A note no longer listed is forgotten; so is every note once no scope
 	// includes them.
-	_, _ = e.notes.Delete(ctx, b.ID)
+	_, _ = e.notes.Delete(ctx, b.ID, ports.AnyProject)
 	_ = e.ix.Run(ctx)
 	if got := e.index.holds(ports.KnowledgeNote); !slices.Equal(got, []string{a.ID}) {
 		t.Fatalf("notes indexed %v", got)
@@ -201,7 +206,7 @@ func TestNotesAreIndexedLikeFiles(t *testing.T) {
 func TestAContentFeedThatFailsLeavesItsItemsAndThePassGoesOn(t *testing.T) {
 	e := newNotesEnv(t, nil)
 	ctx := context.Background()
-	a, _ := e.notes.Create(ctx, "A", "First.")
+	a, _ := e.notes.Create(ctx, "A", "First.", "")
 	_ = e.ix.Run(ctx)
 	e.notes.listErr = errBroken
 	write(t, e.path("plan.txt"), "New plan.")
@@ -216,7 +221,7 @@ func TestAContentFeedThatFailsLeavesItsItemsAndThePassGoesOn(t *testing.T) {
 	}
 	// A note that cannot be read is skipped, the others are indexed.
 	e.notes.listErr = nil
-	b, _ := e.notes.Create(ctx, "B", "Second.")
+	b, _ := e.notes.Create(ctx, "B", "Second.", "")
 	e.notes.getErr = errBroken
 	if err := e.ix.Run(ctx); err != nil {
 		t.Fatal(err)
@@ -242,7 +247,7 @@ func TestTheIndexFollowsTheNotesWrittenThroughKleia(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
-	n, err := notes.Create(ctx, "Call the notary", "Ask about the deed.")
+	n, err := notes.Create(ctx, "Call the notary", "Ask about the deed.", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +260,7 @@ func TestTheIndexFollowsTheNotesWrittenThroughKleia(t *testing.T) {
 		c := e.index.note(n.ID)
 		return len(c) == 1 && c[0].Text == "Call the notary\n\nBook the van."
 	})
-	if _, err := notes.Delete(ctx, n.ID); err != nil {
+	if _, err := notes.Delete(ctx, n.ID, ports.AnyProject); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.index.holds(ports.KnowledgeNote); len(got) != 0 {
@@ -263,14 +268,44 @@ func TestTheIndexFollowsTheNotesWrittenThroughKleia(t *testing.T) {
 	}
 	// A failed write asks for nothing; a failed delete forgets nothing.
 	e.notes.writeErr = errBroken
-	if _, err := notes.Create(ctx, "X", "Y."); !errors.Is(err, errBroken) {
+	if _, err := notes.Create(ctx, "X", "Y.", ""); !errors.Is(err, errBroken) {
 		t.Errorf("create: %v", err)
 	}
 	if _, err := notes.Update(ctx, "gone", ports.NoteUpdate{Body: &body}); !errors.Is(err, ports.ErrNoteNotFound) {
 		t.Errorf("update: %v", err)
 	}
-	if _, err := notes.Delete(ctx, "gone"); !errors.Is(err, ports.ErrNoteNotFound) {
+	if _, err := notes.Delete(ctx, "gone", ports.AnyProject); !errors.Is(err, ports.ErrNoteNotFound) {
 		t.Errorf("delete: %v", err)
+	}
+}
+
+// A note moved to another project leaves the index at once: until a pass
+// indexes it again (the embedder may be down), the search of its old
+// project does not find it (ADR 0082).
+func TestANoteMovedToAnotherProjectLeavesTheIndexAtOnce(t *testing.T) {
+	e := newNotesEnv(t, nil)
+	ctx := context.Background()
+	notes := knowledge.IndexedNotes(e.notes, e.ix, e.index)
+	n, _ := e.notes.Create(ctx, "Plumbing quotes", "Three of them.", "")
+	if err := e.ix.Run(ctx); err != nil || len(e.index.note(n.ID)) != 1 {
+		t.Fatalf("indexed: %v, %v", err, e.index.holds(ports.KnowledgeNote))
+	}
+	body := "Four of them."
+	if _, err := notes.Update(ctx, n.ID, ports.NoteUpdate{Body: &body}); err != nil || len(e.index.note(n.ID)) != 1 {
+		t.Fatalf("an edit keeps the chunks until the pass: %v, %v", err, e.index.holds(ports.KnowledgeNote))
+	}
+	to := ports.ProjectID("wedding")
+	if _, err := notes.Update(ctx, n.ID, ports.NoteUpdate{Project: &to}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.index.holds(ports.KnowledgeNote); len(got) != 0 {
+		t.Fatalf("a moved note is still indexed under its old project: %v", got)
+	}
+	if err := e.ix.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if c := e.index.note(n.ID); len(c) != 1 || c[0].Meta.Project != "wedding" {
+		t.Fatalf("indexed again in its project: %+v", c)
 	}
 }
 
@@ -279,11 +314,11 @@ func TestNudgeLetsTheRunningPassEnd(t *testing.T) {
 	e := newNotesEnv(t, emb)
 	ctx := context.Background()
 	notes := knowledge.IndexedNotes(e.notes, e.ix, e.index)
-	first, _ := e.notes.Create(ctx, "First", "One.")
+	first, _ := e.notes.Create(ctx, "First", "One.", "")
 	done := make(chan error)
 	go func() { done <- e.ix.Run(ctx) }()
 	<-emb.started // the pass embeds the first note
-	if _, err := notes.Create(ctx, "Second", "Two."); err != nil {
+	if _, err := notes.Create(ctx, "Second", "Two.", ""); err != nil {
 		t.Fatal(err)
 	}
 	close(emb.release)
@@ -299,11 +334,11 @@ func TestANoteDeletedDuringAPassIsNotStoredAgain(t *testing.T) {
 	e := newNotesEnv(t, emb)
 	ctx := context.Background()
 	notes := knowledge.IndexedNotes(e.notes, e.ix, e.index)
-	n, _ := e.notes.Create(ctx, "Gone soon", "Bye.")
+	n, _ := e.notes.Create(ctx, "Gone soon", "Bye.", "")
 	done := make(chan error)
 	go func() { done <- e.ix.Run(ctx) }()
 	<-emb.started // the pass embeds the note it listed
-	if _, err := notes.Delete(ctx, n.ID); err != nil {
+	if _, err := notes.Delete(ctx, n.ID, ports.AnyProject); err != nil {
 		t.Fatal(err)
 	}
 	close(emb.release)

@@ -54,11 +54,11 @@ func ptr(s string) *string { return &s }
 func TestCreateDrawsAnUnusedID(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
-	a, err := s.Create(ctx, "One", "")
+	a, err := s.Create(ctx, "One", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := s.Create(ctx, "One", "")
+	b, err := s.Create(ctx, "One", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestCreateDrawsAnUnusedID(t *testing.T) {
 func TestCreateRefusesABadTitle(t *testing.T) {
 	s, dir := newStore(t)
 	for _, title := range []string{"", "  ", "two\nlines"} {
-		if _, err := s.Create(context.Background(), title, "x"); !errors.Is(err, ports.ErrNoteInvalid) {
+		if _, err := s.Create(context.Background(), title, "x", ""); !errors.Is(err, ports.ErrNoteInvalid) {
 			t.Errorf("%q: %v", title, err)
 		}
 	}
@@ -81,14 +81,14 @@ func TestCreateRefusesABadTitle(t *testing.T) {
 
 func TestCreateFailsWithoutRandomness(t *testing.T) {
 	s := New(Deps{Dir: t.TempDir(), Random: broken{}})
-	if _, err := s.Create(context.Background(), "One", ""); err == nil {
+	if _, err := s.Create(context.Background(), "One", "", ""); err == nil {
 		t.Fatal("no error")
 	}
 }
 
 func TestDefaultsAreTheSystemClockAndRandomness(t *testing.T) {
 	s := New(Deps{Dir: t.TempDir()})
-	n, err := s.Create(context.Background(), "One", "")
+	n, err := s.Create(context.Background(), "One", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestCancelledContext(t *testing.T) {
 	s, _ := newStore(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := s.Create(ctx, "One", ""); !errors.Is(err, context.Canceled) {
+	if _, err := s.Create(ctx, "One", "", ""); !errors.Is(err, context.Canceled) {
 		t.Errorf("create: %v", err)
 	}
 	if _, err := s.Get(ctx, "n1"); !errors.Is(err, context.Canceled) {
@@ -110,10 +110,10 @@ func TestCancelledContext(t *testing.T) {
 	if _, err := s.Update(ctx, "n1", ports.NoteUpdate{Title: ptr("x")}); !errors.Is(err, context.Canceled) {
 		t.Errorf("update: %v", err)
 	}
-	if _, err := s.List(ctx); !errors.Is(err, context.Canceled) {
+	if _, err := s.List(ctx, ports.AnyProject); !errors.Is(err, context.Canceled) {
 		t.Errorf("list: %v", err)
 	}
-	if _, err := s.Delete(ctx, "n1"); !errors.Is(err, context.Canceled) {
+	if _, err := s.Delete(ctx, "n1", ports.AnyProject); !errors.Is(err, context.Canceled) {
 		t.Errorf("delete: %v", err)
 	}
 }
@@ -121,26 +121,26 @@ func TestCancelledContext(t *testing.T) {
 func TestDeleteRemovesTheFile(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
-	n, err := s.Create(ctx, "Gone", "body")
+	n, err := s.Create(ctx, "Gone", "body", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, err := s.Create(ctx, "Kept", "")
+	kept, err := s.Create(ctx, "Kept", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Delete(ctx, n.ID)
+	got, err := s.Delete(ctx, n.ID, ports.AnyProject)
 	if err != nil || got.Title != "Gone" {
 		t.Fatalf("delete: %+v, %v", got, err)
 	}
 	if _, err := s.Get(ctx, n.ID); !errors.Is(err, ports.ErrNoteNotFound) {
 		t.Fatalf("get after delete: %v", err)
 	}
-	all, err := s.List(ctx)
+	all, err := s.List(ctx, ports.AnyProject)
 	if err != nil || len(all) != 1 || all[0].ID != kept.ID {
 		t.Fatalf("list after delete: %+v, %v", all, err)
 	}
-	if _, err := s.Delete(ctx, n.ID); !errors.Is(err, ports.ErrNoteNotFound) {
+	if _, err := s.Delete(ctx, n.ID, ports.AnyProject); !errors.Is(err, ports.ErrNoteNotFound) {
 		t.Fatalf("second delete: %v", err)
 	}
 }
@@ -164,7 +164,7 @@ func TestUpdateRefusesInvalidChanges(t *testing.T) {
 
 func TestAppendToAnEmptyBody(t *testing.T) {
 	s, _ := newStore(t)
-	n, err := s.Create(context.Background(), "One", "")
+	n, err := s.Create(context.Background(), "One", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestScanSkipsWhatIsNotANote(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, dir, "Real.MD", "body\n")
-	list, err := s.List(context.Background())
+	list, err := s.List(context.Background(), ports.AnyProject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestScanSkipsWhatIsNotANote(t *testing.T) {
 		t.Fatalf("notes %+v", list)
 	}
 	// A name taken by a folder is not reused.
-	n, err := s.Create(context.Background(), "Sub", "")
+	n, err := s.Create(context.Background(), "Sub", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,14 +225,14 @@ func TestDuplicateIDsAreMadeDistinct(t *testing.T) {
 	s, dir := newStore(t)
 	write(t, dir, "a.md", "---\nid: n1\ntitle: A\n---\n")
 	write(t, dir, "b.md", "---\nid: n1\ntitle: B\n---\n")
-	list, err := s.List(context.Background())
+	list, err := s.List(context.Background(), ports.AnyProject)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(list) != 2 || list[0].ID == list[1].ID {
 		t.Fatalf("notes %+v", list)
 	}
-	again, err := s.List(context.Background())
+	again, err := s.List(context.Background(), ports.AnyProject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,23 +245,23 @@ func TestUnreadableFolder(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "file")
 	write(t, filepath.Dir(file), "file", "x")
 	s := New(Deps{Dir: file})
-	if _, err := s.List(context.Background()); err == nil {
+	if _, err := s.List(context.Background(), ports.AnyProject); err == nil {
 		t.Error("list: no error")
 	}
 	s = New(Deps{Dir: filepath.Join(file, "notes")})
-	if _, err := s.Create(context.Background(), "One", ""); err == nil {
+	if _, err := s.Create(context.Background(), "One", "", ""); err == nil {
 		t.Error("create: no error")
 	}
 }
 
 func TestSearchRefusesAnEmptyQuery(t *testing.T) {
 	s, _ := newStore(t)
-	if _, err := s.Search(context.Background(), "  "); !errors.Is(err, ports.ErrNoteInvalid) {
+	if _, err := s.Search(context.Background(), "  ", ports.AnyProject); !errors.Is(err, ports.ErrNoteInvalid) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := s.Search(ctx, "x"); !errors.Is(err, context.Canceled) {
+	if _, err := s.Search(ctx, "x", ports.AnyProject); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -340,7 +340,7 @@ func TestSnippet(t *testing.T) {
 func TestUpdateDatesAlwaysMoveForward(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
-	n, err := s.Create(ctx, "One", "a\n")
+	n, err := s.Create(ctx, "One", "a\n", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +363,7 @@ func TestUpdateDatesAlwaysMoveForward(t *testing.T) {
 func TestConditionalUpdate(t *testing.T) {
 	s, dir := newStore(t)
 	ctx := context.Background()
-	n, err := s.Create(ctx, "One", "a\n")
+	n, err := s.Create(ctx, "One", "a\n", "")
 	if err != nil {
 		t.Fatal(err)
 	}

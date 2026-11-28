@@ -43,45 +43,45 @@ func (d *Delete) TargetKinds() []command.TargetKind { return folderKinds }
 
 // Targets implements command.Targeter: the folder searched, or every
 // allowed folder.
-func (s *Search) Targets(_ context.Context, args json.RawMessage) (ports.Targets, error) {
+func (s *Search) Targets(ctx context.Context, args json.RawMessage) (ports.Targets, error) {
 	var q query
 	if err := json.Unmarshal(args, &q); err != nil {
 		return ports.Targets{}, fmt.Errorf("%s: %w", SearchName, command.ErrInvalidArgs)
 	}
 	if q.Folder != "" {
-		return s.deps.touched([]string{q.Folder}, nil), nil
+		return s.deps.touched(ctx, []string{q.Folder}, nil), nil
 	}
-	var allowed []string
-	if s.deps.Settings != nil {
-		allowed = s.deps.Settings().AllowedFolders
+	allowed, err := s.deps.allowed(ctx)
+	if err != nil {
+		return ports.Targets{}, fmt.Errorf("%s: %w", SearchName, err)
 	}
-	return s.deps.touched(allowed, nil), nil
+	return s.deps.touched(ctx, allowed, nil), nil
 }
 
 // Targets implements command.Targeter: the file read.
-func (r *Read) Targets(_ context.Context, args json.RawMessage) (ports.Targets, error) {
+func (r *Read) Targets(ctx context.Context, args json.RawMessage) (ports.Targets, error) {
 	var in struct {
 		Path string `json:"path"`
 	}
 	if err := json.Unmarshal(args, &in); err != nil {
 		return ports.Targets{}, fmt.Errorf("%s: %w", ReadName, command.ErrInvalidArgs)
 	}
-	return r.deps.touched([]string{in.Path}, nil), nil
+	return r.deps.touched(ctx, []string{in.Path}, nil), nil
 }
 
 // Targets implements command.Targeter: the file written.
-func (c *Create) Targets(_ context.Context, args json.RawMessage) (ports.Targets, error) {
+func (c *Create) Targets(ctx context.Context, args json.RawMessage) (ports.Targets, error) {
 	var in struct {
 		Path string `json:"path"`
 	}
 	if err := json.Unmarshal(args, &in); err != nil {
 		return ports.Targets{}, fmt.Errorf("%s: %w", CreateName, command.ErrInvalidArgs)
 	}
-	return c.deps.touched([]string{in.Path}, nil), nil
+	return c.deps.touched(ctx, []string{in.Path}, nil), nil
 }
 
 // Targets implements command.Targeter: the entry moved and where it goes.
-func (m *Move) Targets(_ context.Context, args json.RawMessage) (ports.Targets, error) {
+func (m *Move) Targets(ctx context.Context, args json.RawMessage) (ports.Targets, error) {
 	var in struct {
 		From string `json:"from"`
 		To   string `json:"to"`
@@ -89,26 +89,26 @@ func (m *Move) Targets(_ context.Context, args json.RawMessage) (ports.Targets, 
 	if err := json.Unmarshal(args, &in); err != nil {
 		return ports.Targets{}, fmt.Errorf("%s: %w", MoveName, command.ErrInvalidArgs)
 	}
-	return m.deps.touched([]string{in.To}, []string{in.From}), nil
+	return m.deps.touched(ctx, []string{in.To}, []string{in.From}), nil
 }
 
 // Targets implements command.Targeter: every entry deleted.
-func (d *Delete) Targets(_ context.Context, args json.RawMessage) (ports.Targets, error) {
+func (d *Delete) Targets(ctx context.Context, args json.RawMessage) (ports.Targets, error) {
 	var in struct {
 		Paths []string `json:"paths"`
 	}
 	if err := json.Unmarshal(args, &in); err != nil {
 		return ports.Targets{}, fmt.Errorf("%s: %w", DeleteName, command.ErrInvalidArgs)
 	}
-	return d.deps.touched(nil, in.Paths), nil
+	return d.deps.touched(ctx, nil, in.Paths), nil
 }
 
 // touched are the folders of a call's paths, resolved through the current
 // guard. An entry changed in place (moved, deleted) counts twice: the path
 // it resolves to, and the entry itself in its resolved parent (a link is
 // changed, not its target), as entry resolves it.
-func (d Deps) touched(paths, entries []string) ports.Targets {
-	g, err := d.guard()
+func (d Deps) touched(ctx context.Context, paths, entries []string) ports.Targets {
+	g, err := d.guard(ctx)
 	if err != nil {
 		// Unreadable folders: Run fails anyway; the paths resolve without.
 		g, _ = fsguard.New(nil, nil) // never fails without folders

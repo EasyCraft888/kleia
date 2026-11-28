@@ -29,8 +29,8 @@ type Resolution struct {
 // contaminated conversation, a tool with a side effect is "to confirm" even
 // if the configuration says automatic. "For this session" is offered in a
 // clean conversation only; a contaminated one offers instead "yes, always,
-// even in contaminated conversations", for the conversation or the user's
-// defaults, unless the user restored the strict rule (ADR 0079). A forbidden
+// even in contaminated conversations", for the conversation, its project
+// (ADR 0082) or the user's defaults, unless the user restored the strict rule (ADR 0079). A forbidden
 // tool stays so in every case. A once-only tool is offered the scope "once"
 // only, in every conversation. A call outside the constraints of its rule
 // gets their Outside level, with the reason ports.ReasonConstraint, also
@@ -59,6 +59,9 @@ func (p *Policy) Resolve(c Call) Resolution {
 	switch {
 	case c.OnceOnly || (c.Contaminated && !p.SessionWhenContaminated()):
 		res.Scopes = []ports.Scope{ports.ScopeOnce}
+	case c.Contaminated && p.InProject():
+		// In a project conversation, the project too (ADR 0082).
+		res.Scopes = []ports.Scope{ports.ScopeOnce, ports.ScopeConversation, ports.ScopeProject, ports.ScopeDefaults}
 	case c.Contaminated:
 		// "Yes, always, even in contaminated conversations", saved in the
 		// conversation or the user's defaults (ADR 0079).

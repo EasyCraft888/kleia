@@ -23,6 +23,9 @@ type ConversationSummary struct {
 	Pinned  bool   `json:"pinned"`
 	// Tainted: the conversation contains external content.
 	Tainted bool `json:"tainted"`
+	// Project is the id of the project the conversation belongs to, ""
+	// for none (ADR 0082).
+	Project string `json:"project"`
 	// UpdatedAt is an RFC 3339 date, formatted by the frontend.
 	UpdatedAt string `json:"updatedAt"`
 }
@@ -70,7 +73,7 @@ func summaries(in []ports.ConversationSummary) []ConversationSummary {
 	for _, c := range in {
 		out = append(out, ConversationSummary{
 			ID: string(c.ID), Title: c.Title, Snippet: c.Snippet, Pinned: c.Pinned, Tainted: c.Contaminated,
-			UpdatedAt: c.UpdatedAt.Format(time.RFC3339),
+			Project: string(c.Project), UpdatedAt: c.UpdatedAt.Format(time.RFC3339),
 		})
 	}
 	return out

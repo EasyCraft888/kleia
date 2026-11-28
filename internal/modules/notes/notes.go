@@ -46,11 +46,15 @@ type Deps struct {
 	// Changed, if set, is called after every successful write of a note:
 	// the interface refreshes its views. It must not block.
 	Changed func()
+	// Projects tells the project of the conversation a call runs in (ADR
+	// 0082): inside a project the tools see only its notes, and a note they
+	// create gets it. Nil: no projects, every note is seen.
+	Projects ports.ConversationProjects
 }
 
 // Handlers returns the module's tools.
 func Handlers(d Deps) []command.Handler {
-	t := &tools{store: d.Store, changed: d.Changed}
+	t := &tools{store: d.Store, changed: d.Changed, projects: d.Projects}
 	return []command.Handler{&Create{t}, &Read{t}, &Update{t}, &Search{t}, &List{t}, &Delete{t}}
 }
 
@@ -67,6 +71,10 @@ type Summary struct {
 	Title   string    `json:"title"`
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
+	// Project is the note's project, for the notes view only: SummaryOf,
+	// which the tools use, leaves it empty (the model never sees a
+	// project, ADR 0082); ViewOf sets it.
+	Project string `json:"project,omitempty"`
 }
 
 // Note is a full note (Output.Data of notes.read).
@@ -95,6 +103,14 @@ type SearchResult struct {
 // return it.
 func SummaryOf(n ports.Note) Summary {
 	return Summary{ID: n.ID, Title: n.Title, Created: n.Created, Updated: n.Updated}
+}
+
+// ViewOf is a note without its body, with its project, as the notes view
+// returns it.
+func ViewOf(n ports.Note) Summary {
+	s := SummaryOf(n)
+	s.Project = string(n.Project)
+	return s
 }
 
 // NoteOf is a full note, as the tools and the notes view return it.

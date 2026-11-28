@@ -82,7 +82,8 @@ wired in `cmd/assistant` to `History.Permissions()`, which reads
 `History.Settings()`), and resolves the call under
 `Core.Policy().Within(rules)`: for each tool, the stricter
 (`forbidden` > `confirm` > `auto`) of two independent longest matches, the
-ceiling's (the user's current rules, the project's once E30 ships) and the
+ceiling's (the user's current rules, under the project's for a project
+conversation, ADR 0082) and the
 conversation's copy, the pattern reported being the stricter side's, the
 conversation's on a tie. Both sides get the built-in defaults the ceiling
 was built with (`policy.WithDefaults` keeps them), and the contamination
@@ -585,7 +586,8 @@ detected.
 The first adapter, `internal/adapters/notesfs`, keeps one Markdown file per
 note in `notes/` under `appdirs.Dirs.Data` (a protected zone of the files
 module). A file is a YAML front matter (`id`, `title`, `created`,
-`updated`, RFC 3339) then the body, byte for byte; other front matter keys
+`updated`, RFC 3339, and `project` when the note is attached to one, ADR
+0082) then the body, byte for byte; other front matter keys
 are kept in place on a rewrite. The file is named after the title at
 creation (lowercase ASCII slug, `-2`, `-3`… on collision) and never renamed:
 the id is the identity. Ids are `n` and 8 base32 characters drawn at random,
@@ -2197,6 +2199,70 @@ and dark), `IncognitoAnnouncer` (an always-mounted polite live region) and
 announced by `conversation:current`. The three switches are edited in
 Settings › Incognito: `SettingsService.SaveIncognito` saves that section only
 and never touches the running mode.
+
+## Projects
+
+A project groups conversations and gives them shared settings
+([ADR 0082](../adr/0082-projects.md), epic E30). E30-2 lays the pieces the
+other tickets build on:
+
+- `ports.Project` (every field of the epic), `ports.ProjectStore` and
+  `ports.ConversationProjects` live in `internal/ports/project.go`. The
+  SQLite store implements the store on `kleia.db` (`sqlite/projects.go`):
+  migration 12 creates the whole `projects` table and the column
+  `conversation_settings.project`, indexed. `UpdateProject` is the one
+  read-modify-write every setter goes through; `DeleteProject` refuses a
+  project that still holds a conversation in the same statement
+  (`ErrProjectNotEmpty`).
+- A conversation's project is `ConversationSettings.Project`, not a field
+  of the conversation: `session.Manager` saves whole conversations in a
+  goroutine, and a stale save must never undo a move. The list and the
+  search read it with a join (`ConversationSummary.Project`); `memstore`
+  never holds one, since an incognito conversation is never in a project.
+- `internal/domain/project` is the only write path. `Service` creates,
+  renames, archives and deletes projects (`project.name_empty`,
+  `project.name_too_long`, `project.name_taken {name}`,
+  `project.not_found`, `project.archived`, `project.not_empty`), creates a
+  conversation in a project through `History.OpenIn` and moves one
+  (`Move`): in one `History.UpdateConversationSettings`, the project is set,
+  `policy.Clamp` drops the rules looser than the new ceiling, the dedicated
+  grants on a tool it forbids go and the scope is cleared; then the session
+  approvals are forgotten. It returns a `MoveReport`. Its hook points are
+  `Service.ceiling` (the user's policy under the project's, E30-3) and
+  `Service.applyModel` (a no-op until E30-6).
+- `project.Resolver` (`NewResolver(History.Settings(), store)`) is the
+  `ports.ConversationProjects` every reader of a project's settings uses,
+  live, at each call; a failed lookup is an error, never "no project".
+- `History.OpenIn` is `Open` whose new conversation and its copy of the
+  user's defaults pass through an `apply` before they are saved; the empty
+  current conversation is reused only within its own project, and a plain
+  `Open` never reuses one in a project.
+- `wails.ProjectService` (`List`, `Get`, `Create`, `Rename`, `SetArchived`,
+  `Delete(id, mode)`, `Conversations`, `CreateConversation`,
+  `MoveConversation`) emits `projects:changed` (and `conversations:changed`
+  when conversations moved or went). `frontend/src/features/projects`
+  holds its API, `ProjectPage` and the registry of its sections
+  (`components/sections.tsx`), mounted by E30-9.
+- Permissions (E30-3): `Policy.WithProject(rules, grants)` adds a project
+  side between the user's rules and the conversation's; each tool takes
+  the strictest of the three lookups, and a project without a rule for a
+  tool leaves it to the user's. `command.Deps.Projects` (the resolver) lets
+  `Core.ceilingFor` fold the conversation's project in before its own
+  rules; a failed lookup refuses with `command.project_unavailable`. A
+  project's dedicated grants cover its conversations (`ScopeProject`)
+  unless the conversation made the tool stricter. `project.Grants` wraps
+  `History.Grants()`: "this project" (`GrantProjectRule`,
+  `GrantContaminated(ScopeProject)`) goes to the conversation's project
+  through `Service.GrantRule` / `GrantContaminated`, which check the rules
+  against the user's (`policy.CheckWithin`) and forget the session
+  approvals of every conversation of the project. A permission request in
+  a project conversation offers "this project" within the user's rules,
+  and is the only saved scope above the project's.
+  `ConversationSettingsDeps.Projects` makes the conversation panel's checks,
+  levels and reset use the user ∧ project ceiling; the project page's
+  Permissions section calls `ProjectService.Tools`, `SetToolLevel`,
+  `SetToolConstraints`, `SetPermissions`, `ContaminatedGrants`,
+  `SetContaminatedGrants` (`WithProjectPermissions`).
 
 ## Skills
 

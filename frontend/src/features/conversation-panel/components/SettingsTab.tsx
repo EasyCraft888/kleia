@@ -10,13 +10,15 @@ export interface SettingsTabProps {
   conversationId: string
   /** The model picker of the conversation, given by the shell. */
   modelPicker?: ReactNode
+  /** The project of the conversation, given by the shell (E30-9). */
+  projectField?: ReactNode
 }
 
 /**
- * The model of the conversation and its own instructions, saved with the
+ * The project of the conversation, its model and its own instructions, saved with the
  * Save button; they apply from the next message (E26-5).
  */
-export function SettingsTab({ conversationId, modelPicker }: SettingsTabProps) {
+export function SettingsTab({ conversationId, modelPicker, projectField }: SettingsTabProps) {
   const { t } = useTranslation()
   const id = useId()
   const load = useCallback(() => conversationSettings(conversationId), [conversationId])
@@ -40,6 +42,7 @@ export function SettingsTab({ conversationId, modelPicker }: SettingsTabProps) {
   }
   return (
     <div className="flex flex-col gap-5">
+      {projectField}
       {modelPicker !== undefined && (
         <section className="flex flex-col gap-1.5">
           <h3 className="text-[13px] font-semibold">{t('conversationPanel.settings.model')}</h3>

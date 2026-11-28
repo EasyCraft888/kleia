@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/project"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -76,10 +77,21 @@ var (
 	changes  = command.Effects{Impact: command.SideEffect, Output: command.Trusted}
 )
 
-// tools is what the tools share: the store and the change notification.
+// tools is what the tools share: the store, the change notification and
+// the projects' lookup.
 type tools struct {
-	store   ports.NoteStore
-	changed func()
+	store    ports.NoteStore
+	changed  func()
+	projects ports.ConversationProjects
+}
+
+// within is the filter of the notes a call sees (ADR 0082).
+func (t *tools) within(ctx context.Context, name string) (ports.ProjectFilter, error) {
+	f, err := project.Items(ctx, t.projects)
+	if err != nil {
+		return f, fmt.Errorf("%s: %w", name, err)
+	}
+	return f, nil
 }
 
 func (t *tools) written() {
@@ -108,7 +120,11 @@ func (c *Create) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := decode(ctx, CreateName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	n, err := c.store.Create(ctx, in.Title, in.Content)
+	within, err := c.within(ctx, CreateName)
+	if err != nil {
+		return command.Output{}, err
+	}
+	n, err := c.store.Create(ctx, in.Title, in.Content, project.Of(within))
 	if err != nil {
 		return command.Output{}, failure(CreateName, err)
 	}
@@ -135,7 +151,14 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	if err := decode(ctx, ReadName, args, &in); err != nil {
 		return command.Output{}, err
 	}
+	within, err := r.within(ctx, ReadName)
+	if err != nil {
+		return command.Output{}, err
+	}
 	n, err := r.store.Get(ctx, in.ID)
+	if err == nil && !within.Admits(n.Project) {
+		err = fmt.Errorf("%w %s", ports.ErrNoteNotFound, in.ID)
+	}
 	if err != nil {
 		return command.Output{}, failure(ReadName, err)
 	}
@@ -169,7 +192,11 @@ func (u *Update) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if in.Content != nil && in.Append != nil {
 		return command.Output{}, fmt.Errorf("%s: give content or append, not both: %w", UpdateName, command.ErrInvalidArgs)
 	}
-	n, err := u.store.Update(ctx, in.ID, ports.NoteUpdate{Title: in.Title, Body: in.Content, Append: in.Append})
+	within, err := u.within(ctx, UpdateName)
+	if err != nil {
+		return command.Output{}, err
+	}
+	n, err := u.store.Update(ctx, in.ID, ports.NoteUpdate{Title: in.Title, Body: in.Content, Append: in.Append, Within: &within})
 	if err != nil {
 		return command.Output{}, failure(UpdateName, err)
 	}
@@ -198,7 +225,11 @@ func (s *Search) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := decode(ctx, SearchName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	found, err := s.store.Search(ctx, in.Query)
+	within, err := s.within(ctx, SearchName)
+	if err != nil {
+		return command.Output{}, err
+	}
+	found, err := s.store.Search(ctx, in.Query, within)
 	if err != nil {
 		return command.Output{}, failure(SearchName, err)
 	}
@@ -236,7 +267,11 @@ func (l *List) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	if err := decode(ctx, ListName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	all, err := l.store.List(ctx)
+	within, err := l.within(ctx, ListName)
+	if err != nil {
+		return command.Output{}, err
+	}
+	all, err := l.store.List(ctx, within)
 	if err != nil {
 		return command.Output{}, failure(ListName, err)
 	}
@@ -297,7 +332,11 @@ func (d *Delete) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := decode(ctx, DeleteName, args, &in); err != nil {
 		return command.Output{}, err
 	}
-	n, err := d.store.Delete(ctx, in.ID)
+	within, err := d.within(ctx, DeleteName)
+	if err != nil {
+		return command.Output{}, err
+	}
+	n, err := d.store.Delete(ctx, in.ID, within)
 	if err != nil {
 		return command.Output{}, failure(DeleteName, err)
 	}

@@ -77,9 +77,11 @@ type PermissionAsk struct {
 	Constraints *Constraints // nil: none
 	// Reason is the model's words: shown as such, never as Kleia's.
 	Reason string
-	// AboveCeiling: the level is looser than the user's rules give the
-	// tool, so the request cannot be granted for the conversation (the
-	// scope conversation is not offered); only once.
+	// AboveCeiling: the level is looser than the user's rules (and, in a
+	// project conversation, its project's) give the tool, so the request
+	// cannot be granted for the conversation (the scope conversation is
+	// not offered): once, or "this project" when within the user's rules
+	// (ADR 0082).
 	AboveCeiling bool
 }
 
@@ -103,8 +105,8 @@ const (
 	// ScopeConversation saves the grant in the conversation's settings
 	// (ADR 0079).
 	ScopeConversation Scope = "conversation"
-	// ScopeProject saves it in the project: reserved, never offered before
-	// projects exist (E30).
+	// ScopeProject saves it in the conversation's project (ADR 0082):
+	// offered in a conversation of a project only.
 	ScopeProject Scope = "project"
 	// ScopeDefaults saves it in the user's settings: a dedicated grant of
 	// contaminated conversations only (ADR 0079).

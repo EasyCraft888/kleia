@@ -56,7 +56,7 @@ func TestSearchFollowsTheConversationScope(t *testing.T) {
 	settings := convSettings{scopes: map[ports.ConversationID]string{"chosen": "project", "none": "", "deleted": "gone"}}
 	h := knowledge.NewSearch(knowledge.SearchDeps{
 		Index: idx, Embedder: func() (ports.Embedder, error) { return emb, nil },
-		Scope: knowledge.ConversationScope(func() ports.KnowledgeSettings { return k }, settings),
+		Scope: knowledge.ConversationScope(func() ports.KnowledgeSettings { return k }, settings, nil),
 	})
 	var rules []string
 	for _, r := range knowledge.Defaults() {
@@ -90,7 +90,7 @@ func TestSearchFollowsTheConversationScope(t *testing.T) {
 // Settings that cannot be read refuse the search rather than widen it.
 func TestSearchRefusedWhenTheConversationScopeIsUnreadable(t *testing.T) {
 	idx, emb := indexed(t)
-	scopeOf := knowledge.ConversationScope(twoScopes, convSettings{err: errors.New("disk")})
+	scopeOf := knowledge.ConversationScope(twoScopes, convSettings{err: errors.New("disk")}, nil)
 	h := knowledge.NewSearch(knowledge.SearchDeps{Index: idx, Embedder: func() (ports.Embedder, error) { return emb, nil }, Scope: scopeOf})
 	env := commandtest.NewEnv(t, command.Deps{}, knowledge.SearchName, string(ports.LevelAuto))
 	res, err := env.Wrap(t, h).Execute(context.Background(), command.Invocation{Conversation: "c1"}, json.RawMessage(`{"query":"budget"}`))
@@ -101,7 +101,62 @@ func TestSearchRefusedWhenTheConversationScopeIsUnreadable(t *testing.T) {
 		t.Fatalf("result %+v", res)
 	}
 	// Without a settings store: the default scope.
-	if s, err := knowledge.ConversationScope(twoScopes, nil)(context.Background()); err != nil || s.ID != "default" {
+	if s, err := knowledge.ConversationScope(twoScopes, nil, nil)(context.Background()); err != nil || s.ID != "default" {
 		t.Fatalf("no store: %+v, %v", s, err)
+	}
+}
+
+// convProjects is a ConversationProjects with one project per conversation.
+type convProjects struct {
+	of  map[ports.ConversationID]ports.Project
+	err error
+}
+
+func (c convProjects) ProjectOf(_ context.Context, id ports.ConversationID) (ports.Project, bool, error) {
+	p, ok := c.of[id]
+	return p, ok, c.err
+}
+
+// scopeIn returns what scopeOf gives a call of the conversation, as the
+// security core runs it.
+func scopeIn(t *testing.T, scopeOf func(context.Context) (ports.KnowledgeScope, error), conv ports.ConversationID) (ports.KnowledgeScope, error) {
+	t.Helper()
+	var (
+		s   ports.KnowledgeScope
+		err error
+	)
+	h := commandtest.NewHandler("core.scope")
+	h.Fn = func(ctx context.Context, _ json.RawMessage) (command.Output, error) {
+		s, err = scopeOf(ctx)
+		return command.Output{}, nil
+	}
+	env := commandtest.NewEnv(t, command.Deps{}, "core.scope", string(ports.LevelAuto))
+	if _, runErr := env.Wrap(t, h).Execute(context.Background(), command.Invocation{Conversation: conv}, nil); runErr != nil {
+		t.Fatal(runErr)
+	}
+	return s, err
+}
+
+// A project conversation searches the project's scope, whatever its own
+// choice; another one its own choice (E30-4).
+func TestConversationScopeFollowsTheProject(t *testing.T) {
+	settings := convSettings{scopes: map[ports.ConversationID]string{"in": "default", "out": "project"}}
+	projects := convProjects{of: map[ports.ConversationID]ports.Project{
+		"in": {ID: "p1", Scope: "project"}, "default": {ID: "p2"}, "gone": {ID: "p3", Scope: "deleted"},
+	}}
+	scopeOf := knowledge.ConversationScope(twoScopes, settings, projects)
+	for conv, want := range map[ports.ConversationID]string{"in": "project", "out": "project", "default": "default", "gone": "default"} {
+		if s, err := scopeIn(t, scopeOf, conv); err != nil || s.ID != want {
+			t.Errorf("%s: %+v, %v", conv, s, err)
+		}
+	}
+}
+
+// A project that cannot be looked up refuses the search.
+func TestConversationScopeRefusedWhenTheProjectIsUnreadable(t *testing.T) {
+	scopeOf := knowledge.ConversationScope(twoScopes, convSettings{}, convProjects{err: errors.New("disk")})
+	_, err := scopeIn(t, scopeOf, "c1")
+	if c, ok := errcode.As(err); !ok || c.Code != errcode.CommandProjectUnavailable {
+		t.Fatalf("error %v", err)
 	}
 }

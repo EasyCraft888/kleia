@@ -1,6 +1,7 @@
 package files
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -54,6 +55,11 @@ type Deps struct {
 	// is asked to read (the router of document analysis, the one attachments
 	// use). Nil: no document can be read.
 	Extractor ports.TextExtractor
+	// Roots are the allowed folders of the running call (ADR 0082): the
+	// only source of the folders the guard, the targets, the search and
+	// the check of an allowed folder itself read. Nil: the settings'
+	// allowed folders (ProjectRoots narrows them to a project's).
+	Roots func(context.Context) ([]string, error)
 }
 
 // Handlers returns the module's tools.
@@ -64,11 +70,24 @@ func Handlers(d Deps) []command.Handler {
 	}
 }
 
-// guard builds the path guard from the current settings.
-func (d Deps) guard() (*fsguard.Guard, error) {
-	var allowed []string
-	if d.Settings != nil {
-		allowed = d.Settings().AllowedFolders
+// allowed are the allowed folders of the running call: Roots, else the
+// current settings'.
+func (d Deps) allowed(ctx context.Context) ([]string, error) {
+	switch {
+	case d.Roots != nil:
+		return d.Roots(ctx)
+	case d.Settings != nil:
+		return d.Settings().AllowedFolders, nil
+	default:
+		return nil, nil
+	}
+}
+
+// guard builds the path guard from the allowed folders of the running call.
+func (d Deps) guard(ctx context.Context) (*fsguard.Guard, error) {
+	allowed, err := d.allowed(ctx)
+	if err != nil {
+		return nil, err
 	}
 	g, err := fsguard.New(allowed, d.Protected)
 	if err != nil {

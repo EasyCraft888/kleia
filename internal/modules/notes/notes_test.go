@@ -23,7 +23,7 @@ type fakeStore struct {
 	err   error
 }
 
-func (f *fakeStore) Create(_ context.Context, title, body string) (ports.Note, error) {
+func (f *fakeStore) Create(_ context.Context, title, body string, _ ports.ProjectID) (ports.Note, error) {
 	if f.err != nil {
 		return ports.Note{}, f.err
 	}
@@ -58,9 +58,11 @@ func (f *fakeStore) Update(ctx context.Context, id string, c ports.NoteUpdate) (
 	return n, nil
 }
 
-func (f *fakeStore) List(context.Context) ([]ports.Note, error) { return f.notes, f.err }
+func (f *fakeStore) List(context.Context, ports.ProjectFilter) ([]ports.Note, error) {
+	return f.notes, f.err
+}
 
-func (f *fakeStore) Delete(ctx context.Context, id string) (ports.Note, error) {
+func (f *fakeStore) Delete(ctx context.Context, id string, _ ports.ProjectFilter) (ports.Note, error) {
 	n, err := f.Get(ctx, id)
 	if err != nil {
 		return n, err
@@ -69,7 +71,7 @@ func (f *fakeStore) Delete(ctx context.Context, id string) (ports.Note, error) {
 	return n, nil
 }
 
-func (f *fakeStore) Search(_ context.Context, q string) ([]ports.NoteHit, error) {
+func (f *fakeStore) Search(_ context.Context, q string, _ ports.ProjectFilter) ([]ports.NoteHit, error) {
 	var out []ports.NoteHit
 	for _, n := range f.notes {
 		if strings.Contains(n.Title, q) {
@@ -165,7 +167,7 @@ func TestReadReturnsTheMarkdown(t *testing.T) {
 func TestListAndSearchLimitTheirResults(t *testing.T) {
 	store := &fakeStore{}
 	for i := range 30 {
-		_, _ = store.Create(context.Background(), fmt.Sprintf("note %d", i), "")
+		_, _ = store.Create(context.Background(), fmt.Sprintf("note %d", i), "", "")
 	}
 	all := tools(store, nil)
 	for args, want := range map[string]int{`{}`: 20, `{"limit":3}`: 3, `{"limit":500}`: 20} {

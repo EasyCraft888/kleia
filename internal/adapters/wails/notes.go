@@ -30,16 +30,16 @@ func NewNotesService(store ports.NoteStore, changed func()) *NotesService {
 	return &NotesService{store: store, changed: changed}
 }
 
-// List returns every note without its body, the most recently updated
-// first.
+// List returns every note without its body, with its project (ADR 0082),
+// the most recently updated first.
 func (s *NotesService) List() ([]notes.Summary, error) {
-	all, err := s.store.List(context.Background())
+	all, err := s.store.List(context.Background(), ports.AnyProject)
 	if err != nil {
 		return nil, fail(notesError(err, ""))
 	}
 	out := make([]notes.Summary, 0, len(all))
 	for _, n := range all {
-		out = append(out, notes.SummaryOf(n))
+		out = append(out, notes.ViewOf(n))
 	}
 	return out, nil
 }
@@ -47,13 +47,15 @@ func (s *NotesService) List() ([]notes.Summary, error) {
 // Search returns the notes whose title or body contains the query, whatever
 // its case. An empty query is refused with notes.invalid.
 func (s *NotesService) Search(query string) ([]notes.Hit, error) {
-	found, err := s.store.Search(context.Background(), query)
+	found, err := s.store.Search(context.Background(), query, ports.AnyProject)
 	if err != nil {
 		return nil, fail(notesError(err, ""))
 	}
 	out := make([]notes.Hit, 0, len(found))
 	for _, h := range found {
-		out = append(out, notes.HitOf(h))
+		hit := notes.HitOf(h)
+		hit.Project = string(h.Note.Project)
+		out = append(out, hit)
 	}
 	return out, nil
 }
@@ -69,7 +71,7 @@ func (s *NotesService) Get(id string) (notes.Note, error) {
 
 // Create adds a note. An empty title is refused with notes.invalid.
 func (s *NotesService) Create(title, body string) (notes.Note, error) {
-	n, err := s.store.Create(context.Background(), title, body)
+	n, err := s.store.Create(context.Background(), title, body, "")
 	if err != nil {
 		return notes.Note{}, fail(notesError(err, ""))
 	}
@@ -97,7 +99,7 @@ func (s *NotesService) Update(id string, title, body *string, base string) (note
 // Delete removes a note for good. An unknown id is refused with
 // notes.not_found.
 func (s *NotesService) Delete(id string) error {
-	if _, err := s.store.Delete(context.Background(), id); err != nil {
+	if _, err := s.store.Delete(context.Background(), id, ports.AnyProject); err != nil {
 		return fail(notesError(err, id))
 	}
 	s.written()

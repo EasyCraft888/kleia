@@ -107,12 +107,14 @@
       "unknown_account_kind": "Le type de compte « {{kind}} » n’existe pas.",
       "account_test_unsupported": "Les comptes du module « {{module}} » ne peuvent pas être testés.",
       "sign_in_required": "Connectez le compte « {{id}} » avant de l’enregistrer.",
-      "invalid_subagents": "Choisissez entre 1 et {{max}} sous-agents à la fois."
+      "invalid_subagents": "Choisissez entre 1 et {{max}} sous-agents à la fois.",
+      "scope_set_by_project": "Cette conversation fait partie d’un projet : son périmètre de recherche est fixé par le projet."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides.",
       "conversation_settings_unavailable": "Les réglages de la conversation n'ont pas pu être lus : l'outil a été refusé.",
-      "grant_unsaved": "La permission n'a pas pu être enregistrée dans les réglages de la conversation : elle n'a pas été accordée."
+      "grant_unsaved": "La permission n'a pas pu être enregistrée dans les réglages de la conversation : elle n'a pas été accordée.",
+      "project_unavailable": "Le projet de la conversation n’a pas pu être lu : l’outil a été refusé."
     },
     "approval": {
       "not_found": "Cette validation n'est plus en attente."
@@ -390,6 +392,18 @@
       "too_large": "Ce document dépasse les {{limit}} Mio que ce lecteur accepte.",
       "too_large§pages": "Ce document dépasse les {{limit}} pages que ce lecteur accepte.",
       "too_large§tokens": "Ce document est trop long pour ce lecteur : son texte dépasserait {{limit}} jetons."
+    },
+    "project": {
+      "not_found": "Ce projet n’existe plus.",
+      "name_empty": "Donnez un nom au projet.",
+      "name_too_long": "Le nom d’un projet tient en 100 caractères au plus, sur une ligne.",
+      "name_taken": "Un projet s’appelle déjà « {{name}} ».",
+      "archived": "Ce projet est archivé : désarchivez-le pour y ajouter des conversations.",
+      "incognito": "Une conversation incognito ne peut pas appartenir à un projet.",
+      "not_empty": "Ce projet contient encore des conversations : choisissez de les en sortir ou de les supprimer.",
+      "folder_not_allowed": "« {{folder}} » n’est dans aucun dossier que vous autorisez dans les réglages.",
+      "folder_protected": "« {{folder}} » est dans une zone protégée de Kleia.",
+      "folder_invalid": "« {{folder}} » n’est pas le chemin absolu d’un dossier."
     }
   },
   "shell": {
@@ -716,6 +730,10 @@
     "onceUnavailable": "Indisponible : cette conversation interdit l'outil, seule une règle de la conversation peut l'autoriser",
     "conversationAboveCeiling": "Indisponible : vos propres règles sont plus strictes pour cet outil, et une conversation ne peut jamais aller au-delà. Accordez-la une fois, ou changez vos règles dans les Réglages.",
     "conversationUnavailable": "Indisponible pour cette demande",
+    "project": "Pour ce projet",
+    "projectUnavailable": "Indisponible : vos propres règles sont plus strictes pour cet outil, et un projet ne peut jamais aller plus loin qu’elles.",
+    "projectHint": "Enregistré dans le projet : valable pour toutes les conversations de ce projet.",
+    "conversationAboveProject": "Indisponible : les règles du projet sont plus strictes pour cet outil, et une conversation ne peut jamais aller plus loin qu’elles. Accordez-la une fois, ou pour ce projet.",
     "note": "Note pour le modèle si vous refusez (facultatif)",
     "shortcuts": "⌘↵ approuver · Échap refuser",
     "refuse": "Refuser",
@@ -808,6 +826,7 @@
       "always": "Oui, toujours, même dans les conversations contaminées",
       "where": "Où l’enregistrer",
       "conversation": "Cette conversation",
+      "project": "Ce projet",
       "defaults": "Mes réglages par défaut (toutes les conversations)",
       "warning": "Cette conversation contient du contenu externe qui peut chercher à orienter l’assistant. Lisez l’action avant de l’approuver.",
       "alwaysWarning": "Cette conversation contient du contenu externe qui peut chercher à orienter l’assistant. « Oui, toujours » laisse cet outil s’exécuter sans demander désormais, même dans les conversations contaminées. Vous pouvez le révoquer dans Réglages › Permissions ou dans le panneau de la conversation.",
@@ -2180,7 +2199,9 @@
       "useDefault": "Utiliser mon périmètre par défaut ({{name}})",
       "useDefaultUnnamed": "Utiliser mon périmètre par défaut",
       "missing": "Le périmètre choisi pour cette conversation a été supprimé : votre périmètre par défaut s’applique.",
-      "noScopes": "Vous n’avez encore aucun périmètre de recherche : créez-en un dans Réglages › Recherche sémantique."
+      "noScopes": "Vous n’avez encore aucun périmètre de recherche : créez-en un dans Réglages › Recherche sémantique.",
+      "fromProject": "Cette conversation fait partie d’un projet : elle cherche dans le périmètre du projet.",
+      "fromProjectMissing": "Le périmètre du projet de cette conversation a été supprimé : votre périmètre par défaut s’applique."
     },
     "permissions": {
       "description": "Ce que l’assistant peut faire dans cette conversation. Une conversation peut seulement être plus stricte que vos permissions.",
@@ -2325,6 +2346,120 @@
         "mobile": "mobile",
         "other": "autre"
       }
+    }
+  },
+  "projects": {
+    "permissions": {
+      "title": "Permissions",
+      "description": "Ce que l’assistant peut faire dans les conversations de ce projet. Un projet peut seulement être plus strict que vos permissions, et ses conversations que le projet.",
+      "general": "Général",
+      "levelOf": "Niveau de {{tool}}",
+      "differs": "Votre réglage par défaut : {{level}}",
+      "noTools": "Aucun outil n’est enregistré.",
+      "contaminatedGrants": "Ces outils s’exécutent sans demander dans toutes les conversations de ce projet, même une fois qu’elles contiennent du contenu externe. Ils s’ajoutent à ceux de Réglages › Permissions."
+    },
+    "page": {
+      "loading": "Chargement du projet…",
+      "back": "Revenir aux conversations"
+    },
+    "instructions": {
+      "title": "Instructions et modèle",
+      "label": "Instructions pour ce projet",
+      "hint": "Ajoutées aux instructions de l’assistant dans chaque conversation de ce projet, avant celles de la conversation, dès le prochain message.",
+      "save": "Enregistrer",
+      "saved": "Enregistré.",
+      "model": "Modèle du projet",
+      "defaultModel": "Utiliser le modèle par défaut",
+      "modelOption": "{{model}} ({{provider}})",
+      "modelHint": "Les nouvelles conversations de ce projet démarrent sur ce modèle ; une conversation déplacée dans le projet passe sur ce modèle.",
+      "modelMissing": "Le modèle de ce projet n’est plus proposé : ses nouvelles conversations démarrent sur le modèle par défaut."
+    },
+    "scope": {
+      "title": "Périmètre de recherche",
+      "description": "Là où l’assistant cherche quand il consulte vos documents dans les conversations de ce projet.",
+      "label": "Périmètre de recherche du projet",
+      "useDefault": "Utiliser mon périmètre par défaut ({{name}})",
+      "useDefaultUnnamed": "Utiliser mon périmètre par défaut",
+      "missing": "Le périmètre de ce projet a été supprimé : votre périmètre par défaut s’applique.",
+      "create": "Créer un périmètre pour ce projet",
+      "sources": "Les sources d’un périmètre se modifient dans Réglages › Recherche sémantique."
+    },
+    "folders": {
+      "title": "Dossiers de travail",
+      "description": "Dans les conversations de ce projet, les outils de fichiers n’atteignent que ces dossiers, parmi ceux que vous autorisez dans les réglages.",
+      "notAllowed": "Plus autorisé : retirez-le",
+      "empty": "Aucun dossier de travail : les outils de fichiers atteignent tous les dossiers que vous autorisez dans les réglages.",
+      "add": "Ajouter un dossier…",
+      "remove": "Retirer {{path}}"
+    },
+    "items": {
+      "title": "Notes, tâches et mémoire",
+      "notes": "Notes",
+      "tasks": "Tâches",
+      "memories": "Souvenirs",
+      "loading": "Chargement des éléments…",
+      "empty": "Aucune note, aucune tâche ni aucun souvenir n’est encore rattaché à ce projet.",
+      "none": "Aucun pour l’instant.",
+      "hint": "Rattachez une note, une tâche ou un souvenir à ce projet depuis les panneaux Notes, Tâches et Mémoire.",
+      "filter": "Projet",
+      "all": "Tous les projets",
+      "noProject": "Aucun projet",
+      "moveOne": "Déplacer vers un projet : {{name}}"
+    },
+    "sidebar": {
+      "title": "Projets",
+      "new": "Nouveau projet",
+      "nameLabel": "Nom du projet",
+      "expand": "Afficher les conversations de {{name}}",
+      "collapse": "Masquer les conversations de {{name}}",
+      "conversationsOf": "Conversations de {{name}}",
+      "archived": "Archivés ({{count}})",
+      "archivedList": "Projets archivés"
+    },
+    "header": {
+      "actions": "Actions du projet « {{name}} »",
+      "nameLabel": "Nom du projet",
+      "rename": "Renommer",
+      "archive": "Archiver",
+      "unarchive": "Désarchiver",
+      "delete": "Supprimer",
+      "archived": "Archivé",
+      "missing": "Projet introuvable"
+    },
+    "delete": {
+      "title": "Supprimer le projet « {{name}} » ?",
+      "empty": "Ses réglages sont supprimés. C’est définitif.",
+      "withConversations_one": "« {{name}} » contient {{count}} conversation. Que devient-elle ?",
+      "withConversations_other": "« {{name}} » contient {{count}} conversations. Que deviennent-elles ?",
+      "loading": "Recherche de ses conversations…",
+      "cancel": "Annuler",
+      "confirm": "Supprimer le projet",
+      "joined": "Une conversation a rejoint le projet entre-temps.",
+      "moveOut_one": "La sortir du projet",
+      "moveOut_other": "Les sortir du projet",
+      "deleteConversations_one": "La supprimer aussi",
+      "deleteConversations_other": "Les supprimer aussi"
+    },
+    "conversations": {
+      "title": "Conversations",
+      "description": "Les conversations de ce projet partagent ses réglages ci-dessous.",
+      "new": "Nouvelle conversation",
+      "empty": "Aucune conversation dans ce projet pour l’instant.",
+      "archived": "Ce projet est archivé : désarchivez-le pour y commencer une conversation.",
+      "untitled": "Nouvelle conversation"
+    },
+    "move": {
+      "title": "Projet",
+      "none": "Aucun projet",
+      "trigger": "Déplacer vers…",
+      "out": "Hors du projet",
+      "noOther": "Aucun autre projet",
+      "moved": "Déplacée vers « {{name}} ».",
+      "movedOut": "Sortie du projet.",
+      "droppedRules": "Les règles plus larges que ce que le projet permet ont été retirées : {{list}}.",
+      "droppedGrants": "Les permissions que le projet interdit ont été retirées : {{list}}.",
+      "modelChanged": "La conversation utilise désormais le modèle du projet.",
+      "modelError": "La conversation garde son modèle : celui du projet n’a pas pu être choisi."
     }
   }
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -13,6 +14,10 @@ import (
 // Store is the main database: conversations and usage.
 type Store struct {
 	db *sql.DB
+	// projectsMu serialises the read-modify-writes of the projects
+	// (UpdateProject): SQLite would refuse a second writer's upgrade
+	// rather than wait.
+	projectsMu sync.Mutex
 }
 
 var _ ports.ConversationStore = (*Store)(nil)
@@ -159,8 +164,9 @@ FROM conversations WHERE id = ?`, string(id)).Scan(
 // List returns the conversations, pinned first, then the most recent.
 func (s *Store) List(ctx context.Context) ([]ports.ConversationSummary, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT id, title, pinned, contaminated, incognito, updated_at FROM conversations
-ORDER BY pinned DESC, updated_at DESC`)
+SELECT c.id, c.title, c.pinned, c.contaminated, c.incognito, c.updated_at, COALESCE(s.project, '')
+FROM conversations c LEFT JOIN conversation_settings s ON s.conversation_id = c.id
+ORDER BY c.pinned DESC, c.updated_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: liste: %w", err)
 	}
@@ -172,16 +178,16 @@ func scanSummaries(rows *sql.Rows, snippet bool) ([]ports.ConversationSummary, e
 	var out []ports.ConversationSummary
 	for rows.Next() {
 		var c ports.ConversationSummary
-		var id string
+		var id, project string
 		var updated int64
-		dest := []any{&id, &c.Title, &c.Pinned, &c.Contaminated, &c.Incognito, &updated}
+		dest := []any{&id, &c.Title, &c.Pinned, &c.Contaminated, &c.Incognito, &updated, &project}
 		if snippet {
 			dest = append(dest, &c.Snippet)
 		}
 		if err := rows.Scan(dest...); err != nil {
 			return nil, fmt.Errorf("sqlite: conversations: %w", err)
 		}
-		c.ID, c.UpdatedAt = ports.ConversationID(id), fromNanos(updated)
+		c.ID, c.UpdatedAt, c.Project = ports.ConversationID(id), fromNanos(updated), ports.ProjectID(project)
 		out = append(out, c)
 	}
 	if err := rows.Err(); err != nil {

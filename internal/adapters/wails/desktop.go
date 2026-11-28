@@ -62,6 +62,11 @@ type Services struct {
 	Calendar *CalendarService
 	// Contacts is Settings › Contacts (E28-2).
 	Contacts *ContactsService
+	// Projects are the projects and their conversations (E30-2).
+	Projects *ProjectService
+	// ProjectItems are the notes, tasks and memories of the projects
+	// (E30-7).
+	ProjectItems *ProjectItemsService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -103,6 +108,8 @@ func (s Services) Bound() []application.Service {
 	list = appendBound(list, s.ConversationSettings)
 	list = appendBound(list, s.Calendar)
 	list = appendBound(list, s.Contacts)
+	list = appendBound(list, s.Projects)
+	list = appendBound(list, s.ProjectItems)
 	return list
 }
 

@@ -27,7 +27,9 @@ The search scope of this conversation: where the assistant looks when it
 searches your documents, notes, past conversations and emails (see
 [Semantic search](semantic-search.md)). Choose one of your scopes, or
 **Use my default**. If the chosen scope is deleted later, the conversation
-goes back to your default scope and the tab says so.
+goes back to your default scope and the tab says so. In a conversation of a
+[project](projects.md#search-scope), the tab shows the project's scope and
+you cannot change it here.
 
 ## Permissions
 
@@ -59,6 +61,9 @@ your permissions in Settings later:
 - **loosening** a rule applies only to new conversations, and to one you
   reset to your defaults.
 
+In a conversation of a project, the project's permissions are the ceiling
+instead of yours (see [Projects](projects.md#permissions)).
+
 The "for this session" approvals of a conversation are forgotten when you
 change its permissions.
 
@@ -70,6 +75,8 @@ those of Settings › Permissions.
 
 ## Settings
 
+- **Project**: the conversation's project, or **No project**;
+  **Move to…** moves it (see [Projects](projects.md#conversations-in-a-project)).
 - **Model**: the model that answers in this conversation.
 - **Instructions for this conversation**: text added to the assistant's
   instructions, from your next message on. Click **Save** to keep it.

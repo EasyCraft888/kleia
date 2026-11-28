@@ -89,6 +89,13 @@ UPDATE knowledge_chunks SET sender = lower(sender);
 UPDATE knowledge_chunks SET sender_domain = lower(substr(sender, instr(sender, '@') + 1)) WHERE instr(sender, '@') > 0;
 ALTER TABLE knowledge_chunks DROP COLUMN folder;
 `},
+	// Version 6 (E30-7, ADR 0082).
+	{name: "chunk project", sql: `
+-- The project a note or a memory is attached to, '' for none: a project
+-- conversation searches only its own. The chunks indexed before have none,
+-- and the feeds re-index an item whose project changed.
+ALTER TABLE knowledge_chunks ADD COLUMN project TEXT NOT NULL DEFAULT '';
+`},
 }
 
 // rrfK is the constant of Reciprocal Rank Fusion: a chunk ranked r in a
@@ -227,10 +234,10 @@ func (k *Knowledge) Upsert(ctx context.Context, src ports.KnowledgeSource, chunk
 		return fmt.Errorf("sqlite: knowledge source: %w", err)
 	}
 	for i, c := range chunks {
-		res, err := tx.ExecContext(ctx, `INSERT INTO knowledge_chunks (source_id, ord, text, model, dimensions, account, folders, sender, sender_domain, at, page, chapter)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		res, err := tx.ExecContext(ctx, `INSERT INTO knowledge_chunks (source_id, ord, text, model, dimensions, account, folders, sender, sender_domain, at, page, chapter, project)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			sourceID, i, c.Text, m.ID, m.Dimensions, c.Meta.Account, jsonSet(c.Meta.Folders), c.Meta.Sender, c.Meta.SenderDomain,
-			unixOrNull(c.Meta.Date), c.Meta.Page, c.Meta.Chapter)
+			unixOrNull(c.Meta.Date), c.Meta.Page, c.Meta.Chapter, c.Meta.Project)
 		if err != nil {
 			return fmt.Errorf("sqlite: knowledge chunk: %w", err)
 		}
@@ -359,9 +366,9 @@ func (k *Knowledge) Search(ctx context.Context, q ports.KnowledgeQuery) ([]ports
 		h := ports.KnowledgeHit{Score: scores[id]}
 		var at sql.NullInt64
 		var folders string
-		err := k.db.QueryRowContext(ctx, `SELECT s.kind, s.ref, c.ord, c.text, c.account, c.folders, c.sender, c.sender_domain, c.at, c.page, c.chapter
+		err := k.db.QueryRowContext(ctx, `SELECT s.kind, s.ref, c.ord, c.text, c.account, c.folders, c.sender, c.sender_domain, c.at, c.page, c.chapter, c.project
 			FROM knowledge_chunks c JOIN knowledge_sources s ON s.id = c.source_id WHERE c.id = ?`, id).
-			Scan(&h.Kind, &h.Ref, &h.Chunk, &h.Text, &h.Meta.Account, &folders, &h.Meta.Sender, &h.Meta.SenderDomain, &at, &h.Meta.Page, &h.Meta.Chapter)
+			Scan(&h.Kind, &h.Ref, &h.Chunk, &h.Text, &h.Meta.Account, &folders, &h.Meta.Sender, &h.Meta.SenderDomain, &at, &h.Meta.Page, &h.Meta.Chapter, &h.Meta.Project)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue // forgotten between the two reads
 		}
@@ -481,6 +488,7 @@ var metaColumns = map[string]string{
 	ports.KnowledgeFieldFolder:       "c.folders",
 	ports.KnowledgeFieldSender:       "c.sender",
 	ports.KnowledgeFieldSenderDomain: "c.sender_domain",
+	ports.KnowledgeFieldProject:      "c.project",
 }
 
 // jsonSet is a set of values as a JSON array, never null.

@@ -44,8 +44,9 @@ const (
 // (Output.Data, ADR 0011).
 type RequestAnswer struct {
 	Status RequestStatus `json:"status"`
-	// Scope is where a granted permission holds: once, conversation, or, in
-	// a contaminated conversation, defaults (ADR 0079).
+	// Scope is where a granted permission holds: once, conversation,
+	// project (a conversation of a project, ADR 0082), or, in a
+	// contaminated conversation, defaults (ADR 0079).
 	Scope ports.Scope `json:"scope,omitempty"`
 	// Note explains the outcome; for a refusal, the user's note if any.
 	Note string `json:"note,omitempty"`
@@ -154,7 +155,7 @@ func (h *permissionRequest) Spec() Spec {
 			"again with an approval at each call (level confirm), optionally bounded to folders, accounts or recipients. " +
 			"Ask only when a call was refused or keeps asking, with the reason in one sentence. The user decides; you never " +
 			"change a permission yourself. The answer is {\"status\": \"granted\"|\"refused\"|\"already_allowed\"|" +
-			"\"forbidden\"|\"unknown_tool\"|\"once_only\", \"scope\": \"once\"|\"conversation\"|\"defaults\", \"note\": ...}: " +
+			"\"forbidden\"|\"unknown_tool\"|\"once_only\", \"scope\": \"once\"|\"conversation\"|\"project\"|\"defaults\", \"note\": ...}: " +
 			"once covers only the next call of the tool.",
 		InputSchema: json.RawMessage(permissionRequestSchema),
 		Timeout:     PermissionRequestTimeout,
@@ -218,6 +219,15 @@ func (h *permissionRequest) ask(ctx context.Context, args permissionArgs, raw js
 	if inv.Conversation == "" {
 		return RequestAnswer{Status: RequestRefused, Note: "a permission can only be granted in a conversation"}, nil
 	}
+	// The conversation's ceiling: the user's rules and its project's (ADR
+	// 0082). A tool the project forbids stays forbidden, without a dialog.
+	projectCeiling, err := c.ceilingFor(ctx, inv.Conversation)
+	if err != nil {
+		return RequestAnswer{}, err
+	}
+	if projectCeiling.LevelOf(args.Tool, targets).Level == ports.LevelForbidden {
+		return forbiddenAnswer(args.Tool), nil
+	}
 	p, err := c.policyFor(ctx, inv.Conversation)
 	if err != nil {
 		return RequestAnswer{}, errcode.Wrap(errcode.CommandConversationSettingsUnavailable, err)
@@ -240,13 +250,18 @@ func (h *permissionRequest) ask(ctx context.Context, args permissionArgs, raw js
 	// clamp it): once only, or, in a contaminated conversation, a dedicated
 	// grant of the user's defaults. A tool the conversation forbids stays
 	// refused whatever a one-shot grant says: only a rule of the
-	// conversation helps.
-	above := policy.Stricter(ceiling, args.Level) || (targets == nil && ceilingPolicy.Constrained(args.Tool))
+	// conversation helps. In a project conversation the ceiling is the
+	// user's and the project's: above the project's only, "this project"
+	// is offered too, which raises it (ADR 0082).
+	aboveUser := policy.Stricter(ceiling, args.Level) || (targets == nil && ceilingPolicy.Constrained(args.Tool))
+	above := aboveUser || policy.Stricter(projectCeiling.LevelOf(args.Tool, targets).Level, args.Level) ||
+		(targets == nil && projectCeiling.Constrained(args.Tool))
 	// "Yes, always, even in contaminated conversations" means never asking:
 	// for a request at auto only. A request at confirm keeps its usual
 	// choices, the rule asking at each call anyway (ADR 0079).
 	dedicated := inv.Contaminated && args.Level == ports.LevelAuto
-	scopes := c.requestScopes(inv, p, now.Level, above, target.spec.OnceOnly, dedicated)
+	reach := ceilingReach{above: above, project: projectCeiling.InProject() && !aboveUser}
+	scopes := c.requestScopes(inv, p, now.Level, reach, target.spec.OnceOnly, dedicated)
 	if len(scopes) == 0 {
 		return forbiddenAnswer(args.Tool), nil
 	}
@@ -295,6 +310,8 @@ func (h *permissionRequest) ask(ctx context.Context, args permissionArgs, raw js
 		return &ports.GrantRecord{Tool: args.Tool, Level: args.Level, Scope: scope, EvenContaminated: even, Constraints: constraints.Clone()}
 	}
 	switch {
+	case scope == ports.ScopeProject:
+		return c.grantProject(ctx, inv, rule, constraints, dedicated, record)
 	case dedicated && scope != ports.ScopeOnce:
 		// "Yes, always, even in contaminated conversations": the rule in
 		// the conversation, as "this conversation" does, then the dedicated
@@ -327,16 +344,29 @@ func (h *permissionRequest) ask(ctx context.Context, args permissionArgs, raw js
 		Note: fmt.Sprintf("the next call of %s in this conversation runs at level %s", args.Tool, args.Level)}, nil
 }
 
+// ceilingReach is where a permission request stands against the ceiling
+// of its conversation (ADR 0082).
+type ceilingReach struct {
+	// above: looser than the user's rules or the project's give the tool,
+	// so the conversation cannot hold the rule.
+	above bool
+	// project: the conversation belongs to a project and the request is
+	// within the user's rules, so the project can hold it.
+	project bool
+}
+
 // requestScopes are the scopes a permission request may be granted for
-// (ADR 0079). Once, unless the conversation forbids the tool. Without a
-// dedicated grant (a clean conversation, or a request at confirm), the
-// conversation, when the rule can be saved there: not above the ceiling.
-// With one (a request at auto in a contaminated conversation), "yes,
-// always, even in contaminated conversations", unless the strict rule hides
-// it or the tool is once-only: in the conversation when its rule can be
-// saved there, in the user's defaults unless the conversation forbids the
-// tool and its rule cannot be saved, or the conversation is incognito.
-func (c *Core) requestScopes(inv Invocation, p *policy.Policy, now ports.PermissionLevel, above, onceOnly, dedicated bool) []ports.Scope {
+// (ADR 0079, ADR 0082). Once, unless the conversation forbids the tool.
+// Without a dedicated grant (a clean conversation, or a request at
+// confirm), the conversation, when the rule can be saved there: not above
+// the ceiling; the project, when it can hold the rule. With one (a request
+// at auto in a contaminated conversation), "yes, always, even in
+// contaminated conversations", unless the strict rule hides it or the tool
+// is once-only: in the conversation when its rule can be saved there, in
+// the project when it can hold the rule, in the user's defaults unless the
+// request is above the project's ceiling, the conversation forbids the tool
+// and its rule cannot be saved, or the conversation is incognito.
+func (c *Core) requestScopes(inv Invocation, p *policy.Policy, now ports.PermissionLevel, reach ceilingReach, onceOnly, dedicated bool) []ports.Scope {
 	var scopes []ports.Scope
 	if now != ports.LevelForbidden {
 		scopes = append(scopes, ports.ScopeOnce)
@@ -344,23 +374,53 @@ func (c *Core) requestScopes(inv Invocation, p *policy.Policy, now ports.Permiss
 	if c.saved == nil {
 		return scopes
 	}
-	ruleSaved := inv.Conversation != "" && !above
-	if !dedicated {
-		if ruleSaved {
-			scopes = append(scopes, ports.ScopeConversation)
-		}
-		return scopes
-	}
-	if onceOnly || !p.SessionWhenContaminated() {
+	ruleSaved := inv.Conversation != "" && !reach.above
+	if dedicated && (onceOnly || !p.SessionWhenContaminated()) {
 		return scopes
 	}
 	if ruleSaved {
 		scopes = append(scopes, ports.ScopeConversation)
 	}
-	if (ruleSaved || now != ports.LevelForbidden) && c.defaultsOffered(inv.Conversation) {
+	if reach.project {
+		scopes = append(scopes, ports.ScopeProject)
+	}
+	// Above the project's ceiling, the project is the only saved scope: a
+	// dedicated grant of the defaults would not lift its stricter rule.
+	if dedicated && (!reach.above || !reach.project) && (ruleSaved || reach.project || now != ports.LevelForbidden) && c.defaultsOffered(inv.Conversation) {
 		scopes = append(scopes, ports.ScopeDefaults)
 	}
 	return scopes
+}
+
+// grantProject saves a permission granted "for this project" (ADR 0082):
+// the rule in the project's rules, which raises the ceiling of all its
+// conversations, then in the conversation's own, so the conversation that
+// asked gets it whatever its own rules held; and, for "yes, always, even in
+// contaminated conversations", the project's dedicated grant. Each grant
+// of the project is told to the journal as soon as it is saved.
+func (c *Core) grantProject(ctx context.Context, inv Invocation, rule ports.PermissionRule, constraints *ports.Constraints,
+	dedicated bool, record func(ports.Scope, bool) *ports.GrantRecord,
+) (RequestAnswer, error) {
+	if err := c.saved.GrantProjectRule(ctx, inv.Conversation, rule); err != nil {
+		return RequestAnswer{}, errcode.Wrap(errcode.CommandGrantUnsaved, err)
+	}
+	// The project's rule is live for all its conversations: journaled now,
+	// even if the conversation's own save then fails.
+	noteGrant(ctx, record(ports.ScopeProject, false))
+	if err := c.saved.GrantRule(ctx, inv.Conversation, rule); err != nil {
+		return RequestAnswer{}, errcode.Wrap(errcode.CommandGrantUnsaved, err)
+	}
+	if !dedicated {
+		return RequestAnswer{Status: RequestGranted, Scope: ports.ScopeProject,
+			Note: fmt.Sprintf("%s is at level %s in every conversation of this project", rule.Pattern, rule.Level)}, nil
+	}
+	grant := ports.Grant{Tool: rule.Pattern, Constraints: constraints}
+	if err := c.saved.GrantContaminated(ctx, inv.Conversation, grant, ports.ScopeProject); err != nil {
+		return RequestAnswer{}, errcode.Wrap(errcode.CommandGrantUnsaved, err)
+	}
+	noteGrant(ctx, record(ports.ScopeProject, true))
+	return RequestAnswer{Status: RequestGranted, Scope: ports.ScopeProject,
+		Note: fmt.Sprintf("%s runs without asking in this project, even in contaminated conversations", rule.Pattern)}, nil
 }
 
 // find is the registered tool named name, exactly.

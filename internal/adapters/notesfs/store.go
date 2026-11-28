@@ -3,7 +3,8 @@
 // appdirs.Dirs.Data), readable and editable by hand.
 //
 // A note file starts with a YAML front matter (id, title, created, updated,
-// RFC 3339), then the body, byte for byte:
+// RFC 3339, and project when the note is attached to one, ADR 0082), then
+// the body, byte for byte:
 //
 //	---
 //	id: n4k2m7qxa
@@ -77,7 +78,7 @@ func New(d Deps) *Store {
 }
 
 // Create implements ports.NoteStore.
-func (s *Store) Create(ctx context.Context, title, body string) (ports.Note, error) {
+func (s *Store) Create(ctx context.Context, title, body string, project ports.ProjectID) (ports.Note, error) {
 	title, err := cleanTitle(title)
 	if err != nil {
 		return ports.Note{}, err
@@ -98,7 +99,7 @@ func (s *Store) Create(ctx context.Context, title, body string) (ports.Note, err
 	now := s.now().Truncate(time.Second)
 	f := &file{
 		name: freeName(slug(title), names),
-		note: ports.Note{ID: id, Title: title, Body: body, Created: now, Updated: now},
+		note: ports.Note{ID: id, Title: title, Body: body, Created: now, Updated: now, Project: project},
 	}
 	if err := s.save(f); err != nil {
 		return ports.Note{}, err
@@ -117,7 +118,7 @@ func (s *Store) Get(ctx context.Context, id string) (ports.Note, error) {
 
 // Update implements ports.NoteStore.
 func (s *Store) Update(ctx context.Context, id string, change ports.NoteUpdate) (ports.Note, error) {
-	if change.Title == nil && change.Body == nil && change.Append == nil {
+	if change.Title == nil && change.Body == nil && change.Append == nil && change.Project == nil {
 		return ports.Note{}, fmt.Errorf("%w: nothing to change", ports.ErrNoteInvalid)
 	}
 	if change.Body != nil && change.Append != nil {
@@ -142,6 +143,9 @@ func (s *Store) Update(ctx context.Context, id string, change ports.NoteUpdate) 
 	if err != nil {
 		return ports.Note{}, err
 	}
+	if change.Within != nil && !change.Within.Admits(f.note.Project) {
+		return ports.Note{}, fmt.Errorf("%w %s", ports.ErrNoteNotFound, id)
+	}
 	if change.IfUpdated != nil && !f.note.Updated.Equal(*change.IfUpdated) {
 		return ports.Note{}, fmt.Errorf("%w: note %s", ports.ErrNoteConflict, id)
 	}
@@ -154,6 +158,9 @@ func (s *Store) Update(ctx context.Context, id string, change ports.NoteUpdate) 
 	if change.Append != nil {
 		f.note.Body = appendParagraph(f.note.Body, *change.Append)
 	}
+	if change.Project != nil {
+		f.note.Project = *change.Project
+	}
 	f.note.Updated = later(s.now().Truncate(time.Second), f.note.Updated)
 	if err := s.save(f); err != nil {
 		return ports.Note{}, err
@@ -162,21 +169,23 @@ func (s *Store) Update(ctx context.Context, id string, change ports.NoteUpdate) 
 }
 
 // List implements ports.NoteStore.
-func (s *Store) List(ctx context.Context) ([]ports.Note, error) {
+func (s *Store) List(ctx context.Context, filter ports.ProjectFilter) ([]ports.Note, error) {
 	files, err := s.read(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ports.Note, 0, len(files))
 	for _, f := range files {
-		out = append(out, f.note)
+		if filter.Admits(f.note.Project) {
+			out = append(out, f.note)
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Updated.After(out[j].Updated) })
 	return out, nil
 }
 
 // Search implements ports.NoteStore.
-func (s *Store) Search(ctx context.Context, query string) ([]ports.NoteHit, error) {
+func (s *Store) Search(ctx context.Context, query string, filter ports.ProjectFilter) ([]ports.NoteHit, error) {
 	needle := []rune(lower(strings.TrimSpace(query)))
 	if len(needle) == 0 {
 		return nil, fmt.Errorf("%w: the query is empty", ports.ErrNoteInvalid)
@@ -191,6 +200,9 @@ func (s *Store) Search(ctx context.Context, query string) ([]ports.NoteHit, erro
 	}
 	var found []scored
 	for _, f := range files {
+		if !filter.Admits(f.note.Project) {
+			continue
+		}
 		inTitle := index([]rune(lower(f.note.Title)), needle) >= 0
 		snip, inBody := snippet(f.note.Body, needle)
 		if inTitle || inBody {
@@ -211,7 +223,7 @@ func (s *Store) Search(ctx context.Context, query string) ([]ports.NoteHit, erro
 }
 
 // Delete implements ports.NoteStore: the note's file is removed.
-func (s *Store) Delete(ctx context.Context, id string) (ports.Note, error) {
+func (s *Store) Delete(ctx context.Context, id string, within ports.ProjectFilter) (ports.Note, error) {
 	if err := ctx.Err(); err != nil {
 		return ports.Note{}, fmt.Errorf("delete note: %w", err)
 	}
@@ -220,6 +232,9 @@ func (s *Store) Delete(ctx context.Context, id string) (ports.Note, error) {
 	f, err := s.lookup(id)
 	if err != nil {
 		return ports.Note{}, err
+	}
+	if !within.Admits(f.note.Project) {
+		return ports.Note{}, fmt.Errorf("%w %s", ports.ErrNoteNotFound, id)
 	}
 	if err := os.Remove(filepath.Join(s.dir, f.name)); err != nil {
 		return ports.Note{}, fmt.Errorf("cannot delete the note %s: %w", f.name, err)

@@ -19,12 +19,12 @@ func TestConversationSettingsGoWithTheConversation(t *testing.T) {
 		t.Fatalf("before any write: %v, %v", found, err)
 	}
 	rules := []ports.PermissionRule{{Pattern: "files.*", Level: ports.LevelConfirm}}
-	if err := s.SetConversationSettings(ctx, "c1", ports.ConversationSettings{Permissions: rules, Instructions: "terse", Scope: "s-project"}); err != nil {
+	if err := s.SetConversationSettings(ctx, "c1", ports.ConversationSettings{Permissions: rules, Instructions: "terse", Scope: "s-project", Project: "p1"}); err != nil {
 		t.Fatal(err)
 	}
 	rules[0].Level = ports.LevelAuto // the caller's slice is not shared
 	set, found, err := s.ConversationSettings(ctx, "c1")
-	if err != nil || !found || set.Instructions != "terse" || set.Scope != "s-project" || set.Permissions[0].Level != ports.LevelConfirm {
+	if err != nil || !found || set.Instructions != "terse" || set.Scope != "s-project" || set.Project != "p1" || set.Permissions[0].Level != ports.LevelConfirm {
 		t.Fatalf("read = %+v, %v, %v", set, found, err)
 	}
 	set.Permissions[0].Level = ports.LevelAuto // nor is the reader's

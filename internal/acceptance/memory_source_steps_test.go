@@ -73,7 +73,7 @@ func (w *memorySourceWorld) id(ctx context.Context, text string) (string, error)
 	if id, ok := w.ids[text]; ok {
 		return id, nil
 	}
-	all, err := w.db.ListMemories(ctx)
+	all, err := w.db.ListMemories(ctx, ports.AnyProject)
 	if err != nil {
 		return "", err
 	}

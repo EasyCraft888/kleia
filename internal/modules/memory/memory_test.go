@@ -36,14 +36,18 @@ func (s *store) SaveMemory(ctx context.Context, m ports.Memory) (ports.MemoryID,
 	return "1", s.err
 }
 
-func (s *store) SearchMemories(_ context.Context, query string, limit int) ([]ports.Memory, error) {
+func (s *store) SearchMemories(_ context.Context, query string, limit int, _ ports.ProjectFilter) ([]ports.Memory, error) {
 	s.queries, s.limits = append(s.queries, query), append(s.limits, limit)
 	return s.found, s.err
 }
 
-func (s *store) ListMemories(context.Context) ([]ports.Memory, error) { return nil, nil }
+func (s *store) ListMemories(context.Context, ports.ProjectFilter) ([]ports.Memory, error) {
+	return nil, nil
+}
 
 func (s *store) DeleteMemory(context.Context, ports.MemoryID) error { return nil }
+
+func (s *store) MoveMemory(context.Context, ports.MemoryID, ports.ProjectID) error { return nil }
 
 var clock = time.Date(2026, 11, 21, 9, 30, 0, 0, time.UTC)
 
@@ -64,7 +68,7 @@ func executeIn(t *testing.T, s *store, incognito ports.Incognito, name, args str
 func executeWith(t *testing.T, s *store, incognito ports.Incognito, convs memory.Conversations, name, args string, timeout time.Duration) command.Result {
 	t.Helper()
 	env := commandtest.NewEnv(t, command.Deps{Timeout: timeout}, "memory.*", "auto")
-	for _, h := range memory.New(s, func() time.Time { return clock }, incognito, convs) {
+	for _, h := range memory.New(s, func() time.Time { return clock }, incognito, convs, nil) {
 		if h.Spec().Name != name {
 			continue
 		}
@@ -95,7 +99,7 @@ func TestTools(t *testing.T) {
 		memory.SaveName:   {Impact: command.SideEffect, Output: command.Trusted},
 		memory.SearchName: {Impact: command.ReadOnly, Output: command.Trusted},
 	}
-	handlers := memory.New(&store{}, time.Now, incognitotest.New(), nil)
+	handlers := memory.New(&store{}, time.Now, incognitotest.New(), nil, nil)
 	if len(handlers) != len(want) {
 		t.Fatalf("%d tools, want %d", len(handlers), len(want))
 	}

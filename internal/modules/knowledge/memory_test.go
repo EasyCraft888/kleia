@@ -35,11 +35,11 @@ func (m *memMemories) SaveMemory(_ context.Context, mem ports.Memory) (ports.Mem
 	return mem.ID, nil
 }
 
-func (m *memMemories) SearchMemories(context.Context, string, int) ([]ports.Memory, error) {
+func (m *memMemories) SearchMemories(context.Context, string, int, ports.ProjectFilter) ([]ports.Memory, error) {
 	return nil, nil
 }
 
-func (m *memMemories) ListMemories(context.Context) ([]ports.Memory, error) {
+func (m *memMemories) ListMemories(context.Context, ports.ProjectFilter) ([]ports.Memory, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.listErr != nil {
@@ -56,6 +56,22 @@ func (m *memMemories) DeleteMemory(_ context.Context, id ports.MemoryID) error {
 		return ports.ErrMemoryNotFound
 	}
 	m.all = slices.Delete(m.all, i, i+1)
+	return nil
+}
+
+func (m *memMemories) MoveMemory(_ context.Context, id ports.MemoryID, project ports.ProjectID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.all, func(mem ports.Memory) bool { return mem.ID == id })
+	if i < 0 {
+		return ports.ErrMemoryNotFound
+	}
+	// As the SQLite store: the same memory already in the project goes.
+	m.all[i].Project = project
+	text := m.all[i].Text
+	m.all = slices.DeleteFunc(m.all, func(mem ports.Memory) bool {
+		return mem.ID != id && mem.Project == project && mem.Text == text
+	})
 	return nil
 }
 
@@ -180,5 +196,38 @@ func TestTheIndexFollowsTheMemoriesWrittenThroughKleia(t *testing.T) {
 	}
 	if err := memories.DeleteMemory(ctx, "gone"); !errors.Is(err, ports.ErrMemoryNotFound) {
 		t.Errorf("delete: %v", err)
+	}
+}
+
+// A memory moved to another project leaves the index at once, and so does
+// the same memory already there, which the move deletes (ADR 0082).
+func TestAMovedMemoryLeavesTheIndexAtOnce(t *testing.T) {
+	e, mems := newMemoryEnv(t)
+	ctx := context.Background()
+	memories := knowledge.IndexedMemories(mems, e.ix, e.index)
+	moved, _ := mems.SaveMemory(ctx, ports.Memory{Text: "The plumber is Marc", Project: "renovation"})
+	dup, _ := mems.SaveMemory(ctx, ports.Memory{Text: "The plumber is Marc", Project: "wedding"})
+	kept, _ := mems.SaveMemory(ctx, ports.Memory{Text: "The venue is in Lyon", Project: "wedding"})
+	if err := e.ix.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := memories.MoveMemory(ctx, moved, "wedding"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.index.holds(ports.KnowledgeMemory); !slices.Equal(got, []string{string(kept)}) {
+		t.Fatalf("indexed after the move %v, want only %s (not %s nor %s)", got, kept, moved, dup)
+	}
+	if err := e.ix.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if c := e.index.memory(moved); len(c) != 1 || c[0].Meta.Project != "wedding" {
+		t.Fatalf("indexed again in its project: %+v", c)
+	}
+	if err := memories.MoveMemory(ctx, "gone", "wedding"); !errors.Is(err, ports.ErrMemoryNotFound) {
+		t.Errorf("unknown: %v", err)
+	}
+	mems.listErr = errBroken
+	if err := memories.MoveMemory(ctx, moved, ""); !errors.Is(err, errBroken) {
+		t.Errorf("a store that cannot be listed: %v", err)
 	}
 }

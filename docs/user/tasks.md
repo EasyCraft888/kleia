@@ -24,6 +24,10 @@ Click **Tasks** in the sidebar to open your tasks in the side panel:
 - at the top, type a title and press Enter (or **+**) to add a task;
   pick a due date and a priority first if you want.
 
+With projects, **Project** keeps the tasks of one project, or of none, and
+each task's project menu moves it (see
+[Projects](projects.md#notes-tasks-and-memory)).
+
 What you do in the panel applies at once, without the assistant and without
 validation.
 
@@ -60,9 +64,10 @@ It is a Markdown checklist, one task per line:
 
 - `[ ]` is a task to do, `[x]` a done one.
 - The comment at the end of the line holds the task's id (the assistant
-  refers to a task by it), its due date (year-month-day) and its priority.
-  A task with no due date has no `due`, a task of normal priority no
-  `priority`. Markdown viewers hide the comment.
+  refers to a task by it), its due date (year-month-day), its priority and
+  its project. A task with no due date has no `due`, a task of normal
+  priority no `priority`, a task attached to no project no `project`.
+  Markdown viewers hide the comment.
 
 ## Editing the file by hand
 
