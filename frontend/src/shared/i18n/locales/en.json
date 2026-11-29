@@ -286,7 +286,11 @@
       "automation_denied": "Kleia was not allowed to control the mail app of “{{account}}”. On a Mac, allow it again in System Settings › Privacy & Security › Automation: turn on Mail under Kleia. With classic Outlook, choose Allow in Outlook’s warning when Kleia tries again.",
       "app_unavailable": "The mail app of “{{account}}” is not available on this computer.",
       "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings.",
-      "indexing_unsupported": "The mail of “{{account}}” cannot be searched yet: only IMAP, Gmail and Outlook accounts are indexed for now."
+      "indexing_unsupported": "The mail of “{{account}}” cannot be searched yet: only IMAP, Gmail and Outlook accounts are indexed for now.",
+      "attachment_too_large": "“{{name}}” is too large to attach: {{size}} bytes once encoded, over the limit of {{limit}} bytes.",
+      "attachments_too_large": "The attachments are too large together: {{size}} bytes once encoded, over the limit of {{limit}} bytes.",
+      "attachment_changed": "“{{name}}” was changed or deleted after you approved the email: nothing was sent.",
+      "attachments_unsupported": "“{{account}}” cannot send attachments yet: only IMAP and Gmail accounts can for now."
     },
     "calendar": {
       "unknown_account": "“{{account}}” is not a calendar account, nor a connected Gmail or Outlook account.",

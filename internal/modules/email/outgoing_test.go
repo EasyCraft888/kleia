@@ -1,0 +1,298 @@
+package email_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"mime"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/fsguard"
+	"github.com/easycraft/kleia/internal/modules/email"
+)
+
+// attachWorld is a send world whose allowed folder holds files.
+type attachWorld struct {
+	*sendWorld
+	dir string
+}
+
+func newAttachWorld(t *testing.T) *attachWorld {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &attachWorld{sendWorld: newSendWorld("work"), dir: dir}
+}
+
+func (w *attachWorld) deps() email.Deps {
+	d := w.sendWorld.deps()
+	d.Guard = func(context.Context) (*fsguard.Guard, error) { return fsguard.New([]string{w.dir}, nil) }
+	return d
+}
+
+func (w *attachWorld) file(t *testing.T, name, content string) string {
+	t.Helper()
+	path := filepath.Join(w.dir, name)
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+type approved struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+func digest(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+func attachArgs(t *testing.T, paths []string, files []approved) string {
+	t.Helper()
+	args := map[string]any{"account": "work", "to": []string{"bob@example.test"}, "subject": "s", "body": "b", "attachments": paths}
+	if files != nil {
+		args["attachmentFiles"] = files
+	}
+	out, err := json.Marshal(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+func codeOf(err error) errcode.Code {
+	if c, ok := errcode.As(err); ok {
+		return c.Code
+	}
+	return ""
+}
+
+// TestSendSpecAttachments: at most 10 paths, attachmentFiles fixed and
+// reserved, and a timeout of its own for the run after the approval.
+func TestSendSpecAttachments(t *testing.T) {
+	h, _ := sendTool(t, newSendWorld("work").deps())
+	spec := h.Spec()
+	var schema struct {
+		Properties map[string]struct {
+			MaxItems    int    `json:"maxItems"`
+			Description string `json:"description"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(spec.InputSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	if got := schema.Properties["attachments"].MaxItems; got != 10 {
+		t.Errorf("attachments maxItems = %d", got)
+	}
+	if _, ok := schema.Properties["attachmentFiles"]; !ok || !slices.Contains(spec.Fixed, "attachmentFiles") {
+		t.Errorf("attachmentFiles: in the schema %v, fixed %v", ok, spec.Fixed)
+	}
+	if spec.Timeout != email.SendTimeout || email.SendTimeout < 5*time.Minute {
+		t.Errorf("timeout = %s", spec.Timeout)
+	}
+}
+
+func TestSendPrepareAttachments(t *testing.T) {
+	w := newAttachWorld(t)
+	path := w.file(t, "report.pdf", "%PDF-1.4 report")
+	_, p := sendTool(t, w.deps())
+
+	got, err := p.Prepare(context.Background(), json.RawMessage(attachArgs(t, []string{"report.pdf"}, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var args struct {
+		AttachmentFiles []approved `json:"attachmentFiles"`
+	}
+	if err := json.Unmarshal(got.Args, &args); err != nil {
+		t.Fatal(err)
+	}
+	want := approved{Path: path, Size: int64(len("%PDF-1.4 report")), SHA256: digest("%PDF-1.4 report")}
+	if len(args.AttachmentFiles) != 1 || args.AttachmentFiles[0] != want {
+		t.Errorf("attachmentFiles = %+v, want %+v", args.AttachmentFiles, want)
+	}
+
+	// The model never sets attachmentFiles.
+	_, err = p.Prepare(context.Background(), json.RawMessage(attachArgs(t, []string{"report.pdf"}, []approved{want})))
+	if !errors.Is(err, command.ErrInvalidArgs) || !errors.Is(err, email.ErrAttachmentFilesReserved) {
+		t.Errorf("attachmentFiles set by the model: %v", err)
+	}
+}
+
+func TestSendPrepareAttachmentRefusals(t *testing.T) {
+	w := newAttachWorld(t)
+	w.file(t, "report.pdf", "%PDF-1.4 report")
+	if err := os.Mkdir(filepath.Join(w.dir, "folder"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sparse := filepath.Join(w.dir, "scan.pdf")
+	f, err := os.Create(sparse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(16 << 20); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	noGuard := w.deps()
+	noGuard.Guard = nil
+	cases := []struct {
+		name string
+		deps email.Deps
+		path string
+		code errcode.Code
+	}{
+		{"outside", w.deps(), "../elsewhere.pdf", errcode.FilesOutsideFolders},
+		{"missing", w.deps(), "missing.pdf", errcode.FilesNotFound},
+		{"a folder", w.deps(), "folder", errcode.FilesNotFound},
+		{"too large", w.deps(), "scan.pdf", errcode.EmailAttachmentTooLarge},
+		{"no guard: fail closed", noGuard, "report.pdf", errcode.FilesNoFolder},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, p := sendTool(t, c.deps)
+			_, err := p.Prepare(context.Background(), json.RawMessage(attachArgs(t, []string{c.path}, nil)))
+			if !errors.Is(err, command.ErrInvalidArgs) || codeOf(err) != c.code {
+				t.Errorf("err = %v (code %q), want invalid with %s", err, codeOf(err), c.code)
+			}
+		})
+	}
+}
+
+func TestSendRunAttachments(t *testing.T) {
+	w := newAttachWorld(t)
+	path := w.file(t, "report.pdf", "%PDF-1.4 report")
+	h, _ := sendTool(t, w.deps())
+	ok := approved{Path: path, Size: int64(len("%PDF-1.4 report")), SHA256: digest("%PDF-1.4 report")}
+	// An entry whose path the user removed from attachments is ignored.
+	removed := approved{Path: filepath.Join(w.dir, "gone.pdf"), Size: 1, SHA256: digest("x")}
+
+	if _, err := run(t, h, attachArgs(t, []string{"report.pdf"}, []approved{ok, removed})); err != nil {
+		t.Fatal(err)
+	}
+	d := w.sender.drafts[0]
+	if len(d.Attachments) != 1 || d.Attachments[0].Name != "report.pdf" || d.Attachments[0].ContentType != "application/pdf" ||
+		string(d.Attachments[0].Content) != "%PDF-1.4 report" {
+		t.Errorf("attachments = %+v", d.Attachments)
+	}
+}
+
+func TestSendRunAttachmentRefusals(t *testing.T) {
+	w := newAttachWorld(t)
+	path := w.file(t, "report.pdf", "%PDF-1.4 report")
+	ok := approved{Path: path, Size: int64(len("%PDF-1.4 report")), SHA256: digest("%PDF-1.4 report")}
+	other := ok
+	other.SHA256 = digest("other bytes")
+	big := w.file(t, "big.pdf", "%PDF")
+	noGuard := w.deps()
+	noGuard.Guard = nil
+	cases := []struct {
+		name  string
+		deps  email.Deps
+		paths []string
+		files []approved
+		code  errcode.Code
+	}{
+		{"other bytes", w.deps(), []string{"report.pdf"}, []approved{other}, errcode.EmailAttachmentChanged},
+		{"no entry", w.deps(), []string{"report.pdf"}, []approved{}, errcode.EmailAttachmentChanged},
+		// The limit is checked again from the entries, before any read.
+		{"over the limit", w.deps(), []string{"big.pdf"}, []approved{{Path: big, Size: 16 << 20, SHA256: digest("%PDF")}}, errcode.EmailAttachmentTooLarge},
+		{"no guard: fail closed", noGuard, []string{"report.pdf"}, []approved{ok}, errcode.FilesNoFolder},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h, _ := sendTool(t, c.deps)
+			_, err := h.Run(context.Background(), json.RawMessage(attachArgs(t, c.paths, c.files)))
+			if !errors.Is(err, command.ErrInvalidArgs) || codeOf(err) != c.code {
+				t.Errorf("err = %v (code %q), want invalid with %s", err, codeOf(err), c.code)
+			}
+			if len(w.sender.drafts) != 0 {
+				t.Errorf("sent %d emails, want none", len(w.sender.drafts))
+			}
+		})
+	}
+}
+
+func TestAttachmentsSupportedByKind(t *testing.T) {
+	for kind, want := range map[string]bool{
+		email.KindIMAPSMTP: true, email.KindGmail: true,
+		email.KindOutlook: false, email.KindAppleMail: false, email.KindOutlookClassic: false,
+	} {
+		if got := email.AttachmentsSupported(kind); got != want {
+			t.Errorf("%s: %v, want %v", kind, got, want)
+		}
+	}
+}
+
+// TestAttachmentContentType: the content first, the extension only when
+// the content says nothing more.
+func TestAttachmentContentType(t *testing.T) {
+	if got := email.ContentType("notes.txt", []byte("%PDF-1.4 x")); got != "application/pdf" {
+		t.Errorf("PDF bytes named .txt: %q", got)
+	}
+	binary := []byte{0, 1, 2, 3, 0xfe}
+	want := mime.TypeByExtension(".wasm") // whatever this system's table says
+	if want == "" {
+		want = "application/octet-stream"
+	}
+	if got := email.ContentType("module.wasm", binary); got != want {
+		t.Errorf("unknown bytes named .wasm: %q, want %q", got, want)
+	}
+	if got := email.ContentType("blob", binary); got != "application/octet-stream" {
+		t.Errorf("unknown bytes, no extension: %q", got)
+	}
+}
+
+func TestSendTargetsAttachments(t *testing.T) {
+	w := newAttachWorld(t)
+	path := w.file(t, "report.pdf", "x")
+	tg := emailTargeter(t, w.deps(), email.ToolSend)
+	if !slices.Contains(tg.TargetKinds(), command.TargetFolders) {
+		t.Errorf("kinds = %v", tg.TargetKinds())
+	}
+	got, err := tg.Targets(context.Background(), json.RawMessage(attachArgs(t, []string{"report.pdf"}, nil)))
+	if err != nil || !slices.Equal(got.Folders, []string{path}) {
+		t.Errorf("folders = %v, %v", got.Folders, err)
+	}
+	// Without a guard, the path as written.
+	d := w.deps()
+	d.Guard = nil
+	got, _ = emailTargeter(t, d, email.ToolSend).Targets(context.Background(), json.RawMessage(attachArgs(t, []string{"report.pdf"}, nil)))
+	if !slices.Equal(got.Folders, []string{"report.pdf"}) {
+		t.Errorf("folders without a guard = %v", got.Folders)
+	}
+}
+
+// TestHashFileReadsTheSizeOfItsStat: a file grown or shrunk since its stat is
+// refused, never hashed past one byte more than its stated size.
+func TestHashFileReadsTheSizeOfItsStat(t *testing.T) {
+	w := newAttachWorld(t)
+	path := w.file(t, "report.pdf", "%PDF-1.4 report")
+	size := int64(len("%PDF-1.4 report"))
+	if sum, err := email.HashFile(context.Background(), path, size); err != nil || sum != digest("%PDF-1.4 report") {
+		t.Errorf("hash = %q, %v", sum, err)
+	}
+	for _, stated := range []int64{size - 1, size + 1} {
+		if _, err := email.HashFile(context.Background(), path, stated); !errors.Is(err, email.ErrChanged) {
+			t.Errorf("a stat of %d for %d bytes: %v", stated, size, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := email.HashFile(ctx, path, size); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled: %v", err)
+	}
+}

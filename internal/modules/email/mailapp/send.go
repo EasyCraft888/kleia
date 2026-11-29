@@ -67,8 +67,12 @@ func emails(list []email.Address) []string {
 
 // checkDraft validates the draft: the sender is the account's address, no
 // line break in the subject, the original of a valid form, at least one
-// recipient, each a bare address.
+// recipient, each a bare address, and no attachment (E46-2).
 func (s *Sender) checkDraft(d email.Draft) error {
+	if len(d.Attachments) > 0 {
+		// Not yet (E46-2): never sent without them.
+		return email.ErrAttachmentsUnsupported
+	}
 	if !strings.EqualFold(d.From.Email, s.address) {
 		return errors.New("mailapp: the sender is not the account's address")
 	}

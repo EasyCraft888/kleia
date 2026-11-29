@@ -83,8 +83,9 @@ func (d Deps) allowed(ctx context.Context) ([]string, error) {
 	}
 }
 
-// guard builds the path guard from the allowed folders of the running call.
-func (d Deps) guard(ctx context.Context) (*fsguard.Guard, error) {
+// Guard builds the path guard from the allowed folders of the running call:
+// the files tools', and email.send's for its attachments (ADR 0085).
+func (d Deps) Guard(ctx context.Context) (*fsguard.Guard, error) {
 	allowed, err := d.allowed(ctx)
 	if err != nil {
 		return nil, err

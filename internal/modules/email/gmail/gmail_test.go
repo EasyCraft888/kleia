@@ -1,11 +1,14 @@
 package gmail
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -46,9 +49,8 @@ func newAPI(t *testing.T, handle func(w http.ResponseWriter, r *http.Request)) *
 	a.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		buf := new(strings.Builder)
 		if r.Body != nil {
-			b := make([]byte, 1<<20)
-			n, _ := r.Body.Read(b)
-			buf.Write(b[:n])
+			b, _ := io.ReadAll(r.Body)
+			buf.Write(b)
 			r.Body = io.NopCloser(strings.NewReader(buf.String())) // read again by the handler
 		}
 		a.mu.Lock()
@@ -62,7 +64,10 @@ func newAPI(t *testing.T, handle func(w http.ResponseWriter, r *http.Request)) *
 }
 
 func (a *api) opts() []Option {
-	return []Option{WithBaseURL(a.URL + "/gmail/v1/users/me"), WithHTTPClient(a.Client()), WithClock(func() time.Time { return time.Unix(0, 0) })}
+	return []Option{
+		WithBaseURL(a.URL + "/gmail/v1/users/me"), WithUploadURL(a.URL + "/upload/gmail/v1/users/me"),
+		WithHTTPClient(a.Client()), WithClock(func() time.Time { return time.Unix(0, 0) }),
+	}
 }
 
 func (a *api) paths() []string {
@@ -70,7 +75,13 @@ func (a *api) paths() []string {
 	defer a.mu.Unlock()
 	out := make([]string, 0, len(a.requests))
 	for _, r := range a.requests {
-		out = append(out, r.Method+" "+strings.TrimPrefix(r.URL.Path, "/gmail/v1/users/me/"))
+		path, upload := strings.CutPrefix(r.URL.Path, "/upload")
+		if upload {
+			path = "upload " + strings.TrimPrefix(path, "/gmail/v1/users/me/")
+		} else {
+			path = strings.TrimPrefix(path, "/gmail/v1/users/me/")
+		}
+		out = append(out, r.Method+" "+path)
 	}
 	return out
 }
@@ -276,14 +287,64 @@ func TestSendInTheThreadOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var body struct{ Raw, ThreadID string }
-	_ = json.Unmarshal([]byte(a.bodies[len(a.bodies)-1]), &body)
-	raw, _ := base64.URLEncoding.DecodeString(body.Raw)
-	if body.ThreadID != "t1" || !strings.Contains(string(raw), "Bcc: <dave@example.test>") || !strings.Contains(string(raw), "Message-Id: "+rec.MessageIDHeader) {
-		t.Errorf("sent thread %q:\n%s", body.ThreadID, raw)
+	thread, raw := uploaded(t, a.requests[len(a.requests)-1], a.bodies[len(a.bodies)-1])
+	if thread != "t1" || !strings.Contains(string(raw), "Bcc: <dave@example.test>") || !strings.Contains(string(raw), "Message-Id: "+rec.MessageIDHeader) {
+		t.Errorf("sent thread %q:\n%s", thread, raw)
 	}
-	if paths := a.paths(); len(paths) != 2 || paths[1] != "POST messages/send" {
+	if paths := a.paths(); len(paths) != 2 || paths[1] != "POST upload messages/send" {
 		t.Errorf("requests %q", paths)
+	}
+}
+
+// uploaded reads a multipart upload of messages/send: its metadata's
+// thread and the message, as it is.
+func uploaded(t *testing.T, r *http.Request, body string) (string, []byte) {
+	t.Helper()
+	if r.URL.Query().Get("uploadType") != "multipart" {
+		t.Fatalf("upload type %q", r.URL.Query().Get("uploadType"))
+	}
+	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "multipart/related" {
+		t.Fatalf("content type %q", r.Header.Get("Content-Type"))
+	}
+	parts := multipart.NewReader(strings.NewReader(body), params["boundary"])
+	meta, err := parts.NextPart()
+	if err != nil || !strings.HasPrefix(meta.Header.Get("Content-Type"), "application/json") {
+		t.Fatalf("metadata part: %v", err)
+	}
+	var m struct {
+		ThreadID string `json:"threadId"`
+	}
+	if err := json.NewDecoder(meta).Decode(&m); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := parts.NextPart()
+	if err != nil || msg.Header.Get("Content-Type") != "message/rfc822" {
+		t.Fatalf("message part: %v", err)
+	}
+	raw, err := io.ReadAll(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m.ThreadID, raw
+}
+
+// TestSendAttachmentsThroughTheUpload: a message with attachments goes, as
+// any other, through the upload endpoint, whole.
+func TestSendAttachmentsThroughTheUpload(t *testing.T) {
+	a := newAPI(t, func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]any{"id": "s1"}) })
+	d := draft
+	d.InReplyTo, d.References = "", nil
+	content := strings.Repeat("%PDF-1.4 report ", 1<<16) // over one read of 1 MiB once encoded
+	d.Attachments = []email.OutgoingAttachment{{Name: "report.pdf", ContentType: "application/pdf", Content: []byte(content)}}
+	s, _ := NewSender(acc, allowed, a.opts()...)
+	rec, err := s.Send(context.Background(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	thread, raw := uploaded(t, a.requests[0], a.bodies[0])
+	if thread != "" || !bytes.Equal(raw, rec.Copy) || !bytes.Contains(raw, []byte("multipart/mixed")) {
+		t.Errorf("uploaded thread %q, the copy %v", thread, bytes.Equal(raw, rec.Copy))
 	}
 }
 
@@ -406,7 +467,7 @@ func TestSendAfterTheBodyIsWrittenIsOutcomeUnknown(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	addr := ln.Addr().String()
 	_ = ln.Close()
-	s, _ = NewSender(acc, allowed, WithBaseURL("https://"+addr), WithHTTPClient(a.Client()))
+	s, _ = NewSender(acc, allowed, WithBaseURL("https://"+addr), WithUploadURL("https://"+addr), WithHTTPClient(a.Client()))
 	if _, err := s.Send(context.Background(), plain); !errors.Is(err, email.ErrUnreachable) {
 		t.Errorf("refused connection: %v", err)
 	}

@@ -104,8 +104,8 @@ permissions:
       outside: forbidden
 ```
 
-- `folders`: for the files tools, every path of the action must be one of
-  these folders or lie inside one (`~/Projects-old` is not inside
+- `folders`: for the files tools, and for the attachments of `email.send`,
+  every path of the action must be one of these folders or lie inside one (`~/Projects-old` is not inside
   `~/Projects`). Folders are absolute; `~` is your home folder and is saved
   expanded. They narrow the [allowed folders](#allowed-folders), never
   replace them.
@@ -138,10 +138,11 @@ takes an address (`name@example.com`) or a domain (`@example.com`), and
 **Outside these constraints** chooses **Ask** or **Forbidden** (a rule at
 **Ask** already asks, so it offers **Forbidden** only). Only the kinds the
 rule's installed tools can be bounded by are offered (folders for `files.*`,
-accounts and recipients for `email.send`); a rule whose tools have none, or
-a forbidden rule, has no **Constraints**. For a rule over several kinds of
-tools, such as `*`, the editor warns that a tool is bounded only by the
-kinds it has: a folder constraint does not bound the email tools. Removing
+accounts, recipients and folders for `email.send`); a rule whose tools have
+none, or a forbidden rule, has no **Constraints**. For a rule over several
+kinds of tools, such as `*`, the editor warns that a tool is bounded only by
+the kinds it has: a folder constraint does not bound `email.list`, an
+account constraint does not bound the files tools. Removing
 the last entry removes the constraints.
 
 ### Dedicated permissions of contaminated conversations
@@ -196,8 +197,9 @@ Kleia reads and writes only in these folders. Some sensitive areas of the
 system stay off limits whatever the file says.
 
 The assistant can search these folders, by file name or by content, read
-text files in them, create files, move or rename files and folders, and
-delete files and empty folders. A change of the allowed folders applies at
+text files in them, create files, move or rename files and folders, delete
+files and empty folders, and send files from them as email attachments
+(see [Approving actions](validation.md)). A change of the allowed folders applies at
 once, even in a conversation already open. A path outside them, or in
 Kleia's own folders (configuration, data, plugins, journal), is refused, also
 through `..`, `~` or a shortcut (symbolic link) pointing elsewhere; the

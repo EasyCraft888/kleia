@@ -339,6 +339,10 @@ func run() error {
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
 	filesDeps := filesDeps(config.Current, dirs, documents, projectResolver)
+	// email.send reads its attachments through the files tools' guard: the
+	// same allowed folders, narrowed to a project's, and protected zones
+	// (ADR 0085).
+	mail.Guard = filesDeps.Guard
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}

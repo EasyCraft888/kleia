@@ -142,7 +142,13 @@ account's calendars, once, within `calendar.LookupTimeout` (15 s), and fix
 its account and version (the etag) in the prepared arguments; the write
 sends that version as If-Match, so an event changed since is
 `calendar.event_changed`, never overwritten
-([ADR 0080](../adr/0080-calendar.md)). A tool may also restrict its
+([ADR 0080](../adr/0080-calendar.md)). The one local read: `email.send`
+with `attachments` checks each path through the files tools' guard
+(`email.Deps.Guard` = `files.Deps.Guard`), stats it and hashes it, bounded
+by the call's context, into the fixed argument `attachmentFiles`
+(`{path, size, sha256}`); `Run` reads each file once after the approval
+and sends it only if its size and hash are the ones approved
+([ADR 0085](../adr/0085-email-attachments.md)). A tool may also restrict its
 approvals to "once" (`Spec.OnceOnly`): no "for this session" grant ever
 covers it ([ADR 0021](../adr/0021-tool-preparation.md)).
 
@@ -152,7 +158,8 @@ sender address of an email draft, the original a reply answers); they are
 neither run nor journaled. The user may edit the arguments before
 approving: the edited ones are revalidated against the schema, and a tool
 may declare top-level arguments the user cannot change (`Spec.Fixed`;
-`email.send` fixes `account`, `inReplyTo` and `thread`) — an
+`email.send` fixes `account`, `inReplyTo`, `thread` and
+`attachmentFiles`) — an
 approval that changes one is refused with `invalid_args` and nothing runs.
 When the tool ran with arguments that differ in value from the proposal,
 the Command marks the result `Edited` and the model is told, with the
@@ -175,11 +182,16 @@ and ids, never the body), which never changes the server, sends through
 through `email.SentFolder`, the only port that writes to a mailbox
 ([ADR 0024](../adr/0024-sent-copy.md)). Every outgoing message is
 rendered once by `email/compose` (`compose.Render`: the message as sent,
-its copy with the `Bcc` header, and its `Message-ID`), shared by the
+its copy with the `Bcc` header, and its `Message-ID`; `multipart/mixed`
+with its attachments in base64, one boundary for both), shared by the
 sending adapters; `email.Receipt.Copy` is that copy. SMTP submits the
 message without `Bcc`, its recipients in the envelope; the Gmail and the
 Outlook adapters submit the copy, because their API takes the recipients
-from the headers and removes `Bcc` before delivery. `email.send` saves it
+from the headers and removes `Bcc` before delivery (Gmail through its
+multipart upload endpoint). Only `imap_smtp` and `gmail` send attachments
+(`email.AttachmentsSupported`); the other kinds refuse them with
+`email.attachments_unsupported` ([ADR 0085](../adr/0085-email-attachments.md)).
+`email.send` saves it
 after a successful send, within `min(20 s, tool deadline − 2 s)`, unless
 the account's `smtp.savesSentCopy` says the server keeps its own; a failed
 copy keeps the call a success, tells the model `sentCopy: failed` with the
@@ -2940,6 +2952,10 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | sign-in not completed in 5 minutes (`email.ErrSignInTimeout`) | `email.sign_in_timeout` | `account` |
 | account not granted sending (`email.ErrSendNotGranted`) | `email.send_not_granted` | `account` |
 | an email account the semantic search cannot index yet (no `email.IDLister`) | `email.indexing_unsupported` | `account` |
+| an attachment of `email.send` over 20 MiB once encoded (`email.ErrAttachmentTooLarge`) | `email.attachment_too_large` | `name`, `size`, `limit` |
+| the attachments of `email.send` over 20 MiB together (`email.ErrAttachmentsTooLarge`) | `email.attachments_too_large` | `size`, `limit` |
+| an attachment changed or deleted since the approval (`email.ErrAttachmentChanged`) | `email.attachment_changed` | `name` |
+| an account that cannot send attachments yet (`email.ErrAttachmentsUnsupported`) | `email.attachments_unsupported` | `account` |
 | a saved email source names an account the settings do not declare (`scope.ValidateAccounts`) | `knowledge.unknown_account` | `account` |
 | system keychain refused to store or delete a secret | `settings.keychain_unavailable` | |
 | file preview refused: no allowed folder, outside them, protected zone (`fsguard`) | `files.no_folder`, `files.outside_folders`, `files.protected_zone` | |

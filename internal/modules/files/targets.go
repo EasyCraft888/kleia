@@ -108,7 +108,7 @@ func (d *Delete) Targets(ctx context.Context, args json.RawMessage) (ports.Targe
 // it resolves to, and the entry itself in its resolved parent (a link is
 // changed, not its target), as entry resolves it.
 func (d Deps) touched(ctx context.Context, paths, entries []string) ports.Targets {
-	g, err := d.guard(ctx)
+	g, err := d.Guard(ctx)
 	if err != nil {
 		// Unreadable folders: Run fails anyway; the paths resolve without.
 		g, _ = fsguard.New(nil, nil) // never fails without folders

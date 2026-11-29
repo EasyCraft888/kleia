@@ -128,8 +128,12 @@ func traced(ctx context.Context, wrote func()) context.Context {
 
 // check validates the draft: the sender is the account's address, no line
 // break in a header, the threading of a valid form, at least one recipient,
-// each a bare address.
+// each a bare address, and no attachment (E46-2).
 func (s *Sender) check(d email.Draft) error {
+	if len(d.Attachments) > 0 {
+		// Not yet (E46-2): never sent without them.
+		return email.ErrAttachmentsUnsupported
+	}
 	if !strings.EqualFold(d.From.Email, s.acc.Address) {
 		return errors.New("outlook: the sender is not the account's address")
 	}

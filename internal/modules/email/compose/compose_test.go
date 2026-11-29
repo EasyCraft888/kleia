@@ -3,6 +3,7 @@ package compose_test
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -102,5 +103,117 @@ func TestComposeThreading(t *testing.T) {
 	sent, _, _, err = render(d, time.Now())
 	if err != nil || bytes.Contains(sent, []byte("In-Reply-To")) || bytes.Contains(sent, []byte("References")) {
 		t.Errorf("new email: %v\n%s", err, sent)
+	}
+}
+
+// TestComposeWithoutAttachmentsIsOneTextPart: no attachment, the same
+// single text/plain message as ever.
+func TestComposeWithoutAttachmentsIsOneTextPart(t *testing.T) {
+	d := email.Draft{From: email.Address{Email: "alice@work.test"}, To: []email.Address{{Email: "bob@example.test"}}, Subject: "Hi", Text: "Hello"}
+	sent, _, _, err := render(d, time.Date(2026, 11, 21, 8, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(sent, []byte("Content-Type: text/plain; charset=utf-8\r\n")) || bytes.Contains(sent, []byte("multipart")) {
+		t.Errorf("not a single text part:\n%s", sent)
+	}
+}
+
+// TestComposeAttachments: multipart/mixed, the text first, each file in
+// base64 with its name (RFC 2231 when not ASCII); the copy is the message
+// sent plus its Bcc header, byte for byte, boundary included.
+func TestComposeAttachments(t *testing.T) {
+	pdf := []byte("%PDF-1.4 " + strings.Repeat("report ", 40))
+	d := email.Draft{
+		From: email.Address{Email: "alice@work.test"}, To: []email.Address{{Email: "bob@example.test"}},
+		Bcc: []email.Address{{Email: "dave@example.test"}}, Subject: "Report", Text: "Ci-joint — Alice",
+		Attachments: []email.OutgoingAttachment{
+			{Name: "report.pdf", ContentType: "application/pdf", Content: pdf},
+			{Name: "Compte rendu – été.txt", ContentType: "text/plain; charset=utf-8", Content: []byte("été")},
+		},
+	}
+	sent, copied, _, err := render(d, time.Date(2026, 11, 21, 8, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const bcc = "Bcc: <dave@example.test>\r\n"
+	if without := bytes.Replace(copied, []byte(bcc), nil, 1); !bytes.Equal(without, sent) || bytes.Equal(copied, sent) {
+		t.Errorf("the copy, Bcc aside, differs from the sent message:\ncopy:\n%s\nsent:\n%s", copied, sent)
+	}
+	if !bytes.Contains(sent, []byte(`filename*=utf-8''Compte%20rendu%20%E2%80%93%20%C3%A9t%C3%A9.txt`)) {
+		t.Errorf("no RFC 2231 file name:\n%s", sent)
+	}
+	msg, err := mail.CreateReader(bytes.NewReader(sent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mt, _, _ := msg.Header.ContentType(); mt != "multipart/mixed" {
+		t.Fatalf("content type %q", mt)
+	}
+	text, err := msg.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := text.Header.(*mail.InlineHeader); !ok {
+		t.Fatal("the first part is not the text")
+	}
+	body, _ := io.ReadAll(text.Body)
+	if string(body) != d.Text {
+		t.Errorf("text %q", body)
+	}
+	for _, want := range d.Attachments {
+		p, err := msg.NextPart()
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, ok := p.Header.(*mail.AttachmentHeader)
+		if !ok {
+			t.Fatalf("%s is not an attachment", want.Name)
+		}
+		name, _ := h.Filename()
+		content, _ := io.ReadAll(p.Body)
+		if name != want.Name || h.Get("Content-Transfer-Encoding") != "base64" || !bytes.Equal(content, want.Content) {
+			t.Errorf("attachment %q (%s): %q", name, h.Get("Content-Transfer-Encoding"), content)
+		}
+	}
+	// Long names, as long as a file system allows, are written in RFC 2231
+	// continuations and read back whole.
+	for _, long := range []string{strings.Repeat("報", 200) + ".pdf", strings.Repeat("a", 251) + ".pdf"} {
+		d.Attachments = []email.OutgoingAttachment{{Name: long, ContentType: "application/pdf", Content: pdf}}
+		sent, _, _, err := render(d, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(string(sent), "\r\n") {
+			if len(line) > 998 {
+				t.Fatalf("a line of %d octets", len(line))
+			}
+		}
+		msg, err := mail.CreateReader(bytes.NewReader(sent))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = msg.NextPart() // the text
+		p, err := msg.NextPart()
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, ok := p.Header.(*mail.AttachmentHeader)
+		if !ok {
+			t.Fatal("not an attachment")
+		}
+		if !strings.Contains(h.Get("Content-Disposition"), "filename*1*=") {
+			t.Errorf("no RFC 2231 continuation: %q", h.Get("Content-Disposition"))
+		}
+		if name, err := h.Filename(); err != nil || name != long {
+			t.Errorf("long name read back as %q (%v)", name, err)
+		}
+	}
+	d.Attachments = []email.OutgoingAttachment{{Name: "report.pdf", ContentType: "application/pdf", Content: pdf}}
+
+	// One boundary per message: two renders differ.
+	again, _, _, _ := render(d, time.Date(2026, 11, 21, 8, 0, 0, 0, time.UTC))
+	if bytes.Equal(again, sent) {
+		t.Error("two messages share their boundary and message id")
 	}
 }

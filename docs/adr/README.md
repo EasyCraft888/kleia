@@ -24,7 +24,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0018](0018-imap-library.md) | go-imap v2 for the IMAP adapter | Accepted (amended by 0024) |
 | [0019](0019-module-accounts.md) | Module accounts | Accepted |
 | [0020](0020-smtp-library.md) | go-smtp for the SMTP adapter | Accepted (amended by 0024) |
-| [0021](0021-tool-preparation.md) | Tool preparation before approval | Accepted (amended by 0026) |
+| [0021](0021-tool-preparation.md) | Tool preparation before approval | Accepted (amended by 0026; amended in part by 0085) |
 | [0022](0022-untrusted-email-html.md) | Rendering untrusted email HTML | Accepted |
 | [0023](0023-edited-arguments-reported-to-the-model.md) | Edited arguments are reported to the model | Accepted (amended by 0026) |
 | [0024](0024-sent-copy.md) | Copy of sent mail to the Sent folder | Accepted |
@@ -72,11 +72,12 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0068](0068-email-indexing.md) | Email indexing | Accepted (amends 0064, 0066 in part) |
 | [0069](0069-conversation-settings-and-policy-resolution.md) | Conversation settings and policy resolution | Accepted (amends 0005 in part) |
 | [0070](0070-summary-of-commands-to-confirm.md) | Summary of the commands to confirm | Accepted |
-| [0079](0079-permission-constraints-and-requests.md) | Permission constraints, permission requests and the contaminated-conversation permission | Accepted (amends 0005, 0048, 0069 in part) |
+| [0079](0079-permission-constraints-and-requests.md) | Permission constraints, permission requests and the contaminated-conversation permission | Accepted (amends 0005, 0048, 0069 in part; amended in part by 0085) |
 | [0080](0080-calendar.md) | Calendar | Accepted |
 | [0081](0081-contacts.md) | Contacts | Accepted (amends 0048, 0064 in part) |
 | [0082](0082-projects.md) | Projects | Accepted (amends 0064, 0069, 0079 in part) |
 | [0083](0083-qdrant-over-grpc.md) | Qdrant over gRPC | Accepted (supersedes 0058 in part) |
 | [0084](0084-toolkit-gateway-over-grpc.md) | Toolkit gateway over gRPC | Accepted (supersedes 0065, 0067 in part) |
+| [0085](0085-email-attachments.md) | Email attachments | Accepted (amends 0021, 0079 in part) |
 
 To add a decision, copy an existing record with the next number.

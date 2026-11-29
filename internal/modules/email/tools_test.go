@@ -54,7 +54,7 @@ func TestToolSpecs(t *testing.T) {
 		names[s.Name] = true
 		want, onceOnly, view, fixed := read, false, ports.ViewType(""), []string(nil)
 		if s.Name == email.ToolSend {
-			want, onceOnly, view, fixed = send, true, email.ViewDraft, []string{"account", "inReplyTo", "thread"}
+			want, onceOnly, view, fixed = send, true, email.ViewDraft, []string{"account", "inReplyTo", "thread", "attachmentFiles"}
 		}
 		if h.Effects() != want || s.OnceOnly != onceOnly {
 			t.Errorf("%s: effects %+v, once only %v", s.Name, h.Effects(), s.OnceOnly)

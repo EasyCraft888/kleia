@@ -31,6 +31,11 @@ var (
 	ErrNoRecipient = errors.New("email: the email has no recipient")
 )
 
+// SendTimeout bounds the run of email.send, after the approval (the wait
+// for the user is not counted): long enough to submit MaxAttachmentsSize
+// over a slow uplink (ADR 0085).
+const SendTimeout = 5 * time.Minute
+
 const sendSchema = `{
   "type": "object",
   "required": ["to", "subject", "body"],
@@ -50,6 +55,22 @@ const sendSchema = `{
       },
       "additionalProperties": false,
       "description": "The threading of a reply, filled in by the assistant from inReplyTo; never set it."
+    },
+    "attachments": {"type": "array", "items": {"type": "string", "minLength": 1}, "maxItems": 10, "description": "Files to attach, by their path: read from the folders the user allowed (a relative path is relative to the first one), never written into the body. The user approves them with the email. At most 20 MiB once encoded, all files together."},
+    "attachmentFiles": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["path", "size", "sha256"],
+        "properties": {
+          "path": {"type": "string"},
+          "size": {"type": "integer", "minimum": 0},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        },
+        "additionalProperties": false
+      },
+      "description": "The files of attachments as the user approves them, filled in by the assistant; never set it."
     }
   },
   "additionalProperties": false
@@ -65,6 +86,7 @@ func (sendTool) Spec() command.Spec {
 		Name: ToolSend,
 		Description: "Send a plain-text email from one of the user's email accounts; the sender is the account's address. " +
 			"The user approves every email before it leaves. " +
+			"To attach files, give their paths in attachments: they are read from the user's allowed folders when the email is sent. " +
 			`The result is {"sent": true, "recipients": n, "messageId": "<...>", "sentCopy": "saved"|"skipped"|"failed", "sentCopyError": "..."}: ` +
 			"messageId is absent when the account's mail app does not tell it. " +
 			"sentCopy tells whether the user's copy was saved in the account's Sent folder (skipped: the account's server or mail app keeps it itself); " +
@@ -74,9 +96,11 @@ func (sendTool) Spec() command.Spec {
 		InputSchema: json.RawMessage(sendSchema),
 		View:        ViewDraft,
 		OnceOnly:    true,
+		Timeout:     SendTimeout,
 		// The user edits the draft, not the account it leaves from (ADR
-		// 0023), nor the message it answers and its threading (ADR 0026).
-		Fixed: []string{"account", "inReplyTo", "thread"},
+		// 0023), nor the message it answers and its threading (ADR 0026),
+		// nor the files approved (ADR 0085).
+		Fixed: []string{"account", "inReplyTo", "thread", "attachmentFiles"},
 	}
 }
 
@@ -88,7 +112,9 @@ func (sendTool) Effects() command.Effects {
 // Prepare fills in the account before the approval, so the user sees the
 // real sender: the only enabled account when the call names none, and its
 // address as the DetailFrom detail. It reads the settings; for a reply, it
-// also reads the original's headers, once, read only (ADR 0026).
+// also reads the original's headers, once, read only (ADR 0026); for
+// attachments, it checks, stats and hashes their files into
+// attachmentFiles (ADR 0085).
 func (t sendTool) Prepare(ctx context.Context, args json.RawMessage) (command.Prepared, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(args, &fields); err != nil {
@@ -96,6 +122,15 @@ func (t sendTool) Prepare(ctx context.Context, args json.RawMessage) (command.Pr
 	}
 	if _, ok := fields["thread"]; ok {
 		return command.Prepared{}, fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, ErrThreadReserved)
+	}
+	if _, ok := fields["attachmentFiles"]; ok {
+		return command.Prepared{}, fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, ErrAttachmentFilesReserved)
+	}
+	var paths []string
+	if raw, ok := fields["attachments"]; ok {
+		if err := json.Unmarshal(raw, &paths); err != nil {
+			return command.Prepared{}, fmt.Errorf("%s: %w: attachments", ToolSend, command.ErrInvalidArgs)
+		}
 	}
 	var name string
 	if raw, ok := fields["account"]; ok {
@@ -118,7 +153,20 @@ func (t sendTool) Prepare(ctx context.Context, args json.RawMessage) (command.Pr
 		return command.Prepared{}, toolError(ToolSend, resolved, err)
 	}
 	details[DetailFrom] = a.smtp.Address
-	if !reply && name == a.id {
+	if len(paths) > 0 {
+		if !AttachmentsSupported(a.kind) {
+			return command.Prepared{}, toolError(ToolSend, a.id, ErrAttachmentsUnsupported)
+		}
+		files, err := t.in.prepareAttachments(ctx, paths)
+		if err != nil {
+			return command.Prepared{}, err
+		}
+		fields["attachmentFiles"], err = json.Marshal(files)
+		if err != nil {
+			return command.Prepared{}, fmt.Errorf("%s: %w", ToolSend, err)
+		}
+	}
+	if !reply && name == a.id && len(paths) == 0 {
 		return command.Prepared{Details: details}, nil
 	}
 	fields["account"], _ = json.Marshal(a.id) // a string always marshals
@@ -211,6 +259,10 @@ type sendArgs struct {
 	Body      string      `json:"body"`
 	InReplyTo string      `json:"inReplyTo"`
 	Thread    *threadArgs `json:"thread"`
+	// Attachments are the paths of the files, AttachmentFiles the files as
+	// Prepare found them and the user approved them (ADR 0085).
+	Attachments     []string         `json:"attachments"`
+	AttachmentFiles []attachmentFile `json:"attachmentFiles"`
 }
 
 // threading is the approved threading of a reply, checked again: thread and
@@ -280,6 +332,15 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 	}
 	if !t.in.deps.available(a.kind) {
 		return command.Output{}, toolError(ToolSend, in.Account, ErrAppUnavailable)
+	}
+	if len(in.Attachments) > 0 {
+		if !AttachmentsSupported(a.kind) {
+			return command.Output{}, toolError(ToolSend, in.Account, ErrAttachmentsUnsupported)
+		}
+		// Read once, after the approval: the bytes approved, or nothing.
+		if draft.Attachments, err = t.in.loadAttachments(ctx, in.Attachments, in.AttachmentFiles); err != nil {
+			return command.Output{}, err
+		}
 	}
 	open := t.in.deps.OpenSender[a.kind]
 	if open == nil {

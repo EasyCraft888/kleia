@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -165,6 +167,9 @@ type gmailSend struct {
 	raw    []byte
 	thread string
 	user   string
+	// upload: the message came through the multipart upload endpoint
+	// (E46-1), not as JSON on messages/send.
+	upload bool
 }
 
 func newGoogleFake() *googleFake {
@@ -661,12 +666,21 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 const gmailPrefix = "/gmail/v1/users/me/"
 
+// gmailUploadPrefix is the Gmail API's media upload path (E46-1): a message
+// sent as message/rfc822 in a multipart/related body, with no size cap of
+// the JSON body.
+const gmailUploadPrefix = "/upload/gmail/v1/users/me/"
+
 func (g *googleFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	grant, ok := g.access[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
 	if !ok {
 		apiError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Request had invalid authentication credentials.")
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Path == gmailUploadPrefix+"messages/send" {
+		g.upload(w, r, grant)
 		return
 	}
 	path, found := strings.CutPrefix(r.URL.Path, gmailPrefix)
@@ -969,6 +983,50 @@ func (g *googleFake) send(w http.ResponseWriter, r *http.Request, grant accessGr
 	}
 	g.sent = append(g.sent, gmailSend{raw: raw, thread: body.ThreadID, user: grant.user})
 	thread := body.ThreadID
+	if thread == "" {
+		thread = "t-sent-" + strconv.Itoa(len(g.sent))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": "sent-" + strconv.Itoa(len(g.sent)), "threadId": thread, "labelIds": []string{"SENT"}})
+}
+
+// upload answers the multipart upload of messages/send: uploadType=multipart,
+// a multipart/related body whose first part is the JSON metadata (threadId)
+// and whose second is the message, message/rfc822, as it is.
+func (g *googleFake) upload(w http.ResponseWriter, r *http.Request, grant accessGrant) {
+	if !slices.Contains(grant.scopes, scopeGmailSend) {
+		apiError(w, http.StatusForbidden, "PERMISSION_DENIED", "Request had insufficient authentication scopes.")
+		return
+	}
+	if r.URL.Query().Get("uploadType") != "multipart" {
+		apiError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "fake Gmail: uploadType must be multipart")
+		return
+	}
+	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "multipart/related" {
+		apiError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "fake Gmail: the body is not multipart/related")
+		return
+	}
+	parts := multipart.NewReader(r.Body, params["boundary"])
+	var meta struct {
+		ThreadID string `json:"threadId"`
+	}
+	first, err := parts.NextPart()
+	if err != nil || !strings.HasPrefix(first.Header.Get("Content-Type"), "application/json") || json.NewDecoder(first).Decode(&meta) != nil {
+		apiError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "fake Gmail: the first part is not the JSON metadata")
+		return
+	}
+	second, err := parts.NextPart()
+	if err != nil || !strings.HasPrefix(second.Header.Get("Content-Type"), "message/rfc822") {
+		apiError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "fake Gmail: the second part is not message/rfc822")
+		return
+	}
+	raw, err := io.ReadAll(second)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "fake Gmail: the message cannot be read")
+		return
+	}
+	g.sent = append(g.sent, gmailSend{raw: raw, thread: meta.ThreadID, user: grant.user, upload: true})
+	thread := meta.ThreadID
 	if thread == "" {
 		thread = "t-sent-" + strconv.Itoa(len(g.sent))
 	}

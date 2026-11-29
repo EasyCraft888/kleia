@@ -21,7 +21,10 @@ type Sender interface {
 // appear in its headers. A reply carries its threading, computed by this
 // package from the original's headers (ADR 0026): InReplyTo and References
 // are message ids, angle brackets included, of a valid form
-// (ValidMessageID).
+// (ValidMessageID). Attachments are files of the user's allowed folders,
+// read by email.send once the user approved them (ADR 0085); a Sender that
+// cannot send them refuses the draft (ErrAttachmentsUnsupported), never
+// sends it without them.
 type Draft struct {
 	From        Address
 	To, Cc, Bcc []Address
@@ -29,6 +32,16 @@ type Draft struct {
 	Text        string
 	InReplyTo   string
 	References  []string
+	Attachments []OutgoingAttachment
+}
+
+// OutgoingAttachment is a file sent with a draft: its name (the file's,
+// without its folder), its media type, found from its content, and its
+// bytes. Attachment describes the attachments of the mail read.
+type OutgoingAttachment struct {
+	Name        string
+	ContentType string
+	Content     []byte
 }
 
 // Recipients is the envelope of the draft: To, Cc and Bcc, in this order,

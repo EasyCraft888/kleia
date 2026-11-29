@@ -46,6 +46,15 @@ change something.
 - Once sent, a copy of the email is saved in your Sent folder, with its Bcc
   recipients. If that copy fails, the email is still sent and the assistant
   tells you why (see [Copy of sent emails](configuration.md#copy-of-sent-emails)).
+- An email can carry attachments: files of the folders you allowed to
+  Kleia's files tools (see [Files](files.md)), 20 MiB at most once encoded,
+  all files together, and 10 files at most. A file outside those folders, in
+  a protected zone of the application or too large is refused before the
+  window opens. The files are read when the email leaves, after your
+  approval: a file changed or deleted in the meantime stops the email, and
+  nothing is sent. IMAP and Gmail accounts send attachments; Outlook, Apple
+  Mail and classic Outlook accounts do not yet, and refuse such an email
+  rather than send it without them.
 - `calendar.list`, `calendar.search` and `calendar.read` only read your
   calendars: they run automatically. What they return is external content
   (an invitation is written by someone else).

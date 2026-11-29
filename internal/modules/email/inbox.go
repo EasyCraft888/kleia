@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -36,6 +37,11 @@ type Deps struct {
 	// account kind (a mail app, ADR 0029); a kind absent is available. It
 	// never reaches the app.
 	Available map[string]func() bool
+	// Guard is the path guard of the files tools (files.Deps.Guard): the
+	// allowed folders of the running call and the protected zones, through
+	// which email.send reads its attachments (ADR 0085). Nil: a call with
+	// attachments is refused.
+	Guard func(context.Context) (*fsguard.Guard, error)
 }
 
 // KindAvailable is the availability of the kinds of d: whether the

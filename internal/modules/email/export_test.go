@@ -14,3 +14,10 @@ var (
 	DetailText   = detailText
 	ReplySubject = replySubject
 )
+
+// Internals of the attachments, for the unit tests.
+var (
+	ContentType = contentType
+	HashFile    = hashFile
+	ErrChanged  = errChanged
+)

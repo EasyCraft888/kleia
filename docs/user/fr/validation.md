@@ -49,6 +49,16 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   Envoyés, avec ses destinataires en Cci. Si cette copie échoue, l'email est
   tout de même envoyé et l'assistante vous en explique la raison (voir
   [Copie des emails envoyés](configuration.md#copie-des-emails-envoyes)).
+- Un email peut porter des pièces jointes : des fichiers des dossiers que
+  vous avez autorisés aux outils de fichiers de Kleia (voir
+  [Fichiers](files.md)), 20 Mio au plus une fois encodés, tous fichiers
+  confondus, et 10 fichiers au plus. Un fichier hors de ces dossiers, dans
+  une zone protégée de l'application ou trop volumineux est refusé avant
+  l'ouverture de la fenêtre. Les fichiers sont lus au moment où l'email
+  part, après votre validation : un fichier modifié ou supprimé entre-temps
+  arrête l'email, et rien n'est envoyé. Les comptes IMAP et Gmail envoient
+  des pièces jointes ; les comptes Outlook, Apple Mail et Outlook classique
+  pas encore, et refusent un tel email plutôt que de l'envoyer sans elles.
 - `calendar.list`, `calendar.search` et `calendar.read` ne font que lire vos
   agendas : ils s'exécutent automatiquement. Ce qu'ils renvoient est du
   contenu externe (une invitation est écrite par quelqu'un d'autre).

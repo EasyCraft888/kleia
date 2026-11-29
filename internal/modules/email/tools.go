@@ -277,7 +277,10 @@ func readResult(ref string, msg Message) messageJSON {
 // Shared.
 
 // invalid are the errors due to the model's arguments.
-var invalid = []error{ErrUnknownAccount, ErrInvalidRef, ErrInvalidMessageID, ErrInvalidQuery, ErrAccountRequired, ErrInvalidDraft}
+var invalid = []error{
+	ErrUnknownAccount, ErrInvalidRef, ErrInvalidMessageID, ErrInvalidQuery, ErrAccountRequired, ErrInvalidDraft,
+	ErrAttachmentTooLarge, ErrAttachmentsTooLarge, ErrAttachmentChanged,
+}
 
 // toolError wraps an error of the use case for the core: the model's
 // mistakes are invalid arguments, the rest a failure told by its sentinel.
@@ -319,7 +322,7 @@ var reasons = []error{
 	ErrNoAccount, ErrUnknownAccount, ErrInvalidAccount, ErrAuthFailed, ErrUnreachable, ErrTLS,
 	ErrMessageNotFound, ErrInvalidMessageID, ErrInvalidQuery, ErrInvalidRef,
 	ErrAccountRequired, ErrSendRefused, ErrInvalidDraft, ErrOutcomeUnknown, ErrCannotReply, ErrSendNotGranted,
-	ErrAutomationDenied, ErrAppUnavailable, ErrAppAccountMissing,
+	ErrAutomationDenied, ErrAppUnavailable, ErrAppAccountMissing, ErrAttachmentsUnsupported,
 	context.DeadlineExceeded, context.Canceled,
 }
 

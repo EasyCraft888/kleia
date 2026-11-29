@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -32,9 +33,9 @@ func (t searchTool) TargetKinds() []command.TargetKind { return accountKinds }
 func (t readTool) TargetKinds() []command.TargetKind { return accountKinds }
 
 // TargetKinds implements command.Targeter: sending is bounded by accounts
-// and recipients.
+// and recipients, and by the folders of its attachments (ADR 0085).
 func (t sendTool) TargetKinds() []command.TargetKind {
-	return []command.TargetKind{command.TargetAccounts, command.TargetRecipients}
+	return []command.TargetKind{command.TargetAccounts, command.TargetRecipients, command.TargetFolders}
 }
 
 // Targets implements command.Targeter: the account named, or every
@@ -85,9 +86,10 @@ func (t readTool) Targets(_ context.Context, args json.RawMessage) (ports.Target
 }
 
 // Targets implements command.Targeter: the sending account, as Prepare
-// filled it in (the only enabled account when the call names none), and
-// every to, cc and bcc address.
-func (t sendTool) Targets(_ context.Context, args json.RawMessage) (ports.Targets, error) {
+// filled it in (the only enabled account when the call names none), every
+// to, cc and bcc address, and the path of every attachment, resolved by the
+// files tools' guard (as written when it cannot be).
+func (t sendTool) Targets(ctx context.Context, args json.RawMessage) (ports.Targets, error) {
 	var in sendArgs
 	if err := json.Unmarshal(args, &in); err != nil {
 		return ports.Targets{}, fmt.Errorf("%s: %w", ToolSend, command.ErrInvalidArgs)
@@ -102,5 +104,28 @@ func (t sendTool) Targets(_ context.Context, args json.RawMessage) (ports.Target
 	for _, list := range [][]string{in.To, in.Cc, in.Bcc} {
 		recipients = append(recipients, list...)
 	}
-	return ports.Targets{Accounts: ids, Recipients: recipients}, nil
+	return ports.Targets{Accounts: ids, Recipients: recipients, Folders: t.in.attachmentTargets(ctx, in.Attachments)}, nil
+}
+
+// attachmentTargets are the paths of the attachments, resolved as Run
+// resolves them; nil without attachments.
+func (in *Inbox) attachmentTargets(ctx context.Context, paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+	var g *fsguard.Guard
+	if in.deps.Guard != nil {
+		g, _ = in.deps.Guard(ctx) // unreadable folders: Run refuses anyway
+	}
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		resolved := p
+		if g != nil {
+			if r, err := g.Resolve(p); err == nil {
+				resolved = r
+			}
+		}
+		out = append(out, resolved)
+	}
+	return out
 }

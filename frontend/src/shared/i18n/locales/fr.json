@@ -286,7 +286,11 @@
       "automation_denied": "Kleia n’a pas été autorisé à contrôler l’app de messagerie de « {{account}} ». Sur un Mac, autorisez-le de nouveau dans Réglages Système › Confidentialité et sécurité › Automatisation : activez Mail sous Kleia. Avec Outlook classique, choisissez Autoriser dans l’avertissement d’Outlook quand Kleia réessaie.",
       "app_unavailable": "L’app de messagerie de « {{account}} » n’est pas disponible sur cet ordinateur.",
       "app_account_missing": "L’app de messagerie ne contient plus le compte de « {{account}} ». Reconnectez-le depuis ses réglages.",
-      "indexing_unsupported": "Les e-mails de « {{account}} » ne peuvent pas encore être recherchés : seuls les comptes IMAP, Gmail et Outlook sont indexés pour l’instant."
+      "indexing_unsupported": "Les e-mails de « {{account}} » ne peuvent pas encore être recherchés : seuls les comptes IMAP, Gmail et Outlook sont indexés pour l’instant.",
+      "attachment_too_large": "« {{name}} » est trop volumineux pour être joint : {{size}} octets une fois encodé, au-delà de la limite de {{limit}} octets.",
+      "attachments_too_large": "Les pièces jointes sont trop volumineuses ensemble : {{size}} octets une fois encodées, au-delà de la limite de {{limit}} octets.",
+      "attachment_changed": "« {{name}} » a été modifié ou supprimé après votre validation de l’e-mail : rien n’a été envoyé.",
+      "attachments_unsupported": "« {{account}} » ne peut pas encore envoyer de pièces jointes : seuls les comptes IMAP et Gmail le peuvent pour l’instant."
     },
     "calendar": {
       "unknown_account": "« {{account}} » n’est ni un compte d’agenda, ni un compte Gmail ou Outlook connecté.",
