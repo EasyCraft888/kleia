@@ -7,9 +7,9 @@
 # from a later main.
 #
 # Set once in the repository settings:
-#   variable DOCKERHUB_REPOSITORY  e.g. easycraft/kleia-toolkit-gateway
-#   secret   DOCKERHUB_USERNAME
-#   secret   DOCKERHUB_TOKEN       a Docker Hub access token (read/write)
+#   variable DOCKER_HUB_REPOSITORY  e.g. easycraft/kleia-toolkit-gateway
+#   secret   DOCKER_HUB_USERNAME
+#   secret   DOCKER_HUB_ACCESS_TOKEN       a Docker Hub access token (read/write)
 name: Gateway image
 
 on:
@@ -34,18 +34,18 @@ jobs:
       github.event.workflow_run.head_branch == 'main'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     env:
-      REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
+      REPOSITORY: ${{ vars.DOCKER_HUB_REPOSITORY }}
       SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - name: Check the Docker Hub settings
         env:
-          USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+          TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
         run: |
           missing=""
-          test -n "$REPOSITORY" || missing="$missing variable DOCKERHUB_REPOSITORY,"
-          test -n "$USERNAME" || missing="$missing secret DOCKERHUB_USERNAME,"
-          test -n "$TOKEN" || missing="$missing secret DOCKERHUB_TOKEN,"
+          test -n "$REPOSITORY" || missing="$missing variable DOCKER_HUB_REPOSITORY,"
+          test -n "$USERNAME" || missing="$missing secret DOCKER_HUB_USERNAME,"
+          test -n "$TOKEN" || missing="$missing secret DOCKER_HUB_ACCESS_TOKEN,"
           if [ -n "$missing" ]; then
             echo "::error::Docker Hub publishing is not configured: missing${missing%,}."
             exit 1
@@ -76,8 +76,8 @@ jobs:
 
       - uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          username: ${{ secrets.DOCKER_HUB_USERNAME }}
+          password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
 
       - uses: docker/build-push-action@v6
         with:
