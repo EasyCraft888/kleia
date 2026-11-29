@@ -5,6 +5,7 @@ import { Markdown, plainText, useCopy } from '@/shared/ui/markdown'
 import { openExternal } from '../api/chat'
 import type { ToolCall, Turn } from '../model/thread'
 import { UsageLine } from './UsageLine'
+import { WorkingIndicator } from './WorkingIndicator'
 
 export interface AssistantTurnProps {
   turn: Turn
@@ -14,6 +15,8 @@ export interface AssistantTurnProps {
   streaming: boolean
   /** Renders a tool call block (E7-4). */
   renderToolCall: (call: ToolCall) => ReactNode
+  /** Shows the agent's steps (tool blocks, usage); false shows the answer only. */
+  showDetails: boolean
 }
 
 /** Copy of a finished answer, as Markdown or as the text it reads as. */
@@ -54,33 +57,41 @@ function AnswerActions({ text, rendered }: { text: string; rendered: () => HTMLE
   )
 }
 
+function isWorking(call: ToolCall): boolean {
+  return call.status === 'running' || call.status === 'awaiting'
+}
+
 /**
  * Assistant turn: accent label, no bubble, Markdown and tool blocks, then
- * the copy actions once the answer is complete. Memoised: while an answer
- * streams, the earlier turns do not render again.
+ * the copy actions once the answer is complete. While the agent works
+ * without writing, the working indicator; while it writes, the block cursor.
+ * Without the details, only the answer: a finished turn with no text is not
+ * shown. Memoised: while an answer streams, the earlier turns do not render
+ * again.
  */
 export const AssistantTurn = memo(function AssistantTurn({
   turn,
   currency,
   streaming,
   renderToolCall,
+  showDetails,
 }: AssistantTurnProps) {
   const { t } = useTranslation()
   const body = useRef<HTMLDivElement>(null)
+  if (!showDetails && !streaming && turn.text === '') {
+    return null
+  }
+  const working = streaming && (turn.text === '' || turn.toolCalls.some(isWorking))
   return (
     <div className="group/turn flex max-w-[640px] flex-col gap-2">
       <div className="text-[12px] font-medium text-primary">{t('chat.assistant')}</div>
-      {turn.toolCalls.map((call) => (
-        <div key={call.id}>{renderToolCall(call)}</div>
-      ))}
-      {(turn.text !== '' || streaming) && (
+      {showDetails && turn.toolCalls.map((call) => <div key={call.id}>{renderToolCall(call)}</div>)}
+      {turn.text !== '' && (
         <div className="[text-wrap:pretty]">
-          {turn.text !== '' && (
-            <Markdown ref={body} onOpenLink={openExternal} streaming={streaming}>
-              {turn.text}
-            </Markdown>
-          )}
-          {streaming && (
+          <Markdown ref={body} onOpenLink={openExternal} streaming={streaming}>
+            {turn.text}
+          </Markdown>
+          {streaming && !working && (
             <span
               role="status"
               aria-label={t('chat.generating')}
@@ -89,8 +100,9 @@ export const AssistantTurn = memo(function AssistantTurn({
           )}
         </div>
       )}
+      {working && <WorkingIndicator />}
       {!streaming && turn.text !== '' && <AnswerActions text={turn.text} rendered={() => body.current} />}
-      {!streaming && turn.usage !== undefined && turn.usage.length > 0 && (
+      {showDetails && !streaming && turn.usage !== undefined && turn.usage.length > 0 && (
         <UsageLine usage={turn.usage} toolCalls={turn.toolCalls} currency={currency} />
       )}
     </div>

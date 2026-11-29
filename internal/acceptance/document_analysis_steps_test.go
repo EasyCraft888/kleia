@@ -180,7 +180,7 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 	doclingSteps(sc, func() *docWorld { return w })
 	toolkitDocumentSteps(sc, func() *docWorld { return w })
 
-	step(sc, `^the user's routing table sends (pdf|image|office|other) documents to "([^"]+)"(?: then "([^"]+)")?$`, func(kind, a, b string) {
+	step(sc, `^the user's routing table sends (pdf|image|office|ebook|other) documents to "([^"]+)"(?: then "([^"]+)")?$`, func(kind, a, b string) {
 		for _, id := range []string{a, b} {
 			if id == "" {
 				continue

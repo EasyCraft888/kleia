@@ -1,8 +1,8 @@
 # Self-hosted toolkit
 
-The Kleia toolkit is a set of services you run on your own computer with
-Docker. It gives Kleia three capabilities without sending anything to an
-online service:
+The Kleia toolkit is a set of services you run yourself with Docker, on
+your own computer or on a server of yours. It gives Kleia these
+capabilities without sending anything to an online service:
 
 - **transcription** of recordings and meetings (faster-whisper, model
   `Systran/faster-whisper-small`);
@@ -10,22 +10,44 @@ online service:
   into text, with OCR (docling), and EPUB books split into chapters
   (pandoc);
 - **embeddings** for semantic search (the granite multilingual model, the
-  same one Kleia uses on this computer).
+  same one Kleia uses on this computer), and, with Qdrant, the **semantic
+  index** itself.
 
-The three are reached through one address, `http://127.0.0.1:8765`.
+They are all reached through one address, where the toolkit's gateway
+answers Kleia over gRPC: `http://127.0.0.1:8765` on this computer, or
+`https://` and your domain on a server.
+
+A document or a recording is sent to the toolkit in small pieces, then
+read in its turn: a long one can take several minutes (Kleia waits up to
+30 minutes for a document, twice `max_audio_minutes` for a recording).
+Behind the gateway, a small database (Redis) keeps track of the work in
+progress, and a disk volume holds what was sent until it is read.
 
 ## Before you start
+
+On this computer or on a server:
 
 - [Docker](https://docs.docker.com/get-docker/) with Docker Compose
   (Docker Desktop on macOS and Windows).
 - A copy of the Kleia repository, for its `compose.yaml` file and its
-  `toolkit/` folder.
+  `toolkit/` folder (on a server, Dokploy fetches it from Git).
 - About **12 GB of free disk space**: about 11 GB of images and 850 MB of
-  models, downloaded once.
+  models, downloaded once, plus room for what waits to be read (2 GB at
+  most by default, `KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES`).
 - About **4 GB of memory** for the stack once it has worked; large
   documents need more. Give Docker at least 8 GB.
 
-## Start it
+On a server, also:
+
+- [Dokploy](https://dokploy.com) installed, with its Traefik answering on
+  ports 80 and 443;
+- a domain name whose DNS you can edit;
+- a server with **4 vCPU and 8 GB of memory**, no GPU needed. Without a
+  GPU, everything runs on the processor: a PDF page takes seconds, and a
+  one-hour recording takes minutes to transcribe, tens of minutes on a
+  small server.
+
+## On this computer
 
 From the repository folder:
 
@@ -33,62 +55,228 @@ From the repository folder:
 task toolkit:up
 ```
 
-or, without Task:
+The first start builds the gateway, downloads the images and the models,
+and can take a while. `task toolkit:up` also writes a random password for
+the toolkit's database into the `.env` file of the repository folder, once,
+and keeps it at the next starts. The toolkit on this computer needs no API
+key: its address is bound to the loopback (`127.0.0.1`), so no other
+machine can reach it.
+
+To host the semantic index too, start it once with the `qdrant` profile:
 
 ```sh
-docker compose up -d
+PROFILES=qdrant task toolkit:up
 ```
 
-The first start downloads the images and the models and can take a while.
-The command returns once every service is ready. To check it:
+`task toolkit:up` saves that choice into `.env`
+(`COMPOSE_PROFILES=qdrant` and `KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334`):
+the next starts keep the semantic index, with or without Task. To turn it
+off, stop the toolkit and start it again with `PROFILES=none`, which
+removes these two lines from `.env`:
 
 ```sh
-curl http://127.0.0.1:8765/health
+task toolkit:down
+PROFILES=none task toolkit:up
 ```
 
-It answers `ok`. To stop the toolkit, run `task toolkit:down` (or
-`docker compose down`): the models stay downloaded for the next start.
-
-## Optional services
-
-Three more services can be started with the toolkit, each on this computer
-only:
-
-| Profile | Service | Address |
-| --- | --- | --- |
-| `qdrant` | [Qdrant](https://qdrant.tech), a search engine for [semantic search](semantic-search.md) | `http://127.0.0.1:6334` (gRPC) |
-| `ollama` | [Ollama](https://ollama.com), local language models | `http://127.0.0.1:11434` |
-| `searxng` | [SearXNG](https://docs.searxng.org), for [web search](web-search.md), JSON output on | `http://127.0.0.1:8888` |
-
-Name the ones you want:
+Without Task, write the variables into the `.env` file of the repository
+folder yourself: `KLEIA_TOOLKIT_REDIS_PASSWORD` (any long random value, for
+instance from `openssl rand -hex 32`), and for the semantic index the two
+lines above. Docker Compose reads `.env` at every start:
 
 ```sh
-PROFILES="qdrant searxng" task toolkit:up
-docker compose --profile qdrant --profile searxng up -d
+docker compose up -d --build
 ```
 
-Then give each address to Kleia where the service is chosen: Qdrant in
-**Settings › Semantic search**, Ollama as a provider, SearXNG in the web
-search settings.
+To check that the toolkit answers, open the **Kleia toolkit** section of
+the settings: it says "The toolkit answers." once the gateway is up (see
+[Configuration](configuration.md#kleia-toolkit)). To stop the toolkit, run
+`task toolkit:down` (or `docker compose down`): the models stay downloaded
+for the next start.
+
+The toolkit's Qdrant has no address of its own: to use a Qdrant directly,
+as the **Qdrant** store, run it apart (see
+[Configuration](configuration.md#semantic-search)). The toolkit runs no
+web search engine: for SearXNG, run your own (see
+[Web search](web-search.md#with-searxng-advanced)).
+
+## On a server (Dokploy)
+
+On a server, the toolkit runs behind Dokploy's Traefik, which serves it
+over `https://` on your domain, and requires an API key. The semantic
+index is always on. Its two compose files are `compose.yaml`, the same as
+on this computer, and `compose.dokploy.yaml`, which only adds the domain,
+the key and the proxy's network, and runs the published gateway image
+instead of building it.
+
+1. In Dokploy, create a **Compose** service from Git: the Kleia
+   repository, its branch, and the compose path `./compose.yaml`. Then
+   make Dokploy deploy the two files together: in the service's
+   **Advanced** tab, set the command to
+
+   ```sh
+   compose -p <the service's app name> -f ./compose.yaml -f ./compose.dokploy.yaml up -d --pull always --remove-orphans
+   ```
+
+2. In the **Environment** tab, set four variables:
+
+   ```sh
+   KLEIA_TOOLKIT_GATEWAY_IMAGE=easycraft/kleia-toolkit-gateway:latest
+   KLEIA_TOOLKIT_DOMAIN=toolkit.example.com
+   KLEIA_TOOLKIT_API_KEY=<the output of: openssl rand -hex 32>
+   KLEIA_TOOLKIT_REDIS_PASSWORD=<the output of: openssl rand -hex 32>
+   ```
+
+   The key needs at least 32 characters: the gateway refuses to start
+   with a shorter one. None of the four has a default: a deployment
+   without them stops and names the missing one. The image is the one
+   Kleia's project publishes on Docker Hub once its tests pass on `main`;
+   `:latest` follows it, a `:sha-…` tag pins one version.
+3. Add **no domain** in Dokploy's **Domains** tab: `compose.dokploy.yaml`
+   already tells Traefik where the toolkit is, and serves it over HTTP/2,
+   which gRPC needs.
+4. At your DNS provider, add an **A record** from the domain to the
+   server's IP address, then **Deploy**. The first deployment downloads
+   the gateway's image, the other images and the models; Traefik gets the
+   domain's certificate from Let's Encrypt.
+5. In Kleia, open **Settings › Kleia toolkit**: type the address
+   `https://toolkit.example.com` and the key in **API key**, then **Save**
+   (see [Configuration](configuration.md#kleia-toolkit)). The section says
+   "The toolkit answers." once everything works.
+6. After you update Kleia, redeploy the toolkit too (see
+   [below](#update-the-toolkit)): a new version of Kleia may need a newer
+   gateway.
+
+The key protects everything but the gateway's health check and its
+version, which anyone reaching the domain can read. Give the key only to
+people you would share your content with.
+
+## The semantic index
+
+With Qdrant, the gateway hosts Kleia's semantic index: choose **Kleia
+toolkit** as the vector store in **Settings › Semantic search**. On this
+computer, start the toolkit once with `PROFILES=qdrant` (`task toolkit:up`
+then saves `KLEIA_TOOLKIT_QDRANT_URL` for it into `.env`); on a server, it
+is always on. To use a Qdrant of your own instead, on this computer only
+(on a server, the toolkit always uses its own), set in `.env`
+`KLEIA_TOOLKIT_QDRANT_URL` to its gRPC address, and
+`KLEIA_TOOLKIT_QDRANT_API_KEY` if it has a key; the collections' names
+start with `KLEIA_TOOLKIT_QDRANT_COLLECTION` (`kleia` by default). Without
+Qdrant, Kleia says "This Kleia toolkit does not host a semantic index".
+
+The toolkit keeps **one index per computer**: each installation of Kleia
+has its own id, and Kleia searches only this computer's index. The id
+separates computers, it is not a credential: anyone holding the toolkit's
+key could name another computer's id, so give that key only to people you
+would share the indexed content with. A computer reinstalled, or whose
+Kleia data folder was deleted, starts a new index: the old one stays on
+the server, in its collection `kleia-<id>`, until you delete it there.
 
 ## Use it in Kleia
 
 Open **Settings › Kleia toolkit** and keep the address
-`http://127.0.0.1:8765`, the default (see
-[Configuration](configuration.md#kleia-toolkit)). Then choose the Kleia toolkit for the
-capabilities you want: transcription, document analysis, semantic search.
+`http://127.0.0.1:8765`, the default, for the toolkit on this computer, or
+type your server's `https://` address and its key (see
+[Configuration](configuration.md#kleia-toolkit)). Then choose the Kleia
+toolkit for the capabilities you want: transcription, document analysis,
+semantic search (the embeddings, and the vector store).
 
 If the toolkit is not running, Kleia says so and does not send your content
-anywhere else.
+anywhere else. If it is busy (too many documents waiting, or no room left
+for a new one), Kleia says "The Kleia toolkit is busy: try again in a few
+minutes." and does not retry by itself (the semantic search lists the
+document as not indexed and tries it again at its next pass); a document
+the toolkit took more than 30 minutes to read gets its own message, and so
+does a recording it took more than twice the duration limit to transcribe.
+
+A recording goes to the toolkit whole, never cut. With ffmpeg installed,
+Kleia sends a video's sound alone, compressed without loss (FLAC), so
+its picture never leaves your computer; a recording the toolkit takes as
+it is (MP3, M4A, WAV…) goes as it is. The toolkit refuses a recording
+over its own size limit, 256 MiB by default
+(`KLEIA_TOOLKIT_AUDIO_MAX_BYTES` on the toolkit's side), and one longer
+than the duration limit of your settings, even when no ffmpeg measured
+it on your computer.
+
+If you raise the duration limit of recordings (`max_audio_minutes`, see
+[Configuration](configuration.md)) above 60 minutes, raise the toolkit's
+own limit too: `KLEIA_TOOLKIT_SPEACHES_TIMEOUT` (115 minutes by default)
+must stay below twice your limit, or the toolkit gives up on a long
+recording before Kleia does. On a server, set it in Dokploy's
+**Environment** tab and deploy again.
+
+A toolkit started with `KLEIA_TOOLKIT_API_KEY` requires that key: type it
+in the **API key** field of the same section and save. Kleia keeps it in
+the system keychain and sends it to that address only, over `https://`, or
+over `http://` to this computer only.
+
+## Update the toolkit
+
+A new version of Kleia may need a newer toolkit. Kleia then says "Your
+Kleia toolkit is out of date: update it." where a capability failed, sends nothing to the old toolkit, and the **Kleia toolkit** section
+of the settings shows the toolkit's version and the API revision this
+version of Kleia needs.
+
+On this computer, from the repository folder:
+
+```sh
+git pull
+task toolkit:up
+```
+
+or, without Task:
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+Both read `.env`: the semantic index stays on if you turned it on.
+
+On a server, wait until the new gateway image is published, a few minutes
+after the change reaches `main` (the repository's **Gateway image**
+workflow), then click **Deploy** again on the toolkit's service in Dokploy:
+it fetches the repository and pulls the gateway's image again. Leave
+Dokploy's automatic deployment on push off: it would deploy before the
+image exists and keep the older gateway.
+With a `:sha-…` tag, change `KLEIA_TOOLKIT_GATEWAY_IMAGE` to the newer tag
+first.
+
+The models stay downloaded. Then open **Settings › Kleia toolkit**: it says
+"The toolkit answers." once the new gateway is up, and Kleia uses it at the
+next call, without restarting.
 
 ## Privacy
 
-The toolkit stays on this computer: its address is bound to the loopback
-(`127.0.0.1`), so no other machine on your network can reach it, and Kleia
-asks no consent to use it. Your recordings, documents and notes never leave
-the computer.
+**On this computer**, the toolkit stays on the computer: its address is
+bound to the loopback (`127.0.0.1`), so no other machine on your network
+can reach it, and Kleia asks no consent to use it. Your recordings,
+documents and notes never leave the computer.
+
+**On a server**, what you choose to send to the toolkit leaves this
+computer, over `https://`, with the key. Kleia asks your consent before
+sending it your content, unless you mark the toolkit as trusted. On the
+server, what waits to be read and the text read from it are kept in clear,
+on the server's disk and in its database: encrypt the server's disk or its
+Docker volumes if that matters to you.
+
+What the toolkit keeps, and for how long, in both cases:
+
+- a document or a recording is kept on the toolkit's disk until it is
+  read, then deleted; one Kleia gives up before it is read (the toolkit
+  busy, a read cancelled) is deleted at once, and one whose sending was
+  never completed after 1 hour at most;
+- the text or the transcript read from it is kept in the toolkit's
+  database until Kleia collects it, 15 minutes at most; the database's
+  append-only file on the toolkit's disk may hold it a while longer, until
+  the database compacts that file; the transcript of a recording over the
+  duration limit is dropped, never kept;
+- the semantic index keeps what Kleia indexed, one index per computer,
+  until Kleia forgets it; the index of a computer reinstalled stays until
+  you delete it (see [The semantic index](#the-semantic-index)); a
+  computer's id names its index, it is not a credential;
+- the toolkit's logs name no document nor recording and hold none of
+  their text.
 
 The images and the models are downloaded from Docker Hub, GitHub, Quay and
-Hugging Face the first time; after that, the services work offline. SearXNG,
-when you start it, sends your web searches to the search engines, as any web
-search does.
+Hugging Face the first time; after that, the services work offline.

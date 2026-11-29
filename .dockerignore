@@ -1,0 +1,24 @@
+# The build context of the images built from the repository root
+# (compose.yaml's gateway, build/docker/Dockerfile.server). The gateway's
+# own allow-list, build/docker/Dockerfile.toolkit-gateway.dockerignore,
+# wins where the builder reads it (BuildKit); this one keeps a builder that
+# does not from sending the whole working tree. frontend/dist stays: the
+# server image copies it.
+.git
+.github
+.claude
+.task
+.wails
+.env
+.env.*
+.DS_Store
+.pnpm-store
+**/node_modules
+bin
+coverage
+assistant
+frontend/src/bindings
+docs/node_modules
+docs/.vitepress/cache
+docs/.vitepress/dist
+landing

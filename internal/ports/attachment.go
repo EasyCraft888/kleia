@@ -102,6 +102,9 @@ type TextExtractor interface {
 	Extract(ctx context.Context, data []byte, mediaType string) (ExtractedText, error)
 }
 
+// EPUBMediaType is the media type of an EPUB book.
+const EPUBMediaType = "application/epub+zip"
+
 // ExtractedText is the text of a document: the text of each page, in
 // order, for a document made of pages (a page without a text layer, a
 // scanned one, is empty); the text of each chapter, in order, for a book

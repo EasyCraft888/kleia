@@ -30,6 +30,29 @@ type storeInputs struct {
 	apiKey                ports.SecretRef
 	apiKeyFor             string
 	key                   int
+	// consentMissing: the Kleia toolkit's index may not be used yet.
+	consentMissing bool
+}
+
+// toolkitStoreInputs is the Kleia toolkit's index of s (E45-5): the
+// toolkit's address, and whether the consent its use needs is missing.
+// Its key and trust are not: the index reads them at each call.
+func toolkitStoreInputs(s ports.Settings) storeInputs {
+	return storeInputs{
+		kind: ports.KleiaToolkit, url: s.Toolkit.BaseURL(),
+		consentMissing: s.Knowledge.Store.ToolkitConsentMissing(s.Toolkit),
+	}
+}
+
+// indexOf opens the index of the store of s: the Kleia toolkit's through
+// its gateway, refused while the consent its use needs is missing
+// (knowledge.store_consent_required), reading the toolkit's current
+// settings at each call; any other through indexFor.
+func (k *knowledgeEngine) indexOf(s ports.Settings) ports.KnowledgeIndex {
+	if s.Knowledge.Store.Provider != ports.KleiaToolkit {
+		return k.indexFor(s.Knowledge.Store)
+	}
+	return k.toolkit.StoreIndex(s, func() ports.ToolkitSettings { return k.settings().Toolkit })
 }
 
 // storeInputsOf is the store of s; the local index has no other input.
@@ -59,8 +82,12 @@ func (k *knowledgeEngine) indexFor(s ports.KnowledgeStore) ports.KnowledgeIndex 
 }
 
 // checkStore is the connection test of the settings: the read-only Check
-// of a Qdrant index opened on store, with the key typed in the form if any.
+// of a Qdrant index opened on store, with the key typed in the form if any;
+// the gateway's Check of this installation's index for the Kleia toolkit.
 func (k *knowledgeEngine) checkStore(ctx context.Context, store ports.KnowledgeStore) error {
+	if store.Provider == ports.KleiaToolkit {
+		return k.toolkit.CheckIndex(ctx, k.settings().Toolkit) //nolint:wrapcheck // the code is the outcome, the service classifies it
+	}
 	secrets := keyFor(store, k.secrets)
 	if key, ok := wails.TypedStoreKey(ctx); ok {
 		secrets = typedKey{ref: store.APIKey, key: key}

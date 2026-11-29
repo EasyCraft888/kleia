@@ -96,7 +96,8 @@ func (ix *Indexer) attachment(ctx context.Context, d *documentPass, src ports.Kn
 		return err
 	}
 	if why != nil {
-		return skip(failure{why: *why}, true)
+		// A busy toolkit is not remembered: tried again at the next pass.
+		return skip(failure{why: *why}, why.Code != errcode.SettingsProviderBusy)
 	}
 	for i := range chunks {
 		page, chapter := chunks[i].Meta.Page, chunks[i].Meta.Chapter

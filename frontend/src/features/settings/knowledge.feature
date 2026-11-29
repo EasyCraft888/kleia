@@ -164,6 +164,58 @@ Feature: Semantic search in the settings
     Then the vector store offers "On this computer (default)" and "Qdrant", "Qdrant" chosen
     And the vector store shows "The knowledge server is not answering. Check its address and try again."
 
+  # E45-5: the Kleia toolkit's index is the third store, one index per
+  # computer. It has no address, collection or key of its own: it uses the
+  # toolkit's, shown read only with a way to the toolkit's section. A
+  # toolkit on another computer, unless trusted, receives the indexed
+  # content: the confirmation of the switch says so, and confirming is the
+  # consent.
+
+  @E45-5
+  Scenario: choosing the Kleia toolkit's index on another computer asks the consent and announces a full reindex
+    Given the Kleia toolkit is at "https://toolkit.example.com", on another computer
+    When I open the section "Semantic search"
+    And I choose the vector store "Kleia toolkit"
+    Then the vector store shows "Uses the Kleia toolkit at https://toolkit.example.com."
+    And the vector store asks for no address, key or collection
+    When I click "Change the store"
+    Then the dialog "Index everything again?" says "The content of your indexed files is sent to toolkit.example.com."
+    When I click "Change and reindex"
+    Then the Kleia toolkit's index is saved, with no address and no key
+
+  @E45-5
+  Scenario: the Kleia toolkit's index on this computer announces the reindex without asking the consent
+    Given the Kleia toolkit is at "http://127.0.0.1:8765", on this computer
+    When I open the section "Semantic search"
+    And I choose the vector store "Kleia toolkit"
+    And I click "Change the store"
+    Then the dialog "Index everything again?" does not say that content leaves the computer
+
+  @E45-5
+  Scenario: testing the Kleia toolkit's index shows a toolkit with no index, translated
+    Given the Kleia toolkit is at "http://127.0.0.1:8765", on this computer
+    And the store test answers "knowledge.store_not_hosted"
+    When I open the section "Semantic search"
+    And I choose the vector store "Kleia toolkit"
+    And I click "Test the connection"
+    Then the vector store shows "This Kleia toolkit does not host a semantic index. Enable it on the server (see the Kleia toolkit page of the user guide), or choose another store."
+    And the Kleia toolkit's index was tested
+    And the store is not saved yet
+
+  @E45-5
+  Scenario: the toolkit's Qdrant refusing its key asks for no key
+    Given the vector store is the Kleia toolkit's index at "http://127.0.0.1:8765" and its last error is "knowledge.store_unauthorized"
+    When I open the section "Semantic search"
+    Then the vector store offers "On this computer (default)", "Qdrant" and "Kleia toolkit", "Kleia toolkit" chosen
+    And the vector store shows "The toolkit's Qdrant refused the toolkit's own key: its operator must check KLEIA_TOOLKIT_QDRANT_API_KEY on the server."
+
+  @E45-5
+  Scenario: the toolkit's address is changed in the Kleia toolkit section
+    Given the vector store is the Kleia toolkit's index at "http://127.0.0.1:8765" and its last error is ""
+    When I open the section "Semantic search"
+    And I click "Change it in the Kleia toolkit section"
+    Then the section "Kleia toolkit" is shown
+
   # E23-5: the sources live in named scopes (ADR 0064). The default scope
   # is the one the assistant searches; it cannot be deleted. Files, folders,
   # emails (E24-7) and, since E25-3, the notes are offered: the other kinds come with their

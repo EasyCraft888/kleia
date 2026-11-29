@@ -34,9 +34,6 @@ type Module struct {
 	Remote bool
 }
 
-// EPUBMediaType is the media type of an EPUB book.
-const EPUBMediaType = "application/epub+zip"
-
 // Table is the routing table: the ids of the modules of each document
 // type, in the order they are tried. A type absent, or with no module, is
 // not configured.
@@ -86,7 +83,7 @@ func TypeOf(mediaType string) ports.DocumentType {
 	if strings.HasPrefix(base, "image/") {
 		return ports.DocumentImage
 	}
-	if base == EPUBMediaType {
+	if base == ports.EPUBMediaType {
 		return ports.DocumentEbook
 	}
 	switch kind, _ := attachment.KindOf(base); kind {

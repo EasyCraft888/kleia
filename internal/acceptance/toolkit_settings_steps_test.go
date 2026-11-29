@@ -4,22 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/cucumber/godog"
 
-	"github.com/easycraft/kleia/internal/adapters/docling"
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/remotetranscriber"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -30,8 +28,9 @@ import (
 // Kleia toolkit settings steps (E38-21, ADR 0065): the Wails services of
 // the "Kleia toolkit", "Transcription", "Semantic search" and "Documents"
 // sections on one real configuration file, and the transcriber, embedder
-// and document router Kleia builds from it. The fake toolkit is a loopback
-// server that answers its health route.
+// and document router Kleia builds from it. The fake toolkit is the real
+// gateway on an in-memory listener (fakeGateway), reached by the desktop's
+// gateway client: its health is grpc.health.v1 (E45-1, ADR 0084).
 
 type toolkitSettingsWorld struct {
 	dir   string
@@ -43,8 +42,14 @@ type toolkitSettingsWorld struct {
 	knowledge     *wails.KnowledgeService
 	documents     *wails.DocumentsService
 
-	fake     *httptest.Server
-	requests atomic.Int32
+	fake   *fakeGateway
+	client *toolkitgrpc.Client
+	// The toolkit's key (E45-2): the keychain, a second gateway, the
+	// addresses the client dialled, the last embedding's failure.
+	secrets  *mutableSecrets
+	second   *fakeGateway
+	dialled  dialLog
+	embedded error
 
 	view       wails.ToolkitView
 	health     wails.ToolkitHealthView
@@ -53,26 +58,26 @@ type toolkitSettingsWorld struct {
 	transcribe error
 	embed      error
 	read       error
-	readSent   *refusingTransport
+	readSent   *refusingDialer
 }
 
 var tsx *toolkitSettingsWorld
 
-// refusingTransport counts the requests and answers none: what a module
-// gated by its consent must never send.
-type refusingTransport struct {
+// refusingDialer counts the connections to the toolkit's gateway and opens
+// none: what a module gated by its consent must never send.
+type refusingDialer struct {
 	mu sync.Mutex
 	n  int
 }
 
-func (c *refusingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+func (c *refusingDialer) dial(context.Context, string) (net.Conn, error) {
 	c.mu.Lock()
 	c.n++
 	c.mu.Unlock()
 	return nil, errors.New("nothing may be sent without a consent")
 }
 
-func (c *refusingTransport) count() int {
+func (c *refusingDialer) count() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.n
@@ -95,6 +100,7 @@ func initToolkitSettings(sc *godog.ScenarioContext) {
 			if tsx.fake != nil {
 				tsx.fake.Close()
 			}
+			_ = tsx.client.Close()
 			_ = os.RemoveAll(tsx.dir)
 		}
 		return ctx, nil
@@ -217,34 +223,31 @@ func initToolkitSettings(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	step(sc, `^a fake Kleia toolkit answering its health route is the toolkit address$`, func() error {
+	step(sc, `^a fake Kleia gateway answering grpc\.health\.v1 is the toolkit address$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		w.fake = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			w.requests.Add(1)
-			if r.Method != http.MethodGet || r.URL.Path != "/health" {
-				rw.WriteHeader(http.StatusNotFound)
-			}
-		}))
-		return edit(func(s *ports.Settings) { s.Toolkit = ports.ToolkitSettings{URL: w.fake.URL} })
+		if w.fake, err = startGateway(nil); err != nil {
+			return err
+		}
+		return edit(func(s *ports.Settings) { s.Toolkit = ports.ToolkitSettings{URL: w.fake.url} })
 	})
-	step(sc, `^the fake toolkit of the section is stopped$`, func() error {
+	step(sc, `^the fake gateway of the section is stopped$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		w.fake.Close()
+		w.fake.stop()
 		return nil
 	})
-	step(sc, `^the fake toolkit received no request$`, func() error {
+	step(sc, `^the fake gateway received no call$`, func() error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		if n := w.requests.Load(); n != 0 {
-			return fmt.Errorf("the toolkit received %d requests", n)
+		if calls := w.fake.received(); len(calls) != 0 {
+			return fmt.Errorf("the gateway received %d calls", len(calls))
 		}
 		return nil
 	})
@@ -256,12 +259,13 @@ func initToolkitSettings(sc *godog.ScenarioContext) {
 		w.health = w.toolkit.Health(ctx)
 		return nil
 	})
-	step(sc, `^the toolkit (answers|does not answer) its health route$`, func(answers string) error {
+	step(sc, `^the toolkit (answers|does not answer) grpc\.health\.v1$`, func(answers string) error {
 		w, err := world()
 		if err != nil {
 			return err
 		}
-		if w.health.Answers != (answers == "answers") {
+		// A gateway requiring no key answers ready (E45-2).
+		if (w.health.State == wails.ToolkitReady) != (answers == "answers") {
 			return fmt.Errorf("health %+v", w.health)
 		}
 		return nil
@@ -451,9 +455,9 @@ func initToolkitSettings(sc *godog.ScenarioContext) {
 			return errors.New("the hand edit was not applied")
 		}
 		w.transcribe = remotetranscriber.Check(s)
-		_, w.embed = embedder.Select(s, nil, nil)
-		w.readSent = &refusingTransport{}
-		m := docling.Toolkit(s.Toolkit, docling.Options{HTTP: &http.Client{Transport: w.readSent}})
+		_, w.embed = embedder.Select(s, nil, nil, w.client.Embedder)
+		w.readSent = &refusingDialer{}
+		m := toolkitgrpc.New(toolkitgrpc.Options{Dialer: w.readSent.dial}).DocumentModule(s.Toolkit)
 		r, _, err := docrouter.FromSettings(s.Documents, m)
 		if err != nil {
 			return err
@@ -500,12 +504,16 @@ func newToolkitSettingsWorld(ctx context.Context, at string) error {
 		return fmt.Errorf("temporary folder: %w", err)
 	}
 	w := &toolkitSettingsWorld{dir: dir, store: yamlconfig.New(filepath.Join(dir, "config.yaml")), now: now}
+	w.secrets = &mutableSecrets{values: map[ports.SecretRef]string{}}
+	w.client = toolkitgrpc.New(toolkitgrpc.Options{Dialer: w.dialled.dial, Secrets: w.secrets})
 	tsx = w
 	if _, err := w.store.Load(ctx); err != nil {
 		return err
 	}
 	clock := func() time.Time { return w.now }
-	w.toolkit = wails.NewToolkitService(wails.ToolkitDeps{Store: w.store, Now: clock})
+	w.toolkit = wails.NewToolkitService(wails.ToolkitDeps{
+		Store: w.store, Now: clock, Health: w.client.Health, Info: w.client.CheckRevision, CheckKey: w.client.CheckKey, Secrets: w.secrets,
+	})
 	w.transcription = wails.NewTranscriptionService(wails.TranscriptionDeps{Store: w.store, Now: clock})
 	w.knowledge = wails.NewKnowledgeService(wails.KnowledgeDeps{
 		Store:    w.store,
@@ -537,7 +545,7 @@ func toolkitUsedBy(s *ports.Settings, t ports.ToolkitSettings, at time.Time) {
 	}
 	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {ports.KleiaToolkit}}
 	if !at.IsZero() {
-		s.Transcription.ConsentedAt, s.Transcription.ConsentedTo = at, t.Provider().BaseURL
+		s.Transcription.ConsentedAt, s.Transcription.ConsentedTo = at, t.BaseURL()
 		s.Documents.ConsentedAt = map[string]time.Time{ports.KleiaToolkit: at}
 	}
 }

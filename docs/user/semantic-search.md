@@ -249,8 +249,8 @@ and the mail of an account you remove from the settings.
 **What leaves this computer.** The content of each indexed email, its
 subject, sender and text, is sent to the search engine and stored in the
 vector store, like the content of your files. When the engine is a provider
-on another computer, or the store is a Qdrant server on another computer
-not marked trusted, saving an email source asks you first and names where
+on another computer, or the store is a Qdrant server or the Kleia toolkit on
+another computer not marked trusted, saving an email source asks you first and names where
 the mail goes (“The content of your indexed emails is sent to openai.”);
 **Cancel** saves nothing. A document module on another computer that you
 already allowed to read your documents (see
@@ -396,6 +396,19 @@ while you keep the same server and collection. A server on this computer
 **Trusted server**, a server of your own network for instance. Only the
 files and emails you chose are indexed: nothing written in incognito
 reaches the store.
+
+You can also choose **Kleia toolkit**: the index lives with the
+[Kleia toolkit](toolkit.md#the-semantic-index), when its gateway hosts one.
+There is no address, key or collection to give: the section shows the
+toolkit's address ("Uses the Kleia toolkit at …"), changed in **Settings ›
+Kleia toolkit**. The toolkit keeps one index per computer: Kleia searches
+only this computer's index (its id is not a credential, see
+[the Kleia toolkit](toolkit.md#the-semantic-index)). **Test the connection** asks
+the toolkit to check its index, reading only; a toolkit that hosts none
+says so ("This Kleia toolkit does not host a semantic index."). A toolkit
+on another computer, not marked trusted, receives the content of every
+indexed file: the confirmation says so, and confirming is your consent. A
+new toolkit address withdraws it, as for the toolkit's other capabilities.
 
 Changing the store indexes everything again into the new one, which starts
 empty; the previous store is left as it is, so switching back only indexes

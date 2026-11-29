@@ -19,3 +19,20 @@ Feature: Error messages from backend codes
     When the error is shown in "en"
     Then the message is "Unexpected error (plugin.exploded)."
     And the unknown code is logged
+
+  @E45-7
+  Scenario: an outdated toolkit's message links to its settings and to the update guide
+    Given the backend rejects a call with the code "settings.toolkit_outdated"
+    And the app can open the settings and the user guide
+    When the error is shown in "en"
+    Then the message is "Your Kleia toolkit is out of date: update it."
+    When the user follows "Open Settings › Kleia toolkit"
+    Then the settings open at "toolkit"
+    When the user follows "How to update the toolkit"
+    Then the user guide opens at "toolkit#update-the-toolkit"
+
+  @E45-7
+  Scenario: without the app's links, the message stands alone
+    Given the backend rejects a call with the code "settings.toolkit_outdated"
+    When the error is shown in "en"
+    Then the message offers no link

@@ -1,7 +1,6 @@
 package docling_test
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
@@ -135,35 +134,21 @@ func TestModuleIDAndSupports(t *testing.T) {
 	}
 }
 
-// The toolkit's module reads books too (ADR 0067): an EPUB goes to the
-// toolkit's pandoc-server route, any other type to docling-serve.
-func TestToolkitSendsBooksToPandoc(t *testing.T) {
-	s := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/convert/epub" {
-			answering(http.StatusOK, `{"output":"{\"blocks\":[{\"t\":\"Header\",\"c\":[1,[\"\",[],[]],[{\"t\":\"Str\",\"c\":\"One\"}]]},{\"t\":\"Para\",\"c\":[{\"t\":\"Str\",\"c\":\"Text.\"}]}]}","base64":false}`)(w, r)
-			return
-		}
-		answering(http.StatusOK, success)(w, r)
-	})
-	m := docling.Toolkit(ports.ToolkitSettings{URL: s.srv.URL}, docling.Options{})
-	if m.ID != ports.KleiaToolkit || m.Remote || !m.Supports(ports.DocumentEbook) || !m.Supports(ports.DocumentPDF) || m.Supports(ports.DocumentOther) {
-		t.Fatalf("module %+v", m)
-	}
-	var epub bytes.Buffer
-	z := zip.NewWriter(&epub)
-	_, _ = z.Create("mimetype")
-	_ = z.Close()
-	book, err := m.Extract(context.Background(), epub.Bytes(), "application/epub+zip")
-	if err != nil || len(book.Chapters) != 1 || book.Chapters[0].Title != "One" || book.Chapters[0].Text != "Text." {
-		t.Fatalf("book %+v, %v", book, err)
-	}
-	pdf, err := m.Extract(context.Background(), []byte(content), "application/pdf")
+// The toolkit gateway's Documents upstream is docling-serve at a fixed
+// address, with no key, its failures named as asked.
+func TestExtractorOnAFixedAddress(t *testing.T) {
+	s := newServer(t, answering(http.StatusOK, success))
+	e := docling.Extractor(s.srv.URL, docling.Options{ID: ports.KleiaToolkit})
+	pdf, err := e.Extract(context.Background(), []byte(content), "application/pdf")
 	if err != nil || pdf.Text != markdown {
 		t.Fatalf("PDF %+v, %v", pdf, err)
 	}
-	got := s.requests()
-	if len(got) != 2 || got[0].path != "/v1/convert/epub" || got[1].path != "/v1/convert/file" {
+	if got := s.requests(); len(got) != 1 || got[0].path != "/v1/convert/file" || got[0].apiKey != "" {
 		t.Fatalf("requests %+v", got)
+	}
+	_, err = docling.Extractor("ftp://nowhere", docling.Options{ID: ports.KleiaToolkit}).Extract(context.Background(), []byte(content), "application/pdf")
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsInvalidURL {
+		t.Fatalf("an invalid address: %v", err)
 	}
 }
 

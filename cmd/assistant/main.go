@@ -30,6 +30,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/procsup"
 	"github.com/easycraft/kleia/internal/adapters/skillfs"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/wasmhost"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
@@ -44,6 +45,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/project"
 	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/calendar"
@@ -147,7 +149,18 @@ func run() error {
 	// nothing until the user consented. The
 	// Kleia toolkit's module (E38-5) follows the toolkit endpoint of the
 	// settings: remote, and gated, only off loopback and not trusted.
-	documents, err := newDocumentAnalysis(config.Current(), documentToolkit,
+	// The Kleia toolkit is reached through its gateway, over gRPC (ADR
+	// 0084): one client, its connection following the toolkit's address.
+	// Its semantic index is this installation's (<data>/installation-id):
+	// without an id, the toolkit's index fails with
+	// knowledge.store_unreachable.
+	installation, err := toolkitgrpc.InstallationID(dirs.Installation)
+	if err != nil {
+		slog.Warn("installation id unavailable", "code", string(errcode.KnowledgeStoreUnreachable))
+	}
+	toolkit := toolkitgrpc.New(toolkitgrpc.Options{Secrets: secrets, Installation: installation})
+	defer func() { _ = toolkit.Close() }()
+	documents, err := newDocumentAnalysis(config.Current(), documentToolkit(toolkit),
 		append([]docrouter.Module{visionModule(config.Current, models, store)}, documentModules(config.Current, secrets, store)...)...)
 	if err != nil {
 		return err
@@ -254,7 +267,7 @@ func run() error {
 	// stops; a change of the settings asks for a pass at once.
 	// The past conversations and the memory are sources too (ADR 0066), the
 	// mail of the email sources (ADR 0068) and the contacts (ADR 0081).
-	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, notesFiles, convs, store, documents, desktop.EmitData,
+	semantic, err := newKnowledge(ctx, dirs, config.Current, secrets, toolkit, notesFiles, convs, store, documents, desktop.EmitData,
 		knowledge.NewContactRules(contactResolver{dir: peopleDir}), mailFeed, contacts.NewFeed(people))
 	if err != nil {
 		return err
@@ -385,7 +398,7 @@ func run() error {
 	cliDeps, programs := newCLIDeps(config.Current, dirs)
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg.
-	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner)
+	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner, toolkit)
 	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings(), projectResolver), cliDeps, cal, people,
 		projectResolver)
 	if err != nil {
@@ -639,7 +652,12 @@ func run() error {
 		}),
 		// The Kleia toolkit endpoint: a new address moves the transcriber,
 		// the document router and the embedder at once.
-		Toolkit: wails.NewToolkitService(wails.ToolkitDeps{Store: config, Applied: apply, Now: time.Now}),
+		// Its health is the gateway's grpc.health.v1, then whether it
+		// accepts the key the section writes to the keychain (E45-2).
+		Toolkit: wails.NewToolkitService(wails.ToolkitDeps{
+			Store: config, Applied: apply, Now: time.Now, Health: toolkit.Health,
+			Info: toolkit.CheckRevision, CheckKey: toolkit.CheckKey, Secrets: semantic.watchKeys(secrets),
+		}),
 		// The setup wizard of the first launch: whether it opens, and that
 		// the user went through it; each choice is saved by its section.
 		Setup: wails.NewSetupService(wails.SetupDeps{Store: config, Now: time.Now}),

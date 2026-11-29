@@ -115,6 +115,9 @@ type KnowledgeEmbedderTestView struct {
 type KnowledgeProviderView struct {
 	ID     string `json:"id"`
 	Remote bool   `json:"remote"`
+	// URL is the Kleia toolkit's address, for the toolkit's offer only: its
+	// index uses it (E45-5).
+	URL string `json:"url,omitempty"`
 }
 
 // KnowledgeScopeView is a named scope (ADR 0064) and its sources: files
@@ -159,9 +162,15 @@ func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
 			Dimensions: settings.Knowledge.Embedder.Dimensions,
 		},
 		Progress: s.deps.Progress(),
-		Toolkit:  &KnowledgeProviderView{ID: ports.KleiaToolkit, Remote: settings.Toolkit.LeavesMachine()},
+		Toolkit: &KnowledgeProviderView{
+			ID: ports.KleiaToolkit, Remote: settings.Toolkit.LeavesMachine(), URL: settings.Toolkit.BaseURL(),
+		},
 	}
-	v.Store = storeState(settings.Knowledge.Store, v.Progress, storeErr)
+	if settings.Knowledge.Store.Provider == ports.KleiaToolkit {
+		v.Store = toolkitStoreState(settings.Toolkit, settings.Knowledge.Store, v.Progress, storeErr)
+	} else {
+		v.Store = storeState(settings.Knowledge.Store, v.Progress, storeErr)
+	}
 	for _, sc := range settings.Knowledge.Scopes {
 		v.Scopes = append(v.Scopes, KnowledgeScopeView{
 			ID: sc.ID, Name: sc.Name, Default: sc.ID == settings.Knowledge.DefaultScope, Sources: sourceViews(sc, indexed),
@@ -424,7 +433,7 @@ func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
 	previous := settings.Knowledge.Embedder
 	choice := ports.KnowledgeEmbedder{}
 	if e.Provider != "" {
-		provider, err := openAIProvider(settings, e.Provider)
+		baseURL, trusted, err := endpointOf(settings, e.Provider)
 		if err != nil {
 			return err
 		}
@@ -442,7 +451,7 @@ func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
 			CapabilityChoice: ports.CapabilityChoice{Provider: e.Provider, Model: strings.TrimSpace(e.Model)},
 			Dimensions:       e.Dimensions,
 		}
-		if ports.LeavesMachine(provider.BaseURL, provider.Trusted) {
+		if ports.LeavesMachine(baseURL, trusted) {
 			choice.ConsentedAt = previous.ConsentedAt
 			if previous.CapabilityChoice != choice.CapabilityChoice || choice.ConsentedAt.IsZero() {
 				choice.ConsentedAt = s.deps.Now().UTC().Truncate(time.Second)
@@ -475,9 +484,15 @@ func embedderID(c ports.CapabilityChoice) string {
 // toolkit is the toolkit's. A size given that differs is
 // knowledge.embedder_dimensions_mismatch {expected, actual}.
 func (s *KnowledgeService) TestEmbedder(ctx context.Context, e KnowledgeEmbedderView) (KnowledgeEmbedderTestView, error) {
-	provider, err := openAIProvider(s.deps.Store.Current(), e.Provider)
-	if err != nil {
-		return KnowledgeEmbedderTestView{}, err
+	// The toolkit's probe needs its id alone: the composition root reads
+	// the toolkit's settings (Probe).
+	provider := ports.ProviderConfig{ID: ports.KleiaToolkit}
+	if e.Provider != ports.KleiaToolkit {
+		p, err := openAIProvider(s.deps.Store.Current(), e.Provider)
+		if err != nil {
+			return KnowledgeEmbedderTestView{}, err
+		}
+		provider = p
 	}
 	model := embedder.ModelOf(ports.CapabilityChoice{Provider: e.Provider, Model: strings.TrimSpace(e.Model)})
 	if model == "" {
@@ -498,10 +513,22 @@ func (s *KnowledgeService) TestEmbedder(ctx context.Context, e KnowledgeEmbedder
 	return KnowledgeEmbedderTestView{Dimensions: dims}, nil
 }
 
-// openAIProvider is the provider a choice of the embedding or the
-// transcription capability names (ports.ResolveProvider: the Kleia
-// toolkit, or a provider of the settings), if it speaks the OpenAI APIs;
-// settings.unknown_provider otherwise.
+// endpointOf is where a choice of the embedding or the transcription
+// capability sends the content, for its consent: the Kleia toolkit's
+// address and trust (ADR 0084: the toolkit is no provider), or those of
+// the OpenAI-compatible provider it names (openAIProvider).
+func endpointOf(settings ports.Settings, id string) (baseURL string, trusted bool, err error) {
+	if id == ports.KleiaToolkit {
+		return settings.Toolkit.BaseURL(), settings.Toolkit.Trusted, nil
+	}
+	p, err := openAIProvider(settings, id)
+	return p.BaseURL, p.Trusted, err
+}
+
+// openAIProvider is the provider of the settings a choice of the
+// embedding or the transcription capability names
+// (ports.ResolveProvider), if it speaks the OpenAI APIs;
+// settings.unknown_provider otherwise, the Kleia toolkit included.
 func openAIProvider(settings ports.Settings, id string) (ports.ProviderConfig, error) {
 	p, ok := ports.ResolveProvider(settings, id)
 	if id == "" || !ok || p.Kind != "openai" {

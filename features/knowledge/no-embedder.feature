@@ -16,7 +16,8 @@ Feature: No embedded embedder
 
   The scenarios drive the semantic search settings service, the indexer
   and the knowledge.search tool as the composition root wires them, on a
-  real SQLite index and a fake Kleia toolkit.
+  real SQLite index and a fake Kleia toolkit: the real gateway on an
+  in-memory gRPC listener over a fake embeddings upstream (ADR 0084).
 
   Background:
     Given the settings declare the providers "openai" (remote) and "lmstudio" (local)

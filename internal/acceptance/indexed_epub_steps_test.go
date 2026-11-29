@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -26,20 +25,18 @@ import (
 )
 
 // EPUB steps (E25-9), on the indexer's world: an e-book of the indexed
-// folders goes through the real router to the real toolkit module, whose
-// requests reach a fake pandoc-server (httptest) behind the toolkit's
-// convert route. A scenario's book is a real EPUB zip: its chapters are
-// XHTML files, and an entry names its file so the fake counts what it was
-// sent.
+// folders goes through the real router to the real toolkit module, which
+// reads it through the toolkit gateway (an upload and a job, ADR 0084),
+// whose Books upstream is a fake pandoc-server (httptest). A scenario's
+// book is a real EPUB zip: its chapters are XHTML files, and an entry
+// names its file so the fake counts what it was sent.
 
-// bookConvertPath is the toolkit's route to pandoc-server (ADR 0067).
-const bookConvertPath = "/v1/convert/epub"
-
-// fakeBookToolkit is the toolkit as the scenarios see it: its settings and
-// a fake pandoc-server every request to the toolkit's address reaches.
+// fakeBookToolkit is the toolkit as the scenarios see it: its settings,
+// the gateway at their address, and the fake pandoc-server behind it.
 type fakeBookToolkit struct {
 	settings ports.ToolkitSettings
 	server   *httptest.Server
+	gateway  *fakeGateway
 
 	mu       sync.Mutex
 	received int            // requests of any kind
@@ -47,26 +44,36 @@ type fakeBookToolkit struct {
 	from     map[string]string
 }
 
-func newFakeBookToolkit() *fakeBookToolkit {
+// newFakePandoc is pandoc-server alone, with no gateway in front of it.
+func newFakePandoc() *fakeBookToolkit {
 	f := &fakeBookToolkit{converts: map[string]int{}, from: map[string]string{}}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
-	f.settings = ports.ToolkitSettings{URL: f.server.URL}
 	return f
 }
 
-// client sends every request, whatever the toolkit's address, to the fake.
-func (f *fakeBookToolkit) client() *http.Client {
-	target, _ := url.Parse(f.server.URL)
-	return &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		r = r.Clone(r.Context())
-		r.URL.Scheme, r.URL.Host, r.Host = target.Scheme, target.Host, ""
-		return http.DefaultTransport.RoundTrip(r)
-	})}
+func newFakeBookToolkit() (*fakeBookToolkit, error) {
+	f := newFakePandoc()
+	jobs, err := newGatewayJobs()
+	if err != nil {
+		f.server.Close()
+		return nil, err
+	}
+	jobs.pandoc = f.server.URL
+	f.gateway, err = startJobsGateway(fmt.Sprintf("127.0.0.1:%d", 40000+gatewayPorts.Add(1)), jobs, "")
+	if err != nil {
+		f.close()
+		return nil, err
+	}
+	f.settings = ports.ToolkitSettings{URL: f.gateway.url}
+	return f, nil
 }
 
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
+func (f *fakeBookToolkit) close() {
+	f.server.Close()
+	if f.gateway != nil {
+		f.gateway.Close()
+	}
+}
 
 // pandocRequest is the part of pandoc-server's request the fake reads.
 type pandocRequest struct {
@@ -75,14 +82,14 @@ type pandocRequest struct {
 	To   string `json:"to"`
 }
 
-// serve is pandoc-server behind the toolkit's proxy: POST
-// /v1/convert/epub, the EPUB in base64, answered with the pandoc AST in
+// serve is pandoc-server behind the toolkit's gateway: POST /, the EPUB
+// in base64, answered with the pandoc AST in
 // the JSON envelope of pandoc-server.
 func (f *fakeBookToolkit) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.received++
 	f.mu.Unlock()
-	if r.Method != http.MethodPost || r.URL.Path != bookConvertPath {
+	if r.Method != http.MethodPost || r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
 	}
@@ -189,7 +196,7 @@ func indexedBookSteps(sc *godog.ScenarioContext, docs func() (*indexerWorld, *in
 ) {
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if ixw != nil && ixw.documents != nil && ixw.documents.books != nil {
-			ixw.documents.books.server.Close()
+			ixw.documents.books.close()
 		}
 		return ctx, nil
 	})
@@ -210,7 +217,9 @@ func indexedBookSteps(sc *godog.ScenarioContext, docs func() (*indexerWorld, *in
 			return err
 		}
 		if d.books == nil {
-			d.books = newFakeBookToolkit()
+			if d.books, err = newFakeBookToolkit(); err != nil {
+				return err
+			}
 		}
 		d.settings.Routes = map[ports.DocumentType][]string{ebookType: {ports.KleiaToolkit}}
 		return nil

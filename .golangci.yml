@@ -40,6 +40,8 @@ linters:
               desc: "the domain does not depend on the UI: the Wails adapter translates domain values for the interface (ADR 0001, ADR 0002)"
             - pkg: github.com/tetratelabs/wazero
               desc: "the WebAssembly runtime is an adapter's (wasmhost), never the domain's (ADR 0003)"
+            - pkg: github.com/easycraft/kleia/internal/gateway
+              desc: "the desktop's domain and the toolkit gateway's core never import each other; both depend on internal/ports (ADR 0084)"
         # The ports and the security core know no implementation.
         core:
           list-mode: lax
@@ -61,6 +63,38 @@ linters:
               desc: "no dependency on the UI in the ports and the security core: approvals reach the interface through a port (ADR 0001, ADR 0005)"
             - pkg: github.com/tetratelabs/wazero
               desc: "the WebAssembly runtime is an adapter's, never the core's (ADR 0003)"
+            - pkg: github.com/easycraft/kleia/internal/gateway
+              desc: "the desktop's core and the toolkit gateway's core never import each other; both depend on internal/ports (ADR 0084)"
+        # The toolkit gateway's core (cmd/toolkit-gateway): the standard
+        # library, internal/ports and internal/errcode only (an allow-list;
+        # its own package for the external tests). The deny entries only
+        # explain the most likely mistakes.
+        gateway:
+          list-mode: strict
+          files:
+            - "**/internal/gateway/**"
+          allow:
+            - $gostd
+            - github.com/easycraft/kleia/internal/ports
+            - github.com/easycraft/kleia/internal/errcode
+            - github.com/easycraft/kleia/internal/gateway
+          deny:
+            - pkg: github.com/easycraft/kleia/internal/adapters
+              desc: "the gateway's core receives its upstreams as ports; cmd/toolkit-gateway wires the adapters (ADR 0084)"
+            - pkg: github.com/easycraft/kleia/internal/modules
+              desc: "the gateway's core knows no module of the desktop (ADR 0084)"
+            - pkg: github.com/easycraft/kleia/internal/plugins
+              desc: "the gateway's core knows no plugin (ADR 0084)"
+            - pkg: github.com/wailsapp/wails
+              desc: "the gateway has no interface (ADR 0084)"
+            - pkg: github.com/tetratelabs/wazero
+              desc: "the WebAssembly runtime is an adapter's, never the gateway core's (ADR 0003, ADR 0084)"
+            - pkg: google.golang.org/grpc
+              desc: "gRPC is the server adapter's (internal/adapters/toolkitgrpc/server), never the core's (ADR 0084)"
+            - pkg: github.com/redis
+              desc: "Redis is reached through the core's ports, implemented by an adapter (ADR 0084)"
+            - pkg: github.com/easycraft/kleia/pkg/toolkitpb
+              desc: "the wire types are the adapters' (toolkitgrpc/wire); the core speaks ports (ADR 0084)"
         # Only the composition root wires the adapters.
         modules:
           list-mode: lax

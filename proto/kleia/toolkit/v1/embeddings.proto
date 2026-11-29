@@ -1,0 +1,48 @@
+// The embedding capability of the Kleia toolkit gateway (ADR 0084).
+syntax = "proto3";
+
+package kleia.toolkit.v1;
+
+option go_package = "github.com/easycraft/kleia/pkg/toolkitpb;toolkitpb";
+
+// Embeddings turns texts into vectors with the one model the gateway serves.
+service Embeddings {
+  // Embed returns one vector per text, in order. A model other than the
+  // served one is refused (settings.provider_unsupported).
+  rpc Embed(EmbedRequest) returns (EmbedResponse);
+  // Model names the served model and the size of its vectors, measured
+  // once by the gateway on a fixed probe text.
+  rpc Model(ModelRequest) returns (ModelResponse);
+}
+
+// What a text is embedded for: some models expect a query or document
+// prompt. Mirrors ports.EmbedPurpose.
+enum EmbedPurpose {
+  EMBED_PURPOSE_UNSPECIFIED = 0;
+  EMBED_PURPOSE_DOCUMENT = 1;
+  EMBED_PURPOSE_QUERY = 2;
+}
+
+message EmbedRequest {
+  // model is the model the client expects; empty is the served one.
+  string model = 1;
+  EmbedPurpose purpose = 2;
+  repeated string texts = 3;
+}
+
+message EmbedResponse {
+  // vectors holds one vector per text, in the order of the texts.
+  repeated Vector vectors = 1;
+}
+
+message Vector {
+  repeated float values = 1;
+}
+
+message ModelRequest {}
+
+message ModelResponse {
+  // id is the served model's name, without a provider prefix.
+  string id = 1;
+  int32 dimensions = 2;
+}

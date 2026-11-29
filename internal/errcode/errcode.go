@@ -142,6 +142,14 @@ const (
 	SettingsUnknownModule Code = "settings.unknown_module"
 	// SettingsKeychainUnavailable: the system keychain refused the secret.
 	SettingsKeychainUnavailable Code = "settings.keychain_unavailable"
+	// SettingsInsecureTransport: the key of {id} would travel over plain
+	// http to another computer; it goes over https, or http to loopback
+	// only (ADR 0084).
+	SettingsInsecureTransport Code = "settings.insecure_transport"
+	// SettingsToolkitOutdated: the toolkit gateway {id} serves the API
+	// revision {found}, below the revision {required} this Kleia needs
+	// (ADR 0084).
+	SettingsToolkitOutdated Code = "settings.toolkit_outdated"
 	// SettingsInvalidConfig: a module or plugin configuration does not match
 	// its schema; the errors are per field.
 	SettingsInvalidConfig Code = "settings.invalid_config"
@@ -283,6 +291,13 @@ const (
 	// KnowledgeStoreForeignCollection: the collection {collection} exists on
 	// the server and is not Kleia's; it is never deleted.
 	KnowledgeStoreForeignCollection Code = "knowledge.store_foreign_collection"
+	// KnowledgeStoreNotHosted: the Kleia toolkit {id} hosts no semantic
+	// index (its gateway has no Qdrant upstream, or predates it, E45-5).
+	KnowledgeStoreNotHosted Code = "knowledge.store_not_hosted"
+	// KnowledgeStoreConsentRequired: the indexed content would leave the
+	// computer for the Kleia toolkit {id} with no consent given (a choice
+	// written by hand, or a toolkit moved since, E45-5).
+	KnowledgeStoreConsentRequired Code = "knowledge.store_consent_required"
 	// MemoryNotFound: the memory {id} does not exist.
 	MemoryNotFound Code = "memory.not_found"
 	// MemoryIncognito: no memory is saved during an incognito conversation
@@ -794,6 +809,16 @@ const (
 	ProjectFolderProtected Code = "project.folder_protected"
 	// ProjectFolderInvalid: the {folder} is not an absolute path.
 	ProjectFolderInvalid Code = "project.folder_invalid"
+
+	// Jobs of the toolkit gateway (E45-3, ADR 0084).
+
+	// SettingsProviderBusy: the toolkit {id} is busy (its queue is full or
+	// its disk budget spent): try again later.
+	SettingsProviderBusy Code = "settings.provider_busy"
+	// SettingsProviderTimeout: the toolkit {id} did not finish the work of
+	// {capability} (document_analysis, transcription) within the cap; the
+	// interface words a recording's own way (E45-4).
+	SettingsProviderTimeout Code = "settings.provider_timeout"
 )
 
 // Catalogue returns every code, sorted.
@@ -809,7 +834,7 @@ func Catalogue() []Code {
 		CommandInvalidArguments, CommandConversationSettingsUnavailable, CommandGrantUnsaved, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidConstraint, SettingsInvalidGrant, SettingsChangePending, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,
-		SettingsConsentRequired,
+		SettingsConsentRequired, SettingsInsecureTransport, SettingsToolkitOutdated,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
@@ -860,6 +885,8 @@ func Catalogue() []Code {
 		KnowledgeStoreUnreachable, KnowledgeStoreUnauthorized, KnowledgeStoreRejected, KnowledgeStoreForeignCollection,
 		KnowledgeDocumentTooLarge, KnowledgeDocumentEncrypted, KnowledgeDocumentUnreadable, KnowledgeDocumentNoText,
 		KnowledgeInvalidAttachmentSize, KnowledgeUnknownAttachmentType,
+		// E45-5
+		KnowledgeStoreNotHosted, KnowledgeStoreConsentRequired,
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,
@@ -876,6 +903,8 @@ func Catalogue() []Code {
 		SettingsScopeSetByProject,
 		// E30-5
 		ProjectFolderNotAllowed, ProjectFolderProtected, ProjectFolderInvalid,
+		// E45-3
+		SettingsProviderBusy, SettingsProviderTimeout,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

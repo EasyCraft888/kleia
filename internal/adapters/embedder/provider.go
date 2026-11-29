@@ -21,6 +21,10 @@ type ProviderOptions struct {
 	// vectors.
 	Model      string
 	Dimensions int
+	// Unsized accepts Dimensions 0: the vectors' size is not checked. The
+	// toolkit gateway's upstream is built so: the gateway measures its
+	// model itself and the desktop's client checks the size.
+	Unsized bool
 	// QueryPrefix and DocumentPrefix are added before a query and before a
 	// document, for models that expect them.
 	QueryPrefix, DocumentPrefix string
@@ -44,7 +48,7 @@ func NewProvider(opts ProviderOptions) (*Provider, error) {
 	if opts.Provider.Kind != "openai" || opts.Provider.BaseURL == "" {
 		return nil, fmt.Errorf("%w: %s (%s)", ErrUnsupportedProvider, opts.Provider.ID, opts.Provider.Kind)
 	}
-	if opts.Model == "" || opts.Dimensions <= 0 {
+	if opts.Model == "" || opts.Dimensions < 0 || (opts.Dimensions == 0 && !opts.Unsized) {
 		return nil, fmt.Errorf("embedder: provider %s: a model and its dimensions are required", opts.Provider.ID)
 	}
 	if opts.Provider.APIKey != "" && opts.Secrets == nil {
@@ -63,14 +67,14 @@ func (p *Provider) Model() ports.EmbeddingModel {
 }
 
 // Embed sends texts to the provider. A failure writes one line to the
-// application log (logFailure).
+// application log (LogFailure).
 func (p *Provider) Embed(ctx context.Context, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
 	if len(texts) == 0 {
 		return nil, nil
 	}
 	vectors, err := p.embed(ctx, purpose, texts)
 	if err != nil {
-		logFailure(p.opts.Provider.ID, err)
+		LogFailure(p.opts.Provider.ID, err)
 	}
 	return vectors, err
 }
@@ -89,11 +93,11 @@ func (p *Provider) embed(ctx context.Context, purpose ports.EmbedPurpose, texts 
 	}, withPrefix(texts, pre))
 }
 
-// logFailure writes the failure of a provider of the embedding capability
+// LogFailure writes the failure of a provider of the embedding capability
 // to the application log (ADR 0057): the capability, the provider's id and
 // the error code, never the texts sent nor the key. A cancellation is no
 // failure of the provider.
-func logFailure(provider string, err error) {
+func LogFailure(provider string, err error) {
 	if errors.Is(err, context.Canceled) {
 		return
 	}

@@ -69,6 +69,11 @@ export const SECTIONS = [
 ] as const
 export type Section = (typeof SECTIONS)[number]
 
+/** Tells whether a name is a section of the settings (a link from outside). */
+export function isSettingsSection(name: string): name is Section {
+  return (SECTIONS as readonly string[]).includes(name)
+}
+
 const SECTION_ICONS: Record<Section, LucideIcon> = {
   general: SlidersHorizontal,
   providers: Bot,
@@ -119,6 +124,8 @@ export interface SettingsViewProps {
   renderSkills?: () => ReactNode
   /** Reopens the setup wizard (E38-15); no button without it. */
   onOpenSetup?: () => void
+  /** Opens a page of the user guide ("page#section"); no guide link without it. */
+  onOpenGuide?: (target: string) => void
 }
 
 /** Settings screen: secondary navigation and the current section. */
@@ -128,6 +135,7 @@ export function SettingsView({
   renderModuleExtra,
   renderSkills,
   onOpenSetup,
+  onOpenGuide,
 }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>(initialSection)
@@ -199,6 +207,9 @@ export function SettingsView({
               setModuleId('email')
               setEditAccount(account)
             }}
+            onOpenToolkit={() => {
+              setSection('toolkit')
+            }}
           />
         )
         break
@@ -209,7 +220,7 @@ export function SettingsView({
         content = <DocumentsSection />
         break
       case 'toolkit':
-        content = <ToolkitSection />
+        content = <ToolkitSection {...(onOpenGuide === undefined ? {} : { onOpenGuide })} />
         break
       case 'notifications':
         content = (

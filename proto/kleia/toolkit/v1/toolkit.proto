@@ -1,0 +1,43 @@
+// The Kleia toolkit gateway (ADR 0084): what the gateway is and serves.
+// One file per service, all in the package kleia.toolkit.v1, which only
+// grows (buf breaking against main); a break is a v2.
+syntax = "proto3";
+
+package kleia.toolkit.v1;
+
+option go_package = "github.com/easycraft/kleia/pkg/toolkitpb;toolkitpb";
+
+// Toolkit describes the gateway. Info needs no key.
+service Toolkit {
+  // Info returns the gateway's version, API revision and the capabilities
+  // its environment configures.
+  rpc Info(InfoRequest) returns (InfoResponse);
+  // CheckKey answers when the caller's key is accepted (Unauthenticated
+  // otherwise). It is keyed, reaches no upstream and returns nothing about
+  // the caller.
+  rpc CheckKey(CheckKeyRequest) returns (CheckKeyResponse);
+}
+
+// A capability of the toolkit. The names mirror ports.Capability.
+enum Capability {
+  CAPABILITY_UNSPECIFIED = 0;
+  CAPABILITY_EMBEDDING = 1;
+  CAPABILITY_DOCUMENT_ANALYSIS = 2;
+  CAPABILITY_TRANSCRIPTION = 3;
+  CAPABILITY_VECTOR_STORE = 4;
+}
+
+message InfoRequest {}
+
+message InfoResponse {
+  // server_version is the gateway's build version ("dev" when unset).
+  string server_version = 1;
+  // api_revision is the revision of kleia.toolkit.v1 the gateway serves.
+  uint32 api_revision = 2;
+  // capabilities lists the configured upstreams only.
+  repeated Capability capabilities = 3;
+}
+
+message CheckKeyRequest {}
+
+message CheckKeyResponse {}

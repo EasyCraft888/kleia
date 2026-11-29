@@ -96,8 +96,13 @@
       "provider_unauthorized": "Le fournisseur a refusé la clé d'API.",
       "provider_key_missing": "Enregistrez une clé d'API pour lister les modèles.",
       "provider_unsupported": "Le fournisseur « {{id}} » ne propose pas ce service : il faut un fournisseur compatible OpenAI dont l’adresse le sert.",
+      "provider_busy": "La boîte à outils Kleia est occupée : réessayez dans quelques minutes.",
+      "provider_timeout": "La boîte à outils Kleia a mis trop de temps à lire le document : essayez-en un plus petit, ou plus tard.",
+      "provider_timeout§transcription": "La boîte à outils Kleia a mis trop de temps à transcrire l’enregistrement : essayez-en un plus court, ou plus tard.",
       "consent_required": "Kleia a besoin de votre accord avant d’envoyer des enregistrements à {{id}} : choisissez-le à nouveau dans Réglages › Transcription.",
       "keychain_unavailable": "Le trousseau du système a refusé la clé.",
+      "insecure_transport": "Utilisez https:// pour envoyer une clé d’API : en http, une clé ne va qu’à cet ordinateur.",
+      "toolkit_outdated": "Votre boîte à outils Kleia n’est plus à jour : mettez-la à jour.",
       "invalid_config": "La configuration est invalide : vérifiez les champs signalés.",
       "unknown_module": "Le module « {{id}} » n'existe pas.",
       "account_id_invalid": "Lettres minuscules, chiffres et _ uniquement.",
@@ -234,6 +239,8 @@
       "store_unauthorized": "Le serveur de connaissances a refusé la clé d'API, ou la clé ne permet que la lecture.",
       "store_rejected": "Le serveur de vecteurs a refusé la requête : vérifiez sa version (Qdrant 1.10 ou plus récent) et la collection.",
       "store_foreign_collection": "La collection « {{collection}} » existe déjà sur le serveur et n'appartient pas à Kleia. Choisissez un autre nom de collection.",
+      "store_not_hosted": "Cette boîte à outils Kleia n'héberge pas d'index sémantique. Activez-le sur le serveur (voir la page Boîte à outils Kleia du guide), ou choisissez un autre stockage.",
+      "store_consent_required": "Kleia a besoin de votre accord avant d'envoyer vos fichiers à la boîte à outils Kleia, qui est sur un autre ordinateur : choisissez de nouveau la boîte à outils Kleia dans Réglages › Recherche sémantique, ou marquez la boîte à outils comme de confiance dans Réglages › Boîte à outils Kleia.",
       "invalid_scope": "Un périmètre a besoin d'un identifiant à lui (« {{id}} » est vide ou déjà pris).",
       "invalid_scope_name": "Donnez un nom au périmètre.",
       "default_scope_missing": "Le périmètre par défaut « {{id}} » ne fait pas partie des périmètres.",
@@ -406,6 +413,10 @@
       "folder_invalid": "« {{folder}} » n’est pas le chemin absolu d’un dossier."
     }
   },
+  "errorLinks": {
+    "toolkitSettings": "Ouvrir Réglages › Boîte à outils Kleia",
+    "toolkitGuide": "Comment mettre à jour la boîte à outils"
+  },
   "shell": {
     "desk": "Bureau",
     "sidebar": "Barre latérale",
@@ -480,6 +491,28 @@
     "stopped": "Arrêté.",
     "thread": "Conversation",
     "generating": "L'assistant écrit",
+    "working": {
+      "label": "L'assistant travaille",
+      "verbs": {
+        "thinking": "Réflexion…",
+        "analysing": "Analyse…",
+        "pondering": "Cogitation…",
+        "schlepping": "Crapahutage…",
+        "mulling": "Gamberge…",
+        "untangling": "Démêlage…",
+        "brewing": "Mijotage…",
+        "tinkering": "Bricolage…",
+        "sifting": "Tri…",
+        "weaving": "Tissage…",
+        "polishing": "Peaufinage…",
+        "conjuring": "Alchimie…"
+      }
+    },
+    "details": {
+      "toggle": "Afficher les étapes",
+      "show": "Afficher les étapes de l'assistant",
+      "hide": "N'afficher que les réponses"
+    },
     "taint": {
       "text": "Cette conversation contient du contenu extérieur : toutes les actions demanderont une validation humaine.",
       "sources": "Sources"
@@ -1344,6 +1377,11 @@
         "collectionHint": "Vide : « kleia ». Kleia ne supprime jamais une collection qui n'est pas la sienne.",
         "trusted": "Serveur de confiance",
         "trustedHint": "Un serveur de votre propre réseau : aucun consentement n'est demandé avant de lui envoyer vos fichiers.",
+        "toolkit": "Boîte à outils Kleia",
+        "toolkitHint": "L'index de la boîte à outils, un par ordinateur : aucune adresse, collection ou clé à donner ici.",
+        "toolkitUses": "Utilise la boîte à outils Kleia à {{address}}.",
+        "toolkitChange": "La changer dans la section Boîte à outils Kleia",
+        "toolkitUnauthorized": "Le Qdrant de la boîte à outils a refusé la clé de la boîte à outils elle-même : son administrateur doit vérifier KLEIA_TOOLKIT_QDRANT_API_KEY sur le serveur.",
         "test": "Tester la connexion",
         "tested": "Connecté au serveur.",
         "save": "Changer de stockage",
@@ -1465,12 +1503,20 @@
       "checking": "Vérification que la boîte à outils répond…",
       "answers": "La boîte à outils répond.",
       "silent": "La boîte à outils ne répond pas : vérifiez qu'elle est lancée et son adresse.",
+      "unauthorized": "La boîte à outils répond mais a refusé la clé : saisissez sa clé d’API et enregistrez.",
+      "outdatedDetail": "Boîte à outils en version {{version}} ; cette version de Kleia demande la révision d’API {{revision}} ou ultérieure.",
+      "outdatedRevision": "Cette version de Kleia demande la révision d’API {{revision}} ou ultérieure.",
+      "updateGuide": "Comment mettre à jour la boîte à outils",
+      "apiKey": "Clé d’API",
+      "apiKeyHint": "Seulement si la boîte à outils en demande une. Gardée dans le trousseau du système, pour cette adresse seulement : enregistrer une autre adresse la supprime.",
+      "apiKeySaved": "Une clé est enregistrée pour cette adresse. Saisissez-en une autre pour la remplacer.",
+      "clearKey": "Effacer la clé",
       "usedBy": "Utilisée par : {{capabilities}}.",
       "unused": "Aucune capacité n'utilise encore la boîte à outils.",
       "capability": {
         "transcription": "Transcription",
         "document_analysis": "Documents",
-        "embedding": "Recherche sémantique"
+        "embedding": "Recherche sémantique (vecteurs et index)"
       },
       "consentTitle": "Envoyer votre contenu à {{host}} ?",
       "consentDescription": "Cette boîte à outils est sur un autre ordinateur. Ce que traitent ces capacités y est envoyé : {{capabilities}}.",
@@ -1593,6 +1639,7 @@
         "checking": "Vérification de la boîte à outils Kleia…",
         "answers": "La boîte à outils Kleia répond : elle est choisie pour les trois capacités. Vous pouvez choisir un autre fournisseur ou passer chacune.",
         "silent": "La boîte à outils Kleia ne répond pas. Installez-la pour transcrire, lire les documents et chercher par le sens sur votre propre ordinateur, puis vérifiez à nouveau.",
+        "unauthorized": "La boîte à outils Kleia répond mais a refusé la clé : saisissez-la dans Réglages › Boîte à outils Kleia, puis vérifiez à nouveau.",
         "guide": "Lire « Boîte à outils auto-hébergée »",
         "retry": "Vérifier à nouveau",
         "skip": "Passer : non configuré",

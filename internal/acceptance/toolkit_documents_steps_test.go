@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,38 +11,97 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Kleia toolkit document steps (E38-5): the module "kleia_toolkit",
+// Kleia toolkit document steps (E38-5, E45-3): the module "kleia_toolkit",
 // reached through its seam (toolkit_documents_seam_test.go), asked for the
 // text of a document through the router of the settings, on the document
-// analysis world. The toolkit is the fake docling-serve of the docling
-// steps; the scenarios' network delivers every request to it, whatever the
-// host of the toolkit URL. No network.
+// analysis world. The module reaches the scenario's toolkit gateway, the
+// real one on an in-memory listener at the toolkit's address, whose
+// docling-serve is the fake of the docling steps and whose pandoc-server
+// is the fake of the EPUB steps. No network.
 
 // toolkitWorld is the toolkit part of the document analysis world.
 type toolkitWorld struct {
-	fake *doclingFake
+	fake   *doclingFake
+	pandoc *fakeBookToolkit
+	jobs   *gatewayJobs
+	// gw is the gateway at the toolkit's address, started when the router
+	// is built; nil before, or when nothing answers there.
+	gw *fakeGateway
 	// endpoint is the toolkit of the settings.
 	endpoint ports.ToolkitSettings
 	// consented: the user consented to the module "kleia_toolkit".
 	consented bool
-	// target is the address every request is delivered to.
-	target  string
-	timeout time.Duration
+	// down: no gateway of the scenario's is started at the toolkit's
+	// address (nothing answers there, or an old gateway does).
+	down bool
+	// old is the old gateway at the toolkit's address (E45-6); nil: none.
+	old *oldToolkit
+	// key is the key the gateway requires; "" for none (E45-2).
+	key string
+	// secrets is Kleia's keychain.
+	secrets *mutableSecrets
+	// options bound Kleia's job flow.
+	options toolkitgrpc.JobOptions
+	client  *toolkitgrpc.Client
+	// background are the reads still running, cancelled after the scenario.
+	background []context.CancelFunc
 }
 
-// client is the HTTP client of the toolkit module: every request goes to
-// the target, whatever its host.
-func (t *toolkitWorld) client() *http.Client {
-	target := t.target
-	return &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, "tcp", target)
-		},
-	}}
+// newToolkitWorld is a toolkit on this machine: its gateway's docling-serve
+// and pandoc-server, Kleia's client retrying within milliseconds.
+func newToolkitWorld() (*toolkitWorld, error) {
+	jobs, err := newGatewayJobs()
+	if err != nil {
+		return nil, err
+	}
+	t := &toolkitWorld{fake: newDoclingFake(), pandoc: newFakePandoc(), jobs: jobs, secrets: &mutableSecrets{values: map[ports.SecretRef]string{}},
+		options: toolkitgrpc.JobOptions{Silence: 10 * time.Second, Backoff: 5 * time.Millisecond, MaxBackoff: 50 * time.Millisecond}}
+	jobs.docling, jobs.pandoc = t.fake.srv.URL, t.pandoc.server.URL
+	return t, nil
+}
+
+// gateway starts, once, the gateway at the toolkit's address, unless
+// nothing answers there.
+func (t *toolkitWorld) gateway() error {
+	if t.gw != nil || t.down {
+		return nil
+	}
+	addr, err := gatewayAddress(t.endpoint.BaseURL())
+	if err != nil {
+		return err
+	}
+	t.gw, err = startJobsGateway(addr, t.jobs, t.key)
+	return err
+}
+
+// close stops what the toolkit runs.
+func (t *toolkitWorld) close() {
+	for _, cancel := range t.background {
+		cancel()
+	}
+	if t.old != nil {
+		t.old.stop()
+	}
+	if t.gw != nil {
+		t.gw.Close()
+	} else {
+		t.jobs.close()
+	}
+	t.fake.srv.Close()
+	t.pandoc.close()
+}
+
+// calls are the calls the gateway received, by their short names
+// ("Uploads/Begin"); none when it never started.
+func (t *toolkitWorld) calls() []gatewayCall {
+	if t.gw == nil {
+		return nil
+	}
+	return t.gw.received()
 }
 
 // toolkitDocumentRouter is the router of the scenario when it holds the
@@ -65,7 +123,13 @@ func (w *docWorld) toolkitDocumentRouter() (ports.TextExtractor, error) {
 	if w.toolkit.consented {
 		s.Documents.ConsentedAt = map[string]time.Time{ports.KleiaToolkit: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)}
 	}
-	return toolkitRouter(s, toolkitRig{client: w.toolkit.client(), timeout: w.toolkit.timeout}, modules)
+	if err := w.toolkit.gateway(); err != nil {
+		return nil, err
+	}
+	if w.toolkit.client == nil {
+		w.toolkit.client = toolkitgrpc.New(toolkitgrpc.Options{Dialer: gatewayDialer, Jobs: w.toolkit.options, Secrets: w.toolkit.secrets})
+	}
+	return toolkitRouter(s, w.toolkit.client, modules)
 }
 
 // toolkitDocumentSteps are the steps of the toolkit's document module, on
@@ -73,7 +137,7 @@ func (w *docWorld) toolkitDocumentRouter() (ports.TextExtractor, error) {
 func toolkitDocumentSteps(sc *godog.ScenarioContext, world func() *docWorld) {
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if w := world(); w != nil && w.toolkit != nil {
-			w.toolkit.fake.srv.Close()
+			w.toolkit.close()
 		}
 		return ctx, nil
 	})
@@ -86,16 +150,20 @@ func toolkitDocumentSteps(sc *godog.ScenarioContext, world func() *docWorld) {
 	}
 
 	// The endpoint.
-	step(sc, `^the Kleia toolkit runs on this machine$`, func() {
-		fake := newDoclingFake()
-		world().toolkit = &toolkitWorld{fake: fake, target: fake.srv.Listener.Addr().String()}
+	step(sc, `^the Kleia toolkit runs on this machine$`, func() error {
+		t, err := newToolkitWorld()
+		if err != nil {
+			return err
+		}
+		world().toolkit = t
+		return nil
 	})
-	step(sc, `^the toolkit waits at most (\d+) seconds? for an answer$`, func(seconds int) error {
+	step(sc, `^the toolkit waits at most (\d+) seconds? for docling-serve's answer$`, func(seconds int) error {
 		t, err := toolkit()
 		if err != nil {
 			return err
 		}
-		t.timeout = time.Duration(seconds) * time.Second
+		t.jobs.doclingTimeout = time.Duration(seconds) * time.Second
 		return nil
 	})
 	step(sc, `^the toolkit endpoint is at "([^"]+)", (trusted|not trusted)$`, func(url, trust string) error {
@@ -119,11 +187,7 @@ func toolkitDocumentSteps(sc *godog.ScenarioContext, world func() *docWorld) {
 		if err != nil {
 			return err
 		}
-		addr, err := closedAddress()
-		if err != nil {
-			return err
-		}
-		t.target = addr
+		t.down = true
 		return nil
 	})
 	step(sc, `^the toolkit answers "([^"]+)"$`, func(answer string) error {
@@ -141,24 +205,31 @@ func toolkitDocumentSteps(sc *godog.ScenarioContext, world func() *docWorld) {
 	})
 
 	// What the toolkit received.
-	step(sc, `^the toolkit received (\d+) requests? at "([^"]+)" on "([^"]+)", with no API key$`, func(n int, path, host string) error {
+	step(sc, `^the toolkit's docling-serve received (\d+) requests? at "([^"]+)", through the gateway at "([^"]+)", without credential$`, func(n int, path, host string) error {
 		t, err := toolkit()
 		if err != nil {
 			return err
 		}
 		got := t.fake.received()
 		if len(got) != n {
-			return fmt.Errorf("the toolkit received %d requests, want %d", len(got), n)
+			return fmt.Errorf("docling-serve received %d requests, want %d", len(got), n)
 		}
 		for i, r := range got {
-			if r.method != http.MethodPost || r.path != path || r.host != host {
-				return fmt.Errorf("request %d: %s %s on %s, want POST %s on %s", i+1, r.method, r.path, r.host, path, host)
+			if r.method != http.MethodPost || r.path != path {
+				return fmt.Errorf("request %d: %s %s, want POST %s", i+1, r.method, r.path, path)
 			}
 			if r.apiKey != "" {
 				return fmt.Errorf("request %d carried the API key %q, want none", i+1, r.apiKey)
 			}
 		}
-		return nil
+		if t.gw == nil || t.gw.addr != host {
+			return fmt.Errorf("no gateway was reached at %s", host)
+		}
+		calls := t.calls()
+		if len(calls) == 0 {
+			return fmt.Errorf("the gateway at %s received no call", host)
+		}
+		return withoutCredential(calls)
 	})
 	only := func() (doclingRequest, error) {
 		t, err := toolkit()
@@ -198,10 +269,15 @@ func toolkitDocumentSteps(sc *godog.ScenarioContext, world func() *docWorld) {
 			return errors.New("no document was read")
 		}
 		if got := t.fake.received(); len(got) > 0 {
-			return fmt.Errorf("the toolkit received %d requests", len(got))
+			return fmt.Errorf("docling-serve received %d requests", len(got))
+		}
+		if calls := t.calls(); len(calls) > 0 {
+			return fmt.Errorf("the gateway received %d calls", len(calls))
 		}
 		return nil
 	})
+
+	toolkitJobSteps(sc, world, toolkit)
 
 	// The consent rule.
 	step(sc, `^the module "kleia_toolkit" is (remote|not remote)$`, func(where string) error {

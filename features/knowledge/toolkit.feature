@@ -2,11 +2,15 @@
 @E38-14
 Feature: Embeddings through the Kleia toolkit
   The embedding capability chooses the Kleia toolkit by naming the provider
-  "kleia_toolkit" (ADR 0065). The provider embedder of E38-10 then calls
-  the toolkit's /v1/embeddings route, under the toolkit URL of the
-  settings, with the toolkit's model when the choice names none, and never
-  with a credential. The size of its vectors comes from the "Test" of the
-  embedder, one embedding call, as for any provider.
+  "kleia_toolkit" (ADR 0065). Kleia then reaches the toolkit's gateway over
+  gRPC (ADR 0084): Embeddings.Embed for the texts, under the toolkit URL of
+  the settings, with the toolkit's model when the choice names none, and
+  never with a credential. The "Test" of the embedder asks the gateway its
+  model (Embeddings.Model): the gateway measures it once by embedding a
+  fixed probe text, never the user's. Before its first call on a
+  connection, Kleia asks the gateway its API revision (Toolkit.Info, E45-6). The gateway serves one model: a
+  choice naming another is settings.provider_unsupported, and so is a
+  gateway with no embeddings upstream.
 
   On this computer the toolkit needs no consent; on another host the
   indexed content leaves the machine and the embedder's consent is
@@ -16,20 +20,24 @@ Feature: Embeddings through the Kleia toolkit
 
   The scenarios drive the semantic search settings service, the indexer
   and the knowledge.search tool as the composition root wires them, on a
-  fake toolkit: an OpenAI-compatible /v1/embeddings server on loopback. The
-  provider "openai" of the Background is a fake server too, so that a
-  fallback would be seen.
+  fake toolkit: the real gateway on an in-memory gRPC listener, whose
+  embeddings upstream is a fake OpenAI-compatible /v1/embeddings server on
+  loopback. The provider "openai" of the Background is a fake server too,
+  so that a fallback would be seen.
 
   Background:
     Given the settings declare the providers "openai" (remote) and "lmstudio" (local)
     And a fake Kleia toolkit on this computer serves vectors of 8 values
 
-  Scenario: testing the toolkit embedder reports the size of its model's vectors
+  @E45-1
+  Scenario: testing the toolkit embedder asks the gateway its model
     When the user tests the toolkit embedder, with no model and no size given
     Then the test reports 8 dimensions
-    And the toolkit received 1 embedding request, without credential, for the model "granite-embedding-311m-multilingual-r2"
+    And the gateway received 1 call of "kleia.toolkit.v1.Embeddings/Model" after its "kleia.toolkit.v1.Toolkit/Info", and no other, without credential
+    And the embeddings upstream embedded only the probe text "kleia", for the model "granite-embedding-311m-multilingual-r2"
     And the configuration file chooses no embedder
 
+  @E45-1
   Scenario: the files are indexed and searched through the toolkit, without credential
     Given the user chose the toolkit embedder, with no model, with 8 dimensions
     And the source "Notes" holds the file "budget.md" reading "Quarterly budget review"
@@ -38,7 +46,8 @@ Feature: Embeddings through the Kleia toolkit
     And the model searches the knowledge for "budget review" through the configured embedder
     Then the index holds 2 passages of the model "kleia_toolkit/granite-embedding-311m-multilingual-r2"
     And the search finds "budget.md" first, by meaning
-    And every request the toolkit received was without credential, for the model "granite-embedding-311m-multilingual-r2"
+    And the gateway received only "kleia.toolkit.v1.Embeddings/Embed" calls after its "kleia.toolkit.v1.Toolkit/Info", without credential
+    And every request the embeddings upstream received was for the model "granite-embedding-311m-multilingual-r2"
     And nothing was embedded by another provider
 
   Scenario: the toolkit on this computer needs no consent
@@ -86,3 +95,18 @@ Feature: Embeddings through the Kleia toolkit
     And Kleia indexes the sources through the configured embedder
     Then the index holds 1 passage of the model "kleia_toolkit/granite-embedding-311m-multilingual-r2"
     And the second toolkit received the embedding requests, and the first none
+
+  @E45-1
+  Scenario: a gateway with no embeddings upstream does not offer the capability
+    Given the fake Kleia toolkit has no embeddings upstream
+    When the user tests the toolkit embedder, with no model and no size given
+    Then the test fails with the code "settings.provider_unsupported"
+
+  @E45-1
+  Scenario: a choice naming a model the gateway does not serve is refused, and nothing is embedded
+    Given the user chose the toolkit embedder, with the model "another-embedding-model", with 8 dimensions
+    And the source "Notes" holds the file "budget.md" reading "Quarterly budget review"
+    When Kleia indexes the sources through the configured embedder
+    Then the indexing pass fails with the code "settings.provider_unsupported"
+    And the embeddings upstream received no request
+    And nothing was embedded by another provider

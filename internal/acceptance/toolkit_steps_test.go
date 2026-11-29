@@ -7,16 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/cucumber/godog"
+	"github.com/google/uuid"
 
-	"github.com/easycraft/kleia/internal/adapters/docling"
-	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/remotetranscriber"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -25,34 +25,77 @@ import (
 const toolkitTimeout = 5 * time.Minute
 
 // toolkitStackWorld is the state of a smoke scenario of the toolkit stack
-// (E38-20, @network).
+// (E38-20, E45-7, @network): every capability through the gateway's
+// client, over gRPC, with the key of KLEIA_TOOLKIT_API_KEY in an in-memory
+// keychain.
 type toolkitStackWorld struct {
 	settings   ports.ToolkitSettings
-	status     int
+	keychain   fakeSecrets
+	client     *toolkitgrpc.Client
+	serving    bool
+	info       toolkitgrpc.Info
 	dimensions int
 	transcript ports.Transcript
 	text       string
 	err        error
+
+	// The index scenario: the toolkit store under an installation id of
+	// its own, the note it indexed and what the search found.
+	index *toolkitgrpc.Index
+	note  ports.KnowledgeRef
+	hits  []ports.KnowledgeHit
 }
 
 var stackW *toolkitStackWorld
 
 func initToolkitStack(sc *godog.ScenarioContext) {
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-		stackW = &toolkitStackWorld{}
+		stackW = &toolkitStackWorld{keychain: fakeSecrets{}}
 		return ctx, nil
 	})
-	step(sc, `^the Kleia toolkit stack running at KLEIA_TOOLKIT_URL$`, func() {
-		// Empty is ports.DefaultToolkitURL, the stack of compose.yaml.
-		stackW.settings = ports.ToolkitSettings{URL: os.Getenv("KLEIA_TOOLKIT_URL")}
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		if stackW != nil && stackW.client != nil {
+			stackW.forgetNote()
+			_ = stackW.client.Close()
+		}
+		return ctx, nil
 	})
-	step(sc, `^the toolkit's health route is asked$`, toolkitHealth)
-	step(sc, `^it answers 200$`, func() error {
+	step(sc, `^the Kleia toolkit stack running at KLEIA_TOOLKIT_URL, with the key KLEIA_TOOLKIT_API_KEY$`, func() {
+		stackW.open(uuid.NewString())
+	})
+	step(sc, `^the gateway's grpc\.health\.v1 is asked$`, func() {
+		stackW.serving = stackW.client.Health(context.Background(), stackW.settings)
+	})
+	step(sc, `^the gateway's Toolkit\.Info is asked$`, func() {
+		stackW.info, stackW.err = stackW.client.Info(context.Background(), stackW.settings)
+	})
+	step(sc, `^it serves embedding, document_analysis, transcription and vector_store$`, func() error {
 		if err := toolkitCalled(); err != nil {
 			return err
 		}
-		if stackW.status != http.StatusOK {
-			return fmt.Errorf("%s answered %d, want 200", stackW.settings.HealthURL(), stackW.status)
+		for _, c := range []ports.Capability{ports.CapabilityEmbedding, ports.CapabilityDocumentAnalysis,
+			ports.CapabilityTranscription, ports.CapabilityVectorStore} {
+			if !slices.Contains(stackW.info.Capabilities, c) {
+				return fmt.Errorf("the gateway %s serves %v, not %s (the index needs PROFILES=qdrant)",
+					stackW.info.Version, stackW.info.Capabilities, c)
+			}
+		}
+		return nil
+	})
+	step(sc, `^its API revision is the one this Kleia needs, or later$`, func() error {
+		if stackW.info.APIRevision < toolkitgrpc.RequiredAPIRevision {
+			return fmt.Errorf("the gateway %s serves API revision %d, this Kleia needs %d: rebuild it (task toolkit:up)",
+				stackW.info.Version, stackW.info.APIRevision, toolkitgrpc.RequiredAPIRevision)
+		}
+		return nil
+	})
+	step(sc, `^Kleia checks its key with the gateway$`, func() {
+		stackW.err = stackW.client.CheckKey(context.Background(), stackW.settings)
+	})
+	step(sc, `^the gateway accepts it$`, toolkitCalled)
+	step(sc, `^it answers SERVING$`, func() error {
+		if !stackW.serving {
+			return fmt.Errorf("the gateway at %s (task toolkit:up) is not SERVING", stackW.settings.BaseURL())
 		}
 		return nil
 	})
@@ -68,7 +111,17 @@ func initToolkitStack(sc *godog.ScenarioContext) {
 	})
 	step(sc, `^Kleia's transcriber sends the toolkit a (\d+)-second WAV recording with the toolkit's model$`, toolkitTranscribe)
 	step(sc, `^the toolkit answers a transcript of about (\d+) seconds, from the provider "([^"]*)"$`, checkToolkitTranscript)
-	step(sc, `^the docling module reads on the toolkit a one-page PDF saying "([^"]*)"$`, toolkitConvert)
+	step(sc, `^Kleia's document module reads on the toolkit a one-page PDF saying "([^"]*)"$`, func(text string) {
+		toolkitConvert(onePagePDF(text), "application/pdf")
+	})
+	step(sc, `^Kleia's document module reads on the toolkit an EPUB whose chapter "([^"]*)" says "([^"]*)"$`, func(title, text string) error {
+		book, err := stackBook(title, text)
+		if err != nil {
+			return err
+		}
+		toolkitConvert(book, ports.EPUBMediaType)
+		return nil
+	})
 	step(sc, `^the text it returns contains "([^"]*)"$`, func(want string) error {
 		if err := toolkitCalled(); err != nil {
 			return err
@@ -78,6 +131,21 @@ func initToolkitStack(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	initToolkitStackIndex(sc)
+}
+
+// open points the scenario at the stack: KLEIA_TOOLKIT_URL (empty is
+// ports.DefaultToolkitURL, the stack of compose.yaml), and the key of
+// KLEIA_TOOLKIT_API_KEY saved for that address, as the settings save it
+// (E45-2). installation is the id the Index calls carry.
+func (w *toolkitStackWorld) open(installation string) {
+	w.settings = ports.ToolkitSettings{URL: os.Getenv("KLEIA_TOOLKIT_URL")}
+	if key := os.Getenv("KLEIA_TOOLKIT_API_KEY"); key != "" {
+		base := w.settings.BaseURL()
+		w.settings.APIKey, w.settings.APIKeyFor = ports.ToolkitKeyRef(base), base
+		w.keychain[w.settings.APIKey] = key
+	}
+	w.client = toolkitgrpc.New(toolkitgrpc.Options{Secrets: w.keychain, Installation: installation})
 }
 
 // toolkitCalled is the failure of the scenario's call to the stack, if any.
@@ -88,41 +156,24 @@ func toolkitCalled() error {
 	return nil
 }
 
-func toolkitHealth() {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, stackW.settings.HealthURL(), nil)
-	if err != nil {
-		stackW.err = err
-		return
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		stackW.err = err
-		return
-	}
-	_ = resp.Body.Close()
-	stackW.status = resp.StatusCode
-}
-
 func toolkitEmbed(text string) {
-	if text != "Kleia" {
-		// embedder.Probe sends the one word "Kleia".
-		stackW.err = fmt.Errorf("the probe sends \"Kleia\", not %q", text)
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), toolkitTimeout)
 	defer cancel()
-	stackW.dimensions, stackW.err = embedder.Probe(ctx, embedder.ProbeOptions{
-		Provider: stackW.settings.Provider(), Model: ports.ToolkitEmbeddingModel,
-	})
+	// No size expected: the vector's size is what the scenario reads.
+	vectors, err := stackW.client.Embedder(stackW.settings, ports.ToolkitEmbeddingModel, 0).Embed(ctx, ports.EmbedQuery, []string{text})
+	if err != nil {
+		stackW.err = err
+		return
+	}
+	stackW.dimensions = len(vectors[0])
 }
 
 func toolkitTranscribe(secs int) {
-	t, err := remotetranscriber.New(remotetranscriber.Options{
-		Provider: stackW.settings.Provider(), Model: ports.ToolkitTranscriptionModel,
-		HTTP: &http.Client{Timeout: toolkitTimeout},
-	})
+	// Through the gateway's jobs (E45-4), as Kleia selects the toolkit's
+	// transcriber for the choice kleia_toolkit.
+	s := ports.Settings{Toolkit: stackW.settings}
+	s.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: ports.KleiaToolkit}
+	t, err := remotetranscriber.Select(s, remotetranscriber.Options{Toolkit: stackW.client.TranscriptionSender})
 	if err != nil {
 		stackW.err = err
 		return
@@ -145,13 +196,10 @@ func checkToolkitTranscript(secs int, provider string) error {
 	return nil
 }
 
-func toolkitConvert(text string) {
-	base := stackW.settings.BaseURL()
-	m := docling.Module(docling.Options{
-		Config:  func() docling.Config { return docling.Config{URL: base} },
-		Timeout: toolkitTimeout,
-	})
-	got, err := m.Extract(context.Background(), onePagePDF(text), "application/pdf")
+func toolkitConvert(data []byte, mediaType string) {
+	ctx, cancel := context.WithTimeout(context.Background(), toolkitTimeout)
+	defer cancel()
+	got, err := stackW.client.DocumentModule(stackW.settings).Extract(ctx, data, mediaType)
 	if err != nil && !errors.Is(err, ports.ErrDocumentNoText) {
 		stackW.err = err
 		return

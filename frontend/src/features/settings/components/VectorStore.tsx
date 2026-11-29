@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ErrorMessage } from '@/shared/errors'
+import { ErrorMessage, toAppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import {
@@ -12,11 +12,14 @@ import {
   DialogTitle,
 } from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
+import { cn } from '@/shared/lib/cn'
 import { setStore, setStoreKey, testStore, type KnowledgeStoreView, type KnowledgeView } from '../api/knowledge'
 import { hasEmailSources } from '../model/emailSource'
 import { hostOf, leavesMachine } from '../model/leavesMachine'
 
 const QDRANT = 'qdrant'
+/** The Kleia toolkit's index (E45-5): the toolkit's address, trust and key, none of its own. */
+const TOOLKIT = 'kleia_toolkit'
 
 /** The form of the store: what SetStore receives, and the key typed, if any. */
 interface Draft {
@@ -44,17 +47,20 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 /**
- * The vector store of the semantic search: this computer or a Qdrant
- * server. Changing it announces the full reindex, and, for a server on
- * another computer not marked trusted, that the indexed content is sent
- * there: confirming is the consent.
+ * The vector store of the semantic search: this computer, a Qdrant server
+ * or the Kleia toolkit's index. Changing it announces the full reindex,
+ * and, for a server or a toolkit on another computer not marked trusted,
+ * that the indexed content is sent there: confirming is the consent.
  */
 export function VectorStore({
   view,
   run,
+  onOpenToolkit,
 }: {
   view: KnowledgeView
   run: (a: () => Promise<unknown>) => Promise<boolean>
+  /** Opens Settings › Kleia toolkit, where the toolkit's address is changed. */
+  onOpenToolkit?: () => void
 }) {
   const { t } = useTranslation()
   const state = view.store
@@ -77,9 +83,13 @@ export function VectorStore({
     setTesting(false)
   }
   const qdrant = draft.kind === QDRANT
+  const toolkit = draft.kind === TOOLKIT
   const store: KnowledgeStoreView = qdrant
     ? { kind: QDRANT, url: draft.url.trim(), collection: draft.collection.trim(), trusted: draft.trusted }
-    : { kind: '', url: '', collection: '', trusted: false }
+    : { kind: toolkit ? TOOLKIT : '', url: '', collection: '', trusted: false }
+  // The toolkit's address, as the backend reports it: the chosen store's,
+  // else the toolkit's offer.
+  const toolkitAddress = state.kind === TOOLKIT ? state.url : (view.toolkit?.url ?? '')
   const test = async () => {
     const mine = ++generation.current
     setTesting(true)
@@ -111,7 +121,23 @@ export function VectorStore({
         store.collection !== state.collection ||
         draft.trusted !== state.trusted ||
         draft.apiKey.trim() !== ''))
-  const leaves = qdrant && leavesMachine(store.url, store.trusted)
+  const leaves = qdrant ? leavesMachine(store.url, store.trusted) : toolkit && view.toolkit?.remote === true
+  const host = hostOf(qdrant ? store.url : toolkitAddress)
+  // The toolkit's Qdrant refusing the gateway's own key is the server's to
+  // fix: no key to type here, whether a pass or a test met it.
+  const unauthorized = 'knowledge.store_unauthorized'
+  const storeError =
+    state.kind === TOOLKIT && state.error === unauthorized
+      ? t('settings.knowledge.store.toolkitUnauthorized')
+      : undefined
+  const testError =
+    tested !== undefined && 'failure' in tested ? (
+      toolkit && toAppError(tested.failure).code === unauthorized ? (
+        t('settings.knowledge.store.toolkitUnauthorized')
+      ) : (
+        <ErrorMessage error={tested.failure} />
+      )
+    ) : undefined
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 font-semibold">{t('settings.knowledge.store.title')}</legend>
@@ -119,7 +145,7 @@ export function VectorStore({
         <input
           type="radio"
           name="store"
-          checked={!qdrant}
+          checked={!qdrant && !toolkit}
           onChange={() => {
             setDraft({ ...draft, kind: '' })
           }}
@@ -139,6 +165,28 @@ export function VectorStore({
         {t('settings.knowledge.store.qdrant')}
       </label>
       <p className="ml-6 text-[12px] text-muted-foreground">{t('settings.knowledge.store.qdrantHint')}</p>
+      <label className="flex items-center gap-2">
+        <input
+          type="radio"
+          name="store"
+          checked={toolkit}
+          onChange={() => {
+            setDraft({ ...draft, kind: TOOLKIT })
+          }}
+        />
+        {t('settings.knowledge.store.toolkit')}
+      </label>
+      <p className="ml-6 text-[12px] text-muted-foreground">{t('settings.knowledge.store.toolkitHint')}</p>
+      {toolkit && (
+        <p className="ml-6">
+          {t('settings.knowledge.store.toolkitUses', { address: toolkitAddress })}{' '}
+          {onOpenToolkit !== undefined && (
+            <Button variant="link" onClick={onOpenToolkit}>
+              {t('settings.knowledge.store.toolkitChange')}
+            </Button>
+          )}
+        </p>
+      )}
       {qdrant && (
         <div className="ml-6 flex flex-col gap-2">
           <Field label={t('settings.knowledge.store.address')} hint={t('settings.knowledge.store.addressHint')}>
@@ -181,28 +229,24 @@ export function VectorStore({
             {t('settings.knowledge.store.trusted')}
           </label>
           <p className="ml-6 text-[12px] text-muted-foreground">{t('settings.knowledge.store.trustedHint')}</p>
-          <p
-            aria-live="polite"
-            className={tested !== undefined && 'failure' in tested ? 'text-primary' : 'text-muted-foreground'}
-          >
-            {tested === undefined ? null : 'failure' in tested ? (
-              <ErrorMessage error={tested.failure} />
-            ) : (
-              t('settings.knowledge.store.tested')
-            )}
-          </p>
         </div>
       )}
-      {state.kind !== '' && state.error !== '' && (
-        <p className="text-primary">
-          <ErrorMessage error={{ code: state.error }} />
+      {(qdrant || toolkit) && (
+        <p
+          aria-live="polite"
+          className={cn('ml-6', tested !== undefined && 'failure' in tested ? 'text-primary' : 'text-muted-foreground')}
+        >
+          {tested === undefined ? null : (testError ?? t('settings.knowledge.store.tested'))}
         </p>
       )}
+      {state.kind !== '' && state.error !== '' && (
+        <p className="text-primary">{storeError ?? <ErrorMessage error={{ code: state.error }} />}</p>
+      )}
       <div className="flex gap-2">
-        {qdrant && (
+        {(qdrant || toolkit) && (
           <Button
             variant="secondary"
-            disabled={testing || store.url === ''}
+            disabled={testing || (qdrant && store.url === '')}
             onClick={() => {
               void test()
             }}
@@ -225,14 +269,10 @@ export function VectorStore({
             <DialogTitle>{t('settings.knowledge.store.confirmTitle')}</DialogTitle>
             <DialogDescription>{t('settings.knowledge.store.confirmDescription')}</DialogDescription>
           </DialogHeader>
-          {leaves && (
-            <p className="text-brand-800">{t('settings.knowledge.store.leaves', { host: hostOf(store.url) })}</p>
-          )}
+          {leaves && <p className="text-brand-800">{t('settings.knowledge.store.leaves', { host })}</p>}
           {hasEmailSources(view) && (
             <p className={leaves ? 'text-brand-800' : undefined}>
-              {leaves
-                ? t('settings.knowledge.emails.leaves', { host: hostOf(store.url) })
-                : t('settings.knowledge.emails.reindexed')}
+              {leaves ? t('settings.knowledge.emails.leaves', { host }) : t('settings.knowledge.emails.reindexed')}
             </p>
           )}
           <DialogFooter>

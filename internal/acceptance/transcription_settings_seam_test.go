@@ -134,6 +134,9 @@ type transcriberRuntime struct {
 	// Locator finds the system ffmpeg; Runner runs it.
 	Locator ports.BinaryLocator
 	Runner  ports.ProcessRunner
+	// Toolkit builds the Kleia toolkit's sender (E45-4): the desktop's
+	// gateway client, as cmd/assistant passes it.
+	Toolkit func(t ports.ToolkitSettings, model string) remotetranscriber.Sender
 }
 
 // followingTranscriber is the transcriber of the attachments and the
@@ -149,7 +152,7 @@ type followingTranscriber interface {
 // transcriber, still returned, fails every transcription with it.
 func newFollowingTranscriber(s ports.Settings, rt transcriberRuntime) (followingTranscriber, error) {
 	t := remotetranscriber.NewFollowing(remotetranscriber.Options{
-		Secrets: rt.Secrets, HTTP: rt.HTTP, Locator: rt.Locator, Runner: rt.Runner,
+		Secrets: rt.Secrets, HTTP: rt.HTTP, Locator: rt.Locator, Runner: rt.Runner, Toolkit: rt.Toolkit,
 	})
 	return t, t.Apply(s)
 }

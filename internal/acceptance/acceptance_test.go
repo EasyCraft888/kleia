@@ -13,6 +13,46 @@ import (
 // and those that need the system keychain or the network, missing in CI.
 const defaultTags = "~@wip && ~@system-keychain && ~@network"
 
+// excludedTags are the tags of defaultTags: withExclusions keeps them out of
+// any expression that does not name them.
+var excludedTags = []string{"@wip", "@system-keychain", "@network"}
+
+// withExclusions is expr with each of excludedTags it does not name
+// excluded from every clause: "@E45-1" plays that ticket's offline
+// scenarios only, "@E45-1 && @network" its network ones. godog's
+// expressions are clauses joined by "," (or), each of tags joined by "&&".
+func withExclusions(expr string) string {
+	var missing []string
+	for _, tag := range excludedTags {
+		if !namesTag(expr, tag) {
+			missing = append(missing, "~"+tag)
+		}
+	}
+	if len(missing) == 0 {
+		return expr
+	}
+	if strings.TrimSpace(expr) == "" {
+		return strings.Join(missing, " && ")
+	}
+	clauses := strings.Split(expr, ",")
+	for i, c := range clauses {
+		clauses[i] = strings.Join(append([]string{strings.TrimSpace(c)}, missing...), " && ")
+	}
+	return strings.Join(clauses, ",")
+}
+
+// namesTag tells whether expr names tag, included or excluded.
+func namesTag(expr, tag string) bool {
+	for _, clause := range strings.Split(expr, ",") {
+		for _, t := range strings.Split(clause, "&&") {
+			if strings.TrimPrefix(strings.TrimSpace(t), "~") == tag {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 var opts = godog.Options{
 	Paths:   []string{"../../features"},
 	Tags:    defaultTags,
@@ -26,7 +66,8 @@ var opts = godog.Options{
 // standard flag package.
 func init() {
 	flag.StringVar(&opts.Tags, "godog.tags", opts.Tags,
-		`scenarios to run, by tag (e.g. "@E2-5", "@wip", "@E2-4 && ~@wip")`)
+		`scenarios to run, by tag (e.g. "@E2-5", "@wip", "@E2-4 && @network"); `+
+			`@wip, @system-keychain and @network stay excluded unless named`)
 	flag.StringVar(&opts.Format, "godog.format", opts.Format,
 		"report format: progress, pretty, cucumber, junit…")
 	flag.Int64Var(&opts.Randomize, "godog.random", opts.Randomize,
@@ -131,12 +172,15 @@ func initScenario(sc *godog.ScenarioContext) {
 	initDocumentsSettings(sc)
 	initToolkitStack(sc)
 	initToolkitSettings(sc)
+	initToolkitKey(sc)
+	initToolkitOutdated(sc)
 	initSetup(sc)
 	initProjects(sc)
 }
 
 func TestFeatures(t *testing.T) {
 	o := opts
+	o.Tags = withExclusions(o.Tags)
 	if k, n, ok := currentShard(); ok {
 		paths, err := shardPaths(o.Paths, k, n)
 		if err != nil {
@@ -198,7 +242,8 @@ Feature: strict suite
 	}
 }
 
-// Tags filter the scenarios: by ticket, and @wip excluded by default.
+// Tags filter the scenarios: by ticket, and @wip, @system-keychain and
+// @network excluded unless named.
 func TestTagsFilterScenarios(t *testing.T) {
 	const feature = `# language: en
 Feature: filtering
@@ -213,6 +258,10 @@ Feature: filtering
   @wip
   Scenario: pending
     Then a step nobody wrote
+
+  @E2-4 @network
+  Scenario: against a server
+    Given a defined step
 `
 	cases := map[string]struct {
 		tags string
@@ -220,13 +269,33 @@ Feature: filtering
 	}{
 		"by default": {defaultTags, 2},
 		"one ticket": {"@E2-5", 1},
+		// A ticket's network scenario stays out unless @network is named.
+		"one ticket, offline":  {"@E2-4", 1},
+		"one ticket, network":  {"@E2-4 && @network", 1},
+		"two tickets, offline": {"@E2-4,@E2-5", 2},
+		"an empty expression":  {"", 2},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			status, played := run(t, c.tags, feature)
+			status, played := run(t, withExclusions(c.tags), feature)
 			if status != 0 || played != c.want {
 				t.Errorf("status %d, %d scenarios played, expected 0 and %d", status, played, c.want)
 			}
 		})
+	}
+}
+
+// An expression keeps the exclusions it does not name, in every clause.
+func TestWithExclusions(t *testing.T) {
+	for expr, want := range map[string]string{
+		defaultTags:           defaultTags,
+		"@wip":                "@wip && ~@system-keychain && ~@network",
+		"@E45-1 && ~@wip":     "@E45-1 && ~@wip && ~@system-keychain && ~@network",
+		"@E1,@E2 && @network": "@E1 && ~@wip && ~@system-keychain,@E2 && @network && ~@wip && ~@system-keychain",
+		"":                    defaultTags,
+	} {
+		if got := withExclusions(expr); got != want {
+			t.Errorf("%q: %q, want %q", expr, got, want)
+		}
 	}
 }

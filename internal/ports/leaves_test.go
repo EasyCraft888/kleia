@@ -41,3 +41,48 @@ func TestLeavesMachine(t *testing.T) {
 		}
 	}
 }
+
+// TestSameHost: a key goes to the host and port it was typed for only,
+// whatever the case or the scheme; nothing matches an empty host.
+func TestSameHost(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"https://q.example:6333", "http://Q.EXAMPLE:6333/path", true},
+		{"http://127.0.0.1:8765", "http://127.0.0.1:8765", true},
+		{"https://q.example", "https://q.example:443", false},
+		{"https://q.example", "https://evil.example", false},
+		{"", "", false},
+		{"not a url", "not a url", false},
+		{"http://%zz", "http://%zz", false},
+		{"https://q.example", "http://%zz", false},
+	} {
+		if got := ports.SameHost(c.a, c.b); got != c.same {
+			t.Errorf("SameHost(%q, %q) = %t, want %t", c.a, c.b, got, c.same)
+		}
+	}
+}
+
+// TestSameEndpoint: the toolkit's address, normalised, compared by scheme,
+// host and path; a change of scheme is a new endpoint.
+func TestSameEndpoint(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"", ports.DefaultToolkitURL, true},
+		{"", ports.DefaultToolkitURL + "/", true},
+		{"https://T.example/", "HTTPS://t.example", true},
+		{"https://t.example/a", "https://t.example/a/", true},
+		{"https://t.example/a", "https://t.example/A", false},
+		{"http://t.example", "https://t.example", false},
+		{"https://t.example", "https://t.example:443", false},
+		{"https://t.example", "https://u.example", false},
+		{"http://%zz", "http://%zz", false},
+	} {
+		if got := ports.SameEndpoint(c.a, c.b); got != c.same {
+			t.Errorf("SameEndpoint(%q, %q) = %t, want %t", c.a, c.b, got, c.same)
+		}
+	}
+}

@@ -66,9 +66,9 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0062](0062-running-sub-agents-in-the-interface.md) | Running sub-agents in the interface | Accepted (completes 0061) |
 | [0063](0063-agent-profiles.md) | Agent profiles | Accepted (amends 0059, 0061) |
 | [0064](0064-search-scopes.md) | Named search scopes | Accepted (amends 0014, 0058 in part; amended in part by 0066, 0068) |
-| [0065](0065-self-hosted-toolkit.md) | Self-hosted Kleia toolkit | Accepted (supersedes in part 0057; amended in part by 0067) |
+| [0065](0065-self-hosted-toolkit.md) | Self-hosted Kleia toolkit | Accepted (supersedes in part 0057; amended in part by 0067; superseded in part by 0084) |
 | [0066](0066-local-sources-in-the-index.md) | Local sources in the knowledge index | Accepted (amends 0058, 0064 in part; supersedes in part 0036; amended in part by 0067, 0068) |
-| [0067](0067-epub-through-the-toolkit.md) | EPUB through the toolkit | Accepted (amends 0065, 0066 in part) |
+| [0067](0067-epub-through-the-toolkit.md) | EPUB through the toolkit | Accepted (amends 0065, 0066 in part; superseded in part by 0084) |
 | [0068](0068-email-indexing.md) | Email indexing | Accepted (amends 0064, 0066 in part) |
 | [0069](0069-conversation-settings-and-policy-resolution.md) | Conversation settings and policy resolution | Accepted (amends 0005 in part) |
 | [0070](0070-summary-of-commands-to-confirm.md) | Summary of the commands to confirm | Accepted |
@@ -77,5 +77,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0081](0081-contacts.md) | Contacts | Accepted (amends 0048, 0064 in part) |
 | [0082](0082-projects.md) | Projects | Accepted (amends 0064, 0069, 0079 in part) |
 | [0083](0083-qdrant-over-grpc.md) | Qdrant over gRPC | Accepted (supersedes 0058 in part) |
+| [0084](0084-toolkit-gateway-over-grpc.md) | Toolkit gateway over gRPC | Accepted (supersedes 0065, 0067 in part) |
 
 To add a decision, copy an existing record with the next number.

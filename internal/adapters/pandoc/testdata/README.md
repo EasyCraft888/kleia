@@ -2,8 +2,8 @@
 
 Every answer in `handwritten/` is **hand-written from the documented API
 shape, to be replaced by a recording**: none of them was recorded from a
-real pandoc-server. They follow pandoc-server's JSON API (`POST /` behind
-the toolkit's `POST /v1/convert/epub`, a JSON body `{"text": <the EPUB in
+real pandoc-server. They follow pandoc-server's JSON API (`POST /`, which
+the toolkit gateway posts to (ADR 0084), a JSON body `{"text": <the EPUB in
 base64>, "from": "epub", "to": "json"}`, `Accept: application/json`): on
 success `{"output": <the pandoc JSON AST, as a string>, "base64": false,
 "messages": [...]}`, on a failed conversion `{"error": <message>}` with the

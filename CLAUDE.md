@@ -36,7 +36,14 @@ pnpm --dir frontend test   # frontend tests only
   `internal/registry`, `internal/fsguard`, `internal/appdirs` never import
   adapters, modules, plugins or Wails. Enforced by depguard in
   `.golangci.yml`.
-- `cmd/assistant` is the only composition root.
+- The composition roots are `cmd/assistant` (the desktop) and
+  `cmd/toolkit-gateway` (the Kleia toolkit gateway, ADR 0084).
+  `internal/gateway` is the gateway's hexagonal core: standard library,
+  `internal/ports` and `internal/errcode` only (no adapter, gRPC, Redis or
+  `pkg/toolkitpb`); the desktop core and it never import each other.
+  Enforced by depguard.
+- `task proto` regenerates `pkg/toolkitpb` from `proto/` (committed);
+  `kleia.toolkit.v1` only grows (`buf breaking`).
 - Every tool call goes through the security core (policy → Command →
   journal); see [ADR 0005](docs/adr/0005-command-model.md).
 - Frontend: `app/` (shell), `features/<name>/` (imported only through its

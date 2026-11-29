@@ -118,7 +118,7 @@ func (s *TranscriptionService) SetProvider(c TranscriptionChoiceView) error {
 	next := previous
 	next.CapabilityChoice, next.ConsentedAt, next.ConsentedTo = ports.CapabilityChoice{}, time.Time{}, ""
 	if c.Provider != "" {
-		provider, err := openAIProvider(settings, c.Provider)
+		baseURL, trusted, err := endpointOf(settings, c.Provider)
 		if err != nil {
 			return err
 		}
@@ -128,10 +128,11 @@ func (s *TranscriptionService) SetProvider(c TranscriptionChoiceView) error {
 				[]errcode.FieldError{{InstancePath: "/model", Keyword: "required"}}))
 		}
 		next.CapabilityChoice = ports.CapabilityChoice{Provider: c.Provider, Model: model}
-		if ports.LeavesMachine(provider.BaseURL, provider.Trusted) {
-			// The consent holds for the same choice at the same address.
-			next.ConsentedAt, next.ConsentedTo = previous.ConsentedAt, provider.BaseURL
-			if previous.CapabilityChoice != next.CapabilityChoice || previous.ConsentMissing(provider) {
+		if ports.LeavesMachine(baseURL, trusted) {
+			// The consent holds for the same choice at the same address
+			// (the toolkit's: its BaseURL()).
+			next.ConsentedAt, next.ConsentedTo = previous.ConsentedAt, baseURL
+			if previous.CapabilityChoice != next.CapabilityChoice || previous.ConsentMissing(baseURL, trusted) {
 				next.ConsentedAt = s.deps.Now().UTC().Truncate(time.Second)
 			}
 		}

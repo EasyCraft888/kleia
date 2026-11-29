@@ -43,6 +43,7 @@ func initKnowledgeSettings(sc *godog.ScenarioContext) {
 	initEmbedderChoice(sc)
 	initStoreChoice(sc)
 	initToolkitEmbedder(sc)
+	initToolkitIndex(sc)
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		ksv = nil
 		return ctx, nil

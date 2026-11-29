@@ -71,7 +71,7 @@ func TestABookHasTextOnlyInAChapter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := r.Extract(context.Background(), nil, docrouter.EPUBMediaType)
+	got, err := r.Extract(context.Background(), nil, ports.EPUBMediaType)
 	if err != nil || got.Module != "b" || len(got.Chapters) != 1 || a != 1 || b != 1 {
 		t.Fatalf("got %+v, %v (asked a=%d b=%d), want the chapter of b", got, err, a, b)
 	}

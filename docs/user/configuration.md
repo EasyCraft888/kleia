@@ -620,24 +620,32 @@ takes is sent as it is, a video included, and one over `max_upload_mib`
 (25 MiB by default) is refused with the limit.
 
 `provider: kleia_toolkit` sends the recordings to the Kleia toolkit you run,
-at its address (`http://127.0.0.1:8765` by default), on its own model when
-`model` is left out. It needs no key, nor your consent on this computer, and
-receives long recordings whole, never cut, whatever `max_upload_mib`.
-In the **Transcription** section, **Provider** offers it as **Kleia
-toolkit**: leave **Model** empty for the toolkit's model. On another
-computer, not trusted, Kleia asks the same consent as for any provider.
+at its address (`http://127.0.0.1:8765` by default, see
+[Kleia toolkit](#kleia-toolkit)), on its own model when `model` is left
+out, with the toolkit's key when it has one. It needs no consent on this
+computer, and receives long recordings whole, never cut, whatever
+`max_upload_mib`; its own size limit applies instead (256 MiB by default,
+set on the toolkit's side). With ffmpeg, only a video's sound is sent, as
+FLAC (see [Self-hosted toolkit](toolkit.md#use-it-in-kleia)). In the
+**Transcription** section, **Provider** offers it as **Kleia toolkit**:
+leave **Model** empty for the toolkit's model. On another computer, not
+trusted, Kleia asks the same consent as for any provider, held for the
+toolkit's address (`consented_to` is that address,
+`https://toolkit.example.com`).
 
 ## Kleia toolkit
 
-The Kleia toolkit is the stack you run on your computer with Docker (see
-[Self-hosted toolkit](toolkit.md)): it transcribes, reads documents and
-computes the embeddings of the semantic search. The `toolkit` section is
-its address:
+The Kleia toolkit is the stack you run with Docker, on this computer or on
+a server of yours (see [Self-hosted toolkit](toolkit.md)): it transcribes,
+reads documents, computes the embeddings of the semantic search and can
+host its index. The `toolkit` section is its address:
 
 ```yaml
 toolkit:
   url: http://127.0.0.1:8765  # the default; leave the section out to keep it
   trusted: false              # true: a toolkit of your own network, no consent asked
+  api_key: provider/kleia_toolkit/e32cfd30fa1f3adc # written by the settings, one per host: the key is in the system keychain
+  api_key_for: https://toolkit.example.com         # the address the key was saved for
 ```
 
 The **Kleia toolkit** section of the settings makes the same choice:
@@ -648,7 +656,33 @@ http or https is refused. The section says whether the toolkit answers
 saves at once, whether the toolkit runs or not. It also names the
 capabilities that use the toolkit: each one chooses it in its own section,
 **Transcription**, **Documents** ("Use the Kleia toolkit", see
-[Documents](documents.md)) and **Semantic search**.
+[Documents](documents.md)) and **Semantic search** (its embeddings and its
+index, named once).
+
+A toolkit may require an **API key** (the `KLEIA_TOOLKIT_API_KEY` it was
+started with). Type it in **API key** and **Save**: Kleia keeps it in the
+system keychain, never in the file, for this address only, and sends it
+with every call to the toolkit. Once saved, the field stays empty and the
+section says "A key is saved for this address"; **Clear the key** deletes
+it. Saving another address deletes the key too, unless you type a new one
+in the same save. A key goes over `https://`, or over `http://` to this
+computer only (`127.0.0.1`, `::1`, `localhost`): with another `http://`
+address, the save is refused with "Use https:// to send an API key" under
+the address, even for a trusted toolkit. Without a key, `http://` works
+anywhere.
+
+The section's status tells one of four states, checked in this order: the
+toolkit does not answer; it is out of date ("Your Kleia toolkit is out of
+date: update it.", with the toolkit's version and the API
+revision this version of Kleia needs, and a link to
+[Update the toolkit](toolkit.md#update-the-toolkit)); it answers but
+refused the key ("The toolkit answers but refused the key"): type the right
+key and save; or it answers ("The toolkit answers."). A capability that
+calls a toolkit refusing the key fails with "The provider refused the API
+key."; one that calls a toolkit out of date fails with the same "out of
+date" message, followed by links to **Settings › Kleia toolkit** and to
+[Update the toolkit](toolkit.md#update-the-toolkit), and nothing is sent to
+it.
 
 An address on another computer, not marked trusted, means that what these
 capabilities process leaves this computer: Kleia asks first, once for all
@@ -712,9 +746,9 @@ An `idle_seconds` left by an earlier version of Kleia is ignored, and
 removed the next time Kleia saves the file.
 
 To compute the embeddings with the Kleia toolkit, name it as the provider
-and leave the model out: Kleia sends the toolkit's model to
-`<toolkit url>/v1/embeddings`, with no key; `dimensions` is the size of
-that model's vectors.
+and leave the model out: Kleia asks the toolkit's gateway, at the address
+of [Kleia toolkit](#kleia-toolkit) and with its key, for the vectors of
+the toolkit's model; `dimensions` is the size of that model's vectors.
 
 ```yaml
 knowledge:
@@ -722,6 +756,27 @@ knowledge:
     provider: kleia_toolkit
     dimensions: 768  # the size of the toolkit model's vectors
 ```
+
+The index can live with the toolkit too, when its gateway hosts one (the
+`qdrant` profile, see [Kleia toolkit](toolkit.md#the-semantic-index)). The
+store then has no address, collection or key: it uses the toolkit's, set in
+[Kleia toolkit](#kleia-toolkit).
+
+```yaml
+knowledge:
+  store:
+    kind: kleia_toolkit
+    consented_at: 2026-11-26T09:00:00Z  # written by Kleia, for a toolkit on another computer
+```
+
+The toolkit keeps one index per computer: each installation of Kleia sends
+the id kept in its data folder (`installation-id`), and the index of one
+computer is never searched from another. A toolkit on another computer, not
+marked trusted, needs your consent, withdrawn when the toolkit's address
+changes; until it is given again, indexing stops with "Kleia needs your
+consent before sending your files to the Kleia toolkit". A toolkit whose
+gateway hosts no index answers "This Kleia toolkit does not host a semantic
+index", and nothing goes to the index of this computer instead.
 
 On this computer the toolkit needs no consent; on another host Kleia asks
 it, unless the toolkit is marked `trusted`. If the toolkit does not answer,
@@ -739,13 +794,14 @@ modules of [Documents](documents.md) within `max_document_mib` and
 Hidden folders and Kleia's own folders are skipped. A provider receives the content of the
 indexed files. Changing the embedder indexes everything again, and so does
 changing the store, into the new one; the previous store is left as it is.
-Use one Qdrant collection per computer.
+With the `qdrant` kind, use one Qdrant collection per computer; the Kleia
+toolkit's index keeps one per computer by itself.
 
 Kleia reaches Qdrant over its gRPC API, never its REST API: `url` is the
 server's gRPC address, and its port is the gRPC port, 6334 when the address
-has none (`http://127.0.0.1:6334` for the `qdrant` profile of the
-[Kleia toolkit](toolkit.md)). `https` connects over TLS, `http` in plain
-text. On Qdrant Cloud, use the cluster's address with its gRPC port 6334,
+has none. `https` connects over TLS, `http` in plain
+text. The Qdrant of the Kleia toolkit's `qdrant` profile has no address of
+its own: choose the `kleia_toolkit` kind for it, not `qdrant`. On Qdrant Cloud, use the cluster's address with its gRPC port 6334,
 not the REST port 6333. gRPC runs over HTTP/2: a Qdrant behind a proxy
 that only forwards HTTP/1.1 does not answer Kleia.
 The address is a host and a port only, with no path or query

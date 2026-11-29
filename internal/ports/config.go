@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -527,15 +526,17 @@ type KnowledgeStore struct {
 // Local tells whether the local SQLite index is chosen.
 func (s KnowledgeStore) Local() bool { return !s.Chosen() }
 
+// ToolkitConsentMissing tells whether the Kleia toolkit's index is chosen
+// and may not be used: the indexed content would leave the computer for
+// the toolkit t, and no consent is recorded (E45-5).
+func (s KnowledgeStore) ToolkitConsentMissing(t ToolkitSettings) bool {
+	return s.Provider == KleiaToolkit && t.LeavesMachine() && s.ConsentedAt.IsZero()
+}
+
 // KeyFits tells whether the saved key may be sent to rawURL: the key was
-// typed for the same host (and port), or before any address.
+// typed for the same host (and port, SameHost), or before any address.
 func (s KnowledgeStore) KeyFits(rawURL string) bool {
-	if s.APIKeyFor == "" {
-		return true
-	}
-	a, errA := url.Parse(s.APIKeyFor)
-	b, errB := url.Parse(rawURL)
-	return errA == nil && errB == nil && a.Host != "" && strings.EqualFold(a.Host, b.Host)
+	return s.APIKeyFor == "" || SameHost(s.APIKeyFor, rawURL)
 }
 
 // IncognitoSettings are the three independent switches of the incognito
@@ -645,12 +646,12 @@ type TranscriptionSettings struct {
 	MaxUploadMiB int
 }
 
-// ConsentMissing tells whether sending recordings to p, the chosen
-// provider, needs a consent the settings do not hold: the sound leaves the
-// computer (LeavesMachine) and no consent was given, or one was given for
-// another address.
-func (t TranscriptionSettings) ConsentMissing(p ProviderConfig) bool {
-	return LeavesMachine(p.BaseURL, p.Trusted) && (t.ConsentedAt.IsZero() || t.ConsentedTo != p.BaseURL)
+// ConsentMissing tells whether sending recordings to baseURL (the chosen
+// provider's, or the Kleia toolkit's BaseURL()) needs a consent the
+// settings do not hold: the sound leaves the computer (LeavesMachine) and
+// no consent was given, or one was given for another address.
+func (t TranscriptionSettings) ConsentMissing(baseURL string, trusted bool) bool {
+	return LeavesMachine(baseURL, trusted) && (t.ConsentedAt.IsZero() || t.ConsentedTo != baseURL)
 }
 
 // UploadLimitMiB is the upload limit of the chosen provider, in MiB.

@@ -2,8 +2,7 @@ package wails_test
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -63,27 +62,42 @@ func TestToolkitViewDefaults(t *testing.T) {
 }
 
 func TestToolkitHealth(t *testing.T) {
-	answering := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/health" {
-			w.WriteHeader(http.StatusNotFound)
+	svc, _, _ := newToolkitService(t, func(s *ports.Settings) { s.Toolkit.URL = "http://localhost:9000" })
+	if got := svc.Health(context.Background()).State; got != wails.ToolkitUnreachable {
+		t.Errorf("a toolkit without health check: %s", got)
+	}
+	var asked []string
+	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
+	if _, err := store.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s := store.Current()
+	s.Toolkit.URL = "http://localhost:9000"
+	if err := store.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	health := func(ctx context.Context, tk ports.ToolkitSettings) bool {
+		if _, ok := ctx.Deadline(); !ok {
+			t.Error("the health check is not bounded")
 		}
-	}))
-	defer answering.Close()
-	svc, _, _ := newToolkitService(t, func(s *ports.Settings) { s.Toolkit.URL = answering.URL })
-	if !svc.Health(context.Background()).Answers {
-		t.Error("an answering toolkit does not answer")
+		asked = append(asked, tk.BaseURL())
+		return true
 	}
-	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	defer failing.Close()
-	svc, _, _ = newToolkitService(t, func(s *ports.Settings) { s.Toolkit.URL = failing.URL })
-	if svc.Health(context.Background()).Answers {
-		t.Error("a 503 answers")
+	svc = wails.NewToolkitService(wails.ToolkitDeps{Store: store, Health: health})
+	if got := svc.Health(context.Background()).State; got != wails.ToolkitReady || !slices.Equal(asked, []string{"http://localhost:9000"}) {
+		t.Errorf("answering toolkit: %s, asked %v", got, asked)
 	}
-	failing.Close()
-	if svc.Health(context.Background()).Answers {
-		t.Error("a stopped toolkit answers")
+	for err, want := range map[error]string{
+		nil: wails.ToolkitReady,
+		errcode.New(errcode.SettingsProviderUnauthorized, "id", ports.KleiaToolkit): wails.ToolkitUnauthorized,
+		errcode.New(errcode.SettingsInsecureTransport, "id", ports.KleiaToolkit):    wails.ToolkitUnreachable,
+		errors.New("down"): wails.ToolkitUnreachable,
+	} {
+		svc = wails.NewToolkitService(wails.ToolkitDeps{Store: store, Health: health,
+			CheckKey: func(context.Context, ports.ToolkitSettings) error { return err }})
+		if got := svc.Health(context.Background()).State; got != want {
+			t.Errorf("check key %v: %s, want %s", err, got, want)
+		}
 	}
 }
 
@@ -119,7 +133,7 @@ func TestToolkitSetNeedsAConsentOffLoopback(t *testing.T) {
 	}
 	s := store.Current()
 	want := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
-	if !s.Transcription.ConsentedAt.Equal(want) || s.Transcription.ConsentedTo != "https://new.example.com/v1" {
+	if !s.Transcription.ConsentedAt.Equal(want) || s.Transcription.ConsentedTo != "https://new.example.com" {
 		t.Errorf("transcription %+v", s.Transcription)
 	}
 	if !s.Knowledge.Embedder.ConsentedAt.Equal(want) {
@@ -145,5 +159,34 @@ func TestToolkitSetOnLoopbackWithdrawsTheConsents(t *testing.T) {
 	// Trusted off loopback asks no consent either.
 	if err := svc.Set(wails.ToolkitChoiceView{URL: "https://lan.example.com", Trusted: true}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestToolkitHealthOutdated(t *testing.T) {
+	_, store, _ := newToolkitService(t, nil)
+	outdated := errcode.New(errcode.SettingsToolkitOutdated, "id", ports.KleiaToolkit, "required", "1", "found", "0")
+	refused := func(context.Context, ports.ToolkitSettings) error {
+		return errcode.New(errcode.SettingsProviderUnauthorized, "id", ports.KleiaToolkit)
+	}
+	for _, c := range []struct {
+		name   string
+		health bool
+		info   error
+		want   wails.ToolkitHealthView
+	}{
+		{"unreachable first", false, outdated, wails.ToolkitHealthView{State: wails.ToolkitUnreachable}},
+		{"outdated before the key", true, outdated, wails.ToolkitHealthView{State: wails.ToolkitOutdated, ServerVersion: "0.0.0-old", RequiredRevision: 1}},
+		{"an Info failure does not decide", true, errors.New("down"), wails.ToolkitHealthView{State: wails.ToolkitUnauthorized}},
+		{"current", true, nil, wails.ToolkitHealthView{State: wails.ToolkitUnauthorized}},
+	} {
+		svc := wails.NewToolkitService(wails.ToolkitDeps{
+			Store:    store,
+			Health:   func(context.Context, ports.ToolkitSettings) bool { return c.health },
+			Info:     func(context.Context, ports.ToolkitSettings) (string, error) { return "0.0.0-old", c.info },
+			CheckKey: refused,
+		})
+		if got := svc.Health(context.Background()); got != c.want {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
 	}
 }

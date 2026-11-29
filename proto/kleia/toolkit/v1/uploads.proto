@@ -1,0 +1,84 @@
+// The resumable uploads of the Kleia toolkit gateway (ADR 0084): a file a
+// job reads is sent in chunks, each call well under a proxy's read
+// timeout, and resumed from the offset the gateway confirmed.
+syntax = "proto3";
+
+package kleia.toolkit.v1;
+
+option go_package = "github.com/easycraft/kleia/pkg/toolkitpb;toolkitpb";
+
+// Uploads receives a file in chunks. An upload belongs to the identity
+// that began it: another identity gets NotFound.
+service Uploads {
+  // Begin opens an upload of size bytes whose SHA-256 is sha256, for the
+  // purpose its job will have. A document over 100 MiB is refused
+  // (document_analysis.too_large), a recording over the gateway's audio
+  // limit too (transcription.file_too_large, InvalidArgument), and so is
+  // an upload the gateway's disk budget cannot hold
+  // (settings.provider_busy, ResourceExhausted). An unspecified purpose is
+  // InvalidArgument.
+  rpc Begin(BeginRequest) returns (BeginResponse);
+  // Append writes chunk (at most 8 MiB) at offset. An offset below the
+  // confirmed one rewrites nothing and returns the confirmed offset; one
+  // above it is FailedPrecondition. The Append that completes the size
+  // checks the SHA-256: a mismatch removes the upload (InvalidArgument).
+  rpc Append(AppendRequest) returns (AppendResponse);
+  // Status returns the confirmed offset, to resume an interrupted upload.
+  rpc Status(StatusRequest) returns (StatusResponse);
+  // Abort deletes an upload the client gives up before its job was
+  // submitted. An upload a queued or running job reads is kept; an
+  // unknown one is NotFound.
+  rpc Abort(AbortRequest) returns (AbortResponse);
+}
+
+message BeginRequest {
+  uint64 size = 1;
+  // sha256 is the SHA-256 of the whole file, 32 bytes.
+  bytes sha256 = 2;
+  // purpose is what the upload is for: the job it feeds, and the limit
+  // that applies to it.
+  UploadPurpose purpose = 3;
+}
+
+// UploadPurpose is what an upload is for (E45-4).
+enum UploadPurpose {
+  UPLOAD_PURPOSE_UNSPECIFIED = 0;
+  // DOCUMENT feeds a Documents job (100 MiB at most).
+  UPLOAD_PURPOSE_DOCUMENT = 1;
+  // AUDIO feeds a Transcription job (KLEIA_TOOLKIT_AUDIO_MAX_BYTES).
+  UPLOAD_PURPOSE_AUDIO = 2;
+}
+
+message BeginResponse {
+  // upload_id is the gateway's id of the upload, a UUID.
+  string upload_id = 1;
+}
+
+message AppendRequest {
+  string upload_id = 1;
+  uint64 offset = 2;
+  bytes chunk = 3;
+}
+
+message AppendResponse {
+  // offset is the confirmed offset: the bytes received so far.
+  uint64 offset = 1;
+  // complete tells the whole file arrived and its SHA-256 matched.
+  bool complete = 2;
+}
+
+message StatusRequest {
+  string upload_id = 1;
+}
+
+message StatusResponse {
+  uint64 offset = 1;
+  uint64 size = 2;
+  bool complete = 3;
+}
+
+message AbortRequest {
+  string upload_id = 1;
+}
+
+message AbortResponse {}

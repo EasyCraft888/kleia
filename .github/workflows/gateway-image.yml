@@ -1,0 +1,99 @@
+# Publishes the Kleia toolkit gateway image (cmd/toolkit-gateway, ADR 0084)
+# to Docker Hub, once CI is green on main (E45-8).
+#
+# It runs after the CI workflow, only for a push to main whose run ended in
+# success (its ci-ok job gates the whole run), never for a pull request. The
+# image is built from the commit CI validated (workflow_run.head_sha), not
+# from a later main.
+#
+# Set once in the repository settings:
+#   variable DOCKERHUB_REPOSITORY  e.g. easycraft/kleia-toolkit-gateway
+#   secret   DOCKERHUB_USERNAME
+#   secret   DOCKERHUB_TOKEN       a Docker Hub access token (read/write)
+name: Gateway image
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gateway-image
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: publish
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    env:
+      REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Check the Docker Hub settings
+        env:
+          USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          missing=""
+          test -n "$REPOSITORY" || missing="$missing variable DOCKERHUB_REPOSITORY,"
+          test -n "$USERNAME" || missing="$missing secret DOCKERHUB_USERNAME,"
+          test -n "$TOKEN" || missing="$missing secret DOCKERHUB_TOKEN,"
+          if [ -n "$missing" ]; then
+            echo "::error::Docker Hub publishing is not configured: missing${missing%,}."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Version and tags
+        id: version
+        run: |
+          short="${SHA:0:12}"
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          echo "created=$(git log -1 --format=%cI "$SHA")" >> "$GITHUB_OUTPUT"
+          # latest only for the tip of main: a re-run of an older CI run
+          # publishes its sha tag and never moves latest back.
+          tags="$REPOSITORY:sha-$short"
+          tip="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$tip" = "$SHA" ]; then
+            tags="$tags,$REPOSITORY:latest"
+          else
+            echo "::notice::$SHA is no longer the tip of main ($tip): latest is left as it is."
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: build/docker/Dockerfile.toolkit-gateway
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VERSION=main-${{ steps.version.outputs.short }}
+          tags: ${{ steps.version.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=Kleia toolkit gateway
+            org.opencontainers.image.description=The gRPC gateway of the self-hosted Kleia toolkit (ADR 0084)
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.SHA }}
+            org.opencontainers.image.version=main-${{ steps.version.outputs.short }}
+            org.opencontainers.image.created=${{ steps.version.outputs.created }}
+          cache-from: type=gha,scope=gateway-image
+          cache-to: type=gha,scope=gateway-image,mode=max

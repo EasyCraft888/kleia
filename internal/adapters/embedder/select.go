@@ -7,17 +7,33 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
+// ToolkitFactory builds the Kleia toolkit's embedder for the toolkit's
+// settings, a model and the size of its vectors: the gateway's client
+// (toolkitgrpc.Client.Embedder, ADR 0084).
+type ToolkitFactory func(t ports.ToolkitSettings, model string, dimensions int) ports.Embedder
+
 // Select returns the embedder of the user's choice (s.Knowledge.Embedder):
 // the provider it names (ports.ResolveProvider; settings.unknown_provider
 // when there is none). With no choice there is no embedder:
 // embedding.not_configured, never a hidden default (ADR 0057, E38-17). A
-// choice of the Kleia toolkit never falls back to another embedder (ADR
-// 0065), and is refused (Check) when the content would leave the computer
-// with no consent.
-func Select(s ports.Settings, secrets ports.Secrets, client *Client) (ports.Embedder, error) {
+// choice of the Kleia toolkit is built by toolkit, over gRPC (ADR 0084);
+// it never falls back to another embedder (ADR 0065), is refused (Check)
+// when the content would leave the computer with no consent, and is
+// settings.provider_unsupported when toolkit is nil.
+func Select(s ports.Settings, secrets ports.Secrets, client *Client, toolkit ToolkitFactory) (ports.Embedder, error) {
 	c := s.Knowledge.Embedder
 	if !c.Chosen() {
 		return nil, fmt.Errorf("embedder: %w", errcode.New(errcode.EmbeddingNotConfigured))
+	}
+	if c.Provider == ports.KleiaToolkit {
+		if err := Check(s); err != nil {
+			return nil, err
+		}
+		if toolkit == nil {
+			return nil, fmt.Errorf("embedder: no toolkit client: %w", errcode.New(errcode.SettingsProviderUnsupported,
+				"id", ports.KleiaToolkit, "capability", string(ports.CapabilityEmbedding)))
+		}
+		return toolkit(s.Toolkit, ModelOf(c.CapabilityChoice), c.Dimensions), nil
 	}
 	p, ok := ports.ResolveProvider(s, c.Provider)
 	if !ok {

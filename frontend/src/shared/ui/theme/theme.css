@@ -149,6 +149,28 @@
   --shadow-lg: var(--shadow-lg);
   --font-sans: 'Archivo Variable', 'Archivo', system-ui, sans-serif;
   --font-mono: ui-monospace, Menlo, monospace;
+  /* The agent at work (chat): a breathing star, a light sweeping the word. */
+  --animate-sparkle: sparkle 1.8s ease-in-out infinite;
+  --animate-shimmer: shimmer 2.4s linear infinite;
+  @keyframes sparkle {
+    0%,
+    100% {
+      transform: scale(0.8) rotate(0deg);
+      opacity: 0.6;
+    }
+    50% {
+      transform: scale(1.1) rotate(90deg);
+      opacity: 1;
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
 }
 
 @layer base {

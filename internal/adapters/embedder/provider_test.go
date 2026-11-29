@@ -77,6 +77,12 @@ func TestProviderOptionsAreChecked(t *testing.T) {
 	if _, err := embedder.NewProvider(embedder.ProviderOptions{Provider: ports.ProviderConfig{Kind: "anthropic", BaseURL: "x"}, Model: "m", Dimensions: 1}); !errors.Is(err, embedder.ErrUnsupportedProvider) {
 		t.Errorf("anthropic: %v", err)
 	}
+	if _, err := embedder.NewProvider(embedder.ProviderOptions{Provider: ok, Model: "m", Unsized: true, Secrets: secrets{}}); err != nil {
+		t.Errorf("unsized: %v", err)
+	}
+	if _, err := embedder.NewProvider(embedder.ProviderOptions{Provider: ok, Model: "m", Dimensions: -1, Unsized: true, Secrets: secrets{}}); err == nil {
+		t.Error("negative dimensions: accepted")
+	}
 	p, _ := embedder.NewProvider(embedder.ProviderOptions{Provider: ok, Model: "m", Dimensions: 4, Secrets: secrets{}})
 	if _, err := p.Embed(context.Background(), ports.EmbedQuery, []string{"x"}); !errors.Is(err, ports.ErrEmbeddingUnauthorized) {
 		t.Errorf("missing key: %v", err)

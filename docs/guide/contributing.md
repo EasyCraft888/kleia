@@ -67,6 +67,28 @@ them the app builds and runs, but does not offer Gmail
 ([ADR 0042](../adr/0042-gmail-kleia-client-only.md)). The tests never use
 them.
 
+## The gateway image
+
+The workflow `.github/workflows/gateway-image.yml` publishes the Kleia
+toolkit gateway (`cmd/toolkit-gateway`,
+[ADR 0084](../adr/0084-toolkit-gateway-over-grpc.md)) to Docker Hub. It runs
+after the CI workflow, only for a push to `main` whose run succeeded (its
+`ci-ok` job gates the run), never for a pull request. It builds
+`build/docker/Dockerfile.toolkit-gateway` for `linux/amd64` and
+`linux/arm64` from the commit CI validated and pushes `sha-<first 12
+characters of the commit>`, plus `latest` when that commit is still the tip
+of `main`, so re-running an older CI run never moves `latest` back.
+
+Set once in the repository's settings (Secrets and variables › Actions):
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| variable | `DOCKERHUB_REPOSITORY` | the image's name, e.g. `easycraft/kleia-toolkit-gateway` |
+| secret | `DOCKERHUB_USERNAME` | the Docker Hub account that pushes |
+| secret | `DOCKERHUB_TOKEN` | a Docker Hub access token with read and write access |
+
+Without them the workflow fails and names what is missing.
+
 ## Tickets and commits
 
 Work is split into tickets: a ticket `E<epic>-<ticket>` is a deliverable,
@@ -149,7 +171,9 @@ cache work as for a single process.
 
 An undefined step fails the suite. The tags `@wip` (ticket not delivered),
 `@system-keychain` and `@network` are excluded by default: CI uses neither the
-network nor the system keychain.
+network nor the system keychain. They stay excluded from a `-godog.tags`
+expression that does not name them: `@E45-1` plays that ticket's offline
+scenarios, `@E45-1 && @network` its network ones.
 
 ### Frontend scenarios
 

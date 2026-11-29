@@ -11,7 +11,9 @@ for each choice in the [ADRs](../adr/README.md).
 
 The domain (agent loop, conversations, validation policy, summaries) knows
 only the ports. The adapters and the modules implement these ports; only
-`cmd/assistant` assembles them.
+the composition roots assemble them: `cmd/assistant` for the desktop, and
+`cmd/toolkit-gateway` for the Kleia toolkit gateway
+([below](#kleia-toolkit-gateway), ADR 0084).
 
 ```mermaid
 flowchart LR
@@ -44,8 +46,9 @@ These boundaries are enforced by depguard in `.golangci.yml`:
 
 | Packages | Cannot import |
 | --- | --- |
-| `internal/domain` | adapters, modules, plugins, Wails |
-| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs` | adapters, modules, plugins, Wails |
+| `internal/domain` | adapters, modules, plugins, Wails, `internal/gateway` |
+| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs`, `internal/errcode` | adapters, modules, plugins, Wails, `internal/gateway` |
+| `internal/gateway` | adapters, modules, plugins, Wails, gRPC, Redis, `pkg/toolkitpb` |
 
 A forbidden import fails `task lint`, and therefore CI.
 
@@ -439,7 +442,10 @@ being preselected by the setup wizard, and a capability with no provider
 answers `<capability>.not_configured`. The local SQLite index stays the
 default vector store. A model provider is an entry of the settings'
 providers; a service that serves no model (Qdrant, docling-serve) is an
-endpoint in its capability's settings; the toolkit uses the Kleia account.
+endpoint in its capability's settings; the Kleia toolkit is one address,
+trust flag and key of its own (`Settings.Toolkit`, ADRs 0065 and 0084),
+shared by every capability that names `kleia_toolkit` and reached through
+its gateway ([below](#kleia-toolkit-gateway)), never as a model provider.
 Content sent to a host other than loopback, and not marked `trusted`,
 asks a consent once, stored with the choice; a failing provider returns
 its error, never a silent fallback; incognito keeps the chosen providers
@@ -1077,36 +1083,38 @@ route until the settings give it an endpoint (E38-9). Whether a document sent to
 (ADR 0057's consent) is `ports.LeavesMachine(url, trusted)`: false for a
 loopback host (`localhost`, `127.0.0.0/8`, `::1`) or a trusted endpoint.
 
-The module `kleia_toolkit` (E38-5, [ADR 0065](../adr/0065-self-hosted-toolkit.md))
-is the same docling module registered a second time:
-`docling.Toolkit(ports.ToolkitSettings, Options)` sets `Options.ID` (the id
-of the module and of its failures, `docling` when empty) to
-`ports.KleiaToolkit`, posts to `<toolkit BaseURL()>/v1/convert/file` with no
-key, and is `Remote` exactly when `ToolkitSettings.LeavesMachine()` (off
-loopback and not trusted). Its endpoint is fixed at build:
-`cmd/assistant` builds the module again from `Settings.Toolkit` on every
-change of the settings, with the router, and swaps the router and the
-module registry together (the toolkit always `ready`), so the address a
-document is posted to is always the one its remote flag, the router's
-consent gate and the Documents section were judged on. A remote toolkit
-uses the per-module consent of `documents.consented`; an unreachable one is
-`settings.provider_unreachable {id: kleia_toolkit}`, never another module.
-The toolkit's module also reads `ebook`
-([ADR 0067](../adr/0067-epub-through-the-toolkit.md)): an EPUB goes to
-`internal/adapters/pandoc` (`pandoc.New(Options{ID, HTTP, MaxBytes,
-Timeout}).Extract(ctx, baseURL, data)`), which first reads the zip
-directory only (`pandoc.Protected`: a `META-INF/rights.xml`, or a
-`META-INF/encryption.xml` encrypting anything but fonts, is
-`ports.ErrDocumentEncrypted`, nothing sent), then posts
+The module `kleia_toolkit` (E38-5, [ADR 0065](../adr/0065-self-hosted-toolkit.md),
+E45-3) is `toolkitgrpc.Client.DocumentModule(ports.ToolkitSettings)`: PDFs,
+images, Office documents and EPUB books read by the toolkit's gateway over
+gRPC, through an upload and a job (see
+[Kleia toolkit gateway](#kleia-toolkit-gateway)). It is `Remote` exactly when
+`ToolkitSettings.LeavesMachine()` (off loopback and not trusted). Its
+endpoint is fixed at build: `cmd/assistant` builds the module again from
+`Settings.Toolkit` on every change of the settings, with the router, and
+swaps the router and the module registry together (the toolkit always
+`ready`), so the address a document is sent to is always the one its
+remote flag, the router's consent gate and the Documents section were
+judged on. A remote toolkit uses the per-module consent of
+`documents.consented`; an unreachable one is
+`settings.provider_unreachable {id: kleia_toolkit}`, a busy one
+`settings.provider_busy`, never another module. Before anything is
+uploaded, an EPUB's zip directory is read on the desktop
+([ADR 0067](../adr/0067-epub-through-the-toolkit.md), `pandoc.Protected`: a
+`META-INF/rights.xml`, or a `META-INF/encryption.xml` encrypting anything
+but fonts, is `ports.ErrDocumentEncrypted`), and a document over 100 MiB
+is `document_analysis.too_large`. On the gateway, an EPUB goes to
+`internal/adapters/pandoc` (`pandoc.New(Options{ID, URL, HTTP, MaxBytes,
+Timeout})`, a `ports.TextExtractor` that runs `Protected` again, then posts
 `{"text": <base64>, "from": "epub", "to": "json"}` with `Accept:
-application/json` to `<toolkit BaseURL()>/v1/convert/epub`, the proxy's
-route to pandoc-server. The answer's `output` is the pandoc JSON AST,
-split at each level-1 header (also inside a `Div`) into
+application/json` to pandoc-server's root). The answer's `output` is the
+pandoc JSON AST, split at each level-1 header (also inside a `Div`) into
 `ExtractedText.Chapters` (`{Title, Text}`; the text before the first header
 is an untitled chapter); a `{"error"}` answer is
 `ports.ErrDocumentUnreadable`, a book with no text
-`ports.ErrDocumentNoText`, and the statuses map as docling's. The module
-`docling` of a user's docling-serve does not read `ebook`.
+`ports.ErrDocumentNoText`, and the statuses map as docling's. Any other
+document goes to `docling.Extractor(url, Options)`, the docling module on
+the gateway's docling-serve with no key. The module `docling` of a user's
+docling-serve does not read `ebook`.
 
 The vision module is `internal/adapters/docvision` (E38-6, ADR 0057),
 `docvision.Module(Options{Config, Settings, LLM, Classify, Ledger, Price,
@@ -1255,9 +1263,13 @@ transcriber's own codes unchanged, a cancelled call `cancelled`.
 `internal/adapters/remotetranscriber` (E38-2) is the
 `ports.Transcriber`, on a provider of the settings of kind `openai`
 (`New(Options{Provider, Model, MaxUploadBytes, Secrets, HTTP, Locator,
-Runner})`; another kind, or no address, is `settings.provider_unsupported`
-{`id`, `capability`}). It posts a multipart form to
-`<BaseURL>/audio/transcriptions`, no retry. A recording whose sniffed format
+Runner, Sender, Toolkit})`; another kind, or no address, is
+`settings.provider_unsupported` {`id`, `capability`}). The `Transcriber`
+prepares what is sent (below) and hands `[]Piece{Data, Format, Offset,
+Duration}` to a `Sender` (E45-4): the built-in HTTP sender, unless
+`Options.Sender` names another (its failures then logged once by the
+Transcriber). The HTTP sender reads the key after the decode and posts a
+multipart form to `<BaseURL>/audio/transcriptions`, no retry. A recording whose sniffed format
 the endpoint takes (flac, m4a, mp3, mp4, mpeg, mpga, ogg, wav, webm) and no
 larger than `MaxUploadBytes` (25 MiB by default) is sent as it is, unless a
 system ffmpeg is there and the container can carry a picture (mp4, m4v, mov,
@@ -1295,17 +1307,24 @@ max_upload_mib}`; the provider is checked when the transcriber is built,
 not when the file is read). `remotetranscriber.Check(settings)` validates
 the choice without building it: `settings.unknown_provider`,
 `settings.provider_unsupported`, or `settings.consent_required` {`id`} when
-`TranscriptionSettings.ConsentMissing(provider)` (the sound leaves the
-machine with no consent for that address); `TranscriptionView.unavailable`
+`TranscriptionSettings.ConsentMissing(baseURL, trusted)` (the sound leaves
+the machine with no consent for that address); `TranscriptionView.unavailable`
 is its code. `remotetranscriber.Select(settings, opts)` builds it: an
 empty choice is `transcription.not_configured` (E38-16), an unknown id `settings.unknown_provider` {`id`}, another kind
 `settings.provider_unsupported`. The id `kleia_toolkit` (E38-13, ADR 0065)
-resolves, in `Check` and `Select` alike, to `Settings.Toolkit.Provider()`
-(`<toolkit URL>/v1`, no key, so no `Authorization` header), with
-`ports.ToolkitTranscriptionModel` for an empty model and the same
-`ConsentMissing` rule on that provider; its transcriber never splits
-(`Transcriber.whole`): a recording it takes goes as it is whatever the
-upload limit, and the sound a system ffmpeg decodes goes as one WAV. `remotetranscriber.Following` is the one
+is no provider (E45-7, ADR 0084 § Deployment): `Check` applies
+`ConsentMissing` to the toolkit's `BaseURL()` and `Trusted` (a consent
+stored for `<url>/v1` before no longer matches and is asked again), and
+`Select` takes `ports.ToolkitTranscriptionModel` for an empty model, a
+provider naming the toolkit only (`ID`, so `New` asks no OpenAI endpoint of
+a transcriber with a `Sender`), and sends
+through `Options.Toolkit(settings.Toolkit, model)`, the gateway's
+`toolkitgrpc.Client.TranscriptionSender` that `cmd/assistant` passes
+(none: `settings.provider_unsupported`; ADR 0084, E45-4). Its transcriber
+never splits (`Transcriber.whole`): a recording it takes goes as it is
+whatever the upload limit, and the sound a system ffmpeg decodes goes as
+one 16 kHz mono FLAC (`-c:a flac -f flac`, its length read from
+STREAMINFO), through an upload of purpose `AUDIO` and a transcription job. `remotetranscriber.Following` is the one
 transcriber the session (attachments) and `DictationService` share in
 `cmd/assistant`: `Refresh(config.Current)` rebuilds it on every saved
 change, reading the settings under a mutex that covers the whole rebuild
@@ -1328,19 +1347,40 @@ toolkit apart from the providers (`TranscriptionView.toolkit`, with
 
 `wails.ToolkitService` (E38-21, ADR 0065) is the "Kleia toolkit" section:
 `View` (the saved `url`, `defaultURL`, `trusted`, `remote` and the
-`capabilities` whose choice names the toolkit, `ports.ToolkitUsers`; it
-sends nothing), `Health` (`GET <url>/health` of the saved endpoint, bounded
-to 3 seconds, `{answers}`; the interface calls it after rendering the
-section, which never waits for it) and `Set({url, trusted, consent})`
-(`settings.invalid_url` for an address that is not http or https). A new
-endpoint (base URL or trust) withdraws the consents given for the previous
-one: the transcription's and the embedder's when they name the toolkit,
+`capabilities` whose choice names the toolkit, `ports.ToolkitUsers`, and
+`hasKey`, `ToolkitSettings.KeyFits()` computed on read; it sends nothing),
+`Health` (bounded to 3 seconds: the `grpc.health.v1` check of the saved
+endpoint's gateway, `ToolkitDeps.Health`, then `ToolkitDeps.CheckKey`,
+`toolkitgrpc.Client.Health` and `CheckKey` in the composition root; one
+`state`, `unreachable`, `unauthorized` when the key is refused, or `ready`;
+the interface calls it after rendering the section, which never waits for
+it) and `Set({url, trusted, consent, apiKey, clearKey})`
+(`settings.invalid_url` for an address that is not http or https;
+`settings.invalid` for a key and `clearKey` at once). A typed key goes to
+`ToolkitDeps.Secrets` under the reference of the saved `BaseURL()`'s host
+(`ports.ToolkitKeyRef`: `provider/kleia_toolkit/<16 hex of the SHA-256 of
+the host>`), before the one configuration write that names it
+(`toolkit.api_key`, `toolkit.api_key_for`); the previous reference, when
+another, is deleted after the write (a failure logged), and a failed write
+deletes the new one. `clearKey` deletes the key after the write. `Set`
+writes and deletes only references under `provider/kleia_toolkit/`, the
+only ones `yamlconfig` accepts in `toolkit.api_key`, and
+`ToolkitSettings.KeyFits` holds only for the reference of the address's own
+host. A key that would remain over http off loopback is
+`settings.insecure_transport`, before any keychain write; a keychain that
+fails to write, or is missing, is `settings.keychain_unavailable`, with
+nothing saved (E45-2, ADR 0084). A new endpoint (`ports.SameEndpoint`, or a change
+of trust) withdraws the consents given for the previous
+one, and a new address deletes the key unless one is typed in the same
+save; a new key alone keeps the consents. The consents withdrawn are the
+transcription's and the embedder's when they name the toolkit, and
 `documents.consented_at[kleia_toolkit]`. When the new endpoint leaves the
 machine and a capability uses the toolkit, `Set` needs `consent`
 (`settings.consent_required` {`id: kleia_toolkit`} without it) and records
 it, dated by `ToolkitDeps.Now`, for each of them (the transcription's bound
-to `<url>/v1`). It logs one `toolkit endpoint changed` line (`kind`,
-`leaves_machine`, `capabilities`; no address) and calls the composition
+to the toolkit's `BaseURL()`). It logs one `toolkit endpoint changed` line (`kind`,
+`leaves_machine`, `capabilities`; no address) and, for a key saved or
+cleared, one `toolkit key changed` line (`kind`, `saved`), and calls the composition
 root's `apply`, which moves the transcriber, the document router and the
 embedder at once.
 
@@ -1689,6 +1729,22 @@ a failure with the store. `wails.KnowledgeService` has `SetStore`, `SetStoreKey`
 and `TestStore` (`KnowledgeDeps.CheckStore`, the read-only `Check`, with the
 key typed in the form when given, else the keychain's).
 
+The provider `kleia_toolkit` (E45-5) is the Kleia toolkit's index, through
+its gateway ([below](#kleia-toolkit-gateway)): no URL, collection or key of
+its own, only `ConsentedAt`; it uses the toolkit's address, trust and key.
+`toolkitgrpc.Client.StoreIndex(settings)` opens it, refused with
+`knowledge.store_consent_required` while the toolkit leaves the machine
+with no consent recorded (`KnowledgeStore.ToolkitConsentMissing`); its
+store inputs are the kind, the toolkit's `BaseURL()` and whether the
+consent is missing. `ports.ToolkitUsers` lists `vector_store` after
+`embedding`, so a new toolkit address withdraws the store's consent with
+the others (`ToolkitService.Set` records it again with the user's).
+`CheckStore` runs the gateway's `Index.Check`. Each installation keeps its
+id, a random UUID, in `<data>/installation-id` (`appdirs.Dirs.Installation`,
+protected; `toolkitgrpc.InstallationID`, rewritten when invalid; never in
+the settings): without it, the toolkit's index fails with
+`knowledge.store_unreachable`.
+
 ### No embedded embedder
 
 Since E38-17 Kleia embeds no embedding runtime and downloads no embedding
@@ -1725,20 +1781,23 @@ model's failing with `ErrEmbeddingMismatch`, 401/403 →
   names (`settings.unknown_provider` when it is gone); an empty choice is
   no embedder, `embedding.not_configured` (E38-17), never a hidden
   default.
-  `ports.ResolveProvider(settings, id)` resolves the name, for the
-  embedder, the transcriber and their settings sections alike:
-  `kleia_toolkit` is the toolkit's endpoint as a provider
-  (`ports.ToolkitSettings.Provider()`, ADR 0065: `<toolkit url>/v1`, no
-  key), any other id a provider of the settings; `Check(settings)` (run by
+  `ports.ResolveProvider(settings, id)` resolves the name of a provider of
+  the settings, for the embedder, the transcriber and their settings
+  sections alike; `kleia_toolkit` is never one (E45-7: the toolkit is
+  reached through its gateway, every call site handling it apart with the
+  toolkit's address, trust and key); `Check(settings)` (run by
   `Select`, so on every pass and search) refuses a toolkit off loopback,
   not trusted, with no `ConsentedAt` (`knowledge.embedder_consent_required`
   {`id`}, E38-21), whatever the file says;
   `ModelOf` sends `ports.ToolkitEmbeddingModel` for the toolkit chosen with
-  no model. The toolkit is a `Provider` like any other: its model is
-  `kleia_toolkit/<model>`, its failures are the provider's codes, logged
-  once, and never fall back to another embedder. The composition root
-  counts the toolkit's URL among the embedder's inputs: moving it starts a
-  pass on the new address.
+  no model. The toolkit's embedder is built by the `ToolkitFactory` given
+  to `Select` (`Select(settings, secrets, client, toolkit)`), the gateway
+  client's `Embedder` in the composition root (ADR 0084, see
+  [Kleia toolkit gateway](#kleia-toolkit-gateway)); with none it is
+  `settings.provider_unsupported`. Its model is `kleia_toolkit/<model>`,
+  its failures are the embedder's codes, logged once, and never fall back
+  to another embedder. The composition root counts the toolkit's URL among
+  the embedder's inputs: moving it starts a pass on the new address.
 - `Probe(ctx, ProbeOptions{Provider, Model, Secrets, Client})` sends one
   text to a provider's model and returns the size of its vector, with no
   size expected, bounded to 30 seconds when neither its context nor its
@@ -2051,7 +2110,8 @@ source it adds or changes whose account the settings do not declare
 (`scope.ValidateAccounts`, `knowledge.unknown_account {account}`), while an
 unchanged one on a removed account still saves (ADR 0068 § Validation);
 `config.yaml` itself never checks accounts. `SetEmbedder` and `TestEmbedder` take the
-provider `kleia_toolkit` (`ports.ResolveProvider`, offered apart as
+provider `kleia_toolkit` (the toolkit's address and trust for the consent,
+its id alone for the probe; offered apart as
 `KnowledgeView.toolkit` with its `remote` flag), whose model may be left
 empty for the toolkit's. `SetEmbedder` never
 calls the provider: choosing a remote one (`ports.LeavesMachine`)
@@ -2059,8 +2119,10 @@ stamps `ConsentedAt` from the injected clock (`KnowledgeDeps.Now`), kept
 while the same provider and model are saved again, and a change of provider
 logs `provider choice changed` (`capability`, `from`, `to`: provider ids,
 `none` for no embedder). `TestEmbedder` saves nothing: it probes the
-model of the form (`KnowledgeDeps.Probe`, `embedder.Probe` in the
-composition root) and returns `{dimensions}`, or
+model of the form (`KnowledgeDeps.Probe`: in the composition root,
+`embedder.Probe` for a provider, the gateway's `Embeddings.Model` through
+`toolkitgrpc.Client.ProbeEmbeddings` for the Kleia toolkit, which refuses a
+model the gateway does not serve) and returns `{dimensions}`, or
 `knowledge.embedder_dimensions_mismatch` (`expected`, `actual`) when the
 form gave another size. Its refusals are codes:
 `knowledge.invalid_source` (`path`), `knowledge.invalid_embedder` (per
@@ -2074,6 +2136,227 @@ found fills an empty size field, a refusal shows its translated code), and
 asks to confirm a change of engine, which reindexes everything. Under the
 indexing, **Not indexed (n)** lists the files of `Progress.Failed` by
 name, each with the message of its code.
+
+## Kleia toolkit gateway
+
+The self-hosted toolkit ([ADR 0065](../adr/0065-self-hosted-toolkit.md)) is
+reached through one gateway, `cmd/toolkit-gateway`, over gRPC
+([ADR 0084](../adr/0084-toolkit-gateway-over-grpc.md)). Choosing
+`kleia_toolkit` for a capability always means gRPC, loopback included.
+
+```mermaid
+flowchart LR
+  desktop["Kleia<br/>toolkitgrpc.Client"] -- "gRPC (h2c / TLS)" --> server
+  subgraph gw["cmd/toolkit-gateway"]
+    server["toolkitgrpc/server<br/>auth · log interceptors"] --> core["internal/gateway<br/>Identities · Upstreams"]
+  end
+  core -- "ports.Embedder" --> llama["llama-server"]
+  core -- "gateway.Index (qdrant adapter)" --> qdrant["Qdrant (gRPC)"]
+  core -- "ports.TextExtractor" --> docling["docling-serve"]
+  core -- "ports.TextExtractor (EPUB)" --> pandoc["pandoc-server"]
+  core -- "ports.Transcriber (remotetranscriber)" --> speaches["speaches"]
+  core -- "JobStore · JobEvents · Uploads" --> redis[("Redis")]
+  core -- "UploadFiles" --> dir[("upload folder")]
+```
+
+- **Contract.** `proto/kleia/toolkit/v1/`, one file per service
+  (`toolkit.proto`: `Toolkit.Info` and the keyed `Toolkit.CheckKey`, which
+  reaches no upstream; `embeddings.proto`: `Embeddings.Embed`
+  and `Embeddings.Model`; `uploads.proto`: `Uploads.Begin`, `Append`,
+  `Status`, `Abort`; `documents.proto`: `Documents.Submit`;
+  `transcription.proto`: `Transcription.Submit` and the `Transcript`;
+  `jobs.proto`: `Jobs.Watch`, `Cancel`, `Ack`), plus the standard `grpc.health.v1`.
+  `google/rpc/status.proto` is vendored for `Watch`'s error event, never
+  generated (its Go code is genproto's). `task proto`
+  generates `pkg/toolkitpb` (committed) with `buf` and the plugins pinned as
+  `go tool` directives; `task lint` runs `buf lint`, fails on drift and runs
+  `buf breaking` against `origin/main`.
+- **Core.** `internal/gateway` imports only the standard library,
+  `internal/ports` and `internal/errcode` (depguard). `Identities` resolves
+  the presented key (`SingleKey`: no key, or one compared in constant time;
+  every accepted caller is `DefaultIdentity`, never derived from the key).
+  `Upstreams` holds one port per capability, nil when the environment
+  configures none (`ErrNotConfigured`, `settings.provider_unsupported`). The
+  gateway serves one embedding model; `Embed` refuses another, and
+  `EmbeddingModel` measures its dimensions once on the fixed probe text
+  `kleia`. `LoadConfig(getenv)` reads `KLEIA_TOOLKIT_LISTEN` (`:8765`),
+  `KLEIA_TOOLKIT_API_KEY` (32 characters or more, or the gateway does not
+  start), and each upstream from `KLEIA_TOOLKIT_<UPSTREAM>_URL`
+  (`KLEIA_TOOLKIT_EMBEDDINGS_URL`, `KLEIA_TOOLKIT_EMBEDDING_MODEL`,
+  `KLEIA_TOOLKIT_DOCLING_URL`, `KLEIA_TOOLKIT_PANDOC_URL`,
+  `KLEIA_TOOLKIT_SPEACHES_URL`, `KLEIA_TOOLKIT_TRANSCRIPTION_MODEL`), Redis
+  (`KLEIA_TOOLKIT_REDIS_URL`, which `cmd/toolkit-gateway` requires), the
+  upload folder (`KLEIA_TOOLKIT_UPLOAD_DIR`) and the jobs' limits.
+- **Uploads and jobs** (E45-3). `Upstreams.Documents` and `Books` are two
+  `ports.TextExtractor`s; the core routes `ports.EPUBMediaType` to Books.
+  The core's own ports: `JobStore` (the record, keyed
+  `job:{identity}:{job_id}`, with its stored failure: code, params and
+  sentinel name; the Redis adapter keeps the keys of the queued and running
+  ones in a set, so `Unfinished` never reads a result), `JobEvents` (each job's state changes, a capped Redis
+  stream whose ids are Watch's opaque cursors), `Uploads` (a session:
+  owner, size, SHA-256, confirmed offset, receiving or verified) and
+  `UploadFiles` (the bytes, one preallocated file per server UUID;
+  `Usage`, the disk budget, is the sum of the sizes, never stored). The
+  Redis adapters are `internal/adapters/redis`, the folder
+  `internal/adapters/uploaddir`. `BeginUpload` checks the 100 MiB limit and
+  the budget under one lock; `AppendUpload` is idempotent by offset and
+  checks the SHA-256 on the Append that completes the size; `AbortUpload`
+  deletes an upload the client gave up before its Submit (kept while a
+  queued or running job reads it);
+  `SubmitDocument` accepts a verified upload and a client job id
+  (`ParseJobID`, a canonical UUID); a known id returns the job, requeues it
+  when lost, and is `AlreadyExists` over another upload; a Submit refused
+  as busy deletes its upload. One bounded
+  in-process FIFO per upstream with its workers and timeout
+  (`KLEIA_TOOLKIT_<DOCLING|PANDOC>_WORKERS`, `_QUEUE`, `_TIMEOUT`: 1 or 2,
+  16, 300 s); a full queue or a spent budget is `settings.provider_busy`.
+  The state machine (queued → running → succeeded | failed | canceled,
+  queued → canceled, queued | running → lost at boot only, lost → queued
+  through Submit) refuses any other change (`ErrInvalidTransition`,
+  logged). The upload is deleted as soon as the upstream answered; the
+  record and its result keep a 15 min TTL until `Ack`; every key has a
+  TTL. `Run` first moves every job a previous process left queued or
+  running to lost, then sweeps the files with neither a session nor an
+  unfinished job (at boot, then every 5 min) and starts the workers.
+  `Watch` sends the current state, the changes after a cursor, a progress
+  keepalive every 30 s and the outcome; a result over 64 MiB is
+  `document_analysis.too_large`, never cut.
+- **Transcription** (E45-4). `Upstreams.Transcriber` is the remote
+  transcriber on speaches (no ffmpeg, no key, no HTTP timeout: the job's
+  context sets it), serving one model (`Upstreams.TranscriptionModel`).
+  An upload carries a purpose (`PurposeDocument`, `PurposeAudio`) set by
+  `BeginUploadFor` and kept with the session: it picks the limit (100 MiB,
+  or `Limits.AudioBytes`, `KLEIA_TOOLKIT_AUDIO_MAX_BYTES`, 256 MiB:
+  `transcription.file_too_large`), a capability the gateway does not
+  serve is refused at Begin, and a Submit over the other purpose is
+  `ErrUploadPurpose` (`FailedPrecondition`). `SubmitTranscription(ctx,
+  jobID, uploadID, language, model, maxDuration)` refuses a model it does
+  not serve and shares `submit` with `SubmitDocument`. Each queue runs a
+  `run` function of its upstream; speaches' queue
+  (`KLEIA_TOOLKIT_SPEACHES_WORKERS`, `_QUEUE`, `_TIMEOUT`: 1, 16, 115 min)
+  calls `Transcribe` with the job's language and `MaxDuration`, whose check
+  on the answer drops the text of a recording too long
+  (`ports.ErrAudioTooLong`, kept by its registry name). The record keeps the
+  transcript (`Job.Transcript`) until `Ack`; `Watch` sends it as the
+  `Transcript` event. A job past its queue's timeout is
+  `settings.provider_timeout` {id, capability}.
+- **Server** (`internal/adapters/toolkitgrpc/server`): translation only. Its
+  interceptors read `authorization: Bearer <key>` (health, reflection and
+  `Toolkit.Info` exempt) and log the method, the code, the duration and the
+  identity, never a text.
+- **Errors** (`internal/adapters/toolkitgrpc/wire`): a coded error leaves
+  as a status with an `ErrorInfo` (domain `kleia.toolkit`, reason the code,
+  metadata its params and the name of a port sentinel from a fixed
+  registry) and comes back as the same coded error wrapping the same
+  sentinel: `errors.Is` and `embedder.Code` work unchanged on the desktop.
+  A transport failure is the capability's unavailable sentinel;
+  `Unauthenticated` (the gateway's key refused) is
+  `settings.provider_unauthorized` {id: `kleia_toolkit`}; an outdated
+  gateway travels as `FailedPrecondition` with `settings.toolkit_outdated`
+  and the sentinel `toolkit.outdated`.
+- **Client** (`internal/adapters/toolkitgrpc`): one connection per
+  (toolkit address, SHA-256 of the key), TLS for `https://`; `Embedder`,
+  `ProbeEmbeddings`, `CheckKey`, `DocumentModule`, `TranscriptionSender`,
+  `Health`, `Info`. The composition root
+  builds one, with the keychain (`Options.Secrets`), and closes it at quit.
+  Every keyed RPC goes through one resolver, `keyed(ctx, t)`, which reads
+  the key from the keychain at each call (E45-2): no key fitting the
+  address (`ToolkitSettings.KeyFits`, the host it was saved for) sends
+  none; a key over http off loopback (`KeyTransportAllowed`) is
+  `settings.insecure_transport` with nothing dialled; a key missing from
+  the keychain `settings.provider_key_missing`, a keychain failing
+  `settings.keychain_unavailable`; otherwise the call carries
+  `authorization: Bearer <key>`. A new address or key retires the previous
+  connection, closed once no call uses it (a call never sees its connection
+  closed under it); the client never keeps the key, and `Health` and `Info`
+  never read the keychain. A call failing as `Canceled` is
+  `context.Canceled` only when its own context is done
+  (`wire.FromStatus(ctx, …)`), the capability's unavailable sentinel
+  otherwise.
+- **Jobs on the desktop** (E45-3): the job flow (`runJob`, shared by the
+  long capabilities, every RPC through `keyed`, the Watch stream included)
+  uploads in 4 MiB chunks and resumes from the confirmed offset after a
+  transport failure, submits under a UUIDv7, watches and reconnects from
+  the last cursor (backoff from 1 s to 30 s), submits again at most twice a
+  job lost or gone (a new upload when the upload is gone or corrupted),
+  fails at once when busy, gives up after 90 s without a message
+  (`settings.provider_unreachable`) or past its capability's cap, 30 min
+  per document, twice the duration limit per recording (two hours
+  without one) (`settings.provider_timeout` {id, capability}, which the
+  interface words for a recording through its `§transcription` context), cancels the job when its caller gives up (and aborts an upload it gives up
+  before its Submit),
+  and acknowledges the result.
+- **Index** (E45-5): `index.proto`'s `Index` service mirrors
+  `ports.KnowledgeIndex` plus `Check`; `Upsert` is a client stream (the
+  source, then batches of at most 4 MiB), written once at its end, at most
+  64 MiB (`gateway.Upsert`): a broken stream writes nothing. Every call is
+  keyed (`keyed(ctx, t)`; a key that cannot be sent is the store's,
+  `ports.ErrKnowledgeStoreKey`) and carries the installation id in the
+  metadata `kleia-installation`; one
+  missing, repeated or not a canonical UUID is `knowledge.store_rejected`
+  before the core is called. `Gateway.IndexFor` derives the collection,
+  `<base>-<installation>` for `default`, `<base>-<identity>-<installation>`
+  otherwise, and opens it once through `Upstreams.Index(collection)` (the
+  Qdrant adapter, BM25 computed there; `KLEIA_TOOLKIT_QDRANT_URL`,
+  `_API_KEY`, `_COLLECTION`, base `kleia`); `cmd/toolkit-gateway` closes
+  every index after the server stops. No message names a collection; the
+  logs carry the identity, never the installation or the collection. On the
+  desktop, `toolkitgrpc.Client.Index`/`StoreIndex`/`CheckIndex` read every
+  failure as the store's: a gateway with no index (`Unimplemented`) is
+  `knowledge.store_not_hosted {id: kleia_toolkit}`, never the local index.
+- **Revision check** (E45-6, `toolkitgrpc/revision.go`): the client needs
+  `RequiredAPIRevision` (1), its own constant. Every connection it dials
+  carries a unary and a stream interceptor that, before any RPC other than
+  `Toolkit/*` and `grpc.health.v1`, asks `Toolkit.Info` (no metadata) once
+  per connection: older, or an `Info` the gateway does not know, is
+  `settings.toolkit_outdated` {id, required, found} (wrapping
+  `wire.ErrOutdated`) and the call is not sent; only a pass is kept, and an
+  `Unimplemented` answer without `ErrorInfo` drops it. A new capability RPC
+  gets the check by being called on a client connection, with no code of
+  its own. `CheckRevision` serves the section's `outdated` state
+  (`ToolkitDeps.Info`), checked after health and before the key.
+- **Stack** (E45-7, ADR 0084 § Deployment). `compose.yaml` is the only
+  file that defines the services and pins their images; it builds the
+  gateway (`build/docker/Dockerfile.toolkit-gateway`, image
+  `kleia-toolkit-gateway:dev`, `pull_policy: build`, the root
+  `.dockerignore` as a fallback for its allow-list) and publishes it on
+  `127.0.0.1:8765`, with no key. Everything else is reached on the compose
+  network only, no port published: the upstreams, Redis (append-only file,
+  `volatile-lru`, `requirepass`), and Qdrant under the `qdrant` profile,
+  which the gateway uses when `KLEIA_TOOLKIT_QDRANT_URL` names it
+  (`task toolkit:up` saves the profile and `http://qdrant:6334` into
+  `.env`, which `docker compose` reads at every start); the
+  uploads live on a volume. On a server, `compose.dokploy.yaml` is the
+  Dokploy delta, deployed with `-f compose.yaml -f compose.dokploy.yaml`:
+  the gateway alone joins the external `dokploy-network`, with hand-written
+  Traefik labels (router `kleia-toolkit`, `Host(${KLEIA_TOOLKIT_DOMAIN})`,
+  `websecure`, `letsencrypt`, service port 8765 with `scheme=h2c`), the key
+  required, Qdrant always on (`profiles: !reset []`), and the gateway's
+  `build` reset: the server pulls the image the `gateway-image` workflow
+  publishes on Docker Hub after CI is green on `main`, named by
+  `KLEIA_TOOLKIT_GATEWAY_IMAGE` (`pull_policy: always`). No secret has a
+  default (`${VAR:?}`): `task toolkit:up` writes
+  `KLEIA_TOOLKIT_REDIS_PASSWORD` into `.env` once; on a server the
+  operator sets it, the key, the domain and the image in Dokploy's
+  Environment tab.
+  The acceptance scenarios of `features/toolkit/stack.feature` (`@network`,
+  out of CI) run against either.
+
+```mermaid
+flowchart LR
+  kleia["Kleia (desktop)"] -- "gRPC h2c, 127.0.0.1:8765" --> gateway
+  kleia -. "gRPC over TLS, https://domain + key" .-> traefik["Traefik (Dokploy)"]
+  traefik -. "h2c :8765, dokploy-network" .-> gateway
+  subgraph stack["compose network (nothing published but the gateway)"]
+    gateway["gateway"] --> embeddings["llama-server"]
+    gateway --> docling["docling-serve"]
+    gateway --> pandoc["pandoc-server"]
+    gateway --> speaches["speaches"]
+    gateway --> redis[("Redis")]
+    gateway --> qdrant[("Qdrant<br/>profile on loopback, always on a server")]
+    gateway --> uploads[("uploads volume")]
+  end
+```
 
 ## Incognito mode
 
@@ -2804,7 +3087,10 @@ reads ([ADR 0011](../adr/0011-structured-tool-results.md)).
 
 | Folder | Role |
 | --- | --- |
-| `cmd/assistant` | composition root, the only place that assembles the pieces |
+| `cmd/assistant` | the desktop's composition root, the only place that assembles its pieces |
+| `cmd/toolkit-gateway` | the Kleia toolkit gateway's composition root (ADR 0084) |
+| `internal/gateway` | the toolkit gateway's core: identities, upstreams, rules |
+| `proto`, `pkg/toolkitpb` | the toolkit gateway's protobuf contract and its generated Go code |
 | `internal/domain` | agent loop, conversations, policy, summaries |
 | `internal/command`, `internal/registry` | security core: Command and tool registry |
 | `internal/ports` | port interfaces |

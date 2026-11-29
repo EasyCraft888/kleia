@@ -1,8 +1,9 @@
 # Boîte à outils auto-hébergée
 
 La boîte à outils Kleia est un ensemble de services que vous faites tourner
-sur votre propre ordinateur avec Docker. Elle donne à Kleia trois capacités
-sans rien envoyer à un service en ligne :
+vous-même avec Docker, sur votre propre ordinateur ou sur un serveur à
+vous. Elle donne à Kleia ces capacités sans rien envoyer à un service en
+ligne :
 
 - la **transcription** des enregistrements et des réunions (faster-whisper,
   modèle `Systran/faster-whisper-small`) ;
@@ -10,23 +11,46 @@ sans rien envoyer à un service en ligne :
   transformés en texte, avec OCR (docling), et livres EPUB découpés en
   chapitres (pandoc) ;
 - les **embeddings** de la recherche sémantique (le modèle multilingue
-  granite, celui que Kleia utilise sur cet ordinateur).
+  granite, celui que Kleia utilise sur cet ordinateur), et, avec Qdrant,
+  l'**index sémantique** lui-même.
 
-Les trois sont joignables à une seule adresse, `http://127.0.0.1:8765`.
+Toutes sont joignables à une seule adresse, où la passerelle de la boîte à
+outils répond à Kleia en gRPC : `http://127.0.0.1:8765` sur cet ordinateur,
+ou `https://` et votre domaine sur un serveur.
+
+Un document ou un enregistrement est envoyé à la boîte à outils en petits
+morceaux, puis lu à son tour : un long peut prendre plusieurs minutes
+(Kleia attend jusqu'à 30 minutes pour un document, deux fois
+`max_audio_minutes` pour un enregistrement). Derrière la passerelle, une
+petite base de données (Redis) suit le travail en cours, et un volume
+disque garde ce qui a été envoyé jusqu'à sa lecture.
 
 ## Avant de commencer
+
+Sur cet ordinateur ou sur un serveur :
 
 - [Docker](https://docs.docker.com/get-docker/) avec Docker Compose
   (Docker Desktop sur macOS et Windows).
 - Une copie du dépôt Kleia, pour son fichier `compose.yaml` et son dossier
-  `toolkit/`.
+  `toolkit/` (sur un serveur, Dokploy le récupère depuis Git).
 - Environ **12 Go d'espace disque libre** : environ 11 Go d'images et
-  850 Mo de modèles, téléchargés une fois.
+  850 Mo de modèles, téléchargés une fois, plus la place de ce qui attend
+  sa lecture (2 Go au plus par défaut, `KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES`).
 - Environ **4 Go de mémoire** pour la boîte à outils une fois qu'elle a
   servi ; les gros documents en demandent davantage. Donnez au moins 8 Go à
   Docker.
 
-## La démarrer
+Sur un serveur, en plus :
+
+- [Dokploy](https://dokploy.com) installé, avec son Traefik qui répond sur
+  les ports 80 et 443 ;
+- un nom de domaine dont vous pouvez modifier le DNS ;
+- un serveur de **4 vCPU et 8 Go de mémoire**, sans GPU. Sans GPU, tout
+  tourne sur le processeur : une page de PDF prend quelques secondes, et un
+  enregistrement d'une heure prend des minutes à transcrire, des dizaines
+  de minutes sur un petit serveur.
+
+## Sur cet ordinateur
 
 Depuis le dossier du dépôt :
 
@@ -34,65 +58,252 @@ Depuis le dossier du dépôt :
 task toolkit:up
 ```
 
-ou, sans Task :
+Le premier démarrage construit la passerelle, télécharge les images et les
+modèles et peut prendre un moment. `task toolkit:up` écrit aussi, une fois,
+un mot de passe aléatoire pour la base de données de la boîte à outils dans
+le fichier `.env` du dossier du dépôt, et le garde aux démarrages
+suivants. La boîte à outils sur cet ordinateur ne demande aucune clé
+d'API : son adresse est liée à la boucle locale (`127.0.0.1`), aucune autre
+machine ne peut la joindre.
+
+Pour héberger aussi l'index sémantique, démarrez-la une fois avec le
+profil `qdrant` :
 
 ```sh
-docker compose up -d
+PROFILES=qdrant task toolkit:up
 ```
 
-Le premier démarrage télécharge les images et les modèles et peut prendre un
-moment. La commande rend la main une fois tous les services prêts. Pour le
-vérifier :
+`task toolkit:up` enregistre ce choix dans `.env`
+(`COMPOSE_PROFILES=qdrant` et `KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334`) :
+les démarrages suivants gardent l'index sémantique, avec ou sans Task.
+Pour le désactiver, arrêtez la boîte à outils et redémarrez-la avec
+`PROFILES=none`, qui retire ces deux lignes de `.env` :
 
 ```sh
-curl http://127.0.0.1:8765/health
+task toolkit:down
+PROFILES=none task toolkit:up
 ```
 
-Elle répond `ok`. Pour arrêter la boîte à outils, lancez `task toolkit:down`
-(ou `docker compose down`) : les modèles restent téléchargés pour le
-prochain démarrage.
-
-## Services optionnels
-
-Trois autres services peuvent être démarrés avec la boîte à outils, chacun
-sur cet ordinateur seulement :
-
-| Profil | Service | Adresse |
-| --- | --- | --- |
-| `qdrant` | [Qdrant](https://qdrant.tech), un moteur de recherche pour la [recherche sémantique](semantic-search.md) | `http://127.0.0.1:6334` (gRPC) |
-| `ollama` | [Ollama](https://ollama.com), des modèles de langage locaux | `http://127.0.0.1:11434` |
-| `searxng` | [SearXNG](https://docs.searxng.org), pour la [recherche web](web-search.md), sortie JSON activée | `http://127.0.0.1:8888` |
-
-Nommez ceux que vous voulez :
+Sans Task, écrivez vous-même les variables dans le fichier `.env` du
+dossier du dépôt : `KLEIA_TOOLKIT_REDIS_PASSWORD` (une longue valeur
+aléatoire, par exemple tirée de `openssl rand -hex 32`), et pour l'index
+sémantique les deux lignes ci-dessus. Docker Compose lit `.env` à chaque
+démarrage :
 
 ```sh
-PROFILES="qdrant searxng" task toolkit:up
-docker compose --profile qdrant --profile searxng up -d
+docker compose up -d --build
 ```
 
-Donnez ensuite chaque adresse à Kleia là où le service se choisit : Qdrant
-dans **Réglages › Recherche sémantique**, Ollama comme fournisseur, SearXNG
-dans les réglages de la recherche web.
+Pour vérifier que la boîte à outils répond, ouvrez la section **Boîte à
+outils Kleia** des réglages : elle indique « La boîte à outils répond. »
+une fois la passerelle démarrée (voir
+[Configuration](configuration.md#boite-a-outils-kleia)). Pour arrêter la
+boîte à outils, lancez `task toolkit:down` (ou `docker compose down`) : les
+modèles restent téléchargés pour le prochain démarrage.
+
+Le Qdrant de la boîte à outils n'a pas d'adresse à lui : pour utiliser un
+Qdrant directement, comme stockage **Qdrant**, lancez-le à part (voir
+[Configuration](configuration.md#recherche-semantique)). La boîte à outils
+ne fournit pas de moteur de recherche web : pour SearXNG, lancez le vôtre
+(voir [Recherche web](web-search.md#avec-searxng-avance)).
+
+## Sur un serveur (Dokploy)
+
+Sur un serveur, la boîte à outils tourne derrière le Traefik de Dokploy,
+qui la sert en `https://` sur votre domaine, et demande une clé d'API.
+L'index sémantique y est toujours actif. Ses deux fichiers compose sont
+`compose.yaml`, le même que sur cet ordinateur, et `compose.dokploy.yaml`,
+qui ajoute seulement le domaine, la clé et le réseau du proxy, et lance
+l'image publiée de la passerelle au lieu de la construire.
+
+1. Dans Dokploy, créez un service **Compose** depuis Git : le dépôt Kleia,
+   sa branche, et le chemin compose `./compose.yaml`. Faites ensuite
+   déployer les deux fichiers ensemble : dans l'onglet **Advanced** du
+   service, réglez la commande sur
+
+   ```sh
+   compose -p <le nom d'application du service> -f ./compose.yaml -f ./compose.dokploy.yaml up -d --pull always --remove-orphans
+   ```
+
+2. Dans l'onglet **Environment**, définissez quatre variables :
+
+   ```sh
+   KLEIA_TOOLKIT_GATEWAY_IMAGE=easycraft/kleia-toolkit-gateway:latest
+   KLEIA_TOOLKIT_DOMAIN=toolkit.example.com
+   KLEIA_TOOLKIT_API_KEY=<la sortie de : openssl rand -hex 32>
+   KLEIA_TOOLKIT_REDIS_PASSWORD=<la sortie de : openssl rand -hex 32>
+   ```
+
+   La clé doit faire au moins 32 caractères : la passerelle refuse de
+   démarrer avec une clé plus courte. Aucune des quatre n'a de valeur par
+   défaut : un déploiement sans elles s'arrête et nomme celle qui manque.
+   L'image est celle que le projet Kleia publie sur Docker Hub une fois ses
+   tests passés sur `main` ; `:latest` la suit, une étiquette `:sha-…`
+   fige une version.
+3. N'ajoutez **aucun domaine** dans l'onglet **Domains** de Dokploy :
+   `compose.dokploy.yaml` indique déjà à Traefik où est la boîte à outils,
+   et la sert en HTTP/2, dont gRPC a besoin.
+4. Chez votre fournisseur DNS, ajoutez un **enregistrement A** du domaine
+   vers l'adresse IP du serveur, puis **Deploy**. Le premier déploiement
+   télécharge l'image de la passerelle, les autres images et les modèles ;
+   Traefik obtient le certificat du domaine auprès de Let's Encrypt.
+5. Dans Kleia, ouvrez **Réglages › Boîte à outils Kleia** : saisissez
+   l'adresse `https://toolkit.example.com` et la clé dans **Clé d’API**,
+   puis **Enregistrer** (voir
+   [Configuration](configuration.md#boite-a-outils-kleia)). La section
+   indique « La boîte à outils répond. » une fois que tout fonctionne.
+6. Après chaque mise à jour de Kleia, redéployez aussi la boîte à outils
+   (voir [plus bas](#mettre-a-jour-la-boite-a-outils)) : une nouvelle
+   version de Kleia peut demander une passerelle plus récente.
+
+La clé protège tout sauf le contrôle de santé de la passerelle et sa
+version, que quiconque joint le domaine peut lire. Ne confiez la clé qu'à
+des personnes avec qui vous partageriez votre contenu.
+
+## Index sémantique
+
+Avec Qdrant, la passerelle héberge l'index sémantique de Kleia : choisissez
+**Boîte à outils Kleia** comme stockage des vecteurs dans **Réglages ›
+Recherche sémantique**. Sur cet ordinateur, démarrez la boîte à outils avec
+`PROFILES=qdrant`, une fois (`task toolkit:up` enregistre alors
+`KLEIA_TOOLKIT_QDRANT_URL` dans `.env` pour cela) ; sur un serveur, il est
+toujours actif. Pour utiliser plutôt un Qdrant à vous, sur cet ordinateur
+seulement (sur un serveur, la boîte à outils utilise toujours le sien),
+réglez dans `.env` `KLEIA_TOOLKIT_QDRANT_URL` sur son adresse gRPC, et
+`KLEIA_TOOLKIT_QDRANT_API_KEY` s'il a une clé ; les noms des collections
+commencent par `KLEIA_TOOLKIT_QDRANT_COLLECTION` (`kleia` par défaut). Sans
+Qdrant, Kleia indique « Cette boîte à outils Kleia n'héberge pas d'index
+sémantique ».
+
+La boîte à outils garde **un index par ordinateur** : chaque installation
+de Kleia a son propre identifiant, et Kleia ne cherche que dans l'index de
+cet ordinateur. L'identifiant sépare les ordinateurs, ce n'est pas un
+secret : quiconque détient la clé de la boîte à outils pourrait nommer
+l'identifiant d'un autre ordinateur, ne la confiez donc qu'à des personnes
+avec qui vous partageriez le contenu indexé. Un ordinateur réinstallé, ou
+dont le dossier de données de Kleia a été supprimé, démarre un nouvel
+index : l'ancien reste sur le serveur, dans sa collection
+`kleia-<identifiant>`, jusqu'à ce que vous l'y supprimiez.
 
 ## L'utiliser dans Kleia
 
 Ouvrez **Réglages › Boîte à outils Kleia** et gardez l'adresse
-`http://127.0.0.1:8765`, celle par défaut (voir
-[Configuration](configuration.md#boite-a-outils-kleia)). Choisissez ensuite la boîte à
-outils Kleia pour les capacités voulues : transcription, analyse de
-documents, recherche sémantique.
+`http://127.0.0.1:8765`, celle par défaut, pour la boîte à outils de cet
+ordinateur, ou saisissez l'adresse `https://` de votre serveur et sa clé
+(voir [Configuration](configuration.md#boite-a-outils-kleia)). Choisissez
+ensuite la boîte à outils Kleia pour les capacités voulues :
+transcription, analyse de documents, recherche sémantique (les embeddings,
+et le stockage des vecteurs).
 
 Si la boîte à outils ne tourne pas, Kleia le dit et n'envoie votre contenu
-nulle part ailleurs.
+nulle part ailleurs. Si elle est occupée (trop de documents en attente, ou
+plus de place pour un nouveau), Kleia indique « La boîte à outils Kleia est
+occupée : réessayez dans quelques minutes. » et ne réessaie pas tout seul
+(la recherche sémantique liste le document comme non indexé et le reprend
+à son passage suivant) ; un document que la boîte à outils a mis plus de
+30 minutes à lire a son propre message, tout comme un enregistrement
+qu'elle a mis plus du double de la durée maximale à transcrire.
+
+Un enregistrement part entier vers la boîte à outils, jamais découpé. Avec
+ffmpeg installé, Kleia n'envoie que le son d'une vidéo, compressé sans
+perte (FLAC), si bien que son image ne quitte jamais votre ordinateur ; un
+enregistrement que la boîte à outils accepte tel quel (MP3, M4A, WAV…)
+part tel quel. La boîte à outils refuse un enregistrement au-delà de sa
+propre limite de taille, 256 Mio par défaut
+(`KLEIA_TOOLKIT_AUDIO_MAX_BYTES` côté boîte à outils), et celui qui dure
+plus que la durée maximale de vos réglages, même si aucun ffmpeg ne l'a
+mesuré sur votre ordinateur.
+
+Si vous relevez la durée maximale des enregistrements
+(`max_audio_minutes`, voir [Configuration](configuration.md)) au-delà de
+60 minutes, relevez aussi celle de la boîte à outils :
+`KLEIA_TOOLKIT_SPEACHES_TIMEOUT` (115 minutes par défaut) doit rester
+sous le double de votre durée maximale, sinon la boîte à outils abandonne
+un long enregistrement avant Kleia. Sur un serveur, réglez-la dans
+l'onglet **Environment** de Dokploy et redéployez.
+
+Une boîte à outils lancée avec `KLEIA_TOOLKIT_API_KEY` demande cette clé :
+saisissez-la dans le champ **Clé d’API** de la même section et enregistrez.
+Kleia la garde dans le trousseau du système et ne l'envoie qu'à cette
+adresse, par `https://`, ou par `http://` vers cet ordinateur seulement.
+
+## Mettre à jour la boîte à outils
+
+Une nouvelle version de Kleia peut demander une boîte à outils plus
+récente. Kleia dit alors « Votre boîte à outils Kleia n’est plus à jour :
+mettez-la à jour. » là où une capacité a échoué, n'envoie
+rien à l'ancienne boîte à outils, et la section **Boîte à outils Kleia**
+des réglages montre la version de la boîte à outils et la révision d'API
+que demande cette version de Kleia.
+
+Sur cet ordinateur, depuis le dossier du dépôt :
+
+```sh
+git pull
+task toolkit:up
+```
+
+ou, sans Task :
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+Les deux lisent `.env` : l'index sémantique reste actif si vous l'avez
+activé.
+
+Sur un serveur, attendez que la nouvelle image de la passerelle soit
+publiée, quelques minutes après l'arrivée du changement sur `main` (le
+workflow **Gateway image** du dépôt), puis cliquez à nouveau sur **Deploy**
+sur le service de la boîte à outils dans Dokploy : il récupère le dépôt et
+télécharge à nouveau l'image de la passerelle. Laissez désactivé le
+déploiement automatique de Dokploy à chaque push : il déploierait avant que
+l'image existe et garderait l'ancienne passerelle. Avec une étiquette `:sha-…`, remplacez d'abord
+`KLEIA_TOOLKIT_GATEWAY_IMAGE` par la plus récente.
+
+Les modèles restent téléchargés. Ouvrez ensuite **Réglages › Boîte à outils
+Kleia** : elle indique « La boîte à outils répond. » une fois la nouvelle
+passerelle lancée, et Kleia s'en sert dès l'appel suivant, sans
+redémarrer.
 
 ## Confidentialité
 
-La boîte à outils reste sur cet ordinateur : son adresse est liée à la
-boucle locale (`127.0.0.1`), aucune autre machine de votre réseau ne peut
-la joindre, et Kleia ne demande aucun consentement pour l'utiliser. Vos
-enregistrements, documents et notes ne quittent jamais l'ordinateur.
+**Sur cet ordinateur**, la boîte à outils reste sur l'ordinateur : son
+adresse est liée à la boucle locale (`127.0.0.1`), aucune autre machine de
+votre réseau ne peut la joindre, et Kleia ne demande aucun consentement
+pour l'utiliser. Vos enregistrements, documents et notes ne quittent
+jamais l'ordinateur.
+
+**Sur un serveur**, ce que vous choisissez d'envoyer à la boîte à outils
+quitte cet ordinateur, par `https://`, avec la clé. Kleia demande votre
+accord avant de lui envoyer votre contenu, sauf si vous marquez la boîte à
+outils comme de confiance. Sur le serveur, ce qui attend sa lecture et le
+texte qui en est lu sont gardés en clair, sur le disque du serveur et dans
+sa base de données : chiffrez le disque du serveur ou ses volumes Docker
+si cela compte pour vous.
+
+Ce que la boîte à outils garde, et combien de temps, dans les deux cas :
+
+- un document ou un enregistrement est gardé sur le disque de la boîte à
+  outils jusqu'à ce qu'il soit lu, puis supprimé ; celui que Kleia
+  abandonne avant sa lecture (boîte à outils occupée, lecture annulée) est
+  supprimé aussitôt, et celui dont l'envoi n'a jamais été terminé au bout
+  d'une heure au plus ;
+- le texte ou la transcription qui en est lu est gardé dans la base de
+  données de la boîte à outils jusqu'à ce que Kleia le récupère,
+  15 minutes au plus ; le fichier journal de la base (append-only) sur le
+  disque de la boîte à outils peut le garder un peu plus longtemps,
+  jusqu'à ce que la base compacte ce fichier ; la transcription d'un
+  enregistrement trop long est abandonnée, jamais gardée ;
+- l'index sémantique garde ce que Kleia a indexé, un index par ordinateur,
+  jusqu'à ce que Kleia l'oublie ; l'index d'un ordinateur réinstallé reste
+  jusqu'à ce que vous le supprimiez (voir
+  [Index sémantique](#index-semantique)) ; l'identifiant d'un ordinateur
+  nomme son index, ce n'est pas un secret ;
+- les journaux de la boîte à outils ne nomment aucun document ni
+  enregistrement et n'en contiennent aucun texte.
 
 Les images et les modèles sont téléchargés depuis Docker Hub, GitHub, Quay
 et Hugging Face la première fois ; ensuite, les services fonctionnent hors
-ligne. SearXNG, si vous le démarrez, envoie vos recherches web aux moteurs
-de recherche, comme toute recherche web.
+ligne.

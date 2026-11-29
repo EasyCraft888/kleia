@@ -1,13 +1,31 @@
-# The self-hosted Kleia toolkit (ADR 0065, E38-20): document conversion
+# The self-hosted Kleia toolkit (ADR 0065, 0084): document conversion
 # (docling-serve), EPUB conversion (pandoc-server, ADR 0067), transcription
-# (speaches, faster-whisper) and embeddings (llama-server), behind one base
-# URL on this computer only:
-# http://127.0.0.1:8765 (ports.DefaultToolkitURL).
+# (speaches, faster-whisper), embeddings (llama-server) and, with the
+# qdrant profile, the semantic index (Qdrant), behind one gateway
+# (cmd/toolkit-gateway) that Kleia reaches over gRPC. This file is the only
+# one that defines the services and pins their images.
 #
-#   task toolkit:up                          # or: docker compose up -d
-#   docker compose --profile qdrant up -d    # + Qdrant (gRPC) on 127.0.0.1:6334
-#   docker compose --profile ollama up -d    # + Ollama on 127.0.0.1:11434
-#   docker compose --profile searxng up -d   # + SearXNG on 127.0.0.1:8888
+# On this computer: the gateway on http://127.0.0.1:8765
+# (ports.DefaultToolkitURL), with no key; nothing else is published.
+#
+#   task toolkit:up                     # builds the gateway, starts the stack
+#   PROFILES=qdrant task toolkit:up     # + the semantic index (Qdrant), kept
+#                                       #   in .env for the next starts
+#   PROFILES=none task toolkit:up       # forgets the saved profiles
+#
+# Without Task, write the variables into .env yourself, which docker
+# compose reads at every start:
+#   KLEIA_TOOLKIT_REDIS_PASSWORD=<random>
+#   COMPOSE_PROFILES=qdrant                         # the semantic index
+#   KLEIA_TOOLKIT_QDRANT_URL=http://qdrant:6334     # with it
+# then: docker compose up -d --build
+#
+# On a server (Dokploy): this file plus compose.dokploy.yaml, the Traefik
+# delta (docs/user/toolkit.md, "On a server").
+#
+# No secret has a default: KLEIA_TOOLKIT_REDIS_PASSWORD is required (`task
+# toolkit:up` writes a random one into .env once); KLEIA_TOOLKIT_API_KEY is
+# optional here and required by the Dokploy override.
 #
 # Every image is pinned; the models are downloaded once into named volumes.
 # The model names match ports.ToolkitTranscriptionModel and
@@ -16,39 +34,99 @@
 name: kleia-toolkit
 
 services:
-  # The one entry point: routes the four APIs, answers GET /health.
-  # It starts once every service behind it is healthy and its model is in
-  # place, so a 200 on /health means the whole stack is up.
-  proxy:
-    image: caddy:2.11.9-alpine
+  # The one entry point: the toolkit gateway, gRPC over h2c (ADR 0084).
+  # It reads its upstreams from the environment; an upstream left unset is
+  # a capability it does not serve. No key on loopback: set
+  # KLEIA_TOOLKIT_API_KEY (32 characters or more) to require one.
+  gateway:
+    build:
+      context: .
+      dockerfile: build/docker/Dockerfile.toolkit-gateway
+    image: kleia-toolkit-gateway:dev
+    pull_policy: build
     restart: unless-stopped
     ports:
       - "127.0.0.1:8765:8765"
+    environment:
+      KLEIA_TOOLKIT_EMBEDDINGS_URL: "http://embeddings:8080"
+      KLEIA_TOOLKIT_API_KEY: "${KLEIA_TOOLKIT_API_KEY:-}"
+      # The semantic index (E45-5): saved into .env by `PROFILES=qdrant
+      # task toolkit:up` as the qdrant service below; unset, the gateway
+      # hosts no index. A Qdrant of your own: its gRPC address, its key if
+      # it has one, and the base of the collections' names (empty: kleia).
+      # On a server, the Dokploy override fixes the URL to the qdrant below.
+      KLEIA_TOOLKIT_QDRANT_URL: "${KLEIA_TOOLKIT_QDRANT_URL:-}"
+      KLEIA_TOOLKIT_QDRANT_API_KEY: "${KLEIA_TOOLKIT_QDRANT_API_KEY:-}"
+      KLEIA_TOOLKIT_QDRANT_COLLECTION: "${KLEIA_TOOLKIT_QDRANT_COLLECTION:-}"
+      # The documents (E45-3): docling-serve for everything but EPUB
+      # books, pandoc-server's root for these. Each job's upload is read
+      # into memory: memory ≈ (docling + pandoc workers) × 100 MiB.
+      KLEIA_TOOLKIT_DOCLING_URL: "http://docling:5001"
+      KLEIA_TOOLKIT_PANDOC_URL: "http://pandoc:3030"
+      KLEIA_TOOLKIT_REDIS_URL: "redis://:${KLEIA_TOOLKIT_REDIS_PASSWORD:?run task toolkit:up, or set KLEIA_TOOLKIT_REDIS_PASSWORD}@redis:6379/0"
+      KLEIA_TOOLKIT_UPLOAD_DIR: "/var/lib/kleia-toolkit/uploads"
+      # What the uploads waiting for their job may hold on disk together.
+      KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES: "${KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES:-2147483648}"
+      # Transcription (E45-4): each recording goes to speaches whole. One
+      # worker reads it into memory: memory ≈ workers × 2 × the audio
+      # limit. The timeout stays below Kleia's wait, twice its
+      # max_audio_minutes (60 by default): raise both together.
+      KLEIA_TOOLKIT_SPEACHES_URL: "http://speaches:8000"
+      KLEIA_TOOLKIT_AUDIO_MAX_BYTES: "${KLEIA_TOOLKIT_AUDIO_MAX_BYTES:-268435456}"
+      KLEIA_TOOLKIT_SPEACHES_TIMEOUT: "${KLEIA_TOOLKIT_SPEACHES_TIMEOUT:-115m}"
     volumes:
-      - ./toolkit/Caddyfile:/etc/caddy/Caddyfile:ro
+      - uploads:/var/lib/kleia-toolkit/uploads
     depends_on:
-      docling:
+      embeddings:
         condition: service_healthy
-      pandoc:
+      redis:
         condition: service_healthy
       speaches:
         condition: service_healthy
-      speaches-model:
-        condition: service_completed_successfully
-      embeddings:
-        condition: service_healthy
+
+  # The gateway's jobs and uploads' records (E45-3), on the compose
+  # network only: the extracted text waits here until Kleia collects it,
+  # 15 min at most. Append-only file, flushed every second and rewritten
+  # as it grows (from 16 MB: an acknowledged text leaves the disk sooner);
+  # every key has a TTL, so volatile-lru can evict under
+  # maxmemory.
+  redis:
+    image: redis:8.12.0-alpine
+    restart: unless-stopped
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--appendfsync"
+      - "everysec"
+      - "--auto-aof-rewrite-percentage"
+      - "100"
+      - "--auto-aof-rewrite-min-size"
+      - "16mb"
+      - "--maxmemory"
+      - "512mb"
+      - "--maxmemory-policy"
+      - "volatile-lru"
+      - "--requirepass"
+      - "${KLEIA_TOOLKIT_REDIS_PASSWORD:?run task toolkit:up, or set KLEIA_TOOLKIT_REDIS_PASSWORD}"
+    volumes:
+      - redis-data:/data
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8765/health"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$KLEIA_TOOLKIT_REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
-      retries: 3
+      retries: 5
+    environment:
+      KLEIA_TOOLKIT_REDIS_PASSWORD: "${KLEIA_TOOLKIT_REDIS_PASSWORD:?run task toolkit:up, or set KLEIA_TOOLKIT_REDIS_PASSWORD}"
 
-  # POST /v1/convert/file. The image ships its layout and OCR models.
+  # docling-serve (POST /v1/convert/file), reached by the gateway only.
+  # The image ships its layout and OCR models.
   docling:
     image: quay.io/docling-project/docling-serve-cpu:v1.40.0
     restart: unless-stopped
     environment:
-      # Kleia's docling client waits up to 300 s for a conversion.
+      # The gateway's docling job waits up to 300 s for a conversion
+      # (KLEIA_TOOLKIT_DOCLING_TIMEOUT).
       DOCLING_SERVE_MAX_SYNC_WAIT: "300"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health')"]
@@ -57,8 +135,8 @@ services:
       retries: 5
       start_period: 120s
 
-  # POST /v1/convert/epub, pandoc-server's POST / (JSON API): an EPUB
-  # converted to the pandoc AST. A conversion may take as long as
+  # pandoc-server's POST / (JSON API): an EPUB converted to the pandoc
+  # AST. A conversion may take as long as
   # docling-serve's, not pandoc-server's 2 s default.
   pandoc:
     image: pandoc/core:3.11.0.0-alpine
@@ -71,7 +149,7 @@ services:
       retries: 5
       start_period: 10s
 
-  # POST /v1/audio/transcriptions (OpenAI API, verbose_json).
+  # speaches: POST /v1/audio/transcriptions (OpenAI API, verbose_json).
   speaches:
     image: ghcr.io/speaches-ai/speaches:0.8.3-cpu
     restart: unless-stopped
@@ -110,8 +188,9 @@ services:
       - ./toolkit/fetch-model.sh:/fetch-model.sh:ro
     entrypoint: ["/bin/sh", "/fetch-model.sh"]
 
-  # POST /v1/embeddings (OpenAI API), with the arguments of Kleia's
-  # embedded runtime (internal/adapters/embedder/local.go).
+  # llama-server: POST /v1/embeddings (OpenAI API), the gateway's
+  # embeddings upstream, with the arguments of Kleia's former embedded
+  # runtime.
   embeddings:
     image: ghcr.io/ggml-org/llama.cpp:server-b12627
     restart: unless-stopped
@@ -141,14 +220,15 @@ services:
       retries: 5
       start_period: 30s
 
-  # Optional: the vector store of the knowledge index (ADR 0014), reached
-  # over its gRPC API only (ADR 0083).
+  # Optional on this computer, always on a server: the vector store of the
+  # gateway's semantic index (E45-5), reached over its gRPC API (ADR 0083)
+  # on the compose network only, never published. The gateway uses it when
+  # KLEIA_TOOLKIT_QDRANT_URL names it (`PROFILES=qdrant task toolkit:up`,
+  # saved into .env).
   qdrant:
     image: qdrant/qdrant:v1.20.2
     profiles: [qdrant]
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:6334:6334"
     volumes:
       - qdrant-data:/qdrant/storage
     healthcheck:
@@ -195,3 +275,5 @@ volumes:
   embedding-models:
   qdrant-data:
   ollama-models:
+  redis-data:
+  uploads:

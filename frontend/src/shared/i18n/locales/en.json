@@ -96,8 +96,13 @@
       "provider_unauthorized": "The provider refused the API key.",
       "provider_key_missing": "Save an API key to list the models.",
       "provider_unsupported": "The provider “{{id}}” doesn’t offer this service: it takes an OpenAI-compatible provider whose address serves it.",
+      "provider_busy": "The Kleia toolkit is busy: try again in a few minutes.",
+      "provider_timeout": "The Kleia toolkit took too long to read the document: try a smaller one, or again later.",
+      "provider_timeout§transcription": "The Kleia toolkit took too long to transcribe the recording: try a shorter one, or again later.",
       "consent_required": "Kleia needs your consent before sending recordings to {{id}}: choose it again in Settings › Transcription.",
       "keychain_unavailable": "The system keychain refused the key.",
+      "insecure_transport": "Use https:// to send an API key: over http, a key goes to this computer only.",
+      "toolkit_outdated": "Your Kleia toolkit is out of date: update it.",
       "invalid_config": "The configuration is invalid: check the highlighted fields.",
       "unknown_module": "The module “{{id}}” does not exist.",
       "account_id_invalid": "Lowercase letters, digits and _ only.",
@@ -234,6 +239,8 @@
       "store_unauthorized": "The knowledge server refused the API key, or the key can only read.",
       "store_rejected": "The vector store refused the request: check its version (Qdrant 1.10 or later) and the collection.",
       "store_foreign_collection": "The collection “{{collection}}” already exists on the server and is not Kleia's. Choose another collection name.",
+      "store_not_hosted": "This Kleia toolkit does not host a semantic index. Enable it on the server (see the Kleia toolkit page of the user guide), or choose another store.",
+      "store_consent_required": "Kleia needs your consent before sending your files to the Kleia toolkit, which is on another computer: choose the Kleia toolkit again in Settings › Semantic search, or mark the toolkit trusted in Settings › Kleia toolkit.",
       "invalid_scope": "A scope needs an id of its own (“{{id}}” is empty or already used).",
       "invalid_scope_name": "Give the scope a name.",
       "default_scope_missing": "The default scope “{{id}}” is not among the scopes.",
@@ -406,6 +413,10 @@
       "folder_invalid": "“{{folder}}” is not an absolute folder path."
     }
   },
+  "errorLinks": {
+    "toolkitSettings": "Open Settings › Kleia toolkit",
+    "toolkitGuide": "How to update the toolkit"
+  },
   "shell": {
     "desk": "Desk",
     "sidebar": "Sidebar",
@@ -480,6 +491,28 @@
     "stopped": "Stopped.",
     "thread": "Conversation",
     "generating": "The assistant is writing",
+    "working": {
+      "label": "The assistant is working",
+      "verbs": {
+        "thinking": "Thinking…",
+        "analysing": "Analysing…",
+        "pondering": "Pondering…",
+        "schlepping": "Schlepping…",
+        "mulling": "Mulling…",
+        "untangling": "Untangling…",
+        "brewing": "Brewing…",
+        "tinkering": "Tinkering…",
+        "sifting": "Sifting…",
+        "weaving": "Weaving…",
+        "polishing": "Polishing…",
+        "conjuring": "Conjuring…"
+      }
+    },
+    "details": {
+      "toggle": "Show the steps",
+      "show": "Show the assistant's steps",
+      "hide": "Show the answers only"
+    },
     "taint": {
       "text": "This conversation contains external content: every action will ask for human validation.",
       "sources": "Sources"
@@ -1344,6 +1377,11 @@
         "collectionHint": "Empty: “kleia”. Kleia never deletes a collection that is not its own.",
         "trusted": "Trusted server",
         "trustedHint": "A server of your own network: no consent is asked before sending it your files.",
+        "toolkit": "Kleia toolkit",
+        "toolkitHint": "The toolkit's index, one per computer: no address, collection or key to give here.",
+        "toolkitUses": "Uses the Kleia toolkit at {{address}}.",
+        "toolkitChange": "Change it in the Kleia toolkit section",
+        "toolkitUnauthorized": "The toolkit's Qdrant refused the toolkit's own key: its operator must check KLEIA_TOOLKIT_QDRANT_API_KEY on the server.",
         "test": "Test the connection",
         "tested": "Connected to the server.",
         "save": "Change the store",
@@ -1465,12 +1503,20 @@
       "checking": "Checking whether the toolkit answers…",
       "answers": "The toolkit answers.",
       "silent": "The toolkit does not answer: check that it is running and its address.",
+      "unauthorized": "The toolkit answers but refused the key: type its API key and save.",
+      "outdatedDetail": "Toolkit version {{version}}; this version of Kleia needs API revision {{revision}} or later.",
+      "outdatedRevision": "This version of Kleia needs API revision {{revision}} or later.",
+      "updateGuide": "How to update the toolkit",
+      "apiKey": "API key",
+      "apiKeyHint": "Only if the toolkit requires one. Kept in the system keychain, for this address only: saving another address deletes it.",
+      "apiKeySaved": "A key is saved for this address. Type another one to replace it.",
+      "clearKey": "Clear the key",
       "usedBy": "Used by: {{capabilities}}.",
       "unused": "No capability uses the toolkit yet.",
       "capability": {
         "transcription": "Transcription",
         "document_analysis": "Documents",
-        "embedding": "Semantic search"
+        "embedding": "Semantic search (embeddings and index)"
       },
       "consentTitle": "Send your content to {{host}}?",
       "consentDescription": "This toolkit is on another computer. What these capabilities process is sent there: {{capabilities}}.",
@@ -1593,6 +1639,7 @@
         "checking": "Checking whether the Kleia toolkit answers…",
         "answers": "The Kleia toolkit answers: it is chosen for the three capabilities. You can pick another provider or skip each one.",
         "silent": "The Kleia toolkit does not answer. Install it to transcribe, read documents and search by meaning on your own computer, then check again.",
+        "unauthorized": "The Kleia toolkit answers but refused the key: type it in Settings › Kleia toolkit, then check again.",
         "guide": "Read “Self-hosted toolkit”",
         "retry": "Check again",
         "skip": "Skip: not configured",

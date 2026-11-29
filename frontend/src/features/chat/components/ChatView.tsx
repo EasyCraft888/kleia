@@ -28,6 +28,8 @@ export interface ChatViewProps {
   onShowSources: () => void
   /** The enabled skills, offered by "/" in the composer (E18-8). */
   skills?: readonly SkillOption[]
+  /** Shows the agent's steps; false shows its answers only (display only). */
+  showDetails?: boolean
 }
 
 function isDialogOpen(): boolean {
@@ -46,6 +48,7 @@ export function ChatView({
   resultViews,
   onShowSources,
   skills,
+  showDetails = true,
 }: ChatViewProps) {
   const { t } = useTranslation()
   const message = useErrorMessage()
@@ -120,6 +123,7 @@ export function ChatView({
                   currency={thread.currency ?? 'USD'}
                   streaming={thread.running && turn === last}
                   renderToolCall={renderToolCall}
+                  showDetails={showDetails}
                 />
               ),
             )}
@@ -161,7 +165,7 @@ export function ChatView({
         )}
         <Composer
           running={thread.running}
-          progress={label}
+          progress={showDetails ? label : undefined}
           scope={scope}
           modelReads={reads}
           model={model}

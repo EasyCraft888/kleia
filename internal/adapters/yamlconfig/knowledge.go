@@ -163,6 +163,11 @@ func (f *knowledgeStoreFile) store(add func(string, ...any)) ports.KnowledgeStor
 	case "":
 		return out
 	case ports.KnowledgeStoreQdrant:
+	case ports.KleiaToolkit:
+		// The toolkit's index (E45-5) uses the toolkit's address, trust and
+		// key: the section holds the kind and the consent only.
+		out.Provider, out.ConsentedAt = f.Kind, f.consentedAt(add)
+		return out
 	default:
 		add("knowledge.store.kind: unknown store %q", f.Kind)
 		return out
@@ -182,6 +187,18 @@ func (f *knowledgeStoreFile) store(add func(string, ...any)) ports.KnowledgeStor
 		out.ConsentedAt = at
 	}
 	return out
+}
+
+// consentedAt is the date of the consent to the store, zero for none.
+func (f *knowledgeStoreFile) consentedAt(add func(string, ...any)) time.Time {
+	if f.ConsentedAt == "" {
+		return time.Time{}
+	}
+	at, err := time.Parse(time.RFC3339, f.ConsentedAt)
+	if err != nil {
+		add("knowledge.store.consented_at: an RFC 3339 date is required")
+	}
+	return at
 }
 
 func storeToFile(s ports.KnowledgeStore) *knowledgeStoreFile {

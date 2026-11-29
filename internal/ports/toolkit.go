@@ -1,6 +1,9 @@
 package ports
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -36,6 +39,57 @@ type ToolkitSettings struct {
 	// Trusted: the user marked the toolkit as theirs; no consent is asked
 	// even off loopback.
 	Trusted bool
+	// APIKey is the keychain reference of the gateway's key
+	// (ToolkitKeyRef of the address it was saved for); empty for a gateway
+	// without one (ADR 0084).
+	APIKey SecretRef
+	// APIKeyFor is the address the key was saved for: it is sent to that
+	// host only (KeyFits).
+	APIKeyFor string
+}
+
+// KeyFits tells whether the saved key may be sent to the toolkit's
+// address: a key is saved, was saved for the same host (SameHost), and its
+// reference is the one of that host (ToolkitKeyRef), so that a stale or
+// hand-edited reference never reads another host's key. An empty binding
+// matches nothing.
+func (t ToolkitSettings) KeyFits() bool {
+	return t.APIKey != "" && SameHost(t.APIKeyFor, t.BaseURL()) && t.APIKey == ToolkitKeyRef(t.BaseURL())
+}
+
+// ToolkitKeyRefPrefix is the namespace of the toolkit keys in the keychain:
+// every toolkit key reference is under it, and the toolkit section writes
+// or deletes no other reference.
+const ToolkitKeyRefPrefix = "provider/" + KleiaToolkit
+
+// ToolkitKeyRef is the keychain reference of the toolkit key bound to
+// baseURL's host: ToolkitKeyRefPrefix, "/", then the first 16 hex digits of
+// the SHA-256 of the host (with its port), lowercased. One reference per
+// host: a key saved for a new host never overwrites the one an in-flight
+// call to the previous host reads (ADR 0084). "" for a URL without a host.
+func ToolkitKeyRef(baseURL string) SecretRef {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(strings.ToLower(u.Host)))
+	return SecretRef(ToolkitKeyRefPrefix + "/" + hex.EncodeToString(sum[:])[:16])
+}
+
+// IsToolkitKeyRef tells whether ref is under ToolkitKeyRefPrefix.
+func IsToolkitKeyRef(ref SecretRef) bool {
+	return strings.HasPrefix(string(ref), ToolkitKeyRefPrefix+"/")
+}
+
+// KeyTransportAllowed tells whether a key may travel to the toolkit's
+// address: over https, or over http to loopback only. Trusted grants no
+// exception (ADR 0084).
+func (t ToolkitSettings) KeyTransportAllowed() bool {
+	u, err := url.Parse(t.BaseURL())
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(u.Scheme, "https") || !LeavesMachine(t.BaseURL(), false)
 }
 
 // BaseURL is the toolkit's base URL, without a trailing slash: URL, or
@@ -52,30 +106,11 @@ func (t ToolkitSettings) BaseURL() string {
 // computer (ADR 0057): off loopback, unless it is marked trusted.
 func (t ToolkitSettings) LeavesMachine() bool { return LeavesMachine(t.BaseURL(), t.Trusted) }
 
-// Provider is the toolkit as a model provider, for the clients that speak
-// the OpenAI APIs (transcription, embeddings): id and kind KleiaToolkit /
-// "openai", base URL "<url>/v1", no key, Local (it costs nothing) and
-// Trusted copied.
-func (t ToolkitSettings) Provider() ProviderConfig {
-	return ProviderConfig{
-		ID: KleiaToolkit, Kind: "openai", BaseURL: t.BaseURL() + "/v1",
-		Local: true, Trusted: t.Trusted,
-	}
-}
-
-// HealthURL is the address of the toolkit's health route.
-func (t ToolkitSettings) HealthURL() string { return t.BaseURL() + "/health" }
-
-// ResolveProvider is the provider a capability choice names (ADR 0065):
-// the toolkit's endpoint as a provider (ToolkitSettings.Provider) for
-// KleiaToolkit, which no provider of the settings may take, otherwise the
-// provider of s.Providers with that id; false when there is none. The
-// transcriber, the embedder and their settings sections resolve a choice
-// through it alone.
+// ResolveProvider is the provider of s.Providers with that id; false when
+// there is none. KleiaToolkit is never one (no provider may take the id,
+// and the toolkit is reached through its gateway, ADR 0084): the callers
+// handle a choice naming the toolkit apart, with the toolkit's settings.
 func ResolveProvider(s Settings, id string) (ProviderConfig, bool) {
-	if id == KleiaToolkit {
-		return s.Toolkit.Provider(), true
-	}
 	for _, p := range s.Providers {
 		if p.ID == id {
 			return p, true
@@ -86,7 +121,7 @@ func ResolveProvider(s Settings, id string) (ProviderConfig, bool) {
 
 // ToolkitUsers are the capabilities whose choice names the toolkit, in a
 // fixed order: transcription, document analysis (a type of the effective
-// routing table lists the module KleiaToolkit), embedding. A new toolkit
+// routing table lists the module KleiaToolkit), embedding, vector store. A new toolkit
 // address moves them all at once.
 func ToolkitUsers(s Settings) []Capability {
 	var users []Capability
@@ -101,6 +136,9 @@ func ToolkitUsers(s Settings) []Capability {
 	}
 	if s.Knowledge.Embedder.Provider == KleiaToolkit {
 		users = append(users, CapabilityEmbedding)
+	}
+	if s.Knowledge.Store.Provider == KleiaToolkit {
+		users = append(users, CapabilityVectorStore)
 	}
 	return users
 }
