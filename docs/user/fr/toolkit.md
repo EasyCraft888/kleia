@@ -48,7 +48,9 @@ Sur un serveur, en plus :
 - un serveur de **4 vCPU et 8 Go de mémoire**, sans GPU. Sans GPU, tout
   tourne sur le processeur : une page de PDF prend quelques secondes, et un
   enregistrement d'une heure prend des minutes à transcrire, des dizaines
-  de minutes sur un petit serveur.
+  de minutes sur un petit serveur. Avec un GPU NVIDIA, ajoutez
+  `compose.gpu.yaml` (voir plus bas) : documents et enregistrements vont
+  alors bien plus vite.
 
 ## Sur cet ordinateur
 
@@ -124,6 +126,14 @@ l'image publiée de la passerelle au lieu de la construire.
    ```sh
    compose -p <le nom d'application du service> -f ./compose.yaml -f ./compose.dokploy.yaml up -d --pull always --remove-orphans
    ```
+
+   Sur un serveur avec un GPU NVIDIA, ajoutez `-f ./compose.gpu.yaml` après
+   `compose.dokploy.yaml` : la conversion des documents, la transcription
+   et les embeddings tournent alors sur le GPU. Le serveur a besoin du
+   pilote NVIDIA et du
+   [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+   configuré pour Docker ; `docker run --rm --gpus all ubuntu nvidia-smi`
+   doit afficher le GPU.
 
 2. Dans l'onglet **Environment**, définissez quatre variables :
 

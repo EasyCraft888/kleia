@@ -3,7 +3,8 @@
 # (speaches, faster-whisper), embeddings (llama-server) and, with the
 # qdrant profile, the semantic index (Qdrant), behind one gateway
 # (cmd/toolkit-gateway) that Kleia reaches over gRPC. This file is the only
-# one that defines the services and pins their images.
+# one that defines the services and pins their versions (compose.gpu.yaml
+# only swaps three of them for the CUDA build of the same version).
 #
 # On this computer: the gateway on http://127.0.0.1:8765
 # (ports.DefaultToolkitURL), with no key; nothing else is published.
@@ -21,7 +22,8 @@
 # then: docker compose up -d --build
 #
 # On a server (Dokploy): this file plus compose.dokploy.yaml, the Traefik
-# delta (docs/user/toolkit.md, "On a server").
+# delta (docs/user/toolkit.md, "On a server"), and compose.gpu.yaml on a
+# server with an NVIDIA GPU (the CUDA builds of the versions pinned here).
 #
 # No secret has a default: KLEIA_TOOLKIT_REDIS_PASSWORD is required (`task
 # toolkit:up` writes a random one into .env once); KLEIA_TOOLKIT_API_KEY is

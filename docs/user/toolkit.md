@@ -45,7 +45,8 @@ On a server, also:
 - a server with **4 vCPU and 8 GB of memory**, no GPU needed. Without a
   GPU, everything runs on the processor: a PDF page takes seconds, and a
   one-hour recording takes minutes to transcribe, tens of minutes on a
-  small server.
+  small server. With an NVIDIA GPU, add `compose.gpu.yaml` (see below):
+  documents and recordings then go many times faster.
 
 ## On this computer
 
@@ -117,6 +118,13 @@ instead of building it.
    ```sh
    compose -p <the service's app name> -f ./compose.yaml -f ./compose.dokploy.yaml up -d --pull always --remove-orphans
    ```
+
+   On a server with an NVIDIA GPU, add `-f ./compose.gpu.yaml` after
+   `compose.dokploy.yaml`: document conversion, transcription and
+   embeddings then run on the GPU. The server needs the NVIDIA driver and
+   the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+   set up for Docker; `docker run --rm --gpus all ubuntu nvidia-smi` must
+   show the GPU.
 
 2. In the **Environment** tab, set four variables:
 
