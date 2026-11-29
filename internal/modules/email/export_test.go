@@ -25,6 +25,7 @@ var (
 // Internals of the limit of an account, for the unit tests.
 var (
 	AttachmentsLimit  = attachmentsLimit
+	RequestLimit      = requestLimit
 	SendMailEstimate  = sendMailEstimate
 	CheckAccountLimit = checkAccountLimit
 	CheckNames        = checkNames

@@ -802,6 +802,13 @@
     "recipientsHint": "Separate addresses with a comma or a semicolon.",
     "noRecipient": "The email has no recipient: add at least one address.",
     "replyTo": "In reply to {{original}}",
+    "attachments": {
+      "title": "Attachments",
+      "hint": "uncheck to remove",
+      "total_one": "{{count}} file · {{size}}",
+      "total_other": "{{count}} files · {{size}}",
+      "nearLimit": "Close to this account's size limit ({{limit}}): remove a file if the email is refused."
+    },
     "calendar": {
       "title": "The event",
       "create": "This adds “{{title}}” to your calendar.",

@@ -46,12 +46,12 @@ var (
 	// ErrAttachmentChanged: a file changed, moved or was deleted since the
 	// user approved the email; nothing was sent.
 	ErrAttachmentChanged = errors.New("email: an attachment changed since the user approved the email; nothing was sent")
-	// ErrAttachmentsTooLargeForAccount: the email with its attachments is
-	// over the limit of the account's own server (attachmentsLimit).
 	// ErrAttachmentNameTaken: two attachments share a file name (without
 	// case) and the account's mail app attaches each under its own name.
 	ErrAttachmentNameTaken = errors.New("email: two attachments have the same file name, which this account cannot send; " +
 		"rename or drop one of them")
+	// ErrAttachmentsTooLargeForAccount: the email with its attachments is
+	// over the limit of the account's own server (requestLimit).
 	ErrAttachmentsTooLargeForAccount = errors.New("email: the email with its attachments is too large for this account; " +
 		"attach smaller files, or send it from another account")
 )

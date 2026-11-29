@@ -12,6 +12,7 @@ import {
   type RecipientField,
   type ReplyTo,
 } from '../model/draft'
+import { AttachmentsView, type AttachmentsViewProps } from './AttachmentsView'
 
 export interface EmailViewProps {
   /** The sender address, read-only: the account cannot be changed here. */
@@ -21,6 +22,8 @@ export interface EmailViewProps {
   draft: DraftText
   problems: DraftProblems
   onChange: (draft: DraftText) => void
+  /** The draft's attachments (E46-3), under its body; none without. */
+  attachments?: AttachmentsViewProps | undefined
 }
 
 const labelKey: Record<RecipientField, 'validation.to' | 'validation.cc' | 'validation.bcc'> = {
@@ -32,9 +35,10 @@ const labelKey: Record<RecipientField, 'validation.to' | 'validation.cc' | 'vali
 /**
  * Email draft (E10-5): sender shown, recipients, subject and body editable,
  * checked as the user types. A reply (E10-10) shows the original it answers
- * on one read-only line of plain text.
+ * on one read-only line of plain text. Its attachments (E46-3) are listed
+ * under the body.
  */
-export function EmailView({ from, replyTo, draft, problems, onChange }: EmailViewProps) {
+export function EmailView({ from, replyTo, draft, problems, onChange, attachments }: EmailViewProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const tr = t as unknown as (key: string, params: Record<string, string>) => string
@@ -97,6 +101,7 @@ export function EmailView({ from, replyTo, draft, problems, onChange }: EmailVie
           onChange({ ...draft, body: e.target.value })
         }}
       />
+      {attachments !== undefined && <AttachmentsView {...attachments} />}
     </div>
   )
 }

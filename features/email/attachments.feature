@@ -31,6 +31,17 @@ Feature: Sending files as email attachments
   Every kind of account sends attachments: SMTP and Gmail here; Outlook,
   Apple Mail and classic Outlook in attachments-apps.feature (E46-2).
 
+  The approval tells the limit the email is checked against, in the detail
+  attachmentsLimit: the account's own limit on the attachments' encoded
+  size, in bytes, written in decimal (20971520 for most accounts; 2233944
+  for Outlook, the largest one file encoded may weigh within Graph's 3 MiB
+  sendMail request). The user may remove attachments before approving
+  (E46-3): the edited argument attachments loses them, attachmentFiles
+  stays as Kleia prepared it, and only the files still named in
+  attachments leave. The result told to the
+  model and the journal entry list the attachments sent, by file name and
+  size in bytes, never their path nor their content.
+
   Background:
     Given the email module is enabled
     And the email account "work" for "alice@work.test" holds the message "Lunch on Friday" from "Bob <bob@example.test>", dated 2026-11-20T10:00:00+01:00, with the headers:
@@ -158,3 +169,34 @@ Feature: Sending files as email attachments
     And Gmail was given one message to send, through its upload endpoint
     And the message given to Gmail attaches the file "report.pdf" as "application/pdf", in base64, byte for byte
     And the Gmail API was asked to change nothing
+
+  @E46-3
+  Scenario: the approval tells the account's limit on attachments
+    Given the model calls "email.send" with {"account": "work", "to": ["bob@example.test"], "subject": "Q3 report", "body": "The report.", "attachments": ["report.pdf"]}
+    When the user asks Kleia "Send Bob the Q3 report"
+    Then the approval for "email.send" gives the attachments limit 20971520
+
+  @E46-3
+  Scenario: the approval of an Outlook email tells Graph's direct-send limit
+    Given Microsoft's sign-in, faked on loopback, knows the public client "kleia-entra" and the Microsoft account "alice@contoso.test"
+    And the Outlook account "office" of "alice@contoso.test" was signed in from the settings with the client "kleia-entra"
+    And the model calls "email.send" with {"account": "office", "to": ["bob@example.test"], "subject": "Q3 report", "body": "The report.", "attachments": ["report.pdf"]}
+    When the user asks Kleia "Send Bob the Q3 report"
+    Then the approval for "email.send" gives the attachments limit 2233944
+
+  @E46-3
+  Scenario: an attachment the user removed is not sent, and the result and the journal list only the one sent
+    Given the allowed folder "Documents" holds the file "notes.txt" reading "draft notes, not for Bob"
+    And the model calls "email.send" with {"account": "work", "to": ["bob@example.test"], "subject": "Q3 report", "body": "The report.", "attachments": ["report.pdf", "notes.txt"]}
+    And the user approves the email after removing the attachment "notes.txt"
+    When the user asks Kleia "Send Bob the Q3 report"
+    Then the call to "email.send" succeeds
+    And the sent message attaches only the files "report.pdf"
+    And the model is told the email was sent with the attachments:
+      | name       | size |
+      | report.pdf | 34   |
+    And the journal entry of "email.send" lists the attachments sent:
+      | name       | size |
+      | report.pdf | 34   |
+    And the journal entry of "email.send" holds a digest of its arguments, naming none of "Documents/report.pdf", "notes.txt" and "Q3 report, revenue"
+

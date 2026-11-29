@@ -802,6 +802,13 @@
     "recipientsHint": "Séparez les adresses par une virgule ou un point-virgule.",
     "noRecipient": "L'email n'a aucun destinataire : ajoutez au moins une adresse.",
     "replyTo": "En réponse à {{original}}",
+    "attachments": {
+      "title": "Pièces jointes",
+      "hint": "décochez pour retirer",
+      "total_one": "{{count}} fichier · {{size}}",
+      "total_other": "{{count}} fichiers · {{size}}",
+      "nearLimit": "Proche de la limite de taille de ce compte ({{limit}}) : retirez un fichier si l'email est refusé."
+    },
     "calendar": {
       "title": "L’événement",
       "create": "Ceci ajoute « {{title}} » à votre agenda.",

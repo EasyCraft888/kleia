@@ -191,7 +191,9 @@ from the headers and removes `Bcc` before delivery (Gmail through its
 multipart upload endpoint). Every kind sends attachments
 ([ADR 0085](../adr/0085-email-attachments.md)): Outlook in its one
 `sendMail` request, capped at 3 MiB (`email.MaxSendMailRequest`, checked
-before the approval from the files' sizes and again on the real request);
+before the approval from the files' sizes and again on the real request;
+the approval tells the account's limit on the encoded attachments in the
+detail `attachmentsLimit`, derived from it for Outlook);
 the mail apps from private copies `mailapp` stages in
 `appdirs.Dirs.Outgoing`, a protected zone, deleted once the app no longer
 needs them.

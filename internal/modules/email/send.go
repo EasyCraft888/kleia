@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +22,11 @@ const ViewDraft ports.ViewType = "email"
 
 // DetailFrom is the approval detail holding the sender address.
 const DetailFrom = "from"
+
+// DetailAttachmentsLimit is the approval detail holding, for an email with
+// attachments, the limit of its account on their encoded size, in decimal
+// bytes (attachmentsLimit): the approval view warns near it (ADR 0085).
+const DetailAttachmentsLimit = "attachmentsLimit"
 
 // Errors of sending.
 var (
@@ -87,8 +93,10 @@ func (sendTool) Spec() command.Spec {
 		Description: "Send a plain-text email from one of the user's email accounts; the sender is the account's address. " +
 			"The user approves every email before it leaves. " +
 			"To attach files, give their paths in attachments: they are read from the user's allowed folders when the email is sent. " +
-			`The result is {"sent": true, "recipients": n, "messageId": "<...>", "sentCopy": "saved"|"skipped"|"failed", "sentCopyError": "..."}: ` +
-			"messageId is absent when the account's mail app does not tell it. " +
+			`The result is {"sent": true, "recipients": n, "messageId": "<...>", "sentCopy": "saved"|"skipped"|"failed", "sentCopyError": "...", ` +
+			`"attachments": [{"name": "...", "size": bytes}]}: ` +
+			"messageId is absent when the account's mail app does not tell it; attachments lists the files sent, absent without any " +
+			"(the user may remove attachments before approving). " +
 			"sentCopy tells whether the user's copy was saved in the account's Sent folder (skipped: the account's server or mail app keeps it itself); " +
 			"when it failed, sentCopyError says why, and the email was still sent: never send it again for that. " +
 			"To reply to a message, give its id in inReplyTo and your subject: \"Re: \" is added when missing. " +
@@ -162,6 +170,7 @@ func (t sendTool) Prepare(ctx context.Context, args json.RawMessage) (command.Pr
 		if err != nil {
 			return command.Prepared{}, fmt.Errorf("%s: %w", ToolSend, err)
 		}
+		details[DetailAttachmentsLimit] = strconv.FormatInt(attachmentsLimit(a.kind), 10)
 	}
 	if !reply && name == a.id && len(paths) == 0 {
 		return command.Prepared{Details: details}, nil
@@ -289,6 +298,31 @@ type sentJSON struct {
 	SentCopy string `json:"sentCopy"`
 	// SentCopyError says why the copy failed, in English, for the model.
 	SentCopyError string `json:"sentCopyError,omitempty"`
+	// Attachments are the files sent, by name and size (ADR 0085): never
+	// their path nor their content.
+	Attachments []sentAttachment `json:"attachments,omitempty"`
+}
+
+// sentAttachment is one file sent: its name and its size in bytes.
+type sentAttachment struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// FactAttachments is the journal fact listing the attachments sent, as the
+// result does, in compact JSON, HTML not escaped (ADR 0054).
+const FactAttachments = "attachments"
+
+// sentAttachments are the files of a draft as the result lists them.
+func sentAttachments(files []OutgoingAttachment) []sentAttachment {
+	if len(files) == 0 {
+		return nil
+	}
+	out := make([]sentAttachment, 0, len(files))
+	for _, f := range files {
+		out = append(out, sentAttachment{Name: f.Name, Size: int64(len(f.Content))})
+	}
+	return out
 }
 
 // Outcomes of the copy to the Sent folder (sentJSON.SentCopy).
@@ -353,7 +387,10 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 		}
 		return command.Output{}, toolError(ToolSend, in.Account, err)
 	}
-	res := sentJSON{Sent: true, Recipients: n, MessageID: receipt.MessageIDHeader, SentCopy: SentCopySkipped}
+	res := sentJSON{
+		Sent: true, Recipients: n, MessageID: receipt.MessageIDHeader, SentCopy: SentCopySkipped,
+		Attachments: sentAttachments(draft.Attachments),
+	}
 	if !a.sent.byServer {
 		res.SentCopy, res.SentCopyError = SentCopySaved, t.in.saveSentCopy(ctx, a, receipt.Copy)
 		if res.SentCopyError != "" {
@@ -361,10 +398,21 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 		}
 	}
 	out, err := output(ToolSend, res)
+	if err != nil {
+		return out, err
+	}
 	if res.SentCopy == SentCopyFailed {
 		out.Warnings = []string{WarningSentCopyFailed}
 	}
-	return out, err
+	if len(res.Attachments) > 0 {
+		// Encoded as the result is, so the fact is its array byte for byte.
+		fact, err := compactJSON(res.Attachments)
+		if err != nil {
+			return command.Output{}, fmt.Errorf("%s: %w", ToolSend, err)
+		}
+		out.Journal = map[string]string{FactAttachments: fact}
+	}
+	return out, nil
 }
 
 // sendMargin is how long before the tool's deadline the send gives up. The

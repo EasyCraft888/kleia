@@ -58,6 +58,16 @@ change something.
   [Outlook](outlook.md#attachments)); Apple Mail and classic Outlook attach
   a private copy of each file, deleted afterwards (see
   [Apple Mail and classic Outlook](mail-app.md#attachments)).
+- The window lists the attachments under the body, under **Attachments**:
+  each file by its name, its size and its full path on your disk, checked
+  to be sent. Uncheck a file to remove it from the email; check it again to
+  put it back. You may remove every file; you cannot add one nor change a
+  path from the window. The assistant is told which files you removed, as
+  for any other change to the draft. Below the list, the number and the
+  total size of the files kept; when they come close to the account's limit
+  (80 %), a warning tells the limit: remove a file if the email is refused.
+  Once sent, the assistant is told the names and sizes of the files sent,
+  and the journal lists them, never their content nor their path.
 - `calendar.list`, `calendar.search` and `calendar.read` only read your
   calendars: they run automatically. What they return is external content
   (an invitation is written by someone else).

@@ -9,6 +9,7 @@ import { Input } from '@/shared/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 import type { Answer, PendingApproval } from '../api/approvals'
+import { attachmentsLimitOf, attachmentsOf } from '../model/attachments'
 import { contactChangeOf } from '../model/contact'
 import { approveLabel, chainLabels, describeAction, filesOf, parseArgs } from '../model/describe'
 import { draftArgs, draftOf, draftProblems, draftTextOf, replyToOf, type DraftText } from '../model/draft'
@@ -99,6 +100,8 @@ function Request({
   const files = filesOf(args)
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [draftText, setDraftText] = useState<DraftText>(() => draftTextOf(args))
+  // The attachments the user unchecked, by their index in attachments (E46-3).
+  const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set())
   const [formArgs, setFormArgs] = useState<unknown>(undefined)
   const [scope, setScope] = useState<Scope>(() => choices.find(isOffered) ?? 'once')
   const [note, setNote] = useState('')
@@ -112,7 +115,8 @@ function Request({
   const selected = new Set(files.map((f) => f.path).filter((p) => !kept.has(p)))
   // The email draft (E10-5), checked as the user types: the backend checks again.
   const draft = draftOf(draftText)
-  const emailArgs = view === 'email' ? draftArgs(args, draft) : undefined
+  const emailArgs = view === 'email' ? draftArgs(args, draft, removed) : undefined
+  const attachments = view === 'email' ? attachmentsOf(args) : undefined
   const problems = draftProblems(view === 'email' ? (approval.schema as unknown) : undefined, emailArgs ?? {}, draft)
   const sender = approval.details?.['from'] ?? (typeof args['account'] === 'string' ? args['account'] : '')
   const replyTo = view === 'email' ? replyToOf(approval.details, i18n.language) : undefined
@@ -234,22 +238,32 @@ function Request({
           </div>
         </DialogDescription>
         {view === 'email' && (
-          <EmailView from={sender} replyTo={replyTo} draft={draftText} problems={problems} onChange={setDraftText} />
+          <EmailView
+            from={sender}
+            replyTo={replyTo}
+            draft={draftText}
+            problems={problems}
+            onChange={setDraftText}
+            attachments={
+              attachments === undefined
+                ? undefined
+                : {
+                    attachments,
+                    removed,
+                    limit: attachmentsLimitOf(approval.details),
+                    onToggle: (index, checked) => {
+                      setRemoved((current) => toggled(current, index, !checked))
+                    },
+                  }
+            }
+          />
         )}
         {view === 'files' && (
           <FilesView
             files={files}
             selected={selected}
             onToggle={(path, checked) => {
-              setKept((current) => {
-                const next = new Set(current)
-                if (checked) {
-                  next.delete(path)
-                } else {
-                  next.add(path)
-                }
-                return next
-              })
+              setKept((current) => toggled(current, path, !checked))
             }}
           />
         )}
@@ -361,6 +375,17 @@ function Request({
       </div>
     </DialogContent>
   )
+}
+
+/** A copy of a set, with value in it when member, out of it otherwise. */
+function toggled<T>(current: ReadonlySet<T>, value: T, member: boolean): ReadonlySet<T> {
+  const next = new Set(current)
+  if (member) {
+    next.add(value)
+  } else {
+    next.delete(value)
+  }
+  return next
 }
 
 /** Why a scope is not offered, as a locale key. */

@@ -136,6 +136,49 @@ func TestSendPrepareAttachments(t *testing.T) {
 	}
 }
 
+// TestSendPrepareAlignsAttachmentFiles: attachmentFiles[i] is the file of
+// attachments[i], a path given twice or relative included; the approval
+// view pairs them by index (E46-3). The approval tells the account's limit.
+func TestSendPrepareAlignsAttachmentFiles(t *testing.T) {
+	w := newAttachWorld(t)
+	report := w.file(t, "report.pdf", "%PDF-1.4 report")
+	notes := w.file(t, "notes.txt", "notes")
+	_, p := sendTool(t, w.deps())
+
+	got, err := p.Prepare(context.Background(), json.RawMessage(attachArgs(t, []string{"report.pdf", notes, "report.pdf"}, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var args struct {
+		Attachments     []string   `json:"attachments"`
+		AttachmentFiles []approved `json:"attachmentFiles"`
+	}
+	if err := json.Unmarshal(got.Args, &args); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(args.Attachments, []string{"report.pdf", notes, "report.pdf"}) {
+		t.Errorf("attachments = %q, changed by Prepare", args.Attachments)
+	}
+	want := []string{report, notes, report}
+	if len(args.AttachmentFiles) != len(want) {
+		t.Fatalf("attachmentFiles = %+v", args.AttachmentFiles)
+	}
+	for i, f := range args.AttachmentFiles {
+		if f.Path != want[i] {
+			t.Errorf("attachmentFiles[%d] = %s, want %s", i, f.Path, want[i])
+		}
+	}
+	if got.Details[email.DetailAttachmentsLimit] != strconv.FormatInt(email.MaxAttachmentsSize, 10) {
+		t.Errorf("details = %v", got.Details)
+	}
+
+	// Without attachments, no limit to tell.
+	plain, err := p.Prepare(context.Background(), json.RawMessage(`{"account": "work", "to": ["bob@example.test"], "subject": "s", "body": "b"}`))
+	if _, ok := plain.Details[email.DetailAttachmentsLimit]; err != nil || ok {
+		t.Errorf("without attachments: details %v, %v", plain.Details, err)
+	}
+}
+
 func TestSendPrepareAttachmentRefusals(t *testing.T) {
 	w := newAttachWorld(t)
 	w.file(t, "report.pdf", "%PDF-1.4 report")
@@ -194,6 +237,44 @@ func TestSendRunAttachments(t *testing.T) {
 	}
 }
 
+// TestSendRunListsTheAttachmentsSent: the result and the journal fact name
+// the files sent, by name and size, never their path nor their content;
+// an email without attachments has neither.
+func TestSendRunListsTheAttachmentsSent(t *testing.T) {
+	w := newAttachWorld(t)
+	path := w.file(t, "report.pdf", "%PDF-1.4 report")
+	rd := w.file(t, "R&D plan.txt", "plan")
+	h, _ := sendTool(t, w.deps())
+	ok := approved{Path: path, Size: int64(len("%PDF-1.4 report")), SHA256: digest("%PDF-1.4 report")}
+	plan := approved{Path: rd, Size: 4, SHA256: digest("plan")}
+	removed := approved{Path: filepath.Join(w.dir, "notes.txt"), Size: 5, SHA256: digest("notes")}
+
+	args := attachArgs(t, []string{"report.pdf", "R&D plan.txt"}, []approved{ok, plan, removed})
+	out, err := h.Run(context.Background(), json.RawMessage(args))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Not HTML-escaped, in the result as in the fact: byte for byte.
+	const want = `[{"name":"report.pdf","size":15},{"name":"R&D plan.txt","size":4}]`
+	var res struct {
+		Attachments json.RawMessage `json:"attachments"`
+	}
+	if err := json.Unmarshal([]byte(out.Text), &res); err != nil || string(res.Attachments) != want {
+		t.Errorf("result %s, %v", out.Text, err)
+	}
+	if got := out.Journal[email.FactAttachments]; got != want {
+		t.Errorf("journal fact %q, want %q", got, want)
+	}
+	if strings.Contains(out.Text, w.dir) || strings.Contains(out.Journal[email.FactAttachments], "%PDF") {
+		t.Errorf("a path or the content leaked: %s, %v", out.Text, out.Journal)
+	}
+
+	plain, err := h.Run(context.Background(), json.RawMessage(`{"account": "work", "to": ["bob@example.test"], "subject": "s", "body": "b"}`))
+	if err != nil || strings.Contains(plain.Text, "attachments") || plain.Journal != nil {
+		t.Errorf("without attachments: %s, %v, %v", plain.Text, plain.Journal, err)
+	}
+}
+
 func TestSendRunAttachmentRefusals(t *testing.T) {
 	w := newAttachWorld(t)
 	path := w.file(t, "report.pdf", "%PDF-1.4 report")
@@ -231,17 +312,44 @@ func TestSendRunAttachmentRefusals(t *testing.T) {
 }
 
 // TestAttachmentsLimitByKind: Outlook only has a limit of its own, Graph's
-// direct send; every other kind sends up to MaxAttachmentsSize.
+// direct send; every other kind sends up to MaxAttachmentsSize. The
+// approval's limit is the encoded size of the attachments.
 func TestAttachmentsLimitByKind(t *testing.T) {
 	for kind, want := range map[string]int64{
 		email.KindIMAPSMTP: 0, email.KindGmail: 0, email.KindAppleMail: 0, email.KindOutlookClassic: 0,
 		email.KindOutlook: 3 << 20,
 	} {
-		if got := email.AttachmentsLimit(kind); got != want {
-			t.Errorf("%s: %d, want %d", kind, got, want)
+		if got := email.RequestLimit(kind); got != want {
+			t.Errorf("%s: request limit %d, want %d", kind, got, want)
 		}
 		if err := email.CheckAccountLimit(kind, []int64{16 << 20}); (err != nil) != (want != 0) {
 			t.Errorf("%s: 16 MiB: %v", kind, err)
+		}
+		if want == 0 && email.AttachmentsLimit(kind) != email.MaxAttachmentsSize {
+			t.Errorf("%s: attachments limit %d", kind, email.AttachmentsLimit(kind))
+		}
+	}
+	// Outlook: about 1.6 MiB of file, about 2.1 MiB once encoded.
+	if got := email.AttachmentsLimit(email.KindOutlook); got != 2233944 {
+		t.Errorf("Outlook: attachments limit %d", got)
+	}
+}
+
+// TestOutlookAttachmentsLimitAgreesWithTheCheck: one file of the encoded
+// size the approval tells passes Prepare's check; a byte more of file (4
+// encoded), or a few KiB, is refused.
+func TestOutlookAttachmentsLimitAgreesWithTheCheck(t *testing.T) {
+	limit := email.AttachmentsLimit(email.KindOutlook)
+	if limit%4 != 0 {
+		t.Fatalf("limit %d is no encoded size", limit)
+	}
+	file := limit / 4 * 3 // encodes to limit exactly
+	if err := email.CheckAccountLimit(email.KindOutlook, []int64{file}); err != nil {
+		t.Errorf("a file encoding to the limit: %v", err)
+	}
+	for _, over := range []int64{1, 4 << 10} {
+		if err := email.CheckAccountLimit(email.KindOutlook, []int64{file + over}); !errors.Is(err, email.ErrAttachmentsTooLargeForAccount) {
+			t.Errorf("%d bytes over: %v", over, err)
 		}
 	}
 }

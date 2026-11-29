@@ -60,11 +60,29 @@ export function draftOf(text: DraftText): EmailDraft {
 
 /**
  * The arguments of the edited draft: the proposal with the draft's fields;
- * an empty cc or bcc the proposal did not have stays absent.
+ * an empty cc or bcc the proposal did not have stays absent. The
+ * attachments the user unchecked (their indexes in `attachments`, E46-3)
+ * are dropped from `attachments`; `attachmentFiles` is never touched (a
+ * fixed argument, ADR 0085).
  */
-export function draftArgs(args: Record<string, unknown>, draft: EmailDraft): Record<string, unknown> {
+export function draftArgs(
+  args: Record<string, unknown>,
+  draft: EmailDraft,
+  removed: ReadonlySet<number> = new Set(),
+): Record<string, unknown> {
   const kept = (field: 'cc' | 'bcc') => (draft[field].length > 0 || field in args ? { [field]: draft[field] } : {})
-  return { ...args, to: draft.to, ...kept('cc'), ...kept('bcc'), subject: draft.subject, body: draft.body }
+  const given = args['attachments']
+  const attachments =
+    Array.isArray(given) && removed.size > 0 ? { attachments: given.filter((_, i) => !removed.has(i)) } : {}
+  return {
+    ...args,
+    to: draft.to,
+    ...kept('cc'),
+    ...kept('bcc'),
+    subject: draft.subject,
+    body: draft.body,
+    ...attachments,
+  }
 }
 
 /** Problems of a draft: the schema's (an invalid address), and no recipient at all. */

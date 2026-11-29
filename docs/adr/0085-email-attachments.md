@@ -10,7 +10,7 @@
   paths of files to attach: copies Kleia staged, never the user's files)
 - Cites: [0023](0023-edited-arguments-reported-to-the-model.md), [0024](0024-sent-copy.md),
   [0026](0026-reply-threading.md), [0030](0030-attachments.md),
-  [0082](0082-projects.md)
+  [0054](0054-bash-tool-sandbox.md), [0082](0082-projects.md)
 
 ## Context
 
@@ -65,8 +65,29 @@ The result goes into a reserved argument, **`attachmentFiles`**:
 edits the draft, not the files approved, [ADR 0023](0023-edited-arguments-reported-to-the-model.md)),
 and a call where the model sets it is refused
 (`ErrAttachmentFilesReserved`, as `thread` is, [ADR 0026](0026-reply-threading.md)).
-The approval view reads `attachmentFiles`; there is no approval detail for
-it.
+**Alignment contract**: `attachmentFiles[i]` is the file of
+`attachments[i]`, one entry per path in the same order, a path given twice
+included (two entries); `Prepare` never reorders nor deduplicates. The
+approval view relies on it: it pairs the two lists by index, shows
+`attachmentFiles` (the paths as resolved, never the names alone) and edits
+`attachments` only. Lists of other lengths, or a malformed entry, are shown
+read-only. `Prepare` also sets the approval detail `attachmentsLimit` (see
+Limits).
+
+### The approval view
+
+The email view (`features/validation`, E46-3) lists the attachments under
+the body: per file a checkbox (checked = sent), its name, its size in
+binary units, its full path. Unchecking a file drops its index from
+`attachments`, an edited argument the model is told about
+([ADR 0023](0023-edited-arguments-reported-to-the-model.md));
+`attachmentFiles` is sent back as prepared, so `Run` ignores the entry of
+a removed path. Every file may be removed (`attachments: []`). The view
+never adds a file nor changes a path: a file the model did not name is
+never read. It totals the files kept, in their own bytes, and warns when
+their encoded size is over 80 % of `attachmentsLimit`, which it writes as
+`floor(limit × 3/4)` in binary units (the files that fit); without the
+detail, no warning.
 
 ### Limits
 
@@ -76,6 +97,13 @@ it. Over it, the call is refused before the approval:
 `email.attachment_too_large {name, size, limit}` for one file,
 `email.attachments_too_large {size, limit}` for the total, sizes in
 decimal bytes. No setting.
+
+For an email with attachments, `Prepare` sets the approval detail
+**`attachmentsLimit`** (`email.DetailAttachmentsLimit`): the limit of the
+account on the attachments' encoded size, all together, in decimal bytes,
+from `attachmentsLimit(kind)` in `accountlimit.go`, the one source the
+check agrees with. It is `MaxAttachmentsSize` (20 971 520) for every kind
+but Outlook; for Outlook, see below.
 
 ### Read at run time
 
@@ -126,13 +154,22 @@ the request) with line breaks: a file of about **1.6 MiB** is the largest
 an Outlook account sends.
 
 - **Before the approval**, `Prepare` refuses a call whose estimated request
-  is over the limit of its account's kind, `attachmentsLimit(kind)` (3 MiB
-  for Outlook, none for the other kinds; the approval view, E46-3, tells
-  the same value). The estimate is deterministic, from the files' sizes
+  is over the limit of its account's kind, `requestLimit(kind)` (3 MiB
+  for Outlook, none for the other kinds). The estimate is deterministic, from the files' sizes
   only: a margin of 64 KiB for the headers and the text, 1 KiB per
   attachment for its part's headers, each file in base64 in lines of 76
   characters, the whole in base64 again. It is never under the real
   request when the text fits its margin.
+- **The limit the approval tells** is that estimate inverted, for one
+  file (`maxEncodedPart`): the request is the MIME in base64, so the MIME
+  is at most `3 × floor(3 MiB / 4)` = 2 359 296 bytes; less the margins
+  (64 KiB + 1 KiB), the part has 2 292 736 bytes for the encoded file `e`
+  and its line breaks, `e + 2 × ceil(e / 76)`. The largest multiple of 4
+  that fits is **2 233 944** encoded bytes, a file of 1 675 458 bytes
+  (about 1.6 MiB). A file encoding to it passes the check, one byte more
+  of file is refused (a unit test pins both). Several files take one part
+  margin each and are refused a little sooner: the view's warning at 80 %
+  leaves that room.
 - **In the adapter**, the request actually rendered is checked again
   before anything is written: over the limit (a text longer than the
   margin), the send is refused and nothing leaves.
@@ -182,6 +219,16 @@ between `Run`'s check and the app's read. So the sender of a mail app
 The scripts are still given data only, never script text (ADR 0029): the
 paths are Kleia's own, in a folder the model cannot name.
 
+### Result and journal
+
+The result of a sent email lists the attachments sent, from the draft
+`Run` sent (after the user's removals): `attachments: [{name, size}]`,
+the file name and its size in bytes, absent without attachments. The
+journal entry keeps the same array as a fact, `attachments`, in compact
+JSON (`Output.Journal`, [ADR 0054](0054-bash-tool-sandbox.md)). Neither
+ever holds a path nor a byte of content: the journal's digest of the
+arguments stays the only trace of the paths.
+
 ### Timeout
 
 `email.send` gets its own `Spec.Timeout`, **5 minutes**, for the run
@@ -201,9 +248,10 @@ cannot be), so a rule bounded by folders bounds what an email may attach.
 
 - A file leaves only from the folders the files tools may read, as the
   user approved it, and only if it did not change since.
-- The approval view (E46-3) lists `attachmentFiles` and edits
-  `attachments` only; until it does, an email's attachments are not shown
-  in the approval window: E46-3 lands with this ticket's epic.
+- The approval view lists every attachment by its full path and size, and
+  lets the user remove one, never add one: what leaves is what the window
+  showed, minus what the user unchecked.
+- The result and the journal say which files were sent, by name and size.
 - The limit is checked on base64 without line breaks: the message on the
   wire is about 3 % larger.
 - `Prepare` may now read up to 20 MiB of local files before an approval.

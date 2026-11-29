@@ -52,6 +52,19 @@ describe('draftArgs', () => {
     const out = draftArgs({ ...proposal, cc: ['c@x.test'] }, draftOf({ ...draftTextOf(proposal), cc: '' }))
     expect(out['cc']).toEqual([])
   })
+  it('drops the unchecked attachments by index, never touching attachmentFiles', () => {
+    const files = [{ path: '/d/a.pdf' }, { path: '/d/b.pdf' }, { path: '/d/a.pdf' }]
+    const withFiles = { ...proposal, attachments: ['a.pdf', 'b.pdf', 'a.pdf'], attachmentFiles: files }
+    const draft = draftOf(draftTextOf(withFiles))
+    expect(JSON.stringify(draftArgs(withFiles, draft, new Set()))).toBe(JSON.stringify(withFiles))
+    const out = draftArgs(withFiles, draft, new Set([2]))
+    expect(out['attachments']).toEqual(['a.pdf', 'b.pdf'])
+    expect(out['attachmentFiles']).toBe(files)
+    expect(draftArgs(withFiles, draft, new Set([0, 1, 2]))['attachments']).toEqual([])
+  })
+  it('adds no attachments to a draft without', () => {
+    expect('attachments' in draftArgs(proposal, draftOf(draftTextOf(proposal)), new Set([0]))).toBe(false)
+  })
 })
 
 describe('draftProblems', () => {

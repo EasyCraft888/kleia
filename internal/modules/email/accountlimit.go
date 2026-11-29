@@ -28,15 +28,45 @@ const (
 // CRLF (RFC 2045 §6.8).
 const mimeLine = 76
 
-// attachmentsLimit is the limit of an account kind on the email carrying
+// requestLimit is the limit of an account kind on the email carrying
 // attachments, as sendMailEstimate measures it; 0 when the kind has none
-// but MaxAttachmentsSize. Prepare checks it; the approval view tells it
-// (E46-3).
-func attachmentsLimit(kind string) int64 {
+// but MaxAttachmentsSize. Prepare checks it.
+func requestLimit(kind string) int64 {
 	if kind == KindOutlook {
 		return MaxSendMailRequest
 	}
 	return 0
+}
+
+// attachmentsLimit is the limit of an account kind on its attachments in
+// the unit of MaxAttachmentsSize: their encoded size (base64 without line
+// breaks), all together. The approval tells it in the detail
+// DetailAttachmentsLimit (E46-3). Without a request limit of its own, it is
+// MaxAttachmentsSize; otherwise the largest encoded size of one file whose
+// sendMailEstimate is within requestLimit (maxEncodedPart): several files
+// take one partMargin each and are refused a little sooner.
+func attachmentsLimit(kind string) int64 {
+	limit := requestLimit(kind)
+	if limit == 0 {
+		return MaxAttachmentsSize
+	}
+	return min(maxEncodedPart(limit), MaxAttachmentsSize)
+}
+
+// maxEncodedPart inverts sendMailEstimate for one file: the largest encoded
+// size e (a multiple of 4, as encodedSize gives) such that a request of one
+// part of e is within limit. The request is the MIME in base64, so the MIME
+// is at most 3*floor(limit/4) bytes; less the margins, the part may use
+// budget bytes, as e plus its CRLFs, 2*ceil(e/76). e is under
+// budget*76/78, the line breaks taking at least 2 of every 78 bytes; the
+// loop steps down the few bytes the rounding of ceil adds.
+func maxEncodedPart(limit int64) int64 {
+	budget := limit/4*3 - messageMargin - partMargin
+	e := budget * mimeLine / (mimeLine + 2) / 4 * 4
+	for e > 0 && e+2*((e+mimeLine-1)/mimeLine) > budget {
+		e -= 4
+	}
+	return e
 }
 
 // sendMailEstimate is the size of the sendMail request of an email whose
@@ -57,7 +87,7 @@ func sendMailEstimate(sizes []int64) int64 {
 // checkAccountLimit refuses attachments of sizes over the limit of an
 // account of kind.
 func checkAccountLimit(kind string, sizes []int64) error {
-	limit := attachmentsLimit(kind)
+	limit := requestLimit(kind)
 	if limit == 0 {
 		return nil
 	}

@@ -63,6 +63,18 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   Apple Mail et Outlook classique joignent une copie privée de chaque
   fichier, supprimée ensuite (voir
   [Apple Mail et Outlook classique](mail-app.md#pieces-jointes)).
+- La fenêtre liste les pièces jointes sous le corps, sous **Pièces
+  jointes** : chaque fichier par son nom, sa taille et son chemin complet
+  sur votre disque, coché pour être envoyé. Décochez un fichier pour le
+  retirer de l'email ; cochez-le de nouveau pour le remettre. Vous pouvez
+  retirer tous les fichiers ; vous ne pouvez ni en ajouter ni changer un
+  chemin depuis la fenêtre. L'assistante apprend quels fichiers vous avez
+  retirés, comme pour toute autre modification du brouillon. Sous la liste,
+  le nombre et la taille totale des fichiers conservés ; quand ils
+  approchent la limite du compte (80 %), un avertissement indique cette
+  limite : retirez un fichier si l'email est refusé. Une fois l'email
+  envoyé, l'assistante apprend les noms et tailles des fichiers envoyés, et
+  le journal les liste, jamais leur contenu ni leur chemin.
 - `calendar.list`, `calendar.search` et `calendar.read` ne font que lire vos
   agendas : ils s'exécutent automatiquement. Ce qu'ils renvoient est du
   contenu externe (une invitation est écrite par quelqu'un d'autre).
