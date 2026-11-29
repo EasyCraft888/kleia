@@ -6,6 +6,10 @@
 # image is built from the commit CI validated (workflow_run.head_sha), not
 # from a later main.
 #
+# It can also be run by hand from main (Actions > Gateway image > Run
+# workflow): it then builds the current main commit without waiting for CI.
+# A dispatch from another branch is skipped.
+#
 # Set once in the repository settings:
 #   variable DOCKER_HUB_REPOSITORY  e.g. easycraft/kleia-toolkit-gateway
 #   secret   DOCKER_HUB_USERNAME
@@ -30,13 +34,15 @@ jobs:
   publish:
     name: publish
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main'
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: blacksmith-2vcpu-ubuntu-2404
     env:
       REPOSITORY: ${{ vars.DOCKER_HUB_REPOSITORY }}
-      SHA: ${{ github.event.workflow_run.head_sha }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - name: Check the Docker Hub settings
         env:
@@ -54,7 +60,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ env.SHA }}
 
       - name: Version and tags
         id: version
