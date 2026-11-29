@@ -30,9 +30,12 @@
 # optional here and required by the Dokploy override.
 #
 # Every image is pinned; the models are downloaded once into named volumes.
-# The model names match ports.ToolkitTranscriptionModel and
-# ports.ToolkitEmbeddingModel; the GGUF file is granite-embedding-311m-
-# multilingual-r2, Q8_0, pinned below by revision and SHA-256.
+# The embedding model's name matches ports.ToolkitEmbeddingModel; the GGUF
+# file is granite-embedding-311m-multilingual-r2, Q8_0, pinned below by
+# revision and SHA-256. The transcription model is the server's alone
+# (Kleia names none): KLEIA_TOOLKIT_TRANSCRIPTION_MODEL, by default
+# deepdml/faster-whisper-large-v3-turbo-ct2 (gateway.DefaultTranscriptionModel, keep
+# both equal), is the one speaches-model downloads and the gateway serves.
 name: kleia-toolkit
 
 services:
@@ -74,6 +77,7 @@ services:
       # limit. The timeout stays below Kleia's wait, twice its
       # max_audio_minutes (60 by default): raise both together.
       KLEIA_TOOLKIT_SPEACHES_URL: "http://speaches:8000"
+      KLEIA_TOOLKIT_TRANSCRIPTION_MODEL: "${KLEIA_TOOLKIT_TRANSCRIPTION_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}"
       KLEIA_TOOLKIT_AUDIO_MAX_BYTES: "${KLEIA_TOOLKIT_AUDIO_MAX_BYTES:-268435456}"
       KLEIA_TOOLKIT_SPEACHES_TIMEOUT: "${KLEIA_TOOLKIT_SPEACHES_TIMEOUT:-115m}"
     volumes:
@@ -85,6 +89,8 @@ services:
         condition: service_healthy
       speaches:
         condition: service_healthy
+      speaches-model:
+        condition: service_completed_successfully
 
   # The gateway's jobs and uploads' records (E45-3), on the compose
   # network only: the extracted text waits here until Kleia collects it,
@@ -167,14 +173,15 @@ services:
       retries: 5
       start_period: 60s
 
-  # One-shot: asks speaches to download Systran/faster-whisper-small into
-  # its volume (200 downloaded, 201 already there).
+  # One-shot: asks speaches to download the gateway's transcription model
+  # (KLEIA_TOOLKIT_TRANSCRIPTION_MODEL) into its volume (200 downloaded,
+  # 201 already there); the gateway starts after it.
   speaches-model:
     image: curlimages/curl:8.23.0
     depends_on:
       speaches:
         condition: service_healthy
-    command: ["-fsS", "--retry", "3", "-X", "POST", "http://speaches:8000/v1/models/Systran/faster-whisper-small"]
+    command: ["-fsS", "--retry", "3", "-X", "POST", "http://speaches:8000/v1/models/${KLEIA_TOOLKIT_TRANSCRIPTION_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}"]
 
   # One-shot: downloads the pinned granite GGUF into its volume and checks
   # its SHA-256 (the model Kleia embedded before E38-17).

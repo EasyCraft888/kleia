@@ -13,8 +13,9 @@ Feature: Recordings transcribed through the toolkit gateway's uploads and jobs
   text dropped: a recording too long is the same failure as on this
   computer, even when no ffmpeg measured it here. A recording over the
   gateway's audio limit (KLEIA_TOOLKIT_AUDIO_MAX_BYTES) is
-  transcription.file_too_large, and a model the gateway does not serve
-  settings.provider_unsupported, nothing sent to speaches. Kleia waits
+  transcription.file_too_large, nothing sent to speaches. Kleia names no
+  model: only the gateway knows the one it serves, and a model saved with
+  the toolkit's choice is ignored. Kleia waits
   twice the duration limit at most: past it, settings.provider_timeout
   {id: kleia_toolkit, capability: transcription}, the job cancelled. An
   OpenAI-compatible provider is unchanged: WAV chunks.
@@ -59,7 +60,7 @@ Feature: Recordings transcribed through the toolkit gateway's uploads and jobs
       | 0.0   | 2.5 | Hello everyone |
       | 2.5   | 6.0 | Let us begin   |
     And the upload was begun for a recording of 96 KiB
-    And the toolkit's gateway at "127.0.0.1:8765" transcribed it, its speaches receiving 1 request for the model "Systran/faster-whisper-small", with no credential
+    And the toolkit's gateway at "127.0.0.1:8765" transcribed it, its speaches receiving 1 request for the model "deepdml/faster-whisper-large-v3-turbo-ct2", with no credential
 
   Scenario: an MP3 recording goes to the gateway as it is
     Given a system ffmpeg is installed
@@ -92,12 +93,18 @@ Feature: Recordings transcribed through the toolkit gateway's uploads and jobs
     And the toolkit gateway received no "Uploads/Append"
     And nothing was sent to the transcription provider
 
-  Scenario: a model the gateway does not serve is unsupported, and the upload is dropped
+  Scenario: a model saved with the toolkit's choice is ignored, the gateway's own model transcribes
     Given no ffmpeg is installed on the system
-    And the configuration file chooses the model "Systran/faster-whisper-large-v3" of "kleia_toolkit" for transcription
-    When Kleia transcribes the recording "memo.mp3" attached next
-    Then the transcription is refused with the code "settings.provider_unsupported" and the parameters "capability=transcription; id=kleia_toolkit"
-    And nothing was sent to the transcription provider
+    And the Kleia toolkit answers in order:
+      | answer           |
+      | whisper1_memo_6s |
+    And the configuration file chooses the model "Systran/faster-whisper-small" of "kleia_toolkit" for transcription
+    When Kleia transcribes the recording "memo.mp3" attached next, limited to 15 minutes
+    Then the transcript Kleia got has the segments:
+      | start | end | text           |
+      | 0.0   | 2.5 | Hello everyone |
+      | 2.5   | 6.0 | Let us begin   |
+    And the toolkit's gateway at "127.0.0.1:8765" transcribed it, its speaches receiving 1 request for the model "deepdml/faster-whisper-large-v3-turbo-ct2", with no credential
     And the toolkit gateway keeps no recording
 
   Scenario: a recording the toolkit takes too long on reaches the cap, and its job is cancelled

@@ -221,3 +221,15 @@ func TestTranscriptionViewSaysTheChoiceIsUnavailable(t *testing.T) {
 		}
 	}
 }
+
+// The Kleia toolkit's model is its server's alone (ADR 0084): a model
+// given with it is not saved.
+func TestTranscriptionOnTheToolkitSavesNoModel(t *testing.T) {
+	svc, store, _, _ := newTranscriptionService(t, nil)
+	if err := svc.SetProvider(wails.TranscriptionChoiceView{Provider: ports.KleiaToolkit, Model: "Systran/faster-whisper-small"}); err != nil {
+		t.Fatal(err)
+	}
+	if c := store.Current().Transcription.CapabilityChoice; c != (ports.CapabilityChoice{Provider: ports.KleiaToolkit}) {
+		t.Errorf("saved %+v", c)
+	}
+}

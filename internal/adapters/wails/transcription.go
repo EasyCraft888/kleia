@@ -106,7 +106,8 @@ func (s *TranscriptionService) View(context.Context) (TranscriptionView, error) 
 // SetProvider chooses the transcription provider: no provider leaves
 // transcription not configured; a provider needs an OpenAI-compatible
 // provider of the settings and a model, the Kleia toolkit
-// (ports.KleiaToolkit, ADR 0065) no model: an empty one is the toolkit's.
+// (ports.KleiaToolkit, ADR 0065) none: its model is its gateway's, and a
+// model given with it is not saved.
 // Choosing one the sound leaves the computer for stores the
 // user's consent, dated, with the address it is given for; it is kept
 // while the same provider and model are saved again at the same address.
@@ -126,6 +127,9 @@ func (s *TranscriptionService) SetProvider(c TranscriptionChoiceView) error {
 		if model == "" && c.Provider != ports.KleiaToolkit {
 			return fail(errcode.New(errcode.SettingsInvalid).WithFields(
 				[]errcode.FieldError{{InstancePath: "/model", Keyword: "required"}}))
+		}
+		if c.Provider == ports.KleiaToolkit {
+			model = ""
 		}
 		next.CapabilityChoice = ports.CapabilityChoice{Provider: c.Provider, Model: model}
 		if ports.LeavesMachine(baseURL, trusted) {

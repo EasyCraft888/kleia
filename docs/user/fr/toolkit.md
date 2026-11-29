@@ -6,7 +6,8 @@ vous. Elle donne à Kleia ces capacités sans rien envoyer à un service en
 ligne :
 
 - la **transcription** des enregistrements et des réunions (faster-whisper,
-  modèle `Systran/faster-whisper-small`) ;
+  modèle `deepdml/faster-whisper-large-v3-turbo-ct2` par défaut, voir
+  [plus bas](#modele-de-transcription)) ;
 - l'**analyse de documents** : PDF, scans, images et documents Office
   transformés en texte, avec OCR (docling), et livres EPUB découpés en
   chapitres (pandoc) ;
@@ -33,8 +34,8 @@ Sur cet ordinateur ou sur un serveur :
   (Docker Desktop sur macOS et Windows).
 - Une copie du dépôt Kleia, pour son fichier `compose.yaml` et son dossier
   `toolkit/` (sur un serveur, Dokploy le récupère depuis Git).
-- Environ **12 Go d'espace disque libre** : environ 11 Go d'images et
-  850 Mo de modèles, téléchargés une fois, plus la place de ce qui attend
+- Environ **13 Go d'espace disque libre** : environ 11 Go d'images et
+  2,3 Go de modèles, téléchargés une fois, plus la place de ce qui attend
   sa lecture (2 Go au plus par défaut, `KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES`).
 - Environ **4 Go de mémoire** pour la boîte à outils une fois qu'elle a
   servi ; les gros documents en demandent davantage. Donnez au moins 8 Go à
@@ -169,6 +170,17 @@ l'image publiée de la passerelle au lieu de la construire.
 La clé protège tout sauf le contrôle de santé de la passerelle et sa
 version, que quiconque joint le domaine peut lire. Ne confiez la clé qu'à
 des personnes avec qui vous partageriez votre contenu.
+
+## Modèle de transcription
+
+La boîte à outils transcrit avec `deepdml/faster-whisper-large-v3-turbo-ct2` (Whisper
+large-v3 turbo), sauf si vous nommez un autre modèle faster-whisper dans
+`KLEIA_TOOLKIT_TRANSCRIPTION_MODEL` : dans `.env` sur cet ordinateur, dans
+l'onglet **Environment** sur un serveur. La boîte à outils télécharge ce
+modèle à son démarrage, avant de répondre. Rien ne change dans Kleia, qui
+utilise toujours le modèle que sert la boîte à outils. Sur un petit serveur
+sans GPU, `Systran/faster-whisper-small` transcrit plusieurs fois plus vite,
+avec moins de précision.
 
 ## Index sémantique
 

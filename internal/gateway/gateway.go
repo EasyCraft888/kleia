@@ -23,6 +23,13 @@ import (
 // release that adds to the API; a client requires a minimum (E45-6).
 const APIRevision uint32 = 1
 
+// DefaultTranscriptionModel is the speech model the gateway serves when
+// KLEIA_TOOLKIT_TRANSCRIPTION_MODEL names none. Only the server knows its
+// model: the desktop sends none (ADR 0084, amended). compose.yaml's
+// default for the same variable, which the speaches-model one-shot
+// downloads, must stay equal to it.
+const DefaultTranscriptionModel = "deepdml/faster-whisper-large-v3-turbo-ct2"
+
 // ErrNotConfigured means the environment configures no upstream for the
 // capability. It travels as settings.provider_unsupported
 // {id: kleia_toolkit, capability}.
@@ -54,7 +61,7 @@ type Upstreams struct {
 	// speaches, without ffmpeg).
 	Transcriber ports.Transcriber
 	// TranscriptionModel is the one model Transcriber serves; empty is
-	// ports.ToolkitTranscriptionModel.
+	// DefaultTranscriptionModel.
 	TranscriptionModel string
 }
 
@@ -116,7 +123,7 @@ func New(d Deps) *Gateway {
 		d.Upstreams.EmbeddingModel = ports.ToolkitEmbeddingModel
 	}
 	if d.Upstreams.TranscriptionModel == "" {
-		d.Upstreams.TranscriptionModel = ports.ToolkitTranscriptionModel
+		d.Upstreams.TranscriptionModel = DefaultTranscriptionModel
 	}
 	if d.Upstreams.Collection == "" {
 		d.Upstreams.Collection = DefaultCollection

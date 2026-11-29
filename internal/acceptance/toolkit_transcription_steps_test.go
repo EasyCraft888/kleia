@@ -16,6 +16,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/remotetranscriber"
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/domain/attachment"
+	"github.com/easycraft/kleia/internal/gateway"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -90,7 +91,7 @@ func (k *transcriptionToolkit) start(t ports.ToolkitSettings) error {
 	}
 	up, err := remotetranscriber.New(remotetranscriber.Options{
 		Provider: ports.ProviderConfig{ID: ports.KleiaToolkit, Kind: "openai", BaseURL: speachesURL + "/v1", Local: true},
-		Model:    ports.ToolkitTranscriptionModel, HTTP: rmw.client,
+		Model:    gateway.DefaultTranscriptionModel, HTTP: rmw.client,
 	})
 	if err != nil {
 		return err

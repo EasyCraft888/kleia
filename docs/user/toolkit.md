@@ -5,7 +5,8 @@ your own computer or on a server of yours. It gives Kleia these
 capabilities without sending anything to an online service:
 
 - **transcription** of recordings and meetings (faster-whisper, model
-  `Systran/faster-whisper-small`);
+  `deepdml/faster-whisper-large-v3-turbo-ct2` by default, see
+  [below](#transcription-model));
 - **document analysis**: PDFs, scans, images and Office documents turned
   into text, with OCR (docling), and EPUB books split into chapters
   (pandoc);
@@ -31,8 +32,8 @@ On this computer or on a server:
   (Docker Desktop on macOS and Windows).
 - A copy of the Kleia repository, for its `compose.yaml` file and its
   `toolkit/` folder (on a server, Dokploy fetches it from Git).
-- About **12 GB of free disk space**: about 11 GB of images and 850 MB of
-  models, downloaded once, plus room for what waits to be read (2 GB at
+- About **13 GB of free disk space**: about 11 GB of images and 2.3 GB
+  of models, downloaded once, plus room for what waits to be read (2 GB at
   most by default, `KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES`).
 - About **4 GB of memory** for the stack once it has worked; large
   documents need more. Give Docker at least 8 GB.
@@ -158,6 +159,17 @@ instead of building it.
 The key protects everything but the gateway's health check and its
 version, which anyone reaching the domain can read. Give the key only to
 people you would share your content with.
+
+## Transcription model
+
+The toolkit transcribes with `deepdml/faster-whisper-large-v3-turbo-ct2` (Whisper large-v3
+turbo) unless you name another faster-whisper model in
+`KLEIA_TOOLKIT_TRANSCRIPTION_MODEL`: in `.env` on this computer, in the
+**Environment** tab on a server. The toolkit downloads that model when it
+starts, before it answers. Nothing changes in Kleia, which always uses the
+model the toolkit serves. On a small server without a GPU,
+`Systran/faster-whisper-small` transcribes several times faster, with
+less accuracy.
 
 ## The semantic index
 

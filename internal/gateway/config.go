@@ -63,7 +63,7 @@ type Config struct {
 	SpeachesURL string
 	// TranscriptionModel is the one transcription model served
 	// (KLEIA_TOOLKIT_TRANSCRIPTION_MODEL); empty is
-	// ports.ToolkitTranscriptionModel.
+	// DefaultTranscriptionModel.
 	TranscriptionModel string
 	// RedisURL is the jobs' and uploads' store, redis:// or rediss://
 	// (KLEIA_TOOLKIT_REDIS_URL); cmd/toolkit-gateway requires it.

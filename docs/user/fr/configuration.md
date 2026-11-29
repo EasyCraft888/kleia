@@ -670,16 +670,17 @@ défaut) est refusé, avec la limite.
 
 `provider: kleia_toolkit` envoie les enregistrements à la boîte à outils Kleia
 que vous faites tourner, à son adresse (`http://127.0.0.1:8765` par défaut,
-voir [Boîte à outils Kleia](#boite-a-outils-kleia)), sur son propre modèle
-si `model` est omis, avec la clé de la boîte à outils quand elle en a une.
+voir [Boîte à outils Kleia](#boite-a-outils-kleia)), sur le modèle que choisit
+son serveur (un `model` donné avec elle est ignoré), avec la clé de la boîte à outils quand elle en a une.
 Elle ne demande pas votre accord sur cet ordinateur, et reçoit les longs
 enregistrements entiers, jamais découpés, quel que soit `max_upload_mib` ;
 c'est sa propre limite de taille qui s'applique (256 Mio par défaut, réglée
 côté boîte à outils). Avec ffmpeg, seul le son d'une vidéo est envoyé, en
 FLAC (voir [Boîte à outils auto-hébergée](toolkit.md#l-utiliser-dans-kleia)).
 Dans la section **Transcription**, **Fournisseur** la propose sous le nom
-**Boîte à outils Kleia** : laissez **Modèle** vide pour le modèle de la
-boîte à outils. Sur un autre ordinateur, sans confiance, Kleia demande le
+**Boîte à outils Kleia**, sans champ **Modèle** : le modèle se règle côté
+boîte à outils (voir
+[Boîte à outils auto-hébergée](toolkit.md#modele-de-transcription)). Sur un autre ordinateur, sans confiance, Kleia demande le
 même accord que pour tout fournisseur, valable pour l'adresse de la boîte à
 outils (`consented_to` est cette adresse, `https://toolkit.example.com`).
 

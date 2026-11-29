@@ -79,6 +79,7 @@ Feature: The Kleia toolkit in the settings
     And I choose "Kleia toolkit" as the transcription provider and click "Save"
     Then no dialog asks for a consent
     And the transcription is saved with the provider "kleia_toolkit" and no model
+    And no model can be typed: the toolkit's server chooses it
 
   Scenario: transcription on a toolkit off this computer asks the consent under the toolkit's name
     Given the transcription section offers the Kleia toolkit on another computer

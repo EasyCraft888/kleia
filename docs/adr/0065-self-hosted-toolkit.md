@@ -62,7 +62,8 @@ the module `kleia_toolkit` with the endpoint's URL and no key.
 as ADR 0057 allows for a service that serves no model:
 
 - `transcription.provider: kleia_toolkit`, the model empty for the
-  toolkit's (`ports.ToolkitTranscriptionModel`, the one the stack loads);
+  toolkit's (the one the stack loads; since ADR 0084, amended 2026-11-29,
+  the toolkit's gateway alone picks it, and Kleia names none);
 - `knowledge.embedder.provider: kleia_toolkit`, the model empty for the
   toolkit's (`ports.ToolkitEmbeddingModel`, the granite model of
   [ADR 0014](0014-local-semantic-search.md)); its dimensions come from the

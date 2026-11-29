@@ -28,7 +28,8 @@ services:
     <<: *gpu
     image: quay.io/docling-project/docling-serve-cu128:v1.40.0
 
-  # speaches 0.8.3, CUDA 12.6 build: faster-whisper picks the GPU itself.
+  # speaches 0.8.3, CUDA 12.6 build: faster-whisper picks the GPU itself,
+  # on the model of KLEIA_TOOLKIT_TRANSCRIPTION_MODEL (compose.yaml).
   speaches:
     <<: *gpu
     image: ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3

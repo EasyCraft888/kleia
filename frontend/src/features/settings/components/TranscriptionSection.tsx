@@ -23,7 +23,7 @@ import { useTranscription } from '../model/useTranscription'
 /** The languages offered besides automatic detection, as ISO 639-1 codes. */
 const LANGUAGES = ['en', 'fr', 'de', 'es', 'it', 'pt', 'nl']
 
-/** The provider name of the Kleia toolkit (ADR 0065): no model needed, the toolkit's by default. */
+/** The provider name of the Kleia toolkit (ADR 0065): no model, its server chooses it (ADR 0084). */
 const TOOLKIT = 'kleia_toolkit'
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
@@ -44,9 +44,9 @@ function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
   // give again); one no longer offered stays shown, marked unavailable.
   const unavailable = view.unavailable !== ''
   const offered = view.provider === '' || offers.some((p) => p.id === view.provider)
-  const changed = unavailable || draft.provider !== view.provider || (!local && draft.model !== view.model)
+  const changed = unavailable || draft.provider !== view.provider || (!local && !toolkit && draft.model !== view.model)
   const save = () => {
-    void run(() => setTranscriptionProvider(local ? { provider: '', model: '' } : draft))
+    void run(() => setTranscriptionProvider(local || toolkit ? { provider: draft.provider, model: '' } : draft))
   }
   return (
     <section aria-labelledby="transcription-choice" className="flex flex-col gap-2">
@@ -86,7 +86,7 @@ function Choice({ view, run }: { view: TranscriptionView; run: Run }) {
           {t('settings.transcription.unavailableNotice', { provider: view.provider })}
         </p>
       )}
-      {!local && (
+      {!local && !toolkit && (
         <label className="flex items-center gap-2">
           <span className="w-32">{t('settings.transcription.model')}</span>
           <Input

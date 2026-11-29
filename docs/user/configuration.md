@@ -621,14 +621,15 @@ takes is sent as it is, a video included, and one over `max_upload_mib`
 
 `provider: kleia_toolkit` sends the recordings to the Kleia toolkit you run,
 at its address (`http://127.0.0.1:8765` by default, see
-[Kleia toolkit](#kleia-toolkit)), on its own model when `model` is left
-out, with the toolkit's key when it has one. It needs no consent on this
+[Kleia toolkit](#kleia-toolkit)), on the model its server chooses (a
+`model` given with it is ignored), with the toolkit's key when it has one. It needs no consent on this
 computer, and receives long recordings whole, never cut, whatever
 `max_upload_mib`; its own size limit applies instead (256 MiB by default,
 set on the toolkit's side). With ffmpeg, only a video's sound is sent, as
 FLAC (see [Self-hosted toolkit](toolkit.md#use-it-in-kleia)). In the
-**Transcription** section, **Provider** offers it as **Kleia toolkit**:
-leave **Model** empty for the toolkit's model. On another computer, not
+**Transcription** section, **Provider** offers it as **Kleia toolkit**,
+with no **Model** field: the model is set on the toolkit's side (see
+[Self-hosted toolkit](toolkit.md#transcription-model)). On another computer, not
 trusted, Kleia asks the same consent as for any provider, held for the
 toolkit's address (`consented_to` is that address,
 `https://toolkit.example.com`).
