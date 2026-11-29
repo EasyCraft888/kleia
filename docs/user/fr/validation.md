@@ -49,6 +49,36 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   Envoyés, avec ses destinataires en Cci. Si cette copie échoue, l'email est
   tout de même envoyé et l'assistante vous en explique la raison (voir
   [Copie des emails envoyés](configuration.md#copie-des-emails-envoyes)).
+- Un email peut porter des pièces jointes : des fichiers des dossiers que
+  vous avez autorisés aux outils de fichiers de Kleia (voir
+  [Fichiers](files.md)), 20 Mio au plus une fois encodés, tous fichiers
+  confondus, et 10 fichiers au plus. Un fichier hors de ces dossiers, dans
+  une zone protégée de l'application ou trop volumineux est refusé avant
+  l'ouverture de la fenêtre. Les fichiers sont lus au moment où l'email
+  part, après votre validation : un fichier modifié ou supprimé entre-temps
+  arrête l'email, et rien n'est envoyé. Tout type de compte envoie des
+  pièces jointes, jamais un email sans elles. Un compte Outlook envoie
+  environ 1,6 Mio de fichiers au plus, et refuse un email plus lourd avant
+  l'ouverture de la fenêtre (voir [Outlook](outlook.md#pieces-jointes)) ;
+  Apple Mail et Outlook classique joignent une copie privée de chaque
+  fichier, supprimée ensuite (voir
+  [Apple Mail et Outlook classique](mail-app.md#pieces-jointes)).
+- La fenêtre liste les pièces jointes sous le corps, sous **Pièces
+  jointes** : chaque fichier par son nom, sa taille et son chemin complet
+  sur votre disque, coché pour être envoyé. Décochez un fichier pour le
+  retirer de l'email ; cochez-le de nouveau pour le remettre. Vous pouvez
+  retirer tous les fichiers ; vous ne pouvez ni en ajouter ni changer un
+  chemin depuis la fenêtre. L'assistante apprend quels fichiers vous avez
+  retirés, comme pour toute autre modification du brouillon. Sous la liste,
+  le nombre et la taille totale des fichiers conservés ; quand ils
+  approchent la limite du compte (80 %), un avertissement indique cette
+  limite : retirez un fichier si l'email est refusé. Un fichier venu
+  d'Internet est signalé **Téléchargé** ; dans une conversation avec du
+  contenu externe, un avertissement au-dessus des fichiers vous demande de
+  vérifier que vous vouliez bien les envoyer (voir
+  [Contenu externe](external-content.md#emails-avec-pieces-jointes)). Une fois l'email
+  envoyé, l'assistante apprend les noms et tailles des fichiers envoyés, et
+  le journal les liste, jamais leur contenu ni leur chemin.
 - `calendar.list`, `calendar.search` et `calendar.read` ne font que lire vos
   agendas : ils s'exécutent automatiquement. Ce qu'ils renvoient est du
   contenu externe (une invitation est écrite par quelqu'un d'autre).

@@ -19,3 +19,8 @@ export function truncateMiddle(text: string, max: number): string {
   const tail = kept - head
   return chars.slice(0, head).join('') + ELLIPSIS + chars.slice(chars.length - tail).join('')
 }
+
+/** "report.pdf" of "/Users/me/Q3/report.pdf", whatever its separator (a Windows path too). */
+export function fileName(path: string): string {
+  return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
+}

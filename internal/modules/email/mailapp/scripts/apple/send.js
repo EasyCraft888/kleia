@@ -1,10 +1,16 @@
 // appleSend: sends one plain-text message from an account, once. A reply
 // (replyTo, a Message-ID) goes through Mail's own reply to the original,
 // found among the "window" most recent messages of the account's inbox,
-// without opening a window; its text and recipients are replaced.
+// without opening a window; its text and recipients are replaced. Each
+// file of "attachments" (absolute paths of the copies Kleia staged for this
+// send, ADR 0085) is attached before send(): a path that is not an
+// absolute path of an existing regular file, or a message that does not
+// then hold every file, discards the message and fails with
+// invalid_argument. Mail may read the files after send(), while
+// the message is queued: Kleia leaves them for an hour.
 // in:  {"account": "<uuid>", "from": "<address>", "to": ["..."], "cc": [...],
 //       "bcc": [...], "subject": "...", "text": "...", "replyTo": "" | "<id>",
-//       "window": n}
+//       "window": n, "attachments": ["/absolute/path", ...] (optional)}
 // out: {}
 // Once send() is called, any failure leaves the outcome unknown.
 
@@ -24,6 +30,7 @@ function run(argv) {
       msg.subject = text(input.subject);
       msg.content = text(input.text);
       address(Mail, msg, input);
+      attach(Mail, msg, input);
     } catch (e) {
       discard(Mail, msg);
       throw e;
@@ -88,6 +95,53 @@ function address(Mail, msg, input) {
   list(input.bcc).forEach(function (a) {
     msg.bccRecipients.push(Mail.BccRecipient({ address: a }));
   });
+}
+
+// attach adds each file of input.attachments to the message's content,
+// after its text: only absolute paths of existing regular files (a link, a
+// folder or anything else is refused). The message must then hold every
+// file: Mail may add them a moment later, or refuse one (its sandbox), so
+// the count is polled, a few hundred milliseconds at most.
+function attach(Mail, msg, input) {
+  var paths = input.attachments;
+  if (paths === undefined || paths === null) {
+    return;
+  }
+  if (!Array.isArray(paths)) {
+    fail('invalid_argument');
+  }
+  paths.forEach(function (p) {
+    if (typeof p !== 'string' || p.charAt(0) !== '/' || !regularFile(p)) {
+      fail('invalid_argument');
+    }
+    msg.content.attachments.push(Mail.Attachment({ fileName: Path(p) }));
+  });
+  if (!holds(msg, paths.length)) {
+    fail('invalid_argument');
+  }
+}
+
+// holds tells whether the message holds n attachments, waiting up to
+// 5 × 100 ms for Mail to add them.
+function holds(msg, n) {
+  for (var i = 0; i < 5; i++) {
+    if (msg.content.attachments().length === n) {
+      return true;
+    }
+    delay(0.1);
+  }
+  return msg.content.attachments().length === n;
+}
+
+// regularFile tells whether p is an existing regular file, without
+// following a link.
+function regularFile(p) {
+  ObjC.import('Foundation');
+  var attrs = $.NSFileManager.defaultManager.attributesOfItemAtPathError($(p), null);
+  if (!attrs || attrs.isNil()) {
+    return false;
+  }
+  return ObjC.unwrap(attrs.objectForKey($.NSFileType)) === ObjC.unwrap($.NSFileTypeRegular);
 }
 
 function list(v) {

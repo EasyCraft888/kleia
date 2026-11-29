@@ -108,8 +108,9 @@ permissions:
       outside: forbidden
 ```
 
-- `folders` : pour les outils de fichiers, chaque chemin de l'action doit
-  être l'un de ces dossiers ou s'y trouver (`~/Projects-old` n'est pas dans
+- `folders` : pour les outils de fichiers, et pour les pièces jointes
+  d'`email.send`, chaque chemin de l'action doit être l'un de ces dossiers
+  ou s'y trouver (`~/Projects-old` n'est pas dans
   `~/Projects`). Les dossiers sont absolus ; `~` est votre dossier personnel,
   enregistré développé. Ils restreignent les
   [dossiers autorisés](#dossiers-autorises), sans jamais les remplacer.
@@ -143,11 +144,12 @@ cocher, **Destinataires** prend une adresse (`nom@exemple.fr`) ou un domaine
 (`@exemple.fr`), et **En dehors de ces contraintes** choisit **À confirmer**
 ou **Interdit** (une règle à **À confirmer** demande déjà : elle ne propose
 qu'**Interdit**). Seuls les types qui peuvent borner les outils installés de
-la règle sont proposés (dossiers pour `files.*`, comptes et destinataires
-pour `email.send`) ; une règle dont les outils n'en ont aucun, ou une règle
-interdite, n'a pas de **Contraintes**. Pour une règle sur plusieurs sortes
-d'outils, comme `*`, l'éditeur prévient qu'un outil n'est borné que par les
-types qu'il a : une contrainte de dossiers ne borne pas les outils d'email.
+la règle sont proposés (dossiers pour `files.*`, comptes, destinataires et
+dossiers pour `email.send`) ; une règle dont les outils n'en ont aucun, ou
+une règle interdite, n'a pas de **Contraintes**. Pour une règle sur
+plusieurs sortes d'outils, comme `*`, l'éditeur prévient qu'un outil n'est
+borné que par les types qu'il a : une contrainte de dossiers ne borne pas
+`email.list`, une contrainte de comptes ne borne pas les outils de fichiers.
 Retirer la dernière entrée retire les contraintes.
 
 ### Permissions dédiées des conversations contaminées
@@ -207,7 +209,9 @@ système restent interdites quoi que dise le fichier.
 
 L'assistante peut chercher dans ces dossiers, par nom de fichier ou par
 contenu, y lire des fichiers texte, créer des fichiers, déplacer ou renommer
-des fichiers et des dossiers, et supprimer des fichiers et des dossiers vides.
+des fichiers et des dossiers, supprimer des fichiers et des dossiers vides,
+et envoyer des fichiers de ces dossiers en pièces jointes d'un email (voir
+[Valider les actions](validation.md)).
 Un changement des dossiers autorisés s'applique immédiatement, même dans une
 conversation déjà ouverte. Un chemin extérieur à ces dossiers, ou situé dans
 les propres dossiers de Kleia (configuration, données, plugins, journal), est

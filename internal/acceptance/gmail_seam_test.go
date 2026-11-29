@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"strings"
 
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
@@ -73,7 +74,11 @@ func withGmail(d email.Deps, rig gmailRig) (email.Deps, error) {
 	if !ok {
 		return d, errGmailNotWired
 	}
-	opts := []gmail.Option{gmail.WithBaseURL(rig.apiBase), gmail.WithHTTPClient(rig.client)}
+	opts := []gmail.Option{
+		gmail.WithBaseURL(rig.apiBase), gmail.WithHTTPClient(rig.client),
+		// The multipart upload of messages/send (E46-1), under gmailUploadPrefix.
+		gmail.WithUploadURL(strings.TrimSuffix(rig.apiBase, "/gmail/v1/users/me") + "/upload/gmail/v1/users/me"),
+	}
 	d.Open = maps.Clone(d.Open)
 	d.OpenSender = maps.Clone(d.OpenSender)
 	d.Connect = maps.Clone(d.Connect)

@@ -35,8 +35,9 @@
 // email/outlook through Microsoft Graph, both signed in by internal/oauth
 // (ADR 0027, ADR 0080), whose errors FromOAuth maps to the email ones, email/mailapp through a mail app installed on the machine, Apple
 // Mail on macOS or classic Outlook on Windows, with its automation
-// interface (ADR 0029); email/compose renders
-// every outgoing message. A kind that needs an app says, through
+// interface (ADR 0029); email/compose renders every outgoing message,
+// attachments included (ADR 0085), read by email.send through the files
+// tools' guard (Deps.Guard) once the user approved them. A kind that needs an app says, through
 // Deps.Available, whether it can be used on this computer. A Mailbox whose
 // search scans only a window of its most recent matches says when that
 // window was full (LimitedSearch), and email.search tells the model in its

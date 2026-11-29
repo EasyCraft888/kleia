@@ -112,6 +112,19 @@ parmi les 100 résultats les plus récents, et le signale de même à l'assistan
 quand il y en avait 100 ou plus : des messages non lus plus anciens peuvent
 exister.
 
+## Pièces jointes
+
+Un compte Outlook envoie les fichiers que vous joignez dans la même et unique
+requête à Microsoft Graph que l'email lui-même. Graph n'accepte un email de
+cette façon que jusqu'à sa limite d'envoi direct d'environ 3 Mo pour toute la
+requête, et les fichiers y sont encodés deux fois : en pratique, **environ
+1,6 Mio de fichiers** par email au plus, tous fichiers confondus. Un email
+plus lourd est refusé avant l'ouverture de la fenêtre de validation, avec la
+limite, et rien n'est envoyé : joignez des fichiers plus petits, ou envoyez-le
+depuis un autre type de compte (jusqu'à 20 Mio). Kleia ne crée jamais de
+brouillon Outlook pour contourner la limite, et ne demande jamais
+l'autorisation de modifier votre boîte.
+
 ## Activer l'agenda
 
 L'agenda d'un compte Outlook est désactivé par défaut : ajouter le compte

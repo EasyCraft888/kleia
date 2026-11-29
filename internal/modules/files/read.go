@@ -123,7 +123,7 @@ func (d Deps) Preview(path string) (ReadResult, error) {
 
 // resolve resolves the path through the current guard, for reading.
 func (d Deps) resolve(ctx context.Context, path string) (string, error) {
-	g, err := d.guard(ctx)
+	g, err := d.Guard(ctx)
 	if err != nil {
 		return "", err
 	}

@@ -1,14 +1,17 @@
 package gmail
 
 import (
+	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptrace"
 	"net/mail"
+	"net/textproto"
 	"net/url"
 	"slices"
 	"strings"
@@ -56,10 +59,11 @@ func (s *Sender) Check(ctx context.Context) error {
 }
 
 // Send implements email.Sender: the message rendered by email/compose,
-// posted once to messages.send, in the original's thread for a reply. Its
-// Bcc header is given to Gmail, which delivers to it and removes it from
-// what it delivers. A failure once the request is written leaves the
-// outcome unknown: it is never retried.
+// attachments included, uploaded once to messages.send (uploadType
+// multipart: its JSON metadata, then the message as message/rfc822), in the
+// original's thread for a reply. Its Bcc header is given to Gmail, which
+// delivers to it and removes it from what it delivers. A failure once the
+// request is written leaves the outcome unknown: it is never retried.
 func (s *Sender) Send(ctx context.Context, d email.Draft) (email.Receipt, error) {
 	if err := s.check(d); err != nil {
 		return email.Receipt{}, err
@@ -75,23 +79,55 @@ func (s *Sender) Send(ctx context.Context, d email.Draft) (email.Receipt, error)
 	if err != nil {
 		return email.Receipt{}, fmt.Errorf("gmail: %w", err)
 	}
-	body := struct {
-		Raw      string `json:"raw"`
-		ThreadID string `json:"threadId,omitempty"`
-	}{Raw: base64.URLEncoding.EncodeToString(msg.Copy)}
+	var thread string
 	if d.InReplyTo != "" {
-		body.ThreadID = s.thread(ctx, d.InReplyTo)
+		thread = s.thread(ctx, d.InReplyTo)
 	}
-	data, err := json.Marshal(body)
+	data, contentType, err := uploadBody(thread, msg.Copy)
 	if err != nil {
-		return email.Receipt{}, fmt.Errorf("gmail: %w", err)
+		return email.Receipt{}, err
 	}
 	var written atomic.Bool
-	err = s.c.do(ctx, request{method: http.MethodPost, path: "messages/send", body: data}, nil, func() { written.Store(true) })
+	r := request{
+		method: http.MethodPost, path: "messages/send", query: url.Values{"uploadType": {"multipart"}},
+		body: data, upload: true, contentType: contentType,
+	}
+	err = s.c.do(ctx, r, nil, func() { written.Store(true) })
 	if err != nil {
 		return email.Receipt{}, sendError(err, written.Load())
 	}
 	return email.Receipt{MessageIDHeader: msg.MessageIDHeader, Copy: msg.Copy}, nil
+}
+
+// uploadBody is the multipart/related body of a multipart upload: the JSON
+// metadata (the thread, when there is one), then the message, as it is.
+func uploadBody(thread string, raw []byte) ([]byte, string, error) {
+	meta := struct {
+		ThreadID string `json:"threadId,omitempty"`
+	}{ThreadID: thread}
+	data, err := json.Marshal(meta)
+	if err != nil {
+		return nil, "", fmt.Errorf("gmail: %w", err)
+	}
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	parts := []struct {
+		contentType string
+		body        []byte
+	}{{"application/json; charset=UTF-8", data}, {"message/rfc822", raw}}
+	for _, p := range parts {
+		pw, err := w.CreatePart(textproto.MIMEHeader{"Content-Type": {p.contentType}})
+		if err != nil {
+			return nil, "", fmt.Errorf("gmail: %w", err)
+		}
+		if _, err := pw.Write(p.body); err != nil {
+			return nil, "", fmt.Errorf("gmail: %w", err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		return nil, "", fmt.Errorf("gmail: %w", err)
+	}
+	return buf.Bytes(), mime.FormatMediaType("multipart/related", map[string]string{"boundary": w.Boundary()}), nil
 }
 
 // thread is the Gmail thread of the message whose Message-ID is id, or ""

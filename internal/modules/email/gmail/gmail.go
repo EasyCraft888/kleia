@@ -5,8 +5,9 @@
 // the adapter never sees the refresh token. It only looks: it never calls
 // messages.modify nor any request that changes a mailbox, and never
 // downloads an attachment, which it describes from the message's structure.
-// Sending posts the message rendered by email/compose to messages.send,
-// once: it is never retried. Gmail files what it sends in the Sent folder
+// Sending uploads the message rendered by email/compose to messages.send,
+// through the API's multipart upload endpoint (ADR 0085), once: it is never
+// retried. Gmail files what it sends in the Sent folder
 // itself. Subjects, bodies and the API's texts are never logged.
 package gmail
 
@@ -30,6 +31,10 @@ import (
 // BaseURL is the Gmail API of the signed-in user.
 const BaseURL = "https://gmail.googleapis.com/gmail/v1/users/me"
 
+// UploadURL is the Gmail API's media upload endpoint of the signed-in
+// user: a message sent through it is not capped as a JSON body is.
+const UploadURL = "https://gmail.googleapis.com/upload/gmail/v1/users/me"
+
 // maxResponse bounds the body of one answer of the API: a message in full
 // format holds its text and HTML parts, never its attachments.
 const maxResponse = 16 * email.MaxPartBytes
@@ -51,6 +56,7 @@ type Tokens interface {
 // client is the Gmail API for one account.
 type client struct {
 	base   string
+	upload string
 	http   *http.Client
 	tokens Tokens
 	now    func() time.Time
@@ -64,6 +70,9 @@ type Option func(*client)
 
 // WithBaseURL sets the API's base URL, …/gmail/v1/users/me.
 func WithBaseURL(u string) Option { return func(c *client) { c.base = u } }
+
+// WithUploadURL sets the API's upload URL, …/upload/gmail/v1/users/me.
+func WithUploadURL(u string) Option { return func(c *client) { c.upload = u } }
 
 // WithHTTPClient sets the HTTP client.
 func WithHTTPClient(h *http.Client) Option {
@@ -111,7 +120,10 @@ func newClient(acc email.Account, tokens Tokens, opts []Option) (*client, error)
 	if tokens == nil {
 		return nil, fmt.Errorf("%w: no token source", email.ErrInvalidAccount)
 	}
-	c := &client{base: BaseURL, http: &http.Client{Timeout: requestTimeout}, tokens: email.OAuthTokens(tokens), now: time.Now, sleep: sleep}
+	// No timeout of the client: a request is bounded by its context, or by
+	// requestTimeout when it has none (do), so a send may take the time
+	// its tool gives it.
+	c := &client{base: BaseURL, upload: UploadURL, http: &http.Client{}, tokens: email.OAuthTokens(tokens), now: time.Now, sleep: sleep}
 	for _, opt := range opts {
 		opt(c)
 	}
@@ -148,16 +160,29 @@ type request struct {
 	path   string
 	query  url.Values
 	body   []byte
+	// upload: the path is under the upload URL, not the base URL.
+	upload bool
+	// contentType is the body's media type; empty: application/json.
+	contentType string
 }
 
 // do sends the request with a fresh access token and decodes the JSON
 // answer into out. wrote, when set, is called once the request is written.
 func (c *client) do(ctx context.Context, r request, out any, wrote func()) error {
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, requestTimeout)
+		defer cancel()
+	}
 	tok, err := c.tokens.Token(ctx)
 	if err != nil {
 		return err //nolint:wrapcheck // the port's errors, wrapped by oauth
 	}
-	u := c.base + "/" + r.path
+	base := c.base
+	if r.upload {
+		base = c.upload
+	}
+	u := base + "/" + r.path
 	if len(r.query) > 0 {
 		u += "?" + r.query.Encode()
 	}
@@ -172,7 +197,11 @@ func (c *client) do(ctx context.Context, r request, out any, wrote func()) error
 	req.Header.Set("Authorization", "Bearer "+tok.Access)
 	req.Header.Set("Accept", "application/json")
 	if r.body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		contentType := r.contentType
+		if contentType == "" {
+			contentType = "application/json"
+		}
+		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

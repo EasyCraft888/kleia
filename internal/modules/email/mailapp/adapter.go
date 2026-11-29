@@ -8,6 +8,7 @@ import (
 	"net/mail"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/easycraft/kleia/internal/modules/email"
 )
@@ -18,6 +19,11 @@ type scripts struct {
 	accounts, list, search, get, headers, send Script
 	ids                                        ids
 	account                                    func(string) bool
+	// copies tells the app copies the attachments into the message while
+	// the send script runs: their staged files are no longer needed once
+	// it returned (classic Outlook's Attachments.Add). Apple Mail may read
+	// them later.
+	copies bool
 }
 
 // kinds are the kinds this package reads and sends through, by account
@@ -31,7 +37,7 @@ var kinds = map[string]scripts{
 	email.KindOutlookClassic: {
 		accounts: OutlookAccounts, list: OutlookList, search: OutlookSearch,
 		get: OutlookGet, headers: OutlookHeaders, send: OutlookSend, ids: outlookIDs{},
-		account: storeID,
+		account: storeID, copies: true,
 	},
 }
 
@@ -123,18 +129,47 @@ func New(acc email.Account, b Bridge, kind string) (*Mailbox, error) {
 func (m *Mailbox) Check(ctx context.Context) error { return m.check(ctx) }
 
 // Sender sends from one account of a mail app.
-type Sender struct{ app }
+type Sender struct {
+	app
+	// staging is the folder where the attachments are staged (the
+	// application's outgoing folder); empty, an email with attachments is
+	// refused.
+	staging string
+	now     func() time.Time
+}
 
 var _ email.Sender = (*Sender)(nil)
 
+// Option configures a Sender.
+type Option func(*Sender)
+
+// WithStaging gives the sender the folder where it stages the attachments
+// it gives the app (appdirs.Dirs.Outgoing, ADR 0085). Without it, an email
+// with attachments is refused.
+func WithStaging(dir string) Option { return func(s *Sender) { s.staging = dir } }
+
+// WithClock sets the clock by which a send folder is old enough to be
+// swept (tests).
+func WithClock(now func() time.Time) Option {
+	return func(s *Sender) {
+		if now != nil {
+			s.now = now
+		}
+	}
+}
+
 // NewSender returns the sending side of an account of a mail app. It runs
 // nothing.
-func NewSender(acc email.Account, b Bridge, kind string) (*Sender, error) {
+func NewSender(acc email.Account, b Bridge, kind string, opts ...Option) (*Sender, error) {
 	a, err := newApp(acc, b, kind)
 	if err != nil {
 		return nil, err
 	}
-	return &Sender{a}, nil
+	s := &Sender{app: a, now: time.Now}
+	for _, o := range opts {
+		o(s)
+	}
+	return s, nil
 }
 
 // Check is the connection test of the sending side. It never sends.

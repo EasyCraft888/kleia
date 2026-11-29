@@ -565,6 +565,26 @@ const (
 	// for the semantic search yet (ADR 0068): a mail-app account (Apple
 	// Mail, classic Outlook), or a mailbox that lists no ids or folders.
 	EmailIndexingUnsupported Code = "email.indexing_unsupported"
+	// EmailAttachmentTooLarge: the attachment {name}, once encoded in
+	// base64, weighs {size} bytes, over the limit of {limit} bytes of an
+	// email's attachments (ADR 0085).
+	EmailAttachmentTooLarge Code = "email.attachment_too_large"
+	// EmailAttachmentsTooLarge: the attachments of an email, once encoded in
+	// base64, weigh {size} bytes together, over the limit of {limit} bytes
+	// (ADR 0085).
+	EmailAttachmentsTooLarge Code = "email.attachments_too_large"
+	// EmailAttachmentChanged: the attachment {name} was changed or deleted
+	// since the user approved the email; nothing was sent (ADR 0085).
+	EmailAttachmentChanged Code = "email.attachment_changed"
+	// EmailAttachmentNameTaken: two attachments are named {name} (without
+	// case) and the account's mail app attaches each under its own name
+	// (ADR 0085).
+	EmailAttachmentNameTaken Code = "email.attachment_name_taken"
+	// EmailAttachmentsTooLargeForAccount: the email with its attachments
+	// would weigh {size} bytes once sent from {account}, over the limit of
+	// {limit} bytes of the account's server (Outlook's direct send, ADR
+	// 0085).
+	EmailAttachmentsTooLargeForAccount Code = "email.attachments_too_large_for_account"
 	// CalendarUnknownAccount: {account} is not a calendar account, nor a
 	// connected email account whose calendar can be turned on, or its
 	// stamp no longer matches (ADR 0080).
@@ -862,6 +882,7 @@ func Catalogue() []Code {
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing, EmailIndexingUnsupported,
+		EmailAttachmentTooLarge, EmailAttachmentsTooLarge, EmailAttachmentChanged, EmailAttachmentsTooLargeForAccount, EmailAttachmentNameTaken,
 		CalendarUnknownAccount, CalendarInvalidAccount, CalendarNoClient,
 		CalendarAccountMismatch, CalendarScopeMissing, CalendarAccountIDTaken,
 		CalendarSignInDenied, CalendarSignInTimeout, CalendarAuthFailed, CalendarUnreachable, CalendarTLS,

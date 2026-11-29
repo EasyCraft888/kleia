@@ -286,7 +286,12 @@
       "automation_denied": "Kleia was not allowed to control the mail app of “{{account}}”. On a Mac, allow it again in System Settings › Privacy & Security › Automation: turn on Mail under Kleia. With classic Outlook, choose Allow in Outlook’s warning when Kleia tries again.",
       "app_unavailable": "The mail app of “{{account}}” is not available on this computer.",
       "app_account_missing": "The mail app no longer holds the account behind “{{account}}”. Connect it again from its settings.",
-      "indexing_unsupported": "The mail of “{{account}}” cannot be searched yet: only IMAP, Gmail and Outlook accounts are indexed for now."
+      "indexing_unsupported": "The mail of “{{account}}” cannot be searched yet: only IMAP, Gmail and Outlook accounts are indexed for now.",
+      "attachment_too_large": "“{{name}}” is too large to attach: {{size}} bytes once encoded, over the limit of {{limit}} bytes.",
+      "attachments_too_large": "The attachments are too large together: {{size}} bytes once encoded, over the limit of {{limit}} bytes.",
+      "attachment_changed": "“{{name}}” was changed or deleted after you approved the email: nothing was sent.",
+      "attachment_name_taken": "Two attachments are named “{{name}}”: this account cannot send both. Rename or remove one of them.",
+      "attachments_too_large_for_account": "“{{account}}” cannot send an email this large: {{size}} bytes once encoded, over the limit of {{limit}} bytes of its server. Attach smaller files, or send it from another account."
     },
     "calendar": {
       "unknown_account": "“{{account}}” is not a calendar account, nor a connected Gmail or Outlook account.",
@@ -797,6 +802,15 @@
     "recipientsHint": "Separate addresses with a comma or a semicolon.",
     "noRecipient": "The email has no recipient: add at least one address.",
     "replyTo": "In reply to {{original}}",
+    "attachments": {
+      "title": "Attachments",
+      "hint": "uncheck to remove",
+      "total_one": "{{count}} file · {{size}}",
+      "total_other": "{{count}} files · {{size}}",
+      "nearLimit": "Close to this account's size limit ({{limit}}): remove a file if the email is refused.",
+      "contaminated": "This conversation contains external content: check that you meant to send these files",
+      "downloaded": "Downloaded"
+    },
     "calendar": {
       "title": "The event",
       "create": "This adds “{{title}}” to your calendar.",

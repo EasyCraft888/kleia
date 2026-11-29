@@ -70,6 +70,27 @@ was refused.
 Mail does not tell Kleia the Message-ID it gives what it sends: the
 assistant is told the email was sent, without its Message-ID.
 
+## Attachments
+
+Apple Mail and classic Outlook send the files you attach, up to 20 MiB
+once encoded, as any account. Kleia never gives the mail app your own
+file: once you approved the email, it writes a private copy of the bytes it
+checked into a folder of its own, readable by you only, inside Kleia's data
+folder, and the app attaches that copy. Each copy keeps its file's name:
+two files of the same name (even differing only in case) cannot go in one
+email, and such an email is refused before the approval window opens.
+
+- Classic Outlook copies the file into the message as it sends it: the
+  copy is deleted as soon as Outlook is done.
+- Apple Mail may read the file a little later, while the message waits in
+  its outbox: the copy stays up to an hour, then Kleia deletes it (at the
+  next email with attachments, or the next time Kleia starts). When the
+  email was refused before Mail sent it, the copy is deleted at once.
+
+Once Mail has queued the message, Kleia is told it was sent. If Mail's
+server refuses it afterwards (a size limit of the provider, for example),
+Kleia does not see it: Mail shows the failure in its outbox.
+
 ## When the account fails
 
 - **Kleia was not allowed to control the mail app**: on a Mac, you

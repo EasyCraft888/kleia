@@ -1,3 +1,5 @@
+import { fileName } from '@/shared/lib/text'
+
 // Structured results of the files tools (Output.Data of files.search and
 // files.read), checked at the boundary: untrusted data, shown as data.
 
@@ -68,13 +70,11 @@ export function parseContent(data: unknown): FileContent | undefined {
   }
 }
 
+/** "meeting.txt" of "/Users/me/notes/meeting.txt" (or a Windows path): the shared helper. */
+export { fileName }
+
 function lastSeparator(path: string): number {
   return Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
-}
-
-/** "meeting.txt" of "/Users/me/notes/meeting.txt" (or a Windows path). */
-export function fileName(path: string): string {
-  return path.slice(lastSeparator(path) + 1)
 }
 
 /** "/Users/me/notes" of "/Users/me/notes/meeting.txt". */

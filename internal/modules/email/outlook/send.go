@@ -48,11 +48,13 @@ func (s *Sender) Check(ctx context.Context) error {
 }
 
 // Send implements email.Sender: the message rendered by email/compose,
-// given once to sendMail as MIME (base64, text/plain). The MIME holds the
-// Bcc header: Graph takes the recipients from the headers, and Exchange
-// removes Bcc before delivery. The Message-ID returned is the one composed.
-// A failure once the request is written leaves the outcome unknown: it is
-// never retried.
+// attachments included, given once to sendMail as MIME (base64,
+// text/plain). The MIME holds the Bcc header: Graph takes the recipients
+// from the headers, and Exchange removes Bcc before delivery. An email with
+// attachments whose request would be over email.MaxSendMailRequest is
+// refused, nothing sent (ADR 0085). The Message-ID returned is the one
+// composed. A failure once the request is written leaves the outcome
+// unknown: it is never retried.
 func (s *Sender) Send(ctx context.Context, d email.Draft) (email.Receipt, error) {
 	if err := s.check(d); err != nil {
 		return email.Receipt{}, err
@@ -69,6 +71,9 @@ func (s *Sender) Send(ctx context.Context, d email.Draft) (email.Receipt, error)
 		return email.Receipt{}, fmt.Errorf("outlook: %w", err)
 	}
 	body := []byte(base64.StdEncoding.EncodeToString(msg.Copy))
+	if size := int64(len(body)); len(d.Attachments) > 0 && size > email.MaxSendMailRequest {
+		return email.Receipt{}, fmt.Errorf("outlook: %w", email.TooLargeForAccount(size, email.MaxSendMailRequest))
+	}
 	var written atomic.Bool
 	r := request{method: http.MethodPost, path: "sendMail", body: body, contentType: "text/plain"}
 	if err := s.c.do(ctx, r, nil, func() { written.Store(true) }); err != nil {

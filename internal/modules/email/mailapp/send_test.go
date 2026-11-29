@@ -236,6 +236,13 @@ func TestSendRefusesWhatCannotBeSent(t *testing.T) {
 	if _, err := s.Send(context.Background(), big); !errors.Is(err, email.ErrInvalidDraft) {
 		t.Errorf("over %d KiB: %v", mailapp.MaxPayload>>10, err)
 	}
+	// Attachments without a staging folder: fail closed, never sent
+	// without them.
+	attached := draft
+	attached.Attachments = []email.OutgoingAttachment{{Name: "a.pdf", ContentType: "application/pdf", Content: []byte("%PDF")}}
+	if _, err := s.Send(context.Background(), attached); err == nil {
+		t.Error("attachments sent without a staging folder")
+	}
 	if n := len(b.Runs()); n != 0 {
 		t.Errorf("%d runs, want none", n)
 	}

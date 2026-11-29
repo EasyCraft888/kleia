@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +23,11 @@ const ViewDraft ports.ViewType = "email"
 // DetailFrom is the approval detail holding the sender address.
 const DetailFrom = "from"
 
+// DetailAttachmentsLimit is the approval detail holding, for an email with
+// attachments, the limit of its account on their encoded size, in decimal
+// bytes (attachmentsLimit): the approval view warns near it (ADR 0085).
+const DetailAttachmentsLimit = "attachmentsLimit"
+
 // Errors of sending.
 var (
 	// ErrAccountRequired: several accounts are enabled and the call names
@@ -30,6 +36,11 @@ var (
 	// ErrNoRecipient: the email has no recipient at all.
 	ErrNoRecipient = errors.New("email: the email has no recipient")
 )
+
+// SendTimeout bounds the run of email.send, after the approval (the wait
+// for the user is not counted): long enough to submit MaxAttachmentsSize
+// over a slow uplink (ADR 0085).
+const SendTimeout = 5 * time.Minute
 
 const sendSchema = `{
   "type": "object",
@@ -50,6 +61,23 @@ const sendSchema = `{
       },
       "additionalProperties": false,
       "description": "The threading of a reply, filled in by the assistant from inReplyTo; never set it."
+    },
+    "attachments": {"type": "array", "items": {"type": "string", "minLength": 1}, "maxItems": 10, "description": "Files to attach, by their path: read from the folders the user allowed (a relative path is relative to the first one), never written into the body. The user approves them with the email. At most 20 MiB once encoded, all files together."},
+    "attachmentFiles": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["path", "size", "sha256"],
+        "properties": {
+          "path": {"type": "string"},
+          "size": {"type": "integer", "minimum": 0},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "downloaded": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      },
+      "description": "The files of attachments as the user approves them, filled in by the assistant; never set it."
     }
   },
   "additionalProperties": false
@@ -65,8 +93,11 @@ func (sendTool) Spec() command.Spec {
 		Name: ToolSend,
 		Description: "Send a plain-text email from one of the user's email accounts; the sender is the account's address. " +
 			"The user approves every email before it leaves. " +
-			`The result is {"sent": true, "recipients": n, "messageId": "<...>", "sentCopy": "saved"|"skipped"|"failed", "sentCopyError": "..."}: ` +
-			"messageId is absent when the account's mail app does not tell it. " +
+			"To attach files, give their paths in attachments: they are read from the user's allowed folders when the email is sent. " +
+			`The result is {"sent": true, "recipients": n, "messageId": "<...>", "sentCopy": "saved"|"skipped"|"failed", "sentCopyError": "...", ` +
+			`"attachments": [{"name": "...", "size": bytes}]}: ` +
+			"messageId is absent when the account's mail app does not tell it; attachments lists the files sent, absent without any " +
+			"(the user may remove attachments before approving). " +
 			"sentCopy tells whether the user's copy was saved in the account's Sent folder (skipped: the account's server or mail app keeps it itself); " +
 			"when it failed, sentCopyError says why, and the email was still sent: never send it again for that. " +
 			"To reply to a message, give its id in inReplyTo and your subject: \"Re: \" is added when missing. " +
@@ -74,9 +105,11 @@ func (sendTool) Spec() command.Spec {
 		InputSchema: json.RawMessage(sendSchema),
 		View:        ViewDraft,
 		OnceOnly:    true,
+		Timeout:     SendTimeout,
 		// The user edits the draft, not the account it leaves from (ADR
-		// 0023), nor the message it answers and its threading (ADR 0026).
-		Fixed: []string{"account", "inReplyTo", "thread"},
+		// 0023), nor the message it answers and its threading (ADR 0026),
+		// nor the files approved (ADR 0085).
+		Fixed: []string{"account", "inReplyTo", "thread", "attachmentFiles"},
 	}
 }
 
@@ -88,7 +121,9 @@ func (sendTool) Effects() command.Effects {
 // Prepare fills in the account before the approval, so the user sees the
 // real sender: the only enabled account when the call names none, and its
 // address as the DetailFrom detail. It reads the settings; for a reply, it
-// also reads the original's headers, once, read only (ADR 0026).
+// also reads the original's headers, once, read only (ADR 0026); for
+// attachments, it checks, stats and hashes their files into
+// attachmentFiles (ADR 0085).
 func (t sendTool) Prepare(ctx context.Context, args json.RawMessage) (command.Prepared, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(args, &fields); err != nil {
@@ -96,6 +131,15 @@ func (t sendTool) Prepare(ctx context.Context, args json.RawMessage) (command.Pr
 	}
 	if _, ok := fields["thread"]; ok {
 		return command.Prepared{}, fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, ErrThreadReserved)
+	}
+	if _, ok := fields["attachmentFiles"]; ok {
+		return command.Prepared{}, fmt.Errorf("%s: %w: %w", ToolSend, command.ErrInvalidArgs, ErrAttachmentFilesReserved)
+	}
+	var paths []string
+	if raw, ok := fields["attachments"]; ok {
+		if err := json.Unmarshal(raw, &paths); err != nil {
+			return command.Prepared{}, fmt.Errorf("%s: %w: attachments", ToolSend, command.ErrInvalidArgs)
+		}
 	}
 	var name string
 	if raw, ok := fields["account"]; ok {
@@ -118,7 +162,18 @@ func (t sendTool) Prepare(ctx context.Context, args json.RawMessage) (command.Pr
 		return command.Prepared{}, toolError(ToolSend, resolved, err)
 	}
 	details[DetailFrom] = a.smtp.Address
-	if !reply && name == a.id {
+	if len(paths) > 0 {
+		files, err := t.in.prepareAttachments(ctx, a, paths)
+		if err != nil {
+			return command.Prepared{}, err
+		}
+		fields["attachmentFiles"], err = json.Marshal(files)
+		if err != nil {
+			return command.Prepared{}, fmt.Errorf("%s: %w", ToolSend, err)
+		}
+		details[DetailAttachmentsLimit] = strconv.FormatInt(attachmentsLimit(a.kind), 10)
+	}
+	if !reply && name == a.id && len(paths) == 0 {
 		return command.Prepared{Details: details}, nil
 	}
 	fields["account"], _ = json.Marshal(a.id) // a string always marshals
@@ -211,6 +266,10 @@ type sendArgs struct {
 	Body      string      `json:"body"`
 	InReplyTo string      `json:"inReplyTo"`
 	Thread    *threadArgs `json:"thread"`
+	// Attachments are the paths of the files, AttachmentFiles the files as
+	// Prepare found them and the user approved them (ADR 0085).
+	Attachments     []string         `json:"attachments"`
+	AttachmentFiles []attachmentFile `json:"attachmentFiles"`
 }
 
 // threading is the approved threading of a reply, checked again: thread and
@@ -240,6 +299,31 @@ type sentJSON struct {
 	SentCopy string `json:"sentCopy"`
 	// SentCopyError says why the copy failed, in English, for the model.
 	SentCopyError string `json:"sentCopyError,omitempty"`
+	// Attachments are the files sent, by name and size (ADR 0085): never
+	// their path nor their content.
+	Attachments []sentAttachment `json:"attachments,omitempty"`
+}
+
+// sentAttachment is one file sent: its name and its size in bytes.
+type sentAttachment struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// FactAttachments is the journal fact listing the attachments sent, as the
+// result does, in compact JSON, HTML not escaped (ADR 0054).
+const FactAttachments = "attachments"
+
+// sentAttachments are the files of a draft as the result lists them.
+func sentAttachments(files []OutgoingAttachment) []sentAttachment {
+	if len(files) == 0 {
+		return nil
+	}
+	out := make([]sentAttachment, 0, len(files))
+	for _, f := range files {
+		out = append(out, sentAttachment{Name: f.Name, Size: int64(len(f.Content))})
+	}
+	return out
 }
 
 // Outcomes of the copy to the Sent folder (sentJSON.SentCopy).
@@ -281,6 +365,12 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 	if !t.in.deps.available(a.kind) {
 		return command.Output{}, toolError(ToolSend, in.Account, ErrAppUnavailable)
 	}
+	if len(in.Attachments) > 0 {
+		// Read once, after the approval: the bytes approved, or nothing.
+		if draft.Attachments, err = t.in.loadAttachments(ctx, in.Attachments, in.AttachmentFiles); err != nil {
+			return command.Output{}, err
+		}
+	}
 	open := t.in.deps.OpenSender[a.kind]
 	if open == nil {
 		return command.Output{}, fmt.Errorf("%s: %w", ToolSend, ErrInvalidAccount)
@@ -298,7 +388,10 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 		}
 		return command.Output{}, toolError(ToolSend, in.Account, err)
 	}
-	res := sentJSON{Sent: true, Recipients: n, MessageID: receipt.MessageIDHeader, SentCopy: SentCopySkipped}
+	res := sentJSON{
+		Sent: true, Recipients: n, MessageID: receipt.MessageIDHeader, SentCopy: SentCopySkipped,
+		Attachments: sentAttachments(draft.Attachments),
+	}
 	if !a.sent.byServer {
 		res.SentCopy, res.SentCopyError = SentCopySaved, t.in.saveSentCopy(ctx, a, receipt.Copy)
 		if res.SentCopyError != "" {
@@ -306,10 +399,21 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 		}
 	}
 	out, err := output(ToolSend, res)
+	if err != nil {
+		return out, err
+	}
 	if res.SentCopy == SentCopyFailed {
 		out.Warnings = []string{WarningSentCopyFailed}
 	}
-	return out, err
+	if len(res.Attachments) > 0 {
+		// Encoded as the result is, so the fact is its array byte for byte.
+		fact, err := compactJSON(res.Attachments)
+		if err != nil {
+			return command.Output{}, fmt.Errorf("%s: %w", ToolSend, err)
+		}
+		out.Journal = map[string]string{FactAttachments: fact}
+	}
+	return out, nil
 }
 
 // sendMargin is how long before the tool's deadline the send gives up. The

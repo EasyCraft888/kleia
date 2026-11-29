@@ -107,7 +107,7 @@ func (s *Search) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if q.Limit <= 0 {
 		q.Limit = DefaultLimit
 	}
-	g, err := s.deps.guard(ctx)
+	g, err := s.deps.Guard(ctx)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.search: %w", err)
 	}

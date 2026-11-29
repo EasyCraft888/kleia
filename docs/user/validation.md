@@ -46,6 +46,32 @@ change something.
 - Once sent, a copy of the email is saved in your Sent folder, with its Bcc
   recipients. If that copy fails, the email is still sent and the assistant
   tells you why (see [Copy of sent emails](configuration.md#copy-of-sent-emails)).
+- An email can carry attachments: files of the folders you allowed to
+  Kleia's files tools (see [Files](files.md)), 20 MiB at most once encoded,
+  all files together, and 10 files at most. A file outside those folders, in
+  a protected zone of the application or too large is refused before the
+  window opens. The files are read when the email leaves, after your
+  approval: a file changed or deleted in the meantime stops the email, and
+  nothing is sent. Every kind of account sends attachments, never an email
+  without them. An Outlook account sends about 1.6 MiB of files at most,
+  and refuses a larger email before the window opens (see
+  [Outlook](outlook.md#attachments)); Apple Mail and classic Outlook attach
+  a private copy of each file, deleted afterwards (see
+  [Apple Mail and classic Outlook](mail-app.md#attachments)).
+- The window lists the attachments under the body, under **Attachments**:
+  each file by its name, its size and its full path on your disk, checked
+  to be sent. Uncheck a file to remove it from the email; check it again to
+  put it back. You may remove every file; you cannot add one nor change a
+  path from the window. The assistant is told which files you removed, as
+  for any other change to the draft. Below the list, the number and the
+  total size of the files kept; when they come close to the account's limit
+  (80 %), a warning tells the limit: remove a file if the email is refused.
+  A file that came from the Internet is flagged **Downloaded**; in a
+  conversation with external content, a warning above the files asks you
+  to check you meant to send them (see
+  [External content](external-content.md#emails-with-attachments)).
+  Once sent, the assistant is told the names and sizes of the files sent,
+  and the journal lists them, never their content nor their path.
 - `calendar.list`, `calendar.search` and `calendar.read` only read your
   calendars: they run automatically. What they return is external content
   (an invitation is written by someone else).

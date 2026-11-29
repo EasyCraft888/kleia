@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -37,6 +39,9 @@ type appleMailFake struct {
 
 	runs []appleRun      // every script the bridge ran, in order
 	sent []appleOutgoing // what Mail sent: new messages and replies
+	// given are the files a send script was given to attach, as the app
+	// read them when the script ran (E46-2).
+	given []attachedCopy
 }
 
 // appleSearchWindow is how many of the most recent messages of a mailbox a
@@ -97,6 +102,7 @@ var (
 	errAppleUnavailable = errors.New("fake Apple Mail: Mail is not installed on this Mac")
 	errAppleAccountGone = errors.New("fake Apple Mail: no account with this id")
 	errAppleNotFound    = errors.New("fake Apple Mail: no such message")
+	errAppleInvalid     = errors.New("fake Apple Mail: invalid argument")
 )
 
 func newAppleMailFake() *appleMailFake { return &appleMailFake{nextID: 1000} }
@@ -206,6 +212,14 @@ func (m *appleMailFake) set(f func()) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	f()
+}
+
+// attachments are the files the send scripts were given to attach, as
+// the app read them.
+func (m *appleMailFake) attachments() []attachedCopy {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.given)
 }
 
 func (m *appleMailFake) snapshot() (runs []appleRun, sent []appleOutgoing) {
@@ -386,4 +400,45 @@ func window(msgs []*appleMessage) []appleMessage {
 		out = out[:appleSearchWindow]
 	}
 	return out
+}
+
+// attachedCopy is a file a send script was given to attach (E46-2): the
+// path as the script received it, and what the app found there when the
+// script ran.
+type attachedCopy struct {
+	path    string
+	content []byte
+	mode    os.FileMode // the file's permissions
+	dirMode os.FileMode // its folder's permissions
+}
+
+// Attach reads the files a send script was given, as the script does
+// before it attaches them (send.js, send.ps1): each an absolute path to an
+// existing regular file, else the script fails with invalid_argument and
+// the app sends nothing. The app reads the file then, while the script
+// runs: what the steps check is what it found.
+func (m *appleMailFake) Attach(paths []string) error {
+	copies := make([]attachedCopy, 0, len(paths))
+	for _, p := range paths {
+		if !filepath.IsAbs(p) {
+			return fmt.Errorf("%w: the attachment %q is not an absolute path", errAppleInvalid, p)
+		}
+		info, err := os.Lstat(p)
+		if err != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("%w: the attachment %q is not a regular file", errAppleInvalid, p)
+		}
+		dir, err := os.Stat(filepath.Dir(p))
+		if err != nil {
+			return fmt.Errorf("%w: the folder of the attachment %q: %w", errAppleInvalid, p, err)
+		}
+		content, err := os.ReadFile(p) // #nosec G304 -- the path Kleia gave the fake app
+		if err != nil {
+			return fmt.Errorf("%w: the attachment %q: %w", errAppleInvalid, p, err)
+		}
+		copies = append(copies, attachedCopy{path: p, content: content, mode: info.Mode().Perm(), dirMode: dir.Mode().Perm()})
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.given = append(m.given, copies...)
+	return nil
 }

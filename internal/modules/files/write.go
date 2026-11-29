@@ -104,7 +104,7 @@ func (c *Create) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %w", command.ErrInvalidArgs)
 	}
-	g, err := c.deps.guard(ctx)
+	g, err := c.deps.Guard(ctx)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %w", err)
 	}
@@ -213,7 +213,7 @@ func (m *Move) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Output{}, fmt.Errorf("files.move: %w", command.ErrInvalidArgs)
 	}
-	g, err := m.deps.guard(ctx)
+	g, err := m.deps.Guard(ctx)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.move: %w", err)
 	}
@@ -289,7 +289,7 @@ func (d *Delete) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Output{}, fmt.Errorf("files.delete: %w", command.ErrInvalidArgs)
 	}
-	g, err := d.deps.guard(ctx)
+	g, err := d.deps.Guard(ctx)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.delete: %w", err)
 	}

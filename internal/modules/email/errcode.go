@@ -11,6 +11,9 @@ import (
 // takes one. It returns nil for an error without an email code (a cancelled
 // context, an invalid query...): the caller classifies it as any other.
 func ErrorCode(account string, err error) *errcode.Error {
+	if coded := attachmentCode(account, err); coded != nil {
+		return coded
+	}
 	switch {
 	case err == nil:
 		return nil

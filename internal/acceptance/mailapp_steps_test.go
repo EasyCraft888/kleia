@@ -391,7 +391,10 @@ func (w *emailToolsWorld) withMailAppAccounts(d email.Deps) (email.Deps, error) 
 		return d, nil
 	}
 	m := w.mail()
-	return withMailApp(d, mailAppRig{mail: m, kind: m.installedKind(), installed: m.isInstalled})
+	return withMailApp(d, mailAppRig{
+		mail: m, kind: m.installedKind(), installed: m.isInstalled,
+		staging: w.outgoing(), now: w.senderClock,
+	})
 }
 
 // The settings.

@@ -277,7 +277,10 @@ func readResult(ref string, msg Message) messageJSON {
 // Shared.
 
 // invalid are the errors due to the model's arguments.
-var invalid = []error{ErrUnknownAccount, ErrInvalidRef, ErrInvalidMessageID, ErrInvalidQuery, ErrAccountRequired, ErrInvalidDraft}
+var invalid = []error{
+	ErrUnknownAccount, ErrInvalidRef, ErrInvalidMessageID, ErrInvalidQuery, ErrAccountRequired, ErrInvalidDraft,
+	ErrAttachmentTooLarge, ErrAttachmentsTooLarge, ErrAttachmentChanged, ErrAttachmentsTooLargeForAccount, ErrAttachmentNameTaken,
+}
 
 // toolError wraps an error of the use case for the core: the model's
 // mistakes are invalid arguments, the rest a failure told by its sentinel.
@@ -338,13 +341,23 @@ func Reason(err error) string {
 
 // output is compact JSON, "<" and ">" left as they are for the model.
 func output(tool string, v any) (command.Output, error) {
+	text, err := compactJSON(v)
+	if err != nil {
+		return command.Output{}, fmt.Errorf("%s: %w", tool, err)
+	}
+	return command.Output{Text: text}, nil
+}
+
+// compactJSON is v in compact JSON, without escaping HTML: the encoding of
+// a tool's result, and of the journal facts that repeat part of it.
+func compactJSON(v any) (string, error) {
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(v); err != nil {
-		return command.Output{}, fmt.Errorf("%s: %w", tool, err)
+		return "", fmt.Errorf("encode: %w", err)
 	}
-	return command.Output{Text: strings.TrimSuffix(b.String(), "\n")}, nil
+	return strings.TrimSuffix(b.String(), "\n"), nil
 }
 
 func formatAddress(a Address) string {

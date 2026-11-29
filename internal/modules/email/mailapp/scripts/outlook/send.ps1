@@ -2,10 +2,16 @@
 # (replyTo, a Message-ID) goes through Outlook's own MailItem.Reply() to the
 # original, found by a DASL lookup on PR_INTERNET_MESSAGE_ID among the
 # "window" most recent messages of the account's inbox; its text and
-# recipients are replaced.
+# recipients are replaced. Each file of "attachments" (absolute paths of
+# the copies Kleia staged for this send, ADR 0085) is attached before
+# Send(): a path that is not an absolute path of an existing regular file,
+# or a message that does not then hold every file, discards the message and
+# fails with invalid_argument. Attachments.Add
+# copies the file into the message: Kleia deletes its copies once the
+# script returned.
 # in:  {"account": "<StoreID>", "from": "<address>", "to": ["..."], "cc": [...],
 #       "bcc": [...], "subject": "...", "text": "...", "replyTo": "" | "<id>",
-#       "window": n}
+#       "window": n, "attachments": ["C:\absolute\path", ...] (optional)}
 # out: {}
 # Once Send() is called, any failure but the access denied leaves the
 # outcome unknown.
@@ -49,6 +55,38 @@ function Address($mail, $req) {
   }
 }
 
+# Attach adds each file of the input's attachments to the message: only
+# absolute paths (a drive or a UNC share) of existing regular files.
+function Attach($mail, $req) {
+  $paths = Arg $req 'attachments'
+  if ($null -eq $paths) {
+    return
+  }
+  foreach ($p in @($paths)) {
+    if (-not ($p -is [string]) -or -not ($p -match '^([A-Za-z]:\\|\\\\[^\\])') -or -not (RegularFile $p)) {
+      Fail 'invalid_argument'
+    }
+    [void] $mail.Attachments.Add($p)
+  }
+  if ($mail.Attachments.Count -ne @($paths).Count) {
+    Fail 'invalid_argument'
+  }
+}
+
+# RegularFile tells whether p is an existing file, neither a folder, a
+# link (a reparse point) nor a device.
+function RegularFile([string] $p) {
+  try {
+    if (-not [System.IO.File]::Exists($p)) {
+      return $false
+    }
+    $special = [System.IO.FileAttributes]::Directory -bor [System.IO.FileAttributes]::ReparsePoint -bor [System.IO.FileAttributes]::Device
+    return -not ([System.IO.File]::GetAttributes($p) -band $special)
+  } catch {
+    return $false
+  }
+}
+
 # Discard closes a message not sent without saving it, best effort.
 function Discard($mail) {
   try {
@@ -74,6 +112,7 @@ Main {
     Address $mail $req
     $mail.Subject = Text (Arg $req 'subject')
     $mail.Body = Text (Arg $req 'text')
+    Attach $mail $req
     [void] [System.__ComObject].InvokeMember('SendUsingAccount', [System.Reflection.BindingFlags]::SetProperty, $null, $mail, @($account))
   } catch {
     Discard $mail

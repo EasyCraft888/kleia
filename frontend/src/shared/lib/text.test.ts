@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { truncateMiddle } from './text'
+import { fileName, truncateMiddle } from './text'
 
 describe('truncateMiddle', () => {
   it('keeps a text that fits', () => {
@@ -20,5 +20,14 @@ describe('truncateMiddle', () => {
   it('degrades to the ellipsis for a tiny limit', () => {
     expect(truncateMiddle('photo.png', 1)).toBe('…')
     expect(truncateMiddle('photo.png', 0)).toBe('')
+  })
+})
+
+describe('fileName', () => {
+  it('is the last part of a path, whatever its separator', () => {
+    expect(fileName('/Users/me/Q3/report.pdf')).toBe('report.pdf')
+    expect(fileName('C:\\Users\\me\\report.pdf')).toBe('report.pdf')
+    expect(fileName('report.pdf')).toBe('report.pdf')
+    expect(fileName('/Users/me/')).toBe('')
   })
 })

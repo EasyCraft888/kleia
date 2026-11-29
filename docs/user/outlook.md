@@ -103,6 +103,18 @@ unread messages of an Outlook account, it keeps the unread ones among the
 100 most recent matches, and likewise tells the assistant when there were
 100 or more: older unread messages may exist.
 
+## Attachments
+
+An Outlook account sends the files you attach in the same single request
+to Microsoft Graph as the email itself. Graph takes an email that way only
+up to its direct-send limit of about 3 MB for the whole request, and the
+files are encoded twice on the way: in practice, **about 1.6 MiB of files**
+per email at most, all files together. A larger email is refused before the
+approval window opens, with the limit, and nothing is sent: attach smaller
+files, or send it from another kind of account (up to 20 MiB). Kleia never
+creates an Outlook draft to get around the limit, and never asks for the
+permission to change your mailbox.
+
 ## Turn the calendar on
 
 The calendar of an Outlook account is off by default: adding the account

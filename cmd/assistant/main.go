@@ -138,6 +138,11 @@ func run() error {
 	if err := copies.Sweep(); err != nil {
 		log.Printf("attachment copies sweep: %v", err)
 	}
+	// The private copies of the files a mail app attached (ADR 0085): the
+	// send folders older than an hour are swept.
+	if err := mailapp.Sweep(dirs.Outgoing, time.Now()); err != nil {
+		log.Printf("outgoing attachments sweep: %v", err)
+	}
 	secrets := keyring.New()
 	models := catalog.New(config.Current, secrets)
 	// Every reader of documents asks the router of document analysis
@@ -250,7 +255,7 @@ func run() error {
 	// semantic search's feed read the mail through them.
 	// One token cache for every module signed in with OAuth (ADR 0080).
 	tokens := oauth.NewCache()
-	mail := mailDeps(config.Current, secrets, tokens, desktop.OpenURL)
+	mail := mailDeps(config.Current, secrets, tokens, desktop.OpenURL, dirs.Outgoing)
 	// The calendar module's factories, its accounts its own (ADR 0080).
 	cal := calendarDeps(config.Current, secrets, tokens, desktop.OpenURL)
 	cal = withCalDAVAndICS(cal, config.Current, secrets, dirs.Protected())
@@ -339,6 +344,13 @@ func run() error {
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
 	filesDeps := filesDeps(config.Current, dirs, documents, projectResolver)
+	// email.send reads its attachments through the files tools' guard: the
+	// same allowed folders, narrowed to a project's, and protected zones
+	// (ADR 0085).
+	mail.Guard = filesDeps.Guard
+	// It marks the attachments that came from the Internet as the files
+	// tools detect them, for the approval view (ADR 0085).
+	mail.Downloaded = filesDeps.Downloaded
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -941,7 +953,7 @@ func (c catalogue) KindAvailable(moduleID string) func(kind string) bool {
 // adapter reads, the SMTP adapter sends; the Gmail and the Outlook adapters
 // do both, their access tokens in the cache, their refresh token in the
 // keychain, signed in in the browser open opens (ADR 0027).
-func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oauth.Cache, open func(string) error) email.Deps {
+func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oauth.Cache, open func(string) error, outgoing string) email.Deps {
 	d := email.Deps{
 		Settings: settings,
 		Open: map[string]func(email.Account) (email.Mailbox, error){
@@ -1017,30 +1029,31 @@ func mailDeps(settings func() ports.Settings, secrets *keyring.Store, tokens *oa
 	withMailApps(&d, map[string]mailapp.Bridge{
 		email.KindAppleMail:      mailapp.OSAScript{},
 		email.KindOutlookClassic: mailapp.PowerShell{},
-	}, mailapp.Detect)
+	}, mailapp.Detect, outgoing)
 	return d
 }
 
 // withMailApps adds the kinds of the mail apps installed on the machine,
 // each reached through its bridge (ADR 0029): Apple Mail through
 // osascript, classic Outlook through PowerShell. A kind is available where
-// detect finds its app; detecting never asks the app anything.
-func withMailApps(d *email.Deps, bridges map[string]mailapp.Bridge, detect func() map[string]bool) {
+// detect finds its app; detecting never asks the app anything. The
+// senders stage the attachments in outgoing (ADR 0085).
+func withMailApps(d *email.Deps, bridges map[string]mailapp.Bridge, detect func() map[string]bool, outgoing string) {
 	if d.Available == nil {
 		d.Available = map[string]func() bool{}
 	}
 	for kind, bridge := range bridges {
-		withMailApp(d, kind, bridge, detect)
+		withMailApp(d, kind, bridge, detect, outgoing)
 	}
 }
 
 // withMailApp adds one kind of mail app, reached through bridge.
-func withMailApp(d *email.Deps, kind string, bridge mailapp.Bridge, detect func() map[string]bool) {
+func withMailApp(d *email.Deps, kind string, bridge mailapp.Bridge, detect func() map[string]bool, outgoing string) {
 	d.Open[kind] = func(acc email.Account) (email.Mailbox, error) {
 		return mailapp.New(acc, bridge, kind) //nolint:wrapcheck // the port's errors
 	}
 	d.OpenSender[kind] = func(acc email.Account) (email.Sender, error) {
-		return mailapp.NewSender(acc, bridge, kind) //nolint:wrapcheck // the port's errors
+		return mailapp.NewSender(acc, bridge, kind, mailapp.WithStaging(outgoing)) //nolint:wrapcheck // the port's errors
 	}
 	d.Check[kind] = func(ctx context.Context, side string, acc email.Account, _ ports.Secrets) error {
 		if side == module.SideRead {
