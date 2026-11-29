@@ -283,7 +283,9 @@ indisponible », et ne peut être ni ouverte ni enregistrée.
 Pendant que l'assistante travaille, la barre sous le champ affiche son étape
 en cours (par exemple « Étape 2 · rédaction ») et un bouton **Arrêter** :
 cliquez dessus ou appuyez sur Échap pour arrêter immédiatement. Ce qui était
-déjà écrit est conservé.
+déjà écrit est conservé. Tant qu'elle n'a pas commencé à écrire, la réponse
+affiche une étoile qui pulse et un mot qui change toutes les quelques
+secondes (« Réflexion… », « Analyse… », « Cogitation… »).
 
 Vous pouvez dicter au lieu de taper : cliquez sur le bouton microphone
 (**Dicter**) sous le champ, à côté du trombone. La zone de saisie affiche
@@ -497,6 +499,15 @@ exécute, « Réflexion » ou « En attente de votre confirmation ») et un bout
 **Annuler** qui annule ce seul sous-agent ; il indique alors « Annulé par
 vous » (voir [Sous-agents](sub-agents.md#suivre-et-annuler-un-sous-agent)). Quand l'assistante attend ses
 sous-agents, une simple ligne le dit : « En attente de minutes et budget ».
+
+### Réponses seules
+
+Le bouton **Afficher les étapes** de l'en-tête de la conversation (l'icône
+de liste) masque les blocs d'outils, les attentes, l'indicateur d'étape et la
+ligne de consommation : la conversation n'affiche plus que vos messages et
+les réponses de l'assistante. Cliquez à nouveau pour revoir les étapes. Seul
+l'affichage change : l'assistante fait le même travail, et les actions
+demandent toujours votre validation. Kleia retient ce choix.
 
 ### Le brouillon de travail
 

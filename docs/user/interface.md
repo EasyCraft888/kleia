@@ -253,7 +253,9 @@ cannot be opened or saved.
 
 While the assistant works, the bar under the field shows its current step
 (for example "Step 2 · drafting") and a **Stop** button: click it or press
-Esc to stop at once. What was already written is kept.
+Esc to stop at once. What was already written is kept. Until it starts
+writing, the answer shows a pulsing star and a word that changes every few
+seconds ("Thinking…", "Analysing…", "Pondering…").
 
 You can dictate instead of typing: click the microphone button
 (**Dictate**) under the field, next to the paperclip. The composer shows
@@ -451,6 +453,15 @@ its step (the tool it runs, "Thinking", or "Awaiting your confirmation") and
 a **Cancel** button that cancels that sub-agent alone; it then reads
 "Cancelled by you" (see [Sub-agents](sub-agents.md#following-and-cancelling-a-sub-agent)). When the assistant waits for its sub-agents, a plain line says so:
 "Waiting for minutes and budget".
+
+### Answers only
+
+The **Show the steps** button of the conversation header (the list icon)
+hides the tool blocks, the waits, the step indicator and the usage line:
+the conversation then shows only your messages and the assistant's answers.
+Click it again to see the steps. It only changes the display: the assistant
+does the same work, and actions still ask for your validation. Kleia
+remembers the choice.
 
 ### The scratchpad
 

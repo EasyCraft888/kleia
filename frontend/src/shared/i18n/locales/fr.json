@@ -491,6 +491,28 @@
     "stopped": "Arrêté.",
     "thread": "Conversation",
     "generating": "L'assistant écrit",
+    "working": {
+      "label": "L'assistant travaille",
+      "verbs": {
+        "thinking": "Réflexion…",
+        "analysing": "Analyse…",
+        "pondering": "Cogitation…",
+        "schlepping": "Crapahutage…",
+        "mulling": "Gamberge…",
+        "untangling": "Démêlage…",
+        "brewing": "Mijotage…",
+        "tinkering": "Bricolage…",
+        "sifting": "Tri…",
+        "weaving": "Tissage…",
+        "polishing": "Peaufinage…",
+        "conjuring": "Alchimie…"
+      }
+    },
+    "details": {
+      "toggle": "Afficher les étapes",
+      "show": "Afficher les étapes de l'assistant",
+      "hide": "N'afficher que les réponses"
+    },
     "taint": {
       "text": "Cette conversation contient du contenu extérieur : toutes les actions demanderont une validation humaine.",
       "sources": "Sources"

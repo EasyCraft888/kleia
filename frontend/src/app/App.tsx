@@ -9,7 +9,7 @@ import {
   setPinned,
   useConversations,
 } from '@/features/conversations'
-import { ChatView, type ToolCall } from '@/features/chat'
+import { ChatView, DetailsToggle, useShowDetails, type ToolCall } from '@/features/chat'
 import { ConversationPanel } from '@/features/conversation-panel'
 import { CostsPanel, useMonthCost } from '@/features/costs'
 import { FilePreviewPanel, fileName, fileResultViews } from '@/features/files'
@@ -76,6 +76,7 @@ export function App() {
   // the page of a project (E30-9).
   const [screen, setScreen] = useState<'chat' | 'settings' | 'setup' | 'project'>('chat')
   const [projectId, setProjectId] = useState<string | undefined>(undefined)
+  const [showDetails, setShowDetails] = useShowDetails()
   const openProject = useCallback((id: string) => {
     setProjectId(id)
     setScreen('project')
@@ -412,6 +413,7 @@ export function App() {
                 >
                   <SlidersHorizontal aria-hidden className="size-4" />
                 </Button>
+                <DetailsToggle showDetails={showDetails} onChange={setShowDetails} />
                 <IncognitoControl />
               </>
             )
@@ -461,6 +463,7 @@ export function App() {
               onConversationCreated={setActiveId}
               resultViews={resultViews}
               skills={enabledSkills}
+              showDetails={showDetails}
               onShowSources={() => {
                 open({ kind: 'help', target: 'external-content' })
               }}

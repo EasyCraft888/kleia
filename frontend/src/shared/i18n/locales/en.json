@@ -491,6 +491,28 @@
     "stopped": "Stopped.",
     "thread": "Conversation",
     "generating": "The assistant is writing",
+    "working": {
+      "label": "The assistant is working",
+      "verbs": {
+        "thinking": "Thinking…",
+        "analysing": "Analysing…",
+        "pondering": "Pondering…",
+        "schlepping": "Schlepping…",
+        "mulling": "Mulling…",
+        "untangling": "Untangling…",
+        "brewing": "Brewing…",
+        "tinkering": "Tinkering…",
+        "sifting": "Sifting…",
+        "weaving": "Weaving…",
+        "polishing": "Polishing…",
+        "conjuring": "Conjuring…"
+      }
+    },
+    "details": {
+      "toggle": "Show the steps",
+      "show": "Show the assistant's steps",
+      "hide": "Show the answers only"
+    },
     "taint": {
       "text": "This conversation contains external content: every action will ask for human validation.",
       "sources": "Sources"
