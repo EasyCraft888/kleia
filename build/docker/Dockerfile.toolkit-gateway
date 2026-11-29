@@ -9,7 +9,7 @@
 # the target one, so a multi-platform build (the gateway-image workflow:
 # linux/amd64 and linux/arm64) never compiles under emulation.
 
-ARG GO_IMAGE=golang:1.26-alpine
+ARG GO_IMAGE=golang:1.27-alpine
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS builder

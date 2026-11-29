@@ -67,6 +67,20 @@ them the app builds and runs, but does not offer Gmail
 ([ADR 0042](../adr/0042-gmail-kleia-client-only.md)). The tests never use
 them.
 
+## Running the toolkit gateway locally
+
+`task toolkit:dev` runs the Kleia toolkit gateway (`cmd/toolkit-gateway`)
+on this computer with `go run`, in the foreground, on `127.0.0.1:8765`;
+Ctrl-C stops it. Its upstreams (Redis, docling-serve, pandoc-server,
+speaches, llama-server and, with `PROFILES=qdrant`, Qdrant) run in Docker,
+published on loopback only by `compose.dev.yaml`, and stay up between runs
+until `task toolkit:down`. The uploads go to `.task/toolkit-uploads`.
+`task toolkit:dev` is `task toolkit:services` (the upstreams alone, in the
+background, once healthy) then `task toolkit:gateway` (the gateway alone, no
+Docker call): once the upstreams are up, restart only the gateway after a
+code change with `task toolkit:gateway`.
+`task toolkit:up` runs the same stack with the gateway in Docker instead.
+
 ## The gateway image
 
 The workflow `.github/workflows/gateway-image.yml` publishes the Kleia

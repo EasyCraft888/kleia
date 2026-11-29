@@ -1,0 +1,32 @@
+# Development override of compose.yaml: publishes the gateway's upstreams
+# on loopback so that the gateway can run on this computer, outside Docker
+# (`task toolkit:dev`: `go run ./cmd/toolkit-gateway` on 127.0.0.1:8765).
+# The ports are high ones so as not to collide with local services; the
+# gateway service itself is never started with this file (the task names
+# the services it starts).
+#
+#   task toolkit:dev                    # upstreams in Docker, gateway here
+#   PROFILES=qdrant task toolkit:dev    # + the semantic index (Qdrant)
+#   task toolkit:services               # the upstreams alone, in the background
+#   task toolkit:gateway                # the gateway alone (restart after a change)
+#
+# Never used on a server: nothing here is meant to leave this computer.
+services:
+  redis:
+    ports:
+      - "127.0.0.1:16379:6379"
+  docling:
+    ports:
+      - "127.0.0.1:15001:5001"
+  pandoc:
+    ports:
+      - "127.0.0.1:13030:3030"
+  speaches:
+    ports:
+      - "127.0.0.1:18000:8000"
+  embeddings:
+    ports:
+      - "127.0.0.1:18080:8080"
+  qdrant:
+    ports:
+      - "127.0.0.1:16334:6334"

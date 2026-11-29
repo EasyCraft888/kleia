@@ -169,8 +169,64 @@ tasks:
   toolkit:up:
     desc: Builds the toolkit gateway and starts the self-hosted Kleia toolkit on 127.0.0.1:8765, over gRPC (Docker; models downloaded once; ADR 0065, 0084). PROFILES=qdrant adds the semantic index and is kept in .env for the next starts; PROFILES=none drops it
     cmds:
+      - task: toolkit:env
+      - docker compose up -d --build --remove-orphans
+
+  toolkit:dev:
+    desc: Runs the toolkit gateway on this computer (go run, 127.0.0.1:8765, in the foreground; Ctrl-C stops it) with its upstreams in Docker, published on loopback by compose.dev.yaml. PROFILES as for toolkit:up; the upstreams stay up after Ctrl-C (task toolkit:down). Same as toolkit:services then toolkit:gateway
+    cmds:
+      - task: toolkit:services
+      - task: toolkit:gateway
+
+  toolkit:services:
+    desc: Starts only the toolkit gateway's upstreams in Docker (Redis, Docling, Pandoc, Speaches, embeddings; Qdrant with its profile), published on loopback by compose.dev.yaml, and returns once they are healthy. PROFILES as for toolkit:up; task toolkit:down stops them
+    cmds:
+      - task: toolkit:env
+      # The Docker gateway would hold 8765; the old stack's orphans too.
+      - docker compose stop gateway
+      - |
+        services="redis docling pandoc speaches speaches-model embeddings"
+        profiles=$(sed -n 's/^COMPOSE_PROFILES=//p' .env | tail -1)
+        case ",$profiles," in *,qdrant,*) services="$services qdrant" ;; esac
+        docker compose -f compose.yaml -f compose.dev.yaml up -d --wait --remove-orphans $services
+
+  toolkit:gateway:
+    desc: Runs only the toolkit gateway on this computer (go run, 127.0.0.1:8765, in the foreground; Ctrl-C stops it), against the upstreams started by task toolkit:services. No Docker call, so it restarts at once after a code change
+    cmds:
+      - |
+        if ! grep -q '^KLEIA_TOOLKIT_REDIS_PASSWORD=' .env 2>/dev/null; then
+          echo "No Redis password in .env: run task toolkit:services first." >&2
+          exit 1
+        fi
+      # The gateway's environment, as compose.yaml sets it, with the
+      # upstreams' loopback ports of compose.dev.yaml. Read from .env at run
+      # time: toolkit:services may have just written the password.
+      - |
+        password=$(sed -n 's/^KLEIA_TOOLKIT_REDIS_PASSWORD=//p' .env | tail -1)
+        qdrant=$(sed -n 's/^KLEIA_TOOLKIT_QDRANT_URL=//p' .env | tail -1)
+        [ "$qdrant" = "http://qdrant:6334" ] && qdrant=http://127.0.0.1:16334
+        mkdir -p .task/toolkit-uploads
+        export KLEIA_TOOLKIT_LISTEN=127.0.0.1:8765 \
+          KLEIA_TOOLKIT_REDIS_URL="redis://:$password@127.0.0.1:16379/0" \
+          KLEIA_TOOLKIT_EMBEDDINGS_URL=http://127.0.0.1:18080 \
+          KLEIA_TOOLKIT_DOCLING_URL=http://127.0.0.1:15001 \
+          KLEIA_TOOLKIT_PANDOC_URL=http://127.0.0.1:13030 \
+          KLEIA_TOOLKIT_SPEACHES_URL=http://127.0.0.1:18000 \
+          KLEIA_TOOLKIT_SPEACHES_TIMEOUT="${KLEIA_TOOLKIT_SPEACHES_TIMEOUT:-115m}" \
+          KLEIA_TOOLKIT_QDRANT_URL="$qdrant" \
+          KLEIA_TOOLKIT_UPLOAD_DIR="$PWD/.task/toolkit-uploads"
+        exec go run ./cmd/toolkit-gateway
+
+  toolkit:env:
+    internal: true
+    cmds:
       # Redis' password (E45-3): random, written into .env once, never defaulted.
-      - grep -q '^KLEIA_TOOLKIT_REDIS_PASSWORD=' .env 2>/dev/null || echo "KLEIA_TOOLKIT_REDIS_PASSWORD=$(openssl rand -hex 32)" >> .env
+      # A .env whose last line has no newline gets one first.
+      - |
+        if ! grep -q '^KLEIA_TOOLKIT_REDIS_PASSWORD=' .env 2>/dev/null; then
+          [ -s .env ] && [ -n "$(tail -c1 .env)" ] && echo >> .env
+          echo "KLEIA_TOOLKIT_REDIS_PASSWORD=$(openssl rand -hex 32)" >> .env
+        fi
       # The profiles, once given, are saved into .env (COMPOSE_PROFILES,
       # read by docker compose), so that a later `task toolkit:up` or a
       # plain `docker compose up` keeps them; PROFILES=none forgets them.
@@ -188,12 +244,11 @@ tasks:
         {{end}}
         mv .env.tmp .env
         {{end}}
-      - docker compose up -d --build
 
   toolkit:down:
     desc: Stops the Kleia toolkit, every profile included; its models stay in their volumes
     cmds:
-      - docker compose --profile qdrant --profile ollama --profile searxng down
+      - docker compose --profile qdrant --profile ollama --profile searxng down --remove-orphans
 
   check:
     desc: Lint, tests and build (what CI runs), in parallel
