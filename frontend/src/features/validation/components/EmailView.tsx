@@ -23,7 +23,9 @@ export interface EmailViewProps {
   problems: DraftProblems
   onChange: (draft: DraftText) => void
   /** The draft's attachments (E46-3), under its body; none without. */
-  attachments?: AttachmentsViewProps | undefined
+  attachments?: Omit<AttachmentsViewProps, 'contaminated'> | undefined
+  /** The conversation holds external content (ADR 0048): the attachments warn (E46-4). */
+  contaminated?: boolean | undefined
 }
 
 const labelKey: Record<RecipientField, 'validation.to' | 'validation.cc' | 'validation.bcc'> = {
@@ -36,9 +38,9 @@ const labelKey: Record<RecipientField, 'validation.to' | 'validation.cc' | 'vali
  * Email draft (E10-5): sender shown, recipients, subject and body editable,
  * checked as the user types. A reply (E10-10) shows the original it answers
  * on one read-only line of plain text. Its attachments (E46-3) are listed
- * under the body.
+ * under the body, with a warning in a contaminated conversation (E46-4).
  */
-export function EmailView({ from, replyTo, draft, problems, onChange, attachments }: EmailViewProps) {
+export function EmailView({ from, replyTo, draft, problems, onChange, attachments, contaminated }: EmailViewProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const tr = t as unknown as (key: string, params: Record<string, string>) => string
@@ -101,7 +103,7 @@ export function EmailView({ from, replyTo, draft, problems, onChange, attachment
           onChange({ ...draft, body: e.target.value })
         }}
       />
-      {attachments !== undefined && <AttachmentsView {...attachments} />}
+      {attachments !== undefined && <AttachmentsView {...attachments} contaminated={contaminated} />}
     </div>
   )
 }

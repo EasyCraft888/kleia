@@ -66,6 +66,10 @@ change something.
   for any other change to the draft. Below the list, the number and the
   total size of the files kept; when they come close to the account's limit
   (80 %), a warning tells the limit: remove a file if the email is refused.
+  A file that came from the Internet is flagged **Downloaded**; in a
+  conversation with external content, a warning above the files asks you
+  to check you meant to send them (see
+  [External content](external-content.md#emails-with-attachments)).
   Once sent, the assistant is told the names and sizes of the files sent,
   and the journal lists them, never their content nor their path.
 - `calendar.list`, `calendar.search` and `calendar.read` only read your

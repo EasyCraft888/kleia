@@ -807,7 +807,9 @@
       "hint": "uncheck to remove",
       "total_one": "{{count}} file · {{size}}",
       "total_other": "{{count}} files · {{size}}",
-      "nearLimit": "Close to this account's size limit ({{limit}}): remove a file if the email is refused."
+      "nearLimit": "Close to this account's size limit ({{limit}}): remove a file if the email is refused.",
+      "contaminated": "This conversation contains external content: check that you meant to send these files",
+      "downloaded": "Downloaded"
     },
     "calendar": {
       "title": "The event",

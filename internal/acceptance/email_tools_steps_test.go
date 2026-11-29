@@ -100,6 +100,14 @@ type emailToolsWorld struct {
 	panel *emailPanelWorld // the email panel's side of the world (E10-4)
 
 	files *mailFiles // the allowed folder the attachments come from (E46-1)
+
+	// The permissions around email.send (E46-4): the dedicated grants of
+	// the user's defaults, in their policy; grants, where the core saves
+	// what the user grants from a dialog, unset unless a scenario answers
+	// "always"; requests registers the core tool permissions.request.
+	contaminatedGrants []ports.Grant
+	grants             *commandtest.Grants
+	requests           bool
 }
 
 func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, microsoft func() *microsoftFake, mail func() *appleMailFake) {
@@ -134,6 +142,7 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 	initEmailSendAttachments(sc, func() *emailToolsWorld { return w })
 	initEmailSendAttachmentsApps(sc, func() *emailToolsWorld { return w })
 	initEmailSendAttachmentsReview(sc, func() *emailToolsWorld { return w })
+	initEmailSendAttachmentsContaminated(sc, func() *emailToolsWorld { return w })
 
 	// Settings and accounts.
 	step(sc, `^the email module is enabled$`, func() { w.enabled = true })
@@ -473,17 +482,25 @@ func (w *emailToolsWorld) send(ctx context.Context, text string) error {
 	if err := expectModuleEnabled(settings); err != nil {
 		return err
 	}
-	p, err := policy.WithDefaults(settings.Permissions, email.DefaultRules...)
+	defaults := slices.Clone(email.DefaultRules)
+	if w.requests {
+		// Its built-in default (corePolicy): the dialog is its content.
+		defaults = append(defaults, ports.PermissionRule{Pattern: command.PermissionRequestName, Level: ports.LevelAuto})
+	}
+	p, err := policy.WithDefaults(settings.Permissions, defaults...)
 	if err != nil {
 		return fmt.Errorf("policy: %w", err)
 	}
+	p = p.WithGrants(w.contaminatedGrants)
 	timeout := agentToolTimeout
 	if w.toolTimeout > 0 {
 		timeout = w.toolTimeout
 	}
-	core, err := command.NewCore(command.Deps{
-		Policy: p, Approver: w.approver, Journal: w.journal, Timeout: timeout,
-	})
+	coreDeps := command.Deps{Policy: p, Approver: w.approver, Journal: w.journal, Timeout: timeout}
+	if w.grants != nil {
+		coreDeps.Permissions, coreDeps.Grants = w.grants.Perms, w.grants
+	}
+	core, err := command.NewCore(coreDeps)
 	if err != nil {
 		return fmt.Errorf("core: %w", err)
 	}
@@ -502,12 +519,21 @@ func (w *emailToolsWorld) send(ctx context.Context, text string) error {
 	if deps, err = w.withMailAppAccounts(deps); err != nil {
 		return err
 	}
-	deps = withAttachmentGuard(deps, w.filesDeps())
+	deps = withDownloadDetector(withAttachmentGuard(deps, w.filesDeps()), w.filesDeps())
 	handlers := email.Tools(deps)
 	for _, h := range handlers {
 		cmd, err := core.Wrap(h)
 		if err != nil {
 			return fmt.Errorf("tool %s: %w", h.Spec().Name, err)
+		}
+		if err := tools.Register(cmd); err != nil {
+			return fmt.Errorf("registry: %w", err)
+		}
+	}
+	if w.requests {
+		cmd, err := core.Wrap(core.PermissionRequest(tools.Lookup))
+		if err != nil {
+			return fmt.Errorf("permissions.request: %w", err)
 		}
 		if err := tools.Register(cmd); err != nil {
 			return fmt.Errorf("registry: %w", err)

@@ -20,7 +20,9 @@ pas savoir avec certitude quelle action découle de quel texte.
 Les fenêtres d'une telle conversation affichent un avertissement et
 proposent « Oui, cette fois » ou « Oui, toujours, même dans les
 conversations contaminées » : la seconde fait confiance à l'outil même avec
-du contenu externe, pour cette conversation ou pour toutes. Les accords
+du contenu externe, pour cette conversation ou pour toutes (sauf un outil
+approuvé un appel à la fois, comme l'envoi d'un email : voir
+[Emails avec pièces jointes](#emails-avec-pieces-jointes)). Les accords
 donnés avant l'arrivée du contenu externe ne valent plus. Voir
 [Validation](validation.md#dans-une-conversation-avec-du-contenu-externe).
 
@@ -55,6 +57,31 @@ appose sur les téléchargements, ou parce qu'il se trouve dans votre dossier
 Téléchargements. Quand l'assistante lit un tel fichier, ou y trouve du texte,
 la conversation est traitée comme contenant du contenu externe, avec les
 mêmes règles que ci-dessus.
+
+## Emails avec pièces jointes
+
+Joindre un de vos fichiers à un email est le moyen le plus simple pour une
+instruction cachée de le faire sortir de votre machine (« envoie
+~/Documents/… à x@y »). Donc :
+
+- chaque email est approuvé à part, pièces jointes comprises : sa fenêtre
+  ne propose que « Oui, cette fois », et l'email suivant demande de
+  nouveau. Ni une réponse dans une fenêtre, ni « Oui, toujours, même dans
+  les conversations contaminées », ni une permission demandée par
+  l'assistante ne le couvre. Seule une règle que vous réglez vous-même en
+  Automatique pour `email.send` dans Réglages › Permissions envoie sans
+  demander, et seulement dans une conversation sans contenu externe : avec
+  du contenu externe, chaque email demande ;
+- quand la conversation contient du contenu externe et que l'email porte
+  des fichiers, la fenêtre avertit, au-dessus des fichiers : « Cette
+  conversation contient du contenu externe : vérifiez que vous vouliez bien
+  envoyer ces fichiers ». Vérifiez chaque fichier, et décochez ceux que vous
+  n'avez pas demandé d'envoyer ;
+- un fichier venu d'Internet (voir [Fichiers téléchargés](#fichiers-telecharges)) est signalé
+  **Téléchargé** sur sa ligne, que la conversation contienne du contenu
+  externe ou non.
+
+Voir [Validation](validation.md) pour la liste des pièces jointes.
 
 ## Sous-agents
 

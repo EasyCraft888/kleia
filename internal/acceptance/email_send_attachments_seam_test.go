@@ -5,14 +5,10 @@ import (
 	"github.com/easycraft/kleia/internal/modules/files"
 )
 
-// E46-1 seam: the only place the steps reach what E46-1 creates on the
+// E46-1 seam: the only place the steps reach what E46-1 created on the
 // email module's side — the path guard email.send reads its attachments
-// through. Until it exists the body below hands the dependencies back
-// unchanged: email.send refuses the attachments argument, and the
-// attachment scenarios fail on their checks. The implementation replaces
-// the body, and only it, with the wiring of cmd/assistant:
-//
-//	d.Guard = f.Guard // files.Deps.Guard, exported from files.Deps.guard
+// through. The body is the wiring of cmd/assistant: email.Deps.Guard is
+// files.Deps.Guard.
 //
 // The Gmail adapter's upload endpoint is wired in gmail_seam_test.go, next
 // to its other options: gmail.WithUploadURL(<the fake API's URL> +

@@ -72,7 +72,11 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   retirés, comme pour toute autre modification du brouillon. Sous la liste,
   le nombre et la taille totale des fichiers conservés ; quand ils
   approchent la limite du compte (80 %), un avertissement indique cette
-  limite : retirez un fichier si l'email est refusé. Une fois l'email
+  limite : retirez un fichier si l'email est refusé. Un fichier venu
+  d'Internet est signalé **Téléchargé** ; dans une conversation avec du
+  contenu externe, un avertissement au-dessus des fichiers vous demande de
+  vérifier que vous vouliez bien les envoyer (voir
+  [Contenu externe](external-content.md#emails-avec-pieces-jointes)). Une fois l'email
   envoyé, l'assistante apprend les noms et tailles des fichiers envoyés, et
   le journal les liste, jamais leur contenu ni leur chemin.
 - `calendar.list`, `calendar.search` et `calendar.read` ne font que lire vos

@@ -807,7 +807,9 @@
       "hint": "décochez pour retirer",
       "total_one": "{{count}} fichier · {{size}}",
       "total_other": "{{count}} fichiers · {{size}}",
-      "nearLimit": "Proche de la limite de taille de ce compte ({{limit}}) : retirez un fichier si l'email est refusé."
+      "nearLimit": "Proche de la limite de taille de ce compte ({{limit}}) : retirez un fichier si l'email est refusé.",
+      "contaminated": "Cette conversation contient du contenu externe : vérifiez que vous vouliez bien envoyer ces fichiers",
+      "downloaded": "Téléchargé"
     },
     "calendar": {
       "title": "L’événement",

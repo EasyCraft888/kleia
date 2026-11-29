@@ -348,6 +348,9 @@ func run() error {
 	// same allowed folders, narrowed to a project's, and protected zones
 	// (ADR 0085).
 	mail.Guard = filesDeps.Guard
+	// It marks the attachments that came from the Internet as the files
+	// tools detect them, for the approval view (ADR 0085).
+	mail.Downloaded = filesDeps.Downloaded
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}

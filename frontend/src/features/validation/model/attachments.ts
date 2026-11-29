@@ -13,6 +13,8 @@ export interface Attachment {
   name: string
   /** The file's own bytes; undefined when Prepare's entry is unreadable. */
   size: number | undefined
+  /** Prepare found the file came from the Internet (E46-4): the view flags it. */
+  downloaded: boolean
 }
 
 export interface Attachments {
@@ -31,22 +33,24 @@ export const NEAR_LIMIT = 0.8
 interface FileEntry {
   path: string
   size: number
+  downloaded: boolean
 }
 
 function fileEntry(value: unknown): FileEntry | undefined {
   if (typeof value !== 'object' || value === null) {
     return undefined
   }
-  const { path, size } = value as Record<string, unknown>
+  const { path, size, downloaded } = value as Record<string, unknown>
   if (typeof path !== 'string' || path === '' || typeof size !== 'number' || !Number.isInteger(size) || size < 0) {
     return undefined
   }
-  return { path, size }
+  return { path, size, downloaded: downloaded === true }
 }
 
 /**
  * The attachments of a draft's arguments, undefined when it has none.
- * `attachments[i]` pairs with `attachmentFiles[i]`; lists of other lengths
+ * `attachments[i]` pairs with `attachmentFiles[i]`, a file marked
+ * `downloaded: true` by Prepare flagged downloaded (E46-4); lists of other lengths
  * or with a malformed entry are shown read-only: the files Prepare
  * resolved, or the paths as given when it resolved none.
  */
@@ -62,10 +66,16 @@ export function attachmentsOf(args: Record<string, unknown>): Attachments | unde
   const valid = entries.filter((e): e is FileEntry => e !== undefined)
   const files: Attachment[] =
     valid.length > 0
-      ? valid.map((e, index) => ({ index, path: e.path, name: fileName(e.path), size: e.size }))
+      ? valid.map((e, index) => ({
+          index,
+          path: e.path,
+          name: fileName(e.path),
+          size: e.size,
+          downloaded: e.downloaded,
+        }))
       : given
           .filter((p): p is string => typeof p === 'string')
-          .map((path, index) => ({ index, path, name: fileName(path), size: undefined }))
+          .map((path, index) => ({ index, path, name: fileName(path), size: undefined, downloaded: false }))
   return { files, editable: aligned }
 }
 

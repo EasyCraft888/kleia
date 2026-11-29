@@ -179,6 +179,62 @@ func TestSendPrepareAlignsAttachmentFiles(t *testing.T) {
 	}
 }
 
+// TestSendPrepareMarksDownloadedAttachments: Prepare asks the download
+// detection about each resolved path and marks the files that came from the
+// Internet downloaded, for the approval view; the others carry no mark, and
+// Run sends them all alike (ADR 0085).
+func TestSendPrepareMarksDownloadedAttachments(t *testing.T) {
+	w := newAttachWorld(t)
+	report := w.file(t, "report.pdf", "%PDF-1.4 report")
+	invoice := w.file(t, "invoice.pdf", "%PDF-1.4 invoice")
+	d := w.deps()
+	var asked []string
+	d.Downloaded = func(path string) bool {
+		asked = append(asked, path)
+		return path == invoice
+	}
+	h, p := sendTool(t, d)
+
+	got, err := p.Prepare(context.Background(), json.RawMessage(attachArgs(t, []string{"report.pdf", "invoice.pdf"}, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var args struct {
+		AttachmentFiles []map[string]any `json:"attachmentFiles"`
+	}
+	if err := json.Unmarshal(got.Args, &args); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(asked, []string{report, invoice}) {
+		t.Errorf("asked the detection about %q", asked)
+	}
+	if len(args.AttachmentFiles) != 2 {
+		t.Fatalf("attachmentFiles = %+v", args.AttachmentFiles)
+	}
+	if _, ok := args.AttachmentFiles[0]["downloaded"]; ok {
+		t.Errorf("report.pdf marked: %+v", args.AttachmentFiles[0])
+	}
+	if args.AttachmentFiles[1]["downloaded"] != true {
+		t.Errorf("invoice.pdf not marked downloaded: %+v", args.AttachmentFiles[1])
+	}
+
+	// Run ignores the mark: both files leave with the email.
+	if _, err := h.Run(context.Background(), got.Args); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if n := len(w.sender.drafts); n != 1 || len(w.sender.drafts[0].Attachments) != 2 {
+		t.Fatalf("sent %+v", w.sender.drafts)
+	}
+
+	// Without a detection, no file is downloaded.
+	d.Downloaded = nil
+	_, p = sendTool(t, d)
+	got, err = p.Prepare(context.Background(), json.RawMessage(attachArgs(t, []string{"invoice.pdf"}, nil)))
+	if err != nil || strings.Contains(string(got.Args), "downloaded") {
+		t.Errorf("without a detection: %s, %v", got.Args, err)
+	}
+}
+
 func TestSendPrepareAttachmentRefusals(t *testing.T) {
 	w := newAttachWorld(t)
 	w.file(t, "report.pdf", "%PDF-1.4 report")

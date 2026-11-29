@@ -244,6 +244,7 @@ function Request({
             draft={draftText}
             problems={problems}
             onChange={setDraftText}
+            contaminated={approval.contaminated === true}
             attachments={
               attachments === undefined
                 ? undefined

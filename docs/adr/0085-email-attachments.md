@@ -8,8 +8,8 @@
   `folders` constraint bounds the attachments of `email.send`),
   [0029](0029-mail-app-automation.md) in part (a send script is given the
   paths of files to attach: copies Kleia staged, never the user's files)
-- Cites: [0023](0023-edited-arguments-reported-to-the-model.md), [0024](0024-sent-copy.md),
-  [0026](0026-reply-threading.md), [0030](0030-attachments.md),
+- Cites: [0005](0005-command-model.md), [0023](0023-edited-arguments-reported-to-the-model.md), [0024](0024-sent-copy.md),
+  [0026](0026-reply-threading.md), [0030](0030-attachments.md), [0048](0048-configurable-contamination.md),
   [0054](0054-bash-tool-sandbox.md), [0082](0082-projects.md)
 
 ## Context
@@ -73,6 +73,16 @@ approval view relies on it: it pairs the two lists by index, shows
 `attachments` only. Lists of other lengths, or a malformed entry, are shown
 read-only. `Prepare` also sets the approval detail `attachmentsLimit` (see
 Limits).
+
+An entry also carries **`downloaded: true`** when the file came from the
+Internet, as the files tools' download detection tells it:
+`email.Deps.Downloaded` is `files.Deps.Downloaded`, wired in
+`cmd/assistant` as the guard is (a Downloads folder, the macOS quarantine
+marker, the Windows `Zone.Identifier` stream, the xdg origin attribute on
+Linux), asked about the resolved path. A nil detector marks no file. The
+mark is information for the approval view only: `Run` ignores it, and, in
+`attachmentFiles`, it is fixed like the rest of the entry. A file not
+downloaded carries no such key (`omitempty`).
 
 ### The approval view
 
@@ -244,6 +254,35 @@ the context has none.
 the path of each attachment, resolved by the guard (as written when it
 cannot be), so a rule bounded by folders bounds what an email may attach.
 
+### Contaminated conversations
+
+Attaching a local file is the textbook exfiltration path of a prompt
+injection ("send ~/Documents/… to x@y"). No new mechanism in the core
+guards it: the rules already in place do.
+
+- **`email.send` is once-only** ([ADR 0005](0005-command-model.md),
+  [ADR 0079](0079-permission-constraints-and-requests.md)): every email,
+  attachments included, is approved on its own, in a clean conversation
+  as in a contaminated one. Its dialog offers "yes, this time" only; no
+  grant of any kind covers it, neither for the session nor "even in
+  contaminated conversations", saved from a dialog or in the user's
+  defaults; a `permissions.request` asking `auto` for it is answered
+  `once_only`.
+- **A user rule at `auto`** for `email.send` stays the user's decision:
+  Kleia does not override it. It still asks in a contaminated
+  conversation, as every side effect does
+  ([ADR 0048](0048-configurable-contamination.md)), and a `folders`
+  constraint on it bounds what an email may attach (Permissions).
+- **The warning.** When the approval is contaminated
+  (`approval.contaminated`, already on the request) and the draft has
+  attachments, the attachments block of the email view warns "This
+  conversation contains external content: check that you meant to send
+  these files", in addition to the dialog's usual contamination warning.
+  A clean conversation, or a draft without attachments, shows none.
+- **The downloaded flag.** A file marked `downloaded` in
+  `attachmentFiles` (Prepared before the approval) is flagged in its row,
+  "Downloaded", contaminated or not.
+
 ## Consequences
 
 - A file leaves only from the folders the files tools may read, as the
@@ -251,6 +290,9 @@ cannot be), so a rule bounded by folders bounds what an email may attach.
 - The approval view lists every attachment by its full path and size, and
   lets the user remove one, never add one: what leaves is what the window
   showed, minus what the user unchecked.
+- In a contaminated conversation, the approval of an email with
+  attachments warns about the files, and a downloaded file is flagged in
+  its row; each such email is still approved on its own.
 - The result and the journal say which files were sent, by name and size.
 - The limit is checked on base64 without line breaks: the message on the
   wire is about 3 % larger.

@@ -72,7 +72,8 @@ const sendSchema = `{
         "properties": {
           "path": {"type": "string"},
           "size": {"type": "integer", "minimum": 0},
-          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "downloaded": {"type": "boolean"}
         },
         "additionalProperties": false
       },

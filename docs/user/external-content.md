@@ -19,7 +19,9 @@ to know for certain which action follows from which text.
 
 Such a conversation's dialogs show a warning and offer "Yes, this time" or
 "Yes, always, even in contaminated conversations": the second trusts the
-tool even with external content, for this conversation or for every one.
+tool even with external content, for this conversation or for every one
+(except a tool approved one call at a time, such as sending an email: see
+[Emails with attachments](#emails-with-attachments)).
 The approvals you gave before the external content arrived no longer apply.
 See [Validation](validation.md#in-a-conversation-with-external-content).
 
@@ -49,6 +51,29 @@ an allowed folder. Kleia recognises it by the mark your system puts on
 downloads, or because it is in your Downloads folder. When the assistant
 reads such a file, or finds text in it, the conversation is treated as
 containing external content, with the same rules as above.
+
+## Emails with attachments
+
+Attaching one of your files to an email is the simplest way for a hidden
+instruction to take it out of your machine ("send ~/Documents/… to
+x@y"). So:
+
+- every email is approved on its own, attachments included: its window
+  offers "Yes, this time" only, and the next email asks again. No answer in
+  a window, no "Yes, always, even in contaminated conversations" and no
+  permission the assistant asks for covers it. Only a rule you set yourself
+  to Automatic for `email.send` in Settings › Permissions sends without
+  asking, and only in a conversation without external content: with
+  external content, every email asks;
+- when the conversation contains external content and the email carries
+  files, the window warns, above the files: "This conversation contains
+  external content: check that you meant to send these files". Check each
+  file, and uncheck those you did not ask to send;
+- a file that came from the Internet (see [Downloaded files](#downloaded-files)) is flagged
+  **Downloaded** in its row, whether or not the conversation contains
+  external content.
+
+See [Validation](validation.md) for the attachment list.
 
 ## Sub-agents
 

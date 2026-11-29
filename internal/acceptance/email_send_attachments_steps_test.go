@@ -182,6 +182,9 @@ func (w *emailToolsWorld) filesDeps() files.Deps {
 	d := files.Deps{Settings: w.settings}
 	if w.files != nil {
 		d.Protected = w.files.app.Protected()
+		// The user's Downloads folder lies in "Documents" (E46-4): the
+		// files there came from the Internet, as files_steps_test.go fakes it.
+		d.Downloaded = files.DownloadDetector(filepath.Join(w.files.docs, "Downloads"))
 	}
 	return d
 }
@@ -258,6 +261,8 @@ type preparedAttachment struct {
 	Path   string `json:"path"`
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
+	// Downloaded: the file came from the Internet (E46-4).
+	Downloaded bool `json:"downloaded,omitempty"`
 }
 
 // expectAttachmentFile checks the approval's arguments hold, in

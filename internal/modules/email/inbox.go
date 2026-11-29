@@ -42,6 +42,11 @@ type Deps struct {
 	// which email.send reads its attachments (ADR 0085). Nil: a call with
 	// attachments is refused.
 	Guard func(context.Context) (*fsguard.Guard, error)
+	// Downloaded reports whether a file came from the Internet, as the
+	// files tools tell it (files.Deps.Downloaded): email.send marks such an
+	// attachment downloaded in attachmentFiles, for the approval view only
+	// (ADR 0085). Nil: no file is.
+	Downloaded func(path string) bool
 }
 
 // KindAvailable is the availability of the kinds of d: whether the

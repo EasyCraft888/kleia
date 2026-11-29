@@ -106,6 +106,9 @@ type attachmentFile struct {
 	Path   string `json:"path"`
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
+	// Downloaded: the file came from the Internet (Deps.Downloaded). The
+	// approval view flags it; Run ignores it (ADR 0085).
+	Downloaded bool `json:"downloaded,omitempty"`
 }
 
 // encodedSize is the size of n bytes in base64, without line breaks.
@@ -124,6 +127,12 @@ func (in *Inbox) guard(ctx context.Context, path string) (*fsguard.Guard, error)
 		return nil, fmt.Errorf("%s: attachments: %w", ToolSend, err)
 	}
 	return g, nil
+}
+
+// downloaded tells whether the file at a resolved path came from the
+// Internet; nil Deps.Downloaded: no file did.
+func (in *Inbox) downloaded(path string) bool {
+	return in.deps.Downloaded != nil && in.deps.Downloaded(path)
 }
 
 // pathRefused is the refusal of an attachment's path, with the files
@@ -211,7 +220,7 @@ func (in *Inbox) prepareAttachments(ctx context.Context, a account, paths []stri
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, attachmentFile{Path: resolved, Size: size})
+		files = append(files, attachmentFile{Path: resolved, Size: size, Downloaded: in.downloaded(resolved)})
 		names, sizes = append(names, filepath.Base(resolved)), append(sizes, size)
 	}
 	if err := checkLimits(names, sizes); err != nil {
