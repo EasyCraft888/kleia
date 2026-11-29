@@ -354,6 +354,10 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     And('I choose "Kleia toolkit" as the transcription provider and click "Save"', chooseToolkitTranscription)
     Then('no dialog asks for a consent', noConsentDialog)
     And('the transcription is saved with the provider "kleia_toolkit" and no model', savedTranscription)
+    And("no model can be typed: the toolkit's server chooses it", () => {
+      expect(screen.queryByRole('textbox', { name: 'Model' })).toBeNull()
+      expect(screen.getByText("The toolkit's server chooses its transcription model.")).toBeVisible()
+    })
   })
 
   Scenario(

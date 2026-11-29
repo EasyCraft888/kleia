@@ -17,16 +17,11 @@ const KleiaToolkit = "kleia_toolkit"
 // (E38-20), used when the settings name none.
 const DefaultToolkitURL = "http://127.0.0.1:8765"
 
-// The models the toolkit stack serves, sent when a choice names the
-// toolkit with no model (ADR 0065).
-const (
-	// ToolkitTranscriptionModel is the speech model of the stack's
-	// OpenAI-compatible transcription server.
-	ToolkitTranscriptionModel = "Systran/faster-whisper-small"
-	// ToolkitEmbeddingModel is the embedding model of ADR 0014, served by
-	// the stack's llama-server.
-	ToolkitEmbeddingModel = "granite-embedding-311m-multilingual-r2"
-)
+// ToolkitEmbeddingModel is the embedding model of ADR 0014, served by the
+// toolkit stack's llama-server, sent when a choice names the toolkit with
+// no model (ADR 0065). The transcription model is the gateway's alone
+// (gateway.DefaultTranscriptionModel): the desktop never names one.
+const ToolkitEmbeddingModel = "granite-embedding-311m-multilingual-r2"
 
 // ToolkitSettings is the endpoint of the Kleia toolkit (ADR 0065): one base
 // URL that serves transcription, embeddings and document conversion. The

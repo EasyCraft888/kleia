@@ -305,7 +305,8 @@ func (s *toolkitSender) Send(_ context.Context, pieces []remotetranscriber.Piece
 }
 
 // The Kleia toolkit (ADR 0065, 0084) goes through the sender Options.Toolkit
-// builds for its endpoint, on the toolkit's model for no model: a long file
+// builds for its endpoint, naming no model even when the choice saved one
+// (only the gateway knows its model, ADR 0084): a long file
 // whole whatever the upload limit, a video as its sound alone decoded to
 // FLAC, in one piece.
 func TestFollowingTranscribesOnTheToolkit(t *testing.T) {
@@ -315,7 +316,7 @@ func TestFollowingTranscribesOnTheToolkit(t *testing.T) {
 	settings := ports.Settings{
 		Toolkit: ports.ToolkitSettings{URL: "http://127.0.0.1:8765"},
 		Transcription: ports.TranscriptionSettings{
-			CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}, MaxUploadMiB: 1,
+			CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit, Model: "Systran/faster-whisper-small"}, MaxUploadMiB: 1,
 		},
 	}
 	if err := remotetranscriber.Check(settings); err != nil {
@@ -324,7 +325,7 @@ func TestFollowingTranscribesOnTheToolkit(t *testing.T) {
 	if err := f.Apply(settings); err != nil {
 		t.Fatal(err)
 	}
-	if len(sender.models) != 1 || sender.models[0] != ports.ToolkitTranscriptionModel || sender.at[0].URL != "http://127.0.0.1:8765" {
+	if len(sender.models) != 1 || sender.models[0] != "" || sender.at[0].URL != "http://127.0.0.1:8765" {
 		t.Fatalf("built for %v %v", sender.at, sender.models)
 	}
 	big := append(bytes.Clone(mp3), make([]byte, 2<<20)...)

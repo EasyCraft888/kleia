@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-11-28
+- Amended: 2026-11-29 (E45-4: the transcription model is the gateway's
+  alone; the desktop names none)
 - Supersedes: [0065](0065-self-hosted-toolkit.md) in part (§ One base URL,
   three standard APIs, the toolkit as a provider,
   `ToolkitSettings.Provider()`, included; "a Kleia protocol in front of
@@ -306,8 +308,12 @@ speaches (`KLEIA_TOOLKIT_SPEACHES_URL` + `/v1`, kind `openai`, local),
 with no ffmpeg, no key and an HTTP client with no timeout (the job's
 context sets the deadline). It serves **one model**
 (`KLEIA_TOOLKIT_TRANSCRIPTION_MODEL`, default
-`ports.ToolkitTranscriptionModel`): `Transcription.Submit{job_id,
-upload_id, language, model, max_duration}` refuses another with
+`gateway.DefaultTranscriptionModel`, `deepdml/faster-whisper-large-v3-turbo-ct2`, the
+one compose.yaml's `speaches-model` downloads), and only the server knows
+it (amended 2026-11-29): the desktop sends an empty `model`, whatever its
+settings saved, so changing the model is a server setting alone.
+`Transcription.Submit{job_id, upload_id, language, model, max_duration}`
+still refuses a non-empty model other than the served one with
 `settings.provider_unsupported` {id, capability: transcription}, as
 `Embed` does. The worker sends the recording **whole** and enforces
 `max_duration` on speaches' answer: one longer is

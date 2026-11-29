@@ -10,6 +10,9 @@
 #   KLEIA_TOOLKIT_DOMAIN          the toolkit's domain, an A record to the server
 #   KLEIA_TOOLKIT_API_KEY         `openssl rand -hex 32` (32 characters or more)
 #   KLEIA_TOOLKIT_REDIS_PASSWORD  `openssl rand -hex 32`
+# Optional:
+#   KLEIA_TOOLKIT_TRANSCRIPTION_MODEL  the speech model downloaded and served
+#                                 (compose.yaml's default otherwise)
 #
 # Add no domain in Dokploy's Domains tab: the router below is the only
 # one. Only the gateway joins dokploy-network; Redis, Qdrant and the

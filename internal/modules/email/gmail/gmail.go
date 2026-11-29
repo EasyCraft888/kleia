@@ -60,6 +60,9 @@ type client struct {
 	http   *http.Client
 	tokens Tokens
 	now    func() time.Time
+	// sleep waits d, or until ctx is done: the wait before a batch's
+	// throttled requests are sent again.
+	sleep func(ctx context.Context, d time.Duration) error
 }
 
 // Option configures the adapter (tests only).
@@ -93,6 +96,23 @@ func WithClock(now func() time.Time) Option {
 // deadline.
 const requestTimeout = 60 * time.Second
 
+// withSleep replaces the wait between a batch's attempts (tests only).
+func withSleep(s func(context.Context, time.Duration) error) Option {
+	return func(c *client) { c.sleep = s }
+}
+
+// sleep waits d, or returns ctx's error when it is done first.
+func sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err() //nolint:wrapcheck // the caller's own cancellation
+	case <-t.C:
+		return nil
+	}
+}
+
 func newClient(acc email.Account, tokens Tokens, opts []Option) (*client, error) {
 	if acc.OAuth == nil {
 		return nil, fmt.Errorf("%w: not an OAuth account", email.ErrInvalidAccount)
@@ -103,7 +123,7 @@ func newClient(acc email.Account, tokens Tokens, opts []Option) (*client, error)
 	// No timeout of the client: a request is bounded by its context, or by
 	// requestTimeout when it has none (do), so a send may take the time
 	// its tool gives it.
-	c := &client{base: BaseURL, upload: UploadURL, http: &http.Client{}, tokens: email.OAuthTokens(tokens), now: time.Now}
+	c := &client{base: BaseURL, upload: UploadURL, http: &http.Client{}, tokens: email.OAuthTokens(tokens), now: time.Now, sleep: sleep}
 	for _, opt := range opts {
 		opt(c)
 	}

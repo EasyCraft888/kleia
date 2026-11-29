@@ -1333,7 +1333,7 @@ empty choice is `transcription.not_configured` (E38-16), an unknown id `settings
 is no provider (E45-7, ADR 0084 § Deployment): `Check` applies
 `ConsentMissing` to the toolkit's `BaseURL()` and `Trusted` (a consent
 stored for `<url>/v1` before no longer matches and is asked again), and
-`Select` takes `ports.ToolkitTranscriptionModel` for an empty model, a
+`Select` names no model for it (the gateway's alone, ADR 0084), a
 provider naming the toolkit only (`ID`, so `New` asks no OpenAI endpoint of
 a transcriber with a `Sender`), and sends
 through `Options.Toolkit(settings.Toolkit, model)`, the gateway's

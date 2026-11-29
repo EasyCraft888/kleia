@@ -1493,7 +1493,7 @@
       "notConfigured": "Aucun fournisseur n’est choisi : les enregistrements que vous joignez et votre dictée ne sont pas transcrits.",
       "toolkit": "Boîte à outils Kleia",
       "model": "Modèle",
-      "modelToolkitHint": "Vide : le modèle de la boîte à outils.",
+      "modelToolkitHint": "Le serveur de la boîte à outils choisit son modèle de transcription.",
       "save": "Enregistrer",
       "consentTitle": "Envoyer vos enregistrements à {{provider}} ?",
       "consentSound": "Le son de vos enregistrements et de votre dictée est envoyé à {{provider}}. L'image d'une vidéo reste sur cet ordinateur.",

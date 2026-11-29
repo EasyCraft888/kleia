@@ -1,0 +1,42 @@
+# The Kleia toolkit on a server with an NVIDIA GPU: only the delta from
+# compose.yaml, which swaps the three upstreams that can use the GPU for
+# their CUDA builds of the same versions, and gives them the GPU. Added
+# after compose.dokploy.yaml:
+#
+#   docker compose -f compose.yaml -f compose.dokploy.yaml -f compose.gpu.yaml \
+#     up -d --pull always
+#
+# Needs on the server: the NVIDIA driver (550 or later: the images below
+# are CUDA 12.8 at most) and the NVIDIA Container Toolkit configured for
+# Docker (`nvidia-ctk runtime configure --runtime=docker`). Check with:
+#   docker run --rm --gpus all ubuntu nvidia-smi
+#
+# Keep each tag on the version compose.yaml pins: only the build changes.
+# The models, volumes and healthchecks stay those of compose.yaml.
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: all
+            capabilities: [gpu]
+
+services:
+  # docling-serve v1.40.0, CUDA 12.8 build: layout and OCR on the GPU.
+  docling:
+    <<: *gpu
+    image: quay.io/docling-project/docling-serve-cu128:v1.40.0
+
+  # speaches 0.8.3, CUDA 12.6 build: faster-whisper picks the GPU itself,
+  # on the model of KLEIA_TOOLKIT_TRANSCRIPTION_MODEL (compose.yaml).
+  speaches:
+    <<: *gpu
+    image: ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3
+
+  # llama-server b12627, CUDA 12.8 build, every layer on the GPU.
+  embeddings:
+    <<: *gpu
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda-b12627
+    environment:
+      LLAMA_ARG_N_GPU_LAYERS: "999"

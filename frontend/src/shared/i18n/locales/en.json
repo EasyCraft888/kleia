@@ -1493,7 +1493,7 @@
       "notConfigured": "No provider is chosen: the recordings you attach and your dictation aren’t transcribed.",
       "toolkit": "Kleia toolkit",
       "model": "Model",
-      "modelToolkitHint": "Empty: the toolkit's model.",
+      "modelToolkitHint": "The toolkit's server chooses its transcription model.",
       "save": "Save",
       "consentTitle": "Send your recordings to {{provider}}?",
       "consentSound": "The sound of your recordings and of your dictation is sent to {{provider}}. The picture of a video stays on this computer.",

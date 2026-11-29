@@ -154,7 +154,7 @@ func upstreams(cfg gateway.Config) (gateway.Upstreams, error) {
 func speaches(cfg gateway.Config) (ports.Transcriber, error) {
 	model := cfg.TranscriptionModel
 	if model == "" {
-		model = ports.ToolkitTranscriptionModel
+		model = gateway.DefaultTranscriptionModel
 	}
 	t, err := remotetranscriber.New(remotetranscriber.Options{
 		Provider:       ports.ProviderConfig{ID: ports.KleiaToolkit, Kind: "openai", BaseURL: cfg.SpeachesURL + "/v1", Local: true},

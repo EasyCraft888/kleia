@@ -157,9 +157,9 @@ func TestTranscriptionSubmitRules(t *testing.T) {
 	if _, err := r.g.SubmitTranscription(context.Background(), jobA, audio, "", "", 0); !errors.Is(err, gateway.ErrUnauthenticated) {
 		t.Errorf("no identity: %v", err)
 	}
-	job, err := r.g.SubmitTranscription(owner, jobA, audio, "", ports.ToolkitTranscriptionModel, 0)
+	job, err := r.g.SubmitTranscription(owner, jobA, audio, "", gateway.DefaultTranscriptionModel, 0)
 	if err != nil || job.State != gateway.JobQueued {
-		t.Fatalf("the served model: %+v, %v", job, err)
+		t.Fatalf("the served model, the default one: %+v, %v", job, err)
 	}
 	if again, err := r.g.SubmitTranscription(owner, jobA, audio, "", "", 0); err != nil || again.ID != job.ID {
 		t.Errorf("submitted again: %+v, %v", again, err)
