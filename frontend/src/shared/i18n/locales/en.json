@@ -290,7 +290,8 @@
       "attachment_too_large": "“{{name}}” is too large to attach: {{size}} bytes once encoded, over the limit of {{limit}} bytes.",
       "attachments_too_large": "The attachments are too large together: {{size}} bytes once encoded, over the limit of {{limit}} bytes.",
       "attachment_changed": "“{{name}}” was changed or deleted after you approved the email: nothing was sent.",
-      "attachments_unsupported": "“{{account}}” cannot send attachments yet: only IMAP and Gmail accounts can for now."
+      "attachment_name_taken": "Two attachments are named “{{name}}”: this account cannot send both. Rename or remove one of them.",
+      "attachments_too_large_for_account": "“{{account}}” cannot send an email this large: {{size}} bytes once encoded, over the limit of {{limit}} bytes of its server. Attach smaller files, or send it from another account."
     },
     "calendar": {
       "unknown_account": "“{{account}}” is not a calendar account, nor a connected Gmail or Outlook account.",

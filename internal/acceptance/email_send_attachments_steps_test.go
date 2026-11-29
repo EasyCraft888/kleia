@@ -105,7 +105,7 @@ func initEmailSendAttachments(sc *godog.ScenarioContext, world func() *emailTool
 	step(sc, `^the sent message is multipart/mixed, its text in UTF-8 reading:$`, func(text *godog.DocString) error {
 		return world().expectMixedText(text.Content)
 	})
-	step(sc, `^the (sent message|message given to Gmail) attaches the file "([^"]+)" as "([^"]+)", in base64, byte for byte$`,
+	step(sc, `^the (sent message|message given to Gmail|MIME message given to Microsoft Graph) attaches the file "([^"]+)" as "([^"]+)", in base64, byte for byte$`,
 		func(which, name, mediaType string) error {
 			return world().expectAttached(which, name, mediaType)
 		})
@@ -358,10 +358,13 @@ func describeCoded(e *errcode.Error) string {
 // What left.
 
 // leftMessage parses the message the SMTP server received, or the one
-// given to Gmail.
+// given to Gmail or to Microsoft Graph (E46-2).
 func (w *emailToolsWorld) leftMessage(which string) (*mail.Reader, error) {
-	if which == "message given to Gmail" {
+	switch which {
+	case "message given to Gmail":
 		return gmailSentMessage(w.google())
+	case "MIME message given to Microsoft Graph":
+		return graphSentMessage(w.microsoft())
 	}
 	return w.sentMessage()
 }

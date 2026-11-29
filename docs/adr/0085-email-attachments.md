@@ -5,7 +5,9 @@
 - Amends: [0021](0021-tool-preparation.md) in part (`Prepare` stats and
   hashes the files of `email.send`, bounded by the call's context),
   [0079](0079-permission-constraints-and-requests.md) in part (the
-  `folders` constraint bounds the attachments of `email.send`)
+  `folders` constraint bounds the attachments of `email.send`),
+  [0029](0029-mail-app-automation.md) in part (a send script is given the
+  paths of files to attach: copies Kleia staged, never the user's files)
 - Cites: [0023](0023-edited-arguments-reported-to-the-model.md), [0024](0024-sent-copy.md),
   [0026](0026-reply-threading.md), [0030](0030-attachments.md),
   [0082](0082-projects.md)
@@ -102,20 +104,83 @@ header, byte for byte.
 
 ### Adapters
 
-SMTP and Gmail send attachments. Gmail's JSON `messages/send` body is
-capped well under the limit, so every Gmail send goes through the API's
-**multipart upload endpoint**
+Every kind of account sends attachments; none sends an email without the
+attachments the user approved.
+
+SMTP and Gmail send the message `email/compose` renders. Gmail's JSON
+`messages/send` body is capped well under the limit, so every Gmail send
+goes through the API's **multipart upload endpoint**
 (`POST /upload/gmail/v1/users/me/messages/send?uploadType=multipart`: the
 JSON metadata `{threadId?}`, then the message as `message/rfc822`). A
 failure once the request is written leaves the outcome unknown, never
 retried, as before.
 
-Outlook and the mail apps do not send attachments yet (E46-2):
-`email.AttachmentsSupported(kind)` (IMAP/SMTP and Gmail) refuses a call
-with attachments in `Prepare`, before any approval, and again in `Run`,
-before the sender is opened, with `email.attachments_unsupported
-{account}`; their adapters also refuse a draft with attachments. An email
-is never sent without the attachments the user approved.
+### Outlook: one sendMail, under Graph's direct-send limit
+
+The Outlook adapter keeps its single path: the message `email/compose`
+renders, attachments included, given once to `sendMail` as MIME in base64.
+That request carries a message only up to Graph's direct-send limit, so
+Kleia caps its body at **`email.MaxSendMailRequest` = 3 MiB** (3 145 728
+bytes). The MIME is base64 twice (the files in the MIME, then the MIME in
+the request) with line breaks: a file of about **1.6 MiB** is the largest
+an Outlook account sends.
+
+- **Before the approval**, `Prepare` refuses a call whose estimated request
+  is over the limit of its account's kind, `attachmentsLimit(kind)` (3 MiB
+  for Outlook, none for the other kinds; the approval view, E46-3, tells
+  the same value). The estimate is deterministic, from the files' sizes
+  only: a margin of 64 KiB for the headers and the text, 1 KiB per
+  attachment for its part's headers, each file in base64 in lines of 76
+  characters, the whole in base64 again. It is never under the real
+  request when the text fits its margin.
+- **In the adapter**, the request actually rendered is checked again
+  before anything is written: over the limit (a text longer than the
+  margin), the send is refused and nothing leaves.
+
+Either refusal is `email.attachments_too_large_for_account {account,
+size, limit}` (invalid arguments), `size` the estimated or real request
+in bytes. Kleia never makes an Outlook draft, never opens an upload
+session, and asks for no `Mail.ReadWrite`: larger files on Outlook are a
+later, opt-in decision. The outcome stays honest: a failure once the
+request is written is still `ErrOutcomeUnknown`, never retried.
+
+### Mail apps: a private staged copy (amends 0029)
+
+Apple Mail and classic Outlook attach a file from a path. Giving them the
+user's own file would reopen what the hash closed: the file could change
+between `Run`'s check and the app's read. So the sender of a mail app
+(`mailapp.NewSender(…, mailapp.WithStaging(dirs.Outgoing))`, wired in
+`cmd/assistant`) stages the bytes `Run` verified:
+
+- `appdirs.Dirs.Outgoing` (`<Data>/outgoing`) is a protected zone of its
+  own: the files tools can neither read nor write it.
+- Per send, a folder `os.MkdirTemp(Outgoing, "send-")` (0700); each file
+  written `O_CREATE|O_EXCL`, 0600, under its own name. A name that is not
+  a file name (empty, `.`, `..`, a separator) or two names the file system
+  does not tell apart refuse the email (`ErrInvalidDraft`), nothing staged.
+  So that the user never approves an email refused afterwards, `Prepare`
+  already refuses, for these kinds, two attachments whose file names are
+  equal without case: `email.attachment_name_taken {name}` (invalid
+  arguments).
+  Without a staging folder, an email with attachments is refused (fail
+  closed).
+- The send script is given `attachments`: the absolute paths of the
+  copies, each checked by Go to be directly inside this send's folder. The
+  scripts check each again (an absolute path of an existing regular file)
+  and attach it before sending, inside the block that discards the
+  message on failure (`invalid_argument`): JXA adds
+  `Mail.Attachment({fileName: Path(p)})` to the message's content,
+  PowerShell calls `MailItem.Attachments.Add(p)`.
+- Classic Outlook copies the file into the message while the script runs:
+  the send folder is deleted as soon as the script returns. Apple Mail may
+  read the files later, while the message is queued: its send folder is
+  deleted at once only when the script failed before sending (refused,
+  invalid, the app or the account unavailable); otherwise the send folders
+  older than **one hour** are swept, before each send with attachments and
+  at the start of the application.
+
+The scripts are still given data only, never script text (ADR 0029): the
+paths are Kleia's own, in a folder the model cannot name.
 
 ### Timeout
 
@@ -142,6 +207,14 @@ cannot be), so a rule bounded by folders bounds what an email may attach.
 - The limit is checked on base64 without line breaks: the message on the
   wire is about 3 % larger.
 - `Prepare` may now read up to 20 MiB of local files before an approval.
+- An Outlook account sends about 1.6 MiB of files at most; the other
+  kinds, 20 MiB encoded.
+- Apple Mail may refuse a message after it queued it (a server limit, a
+  network failure): Kleia was told it was sent, and does not see it.
+- A copy of an attached file stays up to an hour in the protected outgoing
+  folder after an Apple Mail send.
+- The real JXA and PowerShell scripts are checked by hand (ADR 0029): CI
+  runs the fake bridge, which reads the staged files as the app does.
 
 ## Alternatives rejected
 
@@ -153,3 +226,10 @@ cannot be), so a rule bounded by folders bounds what an email may attach.
   the arguments would hold the content; the hash gives the same guarantee.
 - **Sending the attachments the adapter supports and dropping the
   others**: an email sent without what the user approved.
+- **An Outlook draft and an upload session for large files**: they need
+  `Mail.ReadWrite`, a permission to change the whole mailbox, for a
+  feature most emails do not need; left to a later opt-in.
+- **Giving a mail app the user's own file**: it could change between the
+  check and the app's read; the staged copy is the bytes approved.
+- **Passing the files' content to the script**: the payload of a script
+  is bounded (`MaxPayload`), and the app attaches from a path anyway.

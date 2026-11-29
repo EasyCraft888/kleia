@@ -29,8 +29,10 @@
 // (email.LimitedSearch). Sending makes a new message in the app and sends
 // it, once; a reply goes through the app's own reply to the original,
 // found by its Message-ID among the SearchWindow most recent messages of
-// the inbox, without opening a window. The app files what it sends
-// itself, and does not tell the Message-ID it gave. Subjects, bodies and
+// the inbox, without opening a window. Attachments are given to the app as
+// the paths of private copies the sender stages (staging.go), never the
+// user's files. The app files what it sends itself, and does not tell the
+// Message-ID it gave. Subjects, bodies and
 // the app's texts are never logged.
 package mailapp
 

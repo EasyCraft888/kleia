@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -92,7 +94,7 @@ func TestCheckGmail(t *testing.T) {
 			t.Errorf("%s: not an OAuth account: %v", side, err)
 		}
 	}
-	d := mailDeps(nil, nil, cache, func(string) error { return nil })
+	d := mailDeps(nil, nil, cache, func(string) error { return nil }, "")
 	for _, kind := range []string{email.KindIMAPSMTP, email.KindGmail} {
 		if d.Open[kind] == nil || d.OpenSender[kind] == nil || d.Check[kind] == nil {
 			t.Errorf("%s is not wired", kind)
@@ -108,7 +110,7 @@ func TestCheckGmail(t *testing.T) {
 	prev := googleClientID
 	googleClientID = "kleia.apps.googleusercontent.com"
 	t.Cleanup(func() { googleClientID = prev })
-	if !mailDeps(nil, nil, cache, func(string) error { return nil }).Available[email.KindGmail]() {
+	if !mailDeps(nil, nil, cache, func(string) error { return nil }, "").Available[email.KindGmail]() {
 		t.Error("gmail not offered with Kleia's Google client")
 	}
 	if _, err := d.Open[email.KindGmail](email.Account{}); err == nil {
@@ -133,7 +135,7 @@ func TestCheckOutlook(t *testing.T) {
 			t.Errorf("%s: not an OAuth account: %v", side, err)
 		}
 	}
-	d := mailDeps(nil, nil, cache, func(string) error { return nil })
+	d := mailDeps(nil, nil, cache, func(string) error { return nil }, "")
 	if d.Open[email.KindOutlook] == nil || d.OpenSender[email.KindOutlook] == nil || d.Check[email.KindOutlook] == nil || d.Connect[email.KindOutlook] == nil {
 		t.Error("outlook is not wired")
 	}
@@ -149,7 +151,7 @@ func TestCheckOutlook(t *testing.T) {
 }
 
 func TestMailAppsAreWiredOnTheBridgeAndTheDetection(t *testing.T) {
-	d := mailDeps(nil, nil, oauth.NewCache(), func(string) error { return nil })
+	d := mailDeps(nil, nil, oauth.NewCache(), func(string) error { return nil }, "")
 	if d.Open[email.KindAppleMail] == nil || d.Available[email.KindAppleMail] == nil {
 		t.Fatal("apple_mail is not wired")
 	}
@@ -162,7 +164,7 @@ func TestMailAppsAreWiredOnTheBridgeAndTheDetection(t *testing.T) {
 	}
 	installed := false
 	withMailApps(&d, map[string]mailapp.Bridge{email.KindAppleMail: b, email.KindOutlookClassic: b},
-		func() map[string]bool { return map[string]bool{email.KindAppleMail: installed} })
+		func() map[string]bool { return map[string]bool{email.KindAppleMail: installed} }, "")
 	if email.KindAvailable(d)(email.KindOutlookClassic) {
 		t.Error("classic Outlook is available where it is not detected")
 	}
@@ -178,7 +180,7 @@ func TestMailAppsAreWiredOnTheBridgeAndTheDetection(t *testing.T) {
 	}
 	b, _ = mailapptest.FromDir("../../internal/modules/email/mailapp/testdata")
 	withMailApps(&d, map[string]mailapp.Bridge{email.KindAppleMail: b, email.KindOutlookClassic: b},
-		func() map[string]bool { return map[string]bool{email.KindAppleMail: installed} })
+		func() map[string]bool { return map[string]bool{email.KindAppleMail: installed} }, "")
 	if email.KindAvailable(d)(email.KindAppleMail) {
 		t.Error("available where it is not installed")
 	}
@@ -206,6 +208,33 @@ func TestMailAppsAreWiredOnTheBridgeAndTheDetection(t *testing.T) {
 	}
 	if (catalogue{available: map[string]func(string) bool{email.ID: email.KindAvailable(d)}}).KindAvailable(email.ID) == nil {
 		t.Error("the catalogue tells no availability")
+	}
+}
+
+// The senders of the mail apps stage the attachments in the outgoing
+// folder they are given (ADR 0085).
+func TestMailAppSendersStageInTheOutgoingFolder(t *testing.T) {
+	d := mailDeps(nil, nil, oauth.NewCache(), func(string) error { return nil }, "")
+	b, err := mailapptest.FromDir("../../internal/modules/email/mailapp/testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outgoing := filepath.Join(t.TempDir(), "outgoing")
+	withMailApps(&d, map[string]mailapp.Bridge{email.KindAppleMail: b}, func() map[string]bool { return nil }, outgoing)
+	acc := email.Account{Address: "alice@icloud.test", App: &email.AppAccount{AccountID: "5D1C2B7E-0F4A-4C9E-9B1D-3A8E6F2C4D10"}}
+	s, err := d.OpenSender[email.KindAppleMail](acc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := email.Draft{
+		From: email.Address{Email: "alice@icloud.test"}, To: []email.Address{{Email: "bob@example.test"}},
+		Attachments: []email.OutgoingAttachment{{Name: "report.pdf", ContentType: "application/pdf", Content: []byte("%PDF")}},
+	}
+	if _, err := s.Send(context.Background(), draft); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(outgoing); err != nil || len(entries) != 1 {
+		t.Errorf("outgoing holds %v, %v: want one send folder", entries, err)
 	}
 }
 

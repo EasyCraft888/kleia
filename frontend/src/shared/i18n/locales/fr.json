@@ -290,7 +290,8 @@
       "attachment_too_large": "« {{name}} » est trop volumineux pour être joint : {{size}} octets une fois encodé, au-delà de la limite de {{limit}} octets.",
       "attachments_too_large": "Les pièces jointes sont trop volumineuses ensemble : {{size}} octets une fois encodées, au-delà de la limite de {{limit}} octets.",
       "attachment_changed": "« {{name}} » a été modifié ou supprimé après votre validation de l’e-mail : rien n’a été envoyé.",
-      "attachments_unsupported": "« {{account}} » ne peut pas encore envoyer de pièces jointes : seuls les comptes IMAP et Gmail le peuvent pour l’instant."
+      "attachment_name_taken": "Deux pièces jointes s’appellent « {{name}} » : ce compte ne peut pas envoyer les deux. Renommez ou retirez l’une d’elles.",
+      "attachments_too_large_for_account": "« {{account}} » ne peut pas envoyer un e-mail aussi lourd : {{size}} octets une fois encodé, au-delà de la limite de {{limit}} octets de son serveur. Joignez des fichiers plus petits, ou envoyez-le depuis un autre compte."
     },
     "calendar": {
       "unknown_account": "« {{account}} » n’est ni un compte d’agenda, ni un compte Gmail ou Outlook connecté.",

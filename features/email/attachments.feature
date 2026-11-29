@@ -28,9 +28,8 @@ Feature: Sending files as email attachments
   content. A reply keeps its threading. The copy saved in the Sent folder is
   the message sent, attachments included, plus its Bcc header.
 
-  SMTP and Gmail accounts send attachments; an Outlook or Apple Mail account
-  does not yet, and refuses an email with attachments before any approval
-  rather than send it without them.
+  Every kind of account sends attachments: SMTP and Gmail here; Outlook,
+  Apple Mail and classic Outlook in attachments-apps.feature (E46-2).
 
   Background:
     Given the email module is enabled
@@ -148,19 +147,6 @@ Feature: Sending files as email attachments
       | In-Reply-To | <lunch-3@example.test> |
       | References  | <lunch-3@example.test> |
     And the sent message attaches the file "report.pdf" as "application/pdf", in base64, byte for byte
-
-  Scenario: an Apple Mail account refuses an email with attachments before any approval, and sends nothing
-    Given Apple Mail is installed on this Mac and holds the accounts:
-      | name   | id                                   | address           |
-      | iCloud | 5D1C2B7E-0F4A-4C9E-9B1D-3A8E6F2C4D10 | alice@icloud.test |
-    And the Apple Mail account "mac" was added from the settings for the Mail account of "alice@icloud.test"
-    And the model calls "email.send" with {"account": "mac", "to": ["bob@example.test"], "subject": "Q3 report", "body": "The report.", "attachments": ["report.pdf"]}
-    When the user asks Kleia "Send Bob the Q3 report"
-    Then the call to "email.send" is refused with the code "email.attachments_unsupported" and the parameters:
-      | param   | value |
-      | account | mac   |
-    And no approval was asked
-    And Apple Mail sent nothing
 
   Scenario: a Gmail account sends an attachment through Gmail's upload endpoint
     Given Google's sign-in, faked on loopback, knows Kleia's client "kleia-desktop" with the secret "client-secret-1" and the Google account "alice@gmail.test"

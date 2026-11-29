@@ -46,8 +46,14 @@ var (
 	// ErrAttachmentChanged: a file changed, moved or was deleted since the
 	// user approved the email; nothing was sent.
 	ErrAttachmentChanged = errors.New("email: an attachment changed since the user approved the email; nothing was sent")
-	// ErrAttachmentsUnsupported: the account cannot send attachments yet.
-	ErrAttachmentsUnsupported = errors.New("email: this account cannot send attachments yet; send the email without them, or from an IMAP or Gmail account")
+	// ErrAttachmentsTooLargeForAccount: the email with its attachments is
+	// over the limit of the account's own server (attachmentsLimit).
+	// ErrAttachmentNameTaken: two attachments share a file name (without
+	// case) and the account's mail app attaches each under its own name.
+	ErrAttachmentNameTaken = errors.New("email: two attachments have the same file name, which this account cannot send; " +
+		"rename or drop one of them")
+	ErrAttachmentsTooLargeForAccount = errors.New("email: the email with its attachments is too large for this account; " +
+		"attach smaller files, or send it from another account")
 )
 
 // attachmentError is an error of one attachment, or of all of them (no
@@ -72,8 +78,9 @@ func (e *attachmentError) Error() string {
 func (e *attachmentError) Unwrap() error { return e.err }
 
 // attachmentCode is the code of an error of the attachments, with its
-// params; nil for another error.
-func attachmentCode(err error) *errcode.Error {
+// params, naming the account where the code takes one; nil for another
+// error.
+func attachmentCode(account string, err error) *errcode.Error {
 	var ae *attachmentError
 	if !errors.As(err, &ae) {
 		return nil
@@ -86,6 +93,10 @@ func attachmentCode(err error) *errcode.Error {
 		return errcode.Wrap(errcode.EmailAttachmentsTooLarge, err, "size", size, "limit", limit)
 	case errors.Is(err, ErrAttachmentChanged):
 		return errcode.Wrap(errcode.EmailAttachmentChanged, err, "name", ae.name)
+	case errors.Is(err, ErrAttachmentNameTaken):
+		return errcode.Wrap(errcode.EmailAttachmentNameTaken, err, "name", ae.name)
+	case errors.Is(err, ErrAttachmentsTooLargeForAccount):
+		return errcode.Wrap(errcode.EmailAttachmentsTooLargeForAccount, err, "account", account, "size", size, "limit", limit)
 	}
 	return nil
 }
@@ -180,11 +191,11 @@ func limitError(err error) error {
 	return toolError(ToolSend, "", err)
 }
 
-// prepareAttachments checks, stats and hashes the files of paths, in this
-// order: every path through the guard, a regular file, then the limits,
-// then the hashes, so a file over the limit is never read. Hashing stops
-// with ctx.
-func (in *Inbox) prepareAttachments(ctx context.Context, paths []string) ([]attachmentFile, error) {
+// prepareAttachments checks, stats and hashes the files of paths, sent
+// from the account a, in this order: every path through the guard, a
+// regular file, then the limits (the account's own included), then the
+// hashes, so a file over a limit is never read. Hashing stops with ctx.
+func (in *Inbox) prepareAttachments(ctx context.Context, a account, paths []string) ([]attachmentFile, error) {
 	if len(paths) == 0 {
 		return nil, nil
 	}
@@ -204,6 +215,12 @@ func (in *Inbox) prepareAttachments(ctx context.Context, paths []string) ([]atta
 		names, sizes = append(names, filepath.Base(resolved)), append(sizes, size)
 	}
 	if err := checkLimits(names, sizes); err != nil {
+		return nil, limitError(err)
+	}
+	if err := checkAccountLimit(a.kind, sizes); err != nil {
+		return nil, toolError(ToolSend, a.id, err)
+	}
+	if err := checkNames(a.kind, names); err != nil {
 		return nil, limitError(err)
 	}
 	for i := range files {

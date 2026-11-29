@@ -576,9 +576,15 @@ const (
 	// EmailAttachmentChanged: the attachment {name} was changed or deleted
 	// since the user approved the email; nothing was sent (ADR 0085).
 	EmailAttachmentChanged Code = "email.attachment_changed"
-	// EmailAttachmentsUnsupported: {account} cannot send attachments yet
+	// EmailAttachmentNameTaken: two attachments are named {name} (without
+	// case) and the account's mail app attaches each under its own name
 	// (ADR 0085).
-	EmailAttachmentsUnsupported Code = "email.attachments_unsupported"
+	EmailAttachmentNameTaken Code = "email.attachment_name_taken"
+	// EmailAttachmentsTooLargeForAccount: the email with its attachments
+	// would weigh {size} bytes once sent from {account}, over the limit of
+	// {limit} bytes of the account's server (Outlook's direct send, ADR
+	// 0085).
+	EmailAttachmentsTooLargeForAccount Code = "email.attachments_too_large_for_account"
 	// CalendarUnknownAccount: {account} is not a calendar account, nor a
 	// connected email account whose calendar can be turned on, or its
 	// stamp no longer matches (ADR 0080).
@@ -876,7 +882,7 @@ func Catalogue() []Code {
 		EmailNoAccount, EmailUnknownAccount, EmailUnreachable, EmailAuthFailed, EmailTLS,
 		EmailMessageNotFound, EmailInvalidMessageID, EmailSignInDenied, EmailSignInTimeout, EmailSendNotGranted,
 		EmailAutomationDenied, EmailAppUnavailable, EmailAppAccountMissing, EmailIndexingUnsupported,
-		EmailAttachmentTooLarge, EmailAttachmentsTooLarge, EmailAttachmentChanged, EmailAttachmentsUnsupported,
+		EmailAttachmentTooLarge, EmailAttachmentsTooLarge, EmailAttachmentChanged, EmailAttachmentsTooLargeForAccount, EmailAttachmentNameTaken,
 		CalendarUnknownAccount, CalendarInvalidAccount, CalendarNoClient,
 		CalendarAccountMismatch, CalendarScopeMissing, CalendarAccountIDTaken,
 		CalendarSignInDenied, CalendarSignInTimeout, CalendarAuthFailed, CalendarUnreachable, CalendarTLS,

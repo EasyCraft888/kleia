@@ -3,6 +3,7 @@ package email_test
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +20,7 @@ import (
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/email"
+	"github.com/easycraft/kleia/internal/modules/email/compose"
 )
 
 // attachWorld is a send world whose allowed folder holds files.
@@ -226,14 +230,82 @@ func TestSendRunAttachmentRefusals(t *testing.T) {
 	}
 }
 
-func TestAttachmentsSupportedByKind(t *testing.T) {
-	for kind, want := range map[string]bool{
-		email.KindIMAPSMTP: true, email.KindGmail: true,
-		email.KindOutlook: false, email.KindAppleMail: false, email.KindOutlookClassic: false,
+// TestAttachmentsLimitByKind: Outlook only has a limit of its own, Graph's
+// direct send; every other kind sends up to MaxAttachmentsSize.
+func TestAttachmentsLimitByKind(t *testing.T) {
+	for kind, want := range map[string]int64{
+		email.KindIMAPSMTP: 0, email.KindGmail: 0, email.KindAppleMail: 0, email.KindOutlookClassic: 0,
+		email.KindOutlook: 3 << 20,
 	} {
-		if got := email.AttachmentsSupported(kind); got != want {
-			t.Errorf("%s: %v, want %v", kind, got, want)
+		if got := email.AttachmentsLimit(kind); got != want {
+			t.Errorf("%s: %d, want %d", kind, got, want)
 		}
+		if err := email.CheckAccountLimit(kind, []int64{16 << 20}); (err != nil) != (want != 0) {
+			t.Errorf("%s: 16 MiB: %v", kind, err)
+		}
+	}
+}
+
+// TestAttachmentNamesOfAMailApp: a mail app attaches each file under its
+// own name; two names equal without case are refused before the approval.
+func TestAttachmentNamesOfAMailApp(t *testing.T) {
+	names := []string{"report.pdf", "Report.PDF"}
+	for kind, refused := range map[string]bool{
+		email.KindAppleMail: true, email.KindOutlookClassic: true,
+		email.KindIMAPSMTP: false, email.KindGmail: false, email.KindOutlook: false,
+	} {
+		err := email.CheckNames(kind, names)
+		if (err != nil) != refused {
+			t.Errorf("%s: %v", kind, err)
+		}
+		if refused {
+			c := email.ErrorCode("mac", err)
+			if !errors.Is(err, email.ErrAttachmentNameTaken) || c == nil || c.Code != errcode.EmailAttachmentNameTaken || c.Params["name"] != "Report.PDF" {
+				t.Errorf("%s: %v, code %+v", kind, err, c)
+			}
+		}
+	}
+	if err := email.CheckNames(email.KindAppleMail, []string{"a.pdf", "b.pdf"}); err != nil {
+		t.Errorf("distinct names: %v", err)
+	}
+}
+
+// TestSendMailEstimateIsNeverUnderTheRealRequest: the estimate of an
+// Outlook request covers the real one, the text and headers in their
+// margin, and stays close to it.
+func TestSendMailEstimateIsNeverUnderTheRealRequest(t *testing.T) {
+	for _, sizes := range [][]int64{nil, {0}, {1}, {57}, {1 << 20}, {1 << 20, 300 << 10, 7}} {
+		got := email.SendMailEstimate(sizes)
+		var files []email.OutgoingAttachment
+		for i, n := range sizes {
+			files = append(files, email.OutgoingAttachment{
+				Name: strings.Repeat("é", 120) + strconv.Itoa(i) + ".pdf", ContentType: "application/pdf", Content: make([]byte, n),
+			})
+		}
+		d := email.Draft{
+			From: email.Address{Email: "alice@contoso.test"}, To: []email.Address{{Email: "bob@example.test"}},
+			Subject: strings.Repeat("Q3 report ", 50), Text: strings.Repeat("The report. ", 4000), Attachments: files,
+		}
+		msg, err := compose.Render(d, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		real := int64(base64.StdEncoding.EncodedLen(len(msg.Copy)))
+		if got < real || got > real+(200<<10) {
+			t.Errorf("%v: estimate %d for a request of %d", sizes, got, real)
+		}
+	}
+	// A file of 1.6 MiB fits; one of 3 MiB does not, by far.
+	if err := email.CheckAccountLimit(email.KindOutlook, []int64{1600 << 10}); err != nil {
+		t.Errorf("1.6 MiB: %v", err)
+	}
+	err := email.CheckAccountLimit(email.KindOutlook, []int64{3 << 20})
+	if !errors.Is(err, email.ErrAttachmentsTooLargeForAccount) {
+		t.Fatalf("3 MiB: %v", err)
+	}
+	c := email.ErrorCode("office", err)
+	if c == nil || c.Code != errcode.EmailAttachmentsTooLargeForAccount || c.Params["account"] != "office" || c.Params["limit"] != "3145728" {
+		t.Errorf("code %+v", c)
 	}
 }
 

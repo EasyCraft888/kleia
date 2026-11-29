@@ -44,6 +44,18 @@ import (
 //	accountsCatalog.KindAvailable: the Available hook of the world's deps,
 //	  as cmd/assistant's ModuleCatalog gives it.
 //
+// E46-2: the sender of either app is given the application's outgoing
+// folder and the email sender's clock, as cmd/assistant gives it its
+// outgoing folder (appdirs.Dirs.Outgoing):
+//
+//	mailapp.NewSender(acc, bridge, kind, mailapp.WithStaging(rig.staging), <the clock option: rig.now>)
+//
+// in d.OpenSender[kind] (the connection test may keep the bare sender).
+// The bridge gives the send script its "attachments" (absolute paths of
+// the staged copies) to the fake app, which reads them as the script does
+// (appleMailFake.Attach). Until then the sender refuses attachments, and
+// the @E46-2 mail-app scenarios fail on their checks.
+//
 // Nothing else in the steps names the mailapp package.
 
 // errMailAppNotWired is the failure of every Apple Mail scenario until
@@ -63,6 +75,11 @@ type mailAppRig struct {
 	// installed is the detection of cmd/assistant: whether the app is on
 	// this computer. It reads the fake's state, never runs a script.
 	installed func() bool
+	// staging is the application's outgoing folder, where the sender
+	// stages the copies of the attachments (E46-2); now is the email
+	// sender's clock, by which a send folder is old enough to be swept.
+	staging string
+	now     func() time.Time
 }
 
 // withMailApp adds the kind of the scenario's mail app to the email
@@ -98,7 +115,7 @@ func withMailApp(d email.Deps, rig mailAppRig) (email.Deps, error) {
 		return mailapp.New(acc, bridge, kind)
 	}
 	d.OpenSender[kind] = func(acc email.Account) (email.Sender, error) {
-		return mailapp.NewSender(acc, bridge, kind)
+		return mailapp.NewSender(acc, bridge, kind, mailapp.WithStaging(rig.staging), mailapp.WithClock(rig.now))
 	}
 	d.Connect[kind] = mailapp.Connect(bridge, kind)
 	d.Check[kind] = func(ctx context.Context, side string, acc email.Account, _ ports.Secrets) error {
@@ -166,6 +183,8 @@ type bridgeIn struct {
 	Bcc     []string `json:"bcc"`
 	Subject string   `json:"subject"`
 	ReplyTo string   `json:"replyTo"`
+	// Attachments are the absolute paths of the files to attach (E46-2).
+	Attachments []string `json:"attachments"`
 }
 
 func (b fakeBridge) Run(_ context.Context, s mailapp.Script, in any, out any) error {
@@ -238,6 +257,11 @@ func (b fakeBridge) answer(s mailapp.Script, in bridgeIn, text string) (any, err
 	case mailapp.AppleGet, mailapp.AppleHeaders:
 		return b.message(s, in)
 	case mailapp.AppleSend:
+		if len(in.Attachments) > 0 {
+			if err := b.mail.Attach(in.Attachments); err != nil {
+				return nil, err
+			}
+		}
 		out := appleOutgoing{to: in.To, cc: in.Cc, bcc: in.Bcc, subject: in.Subject, text: text}
 		if in.ReplyTo == "" {
 			return map[string]any{}, b.mail.Send(in.Account, out)
@@ -322,6 +346,8 @@ func appleError(err error) error {
 		return mailapp.ErrAppAccountMissing
 	case errors.Is(err, errAppleNotFound):
 		return mailapp.ErrNotFound
+	case errors.Is(err, errAppleInvalid):
+		return mailapp.ErrInvalidArgument
 	}
 	return err
 }

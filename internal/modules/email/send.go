@@ -154,10 +154,7 @@ func (t sendTool) Prepare(ctx context.Context, args json.RawMessage) (command.Pr
 	}
 	details[DetailFrom] = a.smtp.Address
 	if len(paths) > 0 {
-		if !AttachmentsSupported(a.kind) {
-			return command.Prepared{}, toolError(ToolSend, a.id, ErrAttachmentsUnsupported)
-		}
-		files, err := t.in.prepareAttachments(ctx, paths)
+		files, err := t.in.prepareAttachments(ctx, a, paths)
 		if err != nil {
 			return command.Prepared{}, err
 		}
@@ -334,9 +331,6 @@ func (t sendTool) Run(ctx context.Context, args json.RawMessage) (command.Output
 		return command.Output{}, toolError(ToolSend, in.Account, ErrAppUnavailable)
 	}
 	if len(in.Attachments) > 0 {
-		if !AttachmentsSupported(a.kind) {
-			return command.Output{}, toolError(ToolSend, in.Account, ErrAttachmentsUnsupported)
-		}
 		// Read once, after the approval: the bytes approved, or nothing.
 		if draft.Attachments, err = t.in.loadAttachments(ctx, in.Attachments, in.AttachmentFiles); err != nil {
 			return command.Output{}, err

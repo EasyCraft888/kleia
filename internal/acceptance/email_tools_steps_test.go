@@ -132,6 +132,7 @@ func initEmailTools(sc *godog.ScenarioContext, google func() *googleFake, micros
 	initOutlook(sc, func() *emailToolsWorld { return w }, microsoft)
 	initMailApp(sc, func() *emailToolsWorld { return w }, mail)
 	initEmailSendAttachments(sc, func() *emailToolsWorld { return w })
+	initEmailSendAttachmentsApps(sc, func() *emailToolsWorld { return w })
 
 	// Settings and accounts.
 	step(sc, `^the email module is enabled$`, func() { w.enabled = true })

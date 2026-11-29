@@ -56,9 +56,13 @@ toujours « à confirmer » tant que vous n'avez rien changé.
   une zone protégée de l'application ou trop volumineux est refusé avant
   l'ouverture de la fenêtre. Les fichiers sont lus au moment où l'email
   part, après votre validation : un fichier modifié ou supprimé entre-temps
-  arrête l'email, et rien n'est envoyé. Les comptes IMAP et Gmail envoient
-  des pièces jointes ; les comptes Outlook, Apple Mail et Outlook classique
-  pas encore, et refusent un tel email plutôt que de l'envoyer sans elles.
+  arrête l'email, et rien n'est envoyé. Tout type de compte envoie des
+  pièces jointes, jamais un email sans elles. Un compte Outlook envoie
+  environ 1,6 Mio de fichiers au plus, et refuse un email plus lourd avant
+  l'ouverture de la fenêtre (voir [Outlook](outlook.md#pieces-jointes)) ;
+  Apple Mail et Outlook classique joignent une copie privée de chaque
+  fichier, supprimée ensuite (voir
+  [Apple Mail et Outlook classique](mail-app.md#pieces-jointes)).
 - `calendar.list`, `calendar.search` et `calendar.read` ne font que lire vos
   agendas : ils s'exécutent automatiquement. Ce qu'ils renvoient est du
   contenu externe (une invitation est écrite par quelqu'un d'autre).

@@ -74,6 +74,30 @@ et l'assistante est informée que l'email a été refusé.
 Mail ne communique pas à Kleia le Message-ID qu'il attribue à ce qu'il envoie :
 l'assistante est informée que l'email a été envoyé, sans son Message-ID.
 
+## Pièces jointes
+
+Apple Mail et Outlook classique envoient les fichiers que vous joignez,
+jusqu'à 20 Mio une fois encodés, comme tout compte. Kleia ne donne jamais à
+l'app de messagerie votre propre fichier : une fois l'email approuvé, elle
+écrit une copie privée des octets qu'elle a vérifiés dans un dossier à elle,
+lisible par vous seul, dans le dossier de données de Kleia, et l'app joint
+cette copie. Chaque copie garde le nom de son fichier : deux fichiers de même
+nom (même à la casse près) ne peuvent pas partir dans un même email, et un tel
+email est refusé avant l'ouverture de la fenêtre de validation.
+
+- Outlook classique copie le fichier dans le message au moment de l'envoyer :
+  la copie est supprimée dès qu'Outlook a terminé.
+- Apple Mail peut lire le fichier un peu plus tard, pendant que le message
+  attend dans sa boîte d'envoi : la copie reste jusqu'à une heure, puis Kleia
+  la supprime (au prochain email avec pièces jointes, ou au prochain
+  démarrage de Kleia). Quand l'email a été refusé avant que Mail ne l'envoie,
+  la copie est supprimée aussitôt.
+
+Une fois le message mis en file d'attente par Mail, Kleia est informée qu'il
+a été envoyé. Si le serveur de Mail le refuse ensuite (une limite de taille
+du fournisseur, par exemple), Kleia ne le voit pas : Mail affiche l'échec
+dans sa boîte d'envoi.
+
 ## Quand le compte échoue
 
 - **Kleia n'a pas été autorisé à contrôler l'app de messagerie** : sur un Mac,

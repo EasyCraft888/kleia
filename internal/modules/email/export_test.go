@@ -21,3 +21,11 @@ var (
 	HashFile    = hashFile
 	ErrChanged  = errChanged
 )
+
+// Internals of the limit of an account, for the unit tests.
+var (
+	AttachmentsLimit  = attachmentsLimit
+	SendMailEstimate  = sendMailEstimate
+	CheckAccountLimit = checkAccountLimit
+	CheckNames        = checkNames
+)

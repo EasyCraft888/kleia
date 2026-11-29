@@ -188,9 +188,13 @@ sending adapters; `email.Receipt.Copy` is that copy. SMTP submits the
 message without `Bcc`, its recipients in the envelope; the Gmail and the
 Outlook adapters submit the copy, because their API takes the recipients
 from the headers and removes `Bcc` before delivery (Gmail through its
-multipart upload endpoint). Only `imap_smtp` and `gmail` send attachments
-(`email.AttachmentsSupported`); the other kinds refuse them with
-`email.attachments_unsupported` ([ADR 0085](../adr/0085-email-attachments.md)).
+multipart upload endpoint). Every kind sends attachments
+([ADR 0085](../adr/0085-email-attachments.md)): Outlook in its one
+`sendMail` request, capped at 3 MiB (`email.MaxSendMailRequest`, checked
+before the approval from the files' sizes and again on the real request);
+the mail apps from private copies `mailapp` stages in
+`appdirs.Dirs.Outgoing`, a protected zone, deleted once the app no longer
+needs them.
 `email.send` saves it
 after a successful send, within `min(20 s, tool deadline − 2 s)`, unless
 the account's `smtp.savesSentCopy` says the server keeps its own; a failed
@@ -2955,7 +2959,8 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | an attachment of `email.send` over 20 MiB once encoded (`email.ErrAttachmentTooLarge`) | `email.attachment_too_large` | `name`, `size`, `limit` |
 | the attachments of `email.send` over 20 MiB together (`email.ErrAttachmentsTooLarge`) | `email.attachments_too_large` | `size`, `limit` |
 | an attachment changed or deleted since the approval (`email.ErrAttachmentChanged`) | `email.attachment_changed` | `name` |
-| an account that cannot send attachments yet (`email.ErrAttachmentsUnsupported`) | `email.attachments_unsupported` | `account` |
+| two attachments of one file name (without case) from a mail-app account (`email.ErrAttachmentNameTaken`) | `email.attachment_name_taken` | `name` |
+| an email whose attachments are over its account's own limit: Outlook's 3 MiB `sendMail` request (`email.ErrAttachmentsTooLargeForAccount`) | `email.attachments_too_large_for_account` | `account`, `size`, `limit` |
 | a saved email source names an account the settings do not declare (`scope.ValidateAccounts`) | `knowledge.unknown_account` | `account` |
 | system keychain refused to store or delete a secret | `settings.keychain_unavailable` | |
 | file preview refused: no allowed folder, outside them, protected zone (`fsguard`) | `files.no_folder`, `files.outside_folders`, `files.protected_zone` | |

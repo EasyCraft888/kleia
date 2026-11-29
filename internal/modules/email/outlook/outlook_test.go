@@ -624,12 +624,6 @@ func TestSendChecksTheDraftAndTheGrant(t *testing.T) {
 			t.Errorf("sent %+v", d)
 		}
 	}
-	// Attachments: not yet (E46-2), never sent without them.
-	attached := draft
-	attached.Attachments = []email.OutgoingAttachment{{Name: "a.pdf", ContentType: "application/pdf", Content: []byte("%PDF")}}
-	if _, err := s.Send(context.Background(), attached); !errors.Is(err, email.ErrAttachmentsUnsupported) {
-		t.Errorf("with attachments: %v", err)
-	}
 	readOnly, _ := NewSender(acc, static{tok: oauth.Token{Access: "t", Scopes: []string{"Mail.Read"}}}, g.opts()...)
 	if _, err := readOnly.Send(context.Background(), draft); !errors.Is(err, email.ErrSendNotGranted) {
 		t.Errorf("without Mail.Send: %v", err)

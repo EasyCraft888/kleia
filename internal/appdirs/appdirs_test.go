@@ -65,3 +65,15 @@ func TestInstallationIsProtected(t *testing.T) {
 		t.Errorf("%s is not protected", d.Installation)
 	}
 }
+
+// The outgoing folder of the mail apps' attachments lives in the data
+// folder and is a protected zone of its own (ADR 0085).
+func TestOutgoingIsProtected(t *testing.T) {
+	d := appdirs.In(filepath.FromSlash("/root/Kleia"))
+	if d.Outgoing != filepath.FromSlash("/root/Kleia/data/outgoing") {
+		t.Fatalf("outgoing in %s", d.Outgoing)
+	}
+	if !slices.Contains(d.Protected(), d.Outgoing) {
+		t.Errorf("%s not protected: %v", d.Outgoing, d.Protected())
+	}
+}

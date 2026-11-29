@@ -22,8 +22,8 @@ type Sender interface {
 // package from the original's headers (ADR 0026): InReplyTo and References
 // are message ids, angle brackets included, of a valid form
 // (ValidMessageID). Attachments are files of the user's allowed folders,
-// read by email.send once the user approved them (ADR 0085); a Sender that
-// cannot send them refuses the draft (ErrAttachmentsUnsupported), never
+// read by email.send once the user approved them (ADR 0085); every Sender
+// sends them, and refuses a draft it cannot send with all of them, never
 // sends it without them.
 type Draft struct {
 	From        Address

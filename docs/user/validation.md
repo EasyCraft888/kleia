@@ -52,9 +52,12 @@ change something.
   a protected zone of the application or too large is refused before the
   window opens. The files are read when the email leaves, after your
   approval: a file changed or deleted in the meantime stops the email, and
-  nothing is sent. IMAP and Gmail accounts send attachments; Outlook, Apple
-  Mail and classic Outlook accounts do not yet, and refuse such an email
-  rather than send it without them.
+  nothing is sent. Every kind of account sends attachments, never an email
+  without them. An Outlook account sends about 1.6 MiB of files at most,
+  and refuses a larger email before the window opens (see
+  [Outlook](outlook.md#attachments)); Apple Mail and classic Outlook attach
+  a private copy of each file, deleted afterwards (see
+  [Apple Mail and classic Outlook](mail-app.md#attachments)).
 - `calendar.list`, `calendar.search` and `calendar.read` only read your
   calendars: they run automatically. What they return is external content
   (an invitation is written by someone else).

@@ -11,14 +11,12 @@ import (
 // takes one. It returns nil for an error without an email code (a cancelled
 // context, an invalid query...): the caller classifies it as any other.
 func ErrorCode(account string, err error) *errcode.Error {
-	if coded := attachmentCode(err); coded != nil {
+	if coded := attachmentCode(account, err); coded != nil {
 		return coded
 	}
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, ErrAttachmentsUnsupported):
-		return errcode.Wrap(errcode.EmailAttachmentsUnsupported, err, "account", account)
 	case errors.Is(err, ErrNoAccount):
 		return errcode.Wrap(errcode.EmailNoAccount, err)
 	case errors.Is(err, ErrUnknownAccount):
