@@ -38,6 +38,8 @@ type api struct {
 	requests []*http.Request
 	bodies   []string
 	handle   func(w http.ResponseWriter, r *http.Request)
+	// waits are the waits between a batch's attempts, never slept.
+	waits []time.Duration
 }
 
 func newAPI(t *testing.T, handle func(w http.ResponseWriter, r *http.Request)) *api {
@@ -62,7 +64,15 @@ func newAPI(t *testing.T, handle func(w http.ResponseWriter, r *http.Request)) *
 }
 
 func (a *api) opts() []Option {
-	return []Option{WithBaseURL(a.URL + "/gmail/v1/users/me"), WithHTTPClient(a.Client()), WithClock(func() time.Time { return time.Unix(0, 0) })}
+	return []Option{
+		WithBaseURL(a.URL + "/gmail/v1/users/me"), WithHTTPClient(a.Client()), WithClock(func() time.Time { return time.Unix(0, 0) }),
+		withSleep(func(ctx context.Context, d time.Duration) error {
+			a.mu.Lock()
+			a.waits = append(a.waits, d)
+			a.mu.Unlock()
+			return ctx.Err()
+		}),
+	}
 }
 
 func (a *api) paths() []string {

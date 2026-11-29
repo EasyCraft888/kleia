@@ -28,6 +28,12 @@ type mailbox struct {
 	listed   map[string][]string       // ids by labelIds ("" for all)
 	// status, when set, answers a batch's part with it.
 	status int
+	// throttle answers a message's part 429 that many times first.
+	throttle map[string]int
+	// refuse answers whole batches with these statuses first, in order.
+	refuse []int
+	// parts counts the parts of each batch received.
+	parts []int
 }
 
 func (b *mailbox) serve(t *testing.T) func(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +61,13 @@ func (b *mailbox) serve(t *testing.T) func(w http.ResponseWriter, r *http.Reques
 }
 
 func (b *mailbox) batch(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	if len(b.refuse) > 0 {
+		status := b.refuse[0]
+		b.refuse = b.refuse[1:]
+		writeJSON(w, status, nil)
+		return
+	}
+	b.parts = append(b.parts, 0)
 	_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
 		t.Errorf("batch content type: %v", err)
@@ -74,6 +87,7 @@ func (b *mailbox) batch(t *testing.T, w http.ResponseWriter, r *http.Request) {
 		if inner.Method != http.MethodGet || inner.URL.Query().Get("format") != "metadata" {
 			t.Errorf("batch part %s %s", inner.Method, inner.URL)
 		}
+		b.parts[len(b.parts)-1]++
 		id := inner.URL.Path[strings.LastIndex(inner.URL.Path, "/")+1:]
 		status, body := 200, []byte(nil)
 		if msg, ok := b.messages[id]; ok {
@@ -83,6 +97,10 @@ func (b *mailbox) batch(t *testing.T, w http.ResponseWriter, r *http.Request) {
 		}
 		if b.status != 0 {
 			status = b.status
+		}
+		if b.throttle[id] > 0 {
+			b.throttle[id]--
+			status, body = 429, nil
 		}
 		pw, _ := mw.CreatePart(textproto.MIMEHeader{
 			"Content-Type": {"application/http"}, "Content-Id": {"<response-" + strings.Trim(part.Header.Get("Content-Id"), "<>") + ">"},
@@ -263,5 +281,103 @@ func TestListIDsRefusesABatchAnswerCutShort(t *testing.T) {
 	mb, _ := New(acc, allowed, a.opts()...)
 	if got, err := mb.ListIDs(context.Background(), email.IDQuery{Mailboxes: []string{"Work"}}); err != nil || len(got) != 1 {
 		t.Errorf("a whole answer: %v, %v", got, err)
+	}
+}
+
+// manyMessages is a mailbox whose INBOX lists n messages, one page each.
+func manyMessages(n int) *mailbox {
+	b := idsMailbox()
+	b.listed = map[string][]string{}
+	for i := range n {
+		id := fmt.Sprintf("x%02d", i)
+		b.messages[id] = meta(id, "1773133200000", []string{"INBOX"}, "text/plain")
+		b.listed["INBOX"] = append(b.listed["INBOX"], id)
+	}
+	return b
+}
+
+// Gmail runs a batch's requests concurrently and refuses with 429 those
+// past its per-user concurrency: batches stay small, and only the requests
+// refused are sent again, after a wait that doubles.
+func TestListIDsSendsAgainTheRequestsAThrottledBatchRefused(t *testing.T) {
+	b := manyMessages(23)
+	b.throttle = map[string]int{"x03": 2, "x15": 1}
+	a := newAPI(t, b.serve(t))
+	mb, _ := New(acc, allowed, a.opts()...)
+	got, err := mb.ListIDs(context.Background(), email.IDQuery{Mailboxes: []string{"INBOX"}})
+	if err != nil || len(got) != 23 {
+		t.Fatalf("%d entries, %v", len(got), err)
+	}
+	for i, e := range got {
+		if want := fmt.Sprintf("x%02d", i); string(e.ID) != want {
+			t.Errorf("entry %d is %s, want %s", i, e.ID, want)
+		}
+	}
+	if !slices.Equal(b.parts, []int{10, 1, 1, 10, 1, 3}) {
+		t.Errorf("parts per batch %v: 10, then x03 twice; 10, then x15; the last 3", b.parts)
+	}
+	if !slices.Equal(a.waits, []time.Duration{time.Second, 2 * time.Second, time.Second}) {
+		t.Errorf("waits %v", a.waits)
+	}
+}
+
+func TestListIDsSendsAgainAWholeBatchRefusedForItsRate(t *testing.T) {
+	b := manyMessages(3)
+	b.refuse = []int{503, 429}
+	a := newAPI(t, b.serve(t))
+	mb, _ := New(acc, allowed, a.opts()...)
+	if got, err := mb.ListIDs(context.Background(), email.IDQuery{Mailboxes: []string{"INBOX"}}); err != nil || len(got) != 3 {
+		t.Fatalf("%d entries, %v", len(got), err)
+	}
+	if !slices.Equal(a.waits, []time.Duration{time.Second, 2 * time.Second}) {
+		t.Errorf("waits %v", a.waits)
+	}
+}
+
+// Still throttled after batchAttempts, the listing fails as the server
+// unreachable; a batch refused otherwise is never sent again.
+func TestListIDsGivesUpOnARequestStillThrottled(t *testing.T) {
+	b := manyMessages(2)
+	b.throttle = map[string]int{"x01": batchAttempts}
+	a := newAPI(t, b.serve(t))
+	mb, _ := New(acc, allowed, a.opts()...)
+	if _, err := mb.ListIDs(context.Background(), email.IDQuery{Mailboxes: []string{"INBOX"}}); !errors.Is(err, email.ErrUnreachable) {
+		t.Errorf("still throttled: %v", err)
+	}
+	if len(b.parts) != batchAttempts || len(a.waits) != batchAttempts-1 || a.waits[len(a.waits)-1] != 8*time.Second {
+		t.Errorf("%d batches, waits %v", len(b.parts), a.waits)
+	}
+
+	b = manyMessages(2)
+	b.refuse = []int{401}
+	a = newAPI(t, b.serve(t))
+	mb, _ = New(acc, allowed, a.opts()...)
+	if _, err := mb.ListIDs(context.Background(), email.IDQuery{Mailboxes: []string{"INBOX"}}); !errors.Is(err, email.ErrAuthFailed) || len(a.waits) != 0 {
+		t.Errorf("refused: %v, waits %v", err, a.waits)
+	}
+}
+
+func TestListIDsStopsWaitingWhenThePassIsCancelled(t *testing.T) {
+	b := manyMessages(2)
+	b.throttle = map[string]int{"x00": 1}
+	a := newAPI(t, b.serve(t))
+	ctx, cancel := context.WithCancel(context.Background())
+	mb, _ := New(acc, allowed, append(a.opts(), withSleep(func(context.Context, time.Duration) error {
+		cancel()
+		return context.Canceled
+	}))...)
+	if _, err := mb.ListIDs(ctx, email.IDQuery{Mailboxes: []string{"INBOX"}}); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled: %v", err)
+	}
+}
+
+func TestSleepWaitsOrStopsWithItsContext(t *testing.T) {
+	if err := sleep(context.Background(), time.Millisecond); err != nil {
+		t.Error(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := sleep(ctx, time.Hour); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled: %v", err)
 	}
 }
