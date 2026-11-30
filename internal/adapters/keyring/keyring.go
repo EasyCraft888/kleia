@@ -26,7 +26,7 @@ const Service = "Kleia"
 // the environment. It is the port sentinel ports.ErrSecretNotFound.
 var ErrNotFound = ports.ErrSecretNotFound
 
-var nonAlnum = regexp.MustCompile(`[^A-Z0-9]+`)
+var nonAlphanumeric = regexp.MustCompile(`[^A-Z0-9]+`)
 
 // Aliases maps references to usual environment variables.
 var Aliases = map[ports.SecretRef]string{
@@ -38,7 +38,7 @@ var Aliases = map[ports.SecretRef]string{
 // EnvName returns the fallback environment variable of a reference:
 // provider/anthropic → KLEIA_SECRET_PROVIDER_ANTHROPIC.
 func EnvName(ref ports.SecretRef) string {
-	return "KLEIA_SECRET_" + strings.Trim(nonAlnum.ReplaceAllString(strings.ToUpper(string(ref)), "_"), "_")
+	return "KLEIA_SECRET_" + strings.Trim(nonAlphanumeric.ReplaceAllString(strings.ToUpper(string(ref)), "_"), "_")
 }
 
 // Store is the keyring.
@@ -60,7 +60,7 @@ func check(ref ports.SecretRef) error {
 
 // Get implements ports.Secrets: keyring first, then KLEIA_SECRET_…,
 // then the provider's usual variable (ANTHROPIC_API_KEY…).
-func (s *Store) Get(_ context.Context, ref ports.SecretRef) (string, error) {
+func (store *Store) Get(_ context.Context, ref ports.SecretRef) (string, error) {
 	if err := check(ref); err != nil {
 		return "", err
 	}
@@ -72,8 +72,8 @@ func (s *Store) Get(_ context.Context, ref ports.SecretRef) (string, error) {
 		if name == "" {
 			continue
 		}
-		if v, ok := s.lookupEnv(name); ok && v != "" {
-			return v, nil
+		if value, ok := store.lookupEnv(name); ok && value != "" {
+			return value, nil
 		}
 	}
 	if err != nil && !errors.Is(err, gokeyring.ErrNotFound) {
@@ -85,7 +85,7 @@ func (s *Store) Get(_ context.Context, ref ports.SecretRef) (string, error) {
 }
 
 // Set stores a secret in the keyring.
-func (s *Store) Set(_ context.Context, ref ports.SecretRef, value string) error {
+func (store *Store) Set(_ context.Context, ref ports.SecretRef, value string) error {
 	if err := check(ref); err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (s *Store) Set(_ context.Context, ref ports.SecretRef, value string) error 
 
 // Delete removes a secret from the keyring. A missing secret is not an
 // error.
-func (s *Store) Delete(_ context.Context, ref ports.SecretRef) error {
+func (store *Store) Delete(_ context.Context, ref ports.SecretRef) error {
 	if err := check(ref); err != nil {
 		return err
 	}
@@ -112,8 +112,8 @@ func (s *Store) Delete(_ context.Context, ref ports.SecretRef) error {
 
 // Has tells whether a secret is available, without returning it (masked display
 // in the settings).
-func (s *Store) Has(ctx context.Context, ref ports.SecretRef) bool {
-	_, err := s.Get(ctx, ref)
+func (store *Store) Has(ctx context.Context, ref ports.SecretRef) bool {
+	_, err := store.Get(ctx, ref)
 	return err == nil
 }
 
@@ -125,9 +125,9 @@ func Mask(value string) string {
 	return "••••" + value[len(value)-4:]
 }
 
-func redact(msg, value string) string {
+func redact(message, value string) string {
 	if value == "" {
-		return msg
+		return message
 	}
-	return strings.ReplaceAll(msg, value, Mask(value))
+	return strings.ReplaceAll(message, value, Mask(value))
 }

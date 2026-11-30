@@ -23,29 +23,29 @@ func NewHandler(next slog.Handler, mode ports.Incognito) slog.Handler {
 	return &handler{next: next, mode: mode}
 }
 
-func (h *handler) silenced() bool {
-	if h.mode == nil {
+func (wrapper *handler) silenced() bool {
+	if wrapper.mode == nil {
 		return false
 	}
-	st := h.mode.State()
-	return st.Active && st.Switches.Logs
+	state := wrapper.mode.State()
+	return state.Active && state.Switches.Logs
 }
 
-func (h *handler) Enabled(ctx context.Context, level slog.Level) bool {
-	return !h.silenced() && h.next.Enabled(ctx, level)
+func (wrapper *handler) Enabled(ctx context.Context, level slog.Level) bool {
+	return !wrapper.silenced() && wrapper.next.Enabled(ctx, level)
 }
 
-func (h *handler) Handle(ctx context.Context, r slog.Record) error {
-	if h.silenced() {
+func (wrapper *handler) Handle(ctx context.Context, record slog.Record) error {
+	if wrapper.silenced() {
 		return nil
 	}
-	return h.next.Handle(ctx, r) //nolint:wrapcheck // a transparent decorator: the error is the wrapped handler's own
+	return wrapper.next.Handle(ctx, record) //nolint:wrapcheck // a transparent decorator: the error is the wrapped handler's own
 }
 
-func (h *handler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return &handler{next: h.next.WithAttrs(attrs), mode: h.mode}
+func (wrapper *handler) WithAttrs(attributes []slog.Attr) slog.Handler {
+	return &handler{next: wrapper.next.WithAttrs(attributes), mode: wrapper.mode}
 }
 
-func (h *handler) WithGroup(name string) slog.Handler {
-	return &handler{next: h.next.WithGroup(name), mode: h.mode}
+func (wrapper *handler) WithGroup(name string) slog.Handler {
+	return &handler{next: wrapper.next.WithGroup(name), mode: wrapper.mode}
 }

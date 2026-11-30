@@ -25,39 +25,39 @@ type agentSwitchFile struct {
 // ports.MaxSubAgentsParallel, an agent name that is not a valid agent name
 // or a switch without its value is a problem, never silently replaced. A
 // valid name outside the catalog is kept as it is. add records a problem.
-func (f *subAgentsFile) settings(add func(format string, args ...any)) ports.SubAgentSettings {
+func (subAgents *subAgentsFile) settings(add func(format string, arguments ...any)) ports.SubAgentSettings {
 	out := ports.SubAgentSettings{MaxParallel: ports.DefaultSubAgentsParallel}
-	if f == nil {
+	if subAgents == nil {
 		return out
 	}
-	out.Agents = agentSwitches(f.Agents, add)
-	if f.MaxParallel == nil {
+	out.Agents = agentSwitches(subAgents.Agents, add)
+	if subAgents.MaxParallel == nil {
 		return out
 	}
-	if n := *f.MaxParallel; n < 1 || n > ports.MaxSubAgentsParallel {
+	if parallel := *subAgents.MaxParallel; parallel < 1 || parallel > ports.MaxSubAgentsParallel {
 		add("subagents.max_parallel: %d is out of range (1 to %d; absent: %d)",
-			n, ports.MaxSubAgentsParallel, ports.DefaultSubAgentsParallel)
+			parallel, ports.MaxSubAgentsParallel, ports.DefaultSubAgentsParallel)
 		return out
 	}
-	out.MaxParallel = *f.MaxParallel
+	out.MaxParallel = *subAgents.MaxParallel
 	return out
 }
 
 // agentSwitches are the valid switches of the file, in name order for the
 // problems to come out the same each time; nil without one.
-func agentSwitches(agents map[string]agentSwitchFile, add func(format string, args ...any)) map[string]bool {
+func agentSwitches(agents map[string]agentSwitchFile, add func(format string, arguments ...any)) map[string]bool {
 	var out map[string]bool
 	for _, name := range slices.Sorted(maps.Keys(agents)) {
-		switch a := agents[name]; {
+		switch agent := agents[name]; {
 		case !agentprofile.ValidName(name):
 			add("subagents.agents: %q is not a valid agent name (lowercase letters, digits and dashes, at most 32 characters)", name)
-		case a.Enabled == nil:
+		case agent.Enabled == nil:
 			add("subagents.agents.%s: enabled is missing (true or false)", name)
 		default:
 			if out == nil {
 				out = map[string]bool{}
 			}
-			out[name] = *a.Enabled
+			out[name] = *agent.Enabled
 		}
 	}
 	return out
@@ -65,20 +65,20 @@ func agentSwitches(agents map[string]agentSwitchFile, add func(format string, ar
 
 // subAgentsToFile omits the section at its defaults; the switches are
 // written as the settings hold them.
-func subAgentsToFile(s ports.SubAgentSettings) *subAgentsFile {
-	var f subAgentsFile
-	if s.MaxParallel != 0 && s.MaxParallel != ports.DefaultSubAgentsParallel {
-		n := s.MaxParallel
-		f.MaxParallel = &n
+func subAgentsToFile(settings ports.SubAgentSettings) *subAgentsFile {
+	var subAgents subAgentsFile
+	if settings.MaxParallel != 0 && settings.MaxParallel != ports.DefaultSubAgentsParallel {
+		parallel := settings.MaxParallel
+		subAgents.MaxParallel = &parallel
 	}
-	for name, on := range s.Agents {
-		if f.Agents == nil {
-			f.Agents = map[string]agentSwitchFile{}
+	for name, enabled := range settings.Agents {
+		if subAgents.Agents == nil {
+			subAgents.Agents = map[string]agentSwitchFile{}
 		}
-		f.Agents[name] = agentSwitchFile{Enabled: &on}
+		subAgents.Agents[name] = agentSwitchFile{Enabled: &enabled}
 	}
-	if f.MaxParallel == nil && f.Agents == nil {
+	if subAgents.MaxParallel == nil && subAgents.Agents == nil {
 		return nil
 	}
-	return &f
+	return &subAgents
 }

@@ -12,19 +12,19 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-func openTest(t testing.TB) (*Store, string) {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "kleia.db")
-	s, err := Open(context.Background(), path)
+func openTest(tester testing.TB) (*Store, string) {
+	tester.Helper()
+	path := filepath.Join(tester.TempDir(), "kleia.db")
+	store, err := Open(context.Background(), path)
 	if err != nil {
-		t.Fatal(err)
+		tester.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
-	return s, path
+	tester.Cleanup(func() { _ = store.Close() })
+	return store, path
 }
 
 func sample() ports.Conversation {
-	at := time.Date(2026, 11, 21, 9, 18, 0, 0, time.UTC)
+	when := time.Date(2026, 11, 21, 9, 18, 0, 0, time.UTC)
 	return ports.Conversation{
 		ID:       "c1",
 		Title:    "Préparation comité",
@@ -42,21 +42,21 @@ func sample() ports.Conversation {
 			}},
 			{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.ImagePart{MediaType: "image/png", Data: []byte{1, 2, 3}}}},
 		},
-		Summary:      &ports.Summary{Text: "L'utilisateur prépare un comité.", Covers: 2, CreatedAt: at},
+		Summary:      &ports.Summary{Text: "L'utilisateur prépare un comité.", Covers: 2, CreatedAt: when},
 		Contaminated: true,
-		CreatedAt:    at,
-		UpdatedAt:    at.Add(time.Minute),
+		CreatedAt:    when,
+		UpdatedAt:    when.Add(time.Minute),
 	}
 }
 
 func TestSaveLoadRoundTrip(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
 	want := sample()
-	if err := s.Save(ctx, want); err != nil {
+	if err := store.Save(ctx, want); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Load(ctx, want.ID)
+	got, err := store.Load(ctx, want.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,19 +83,19 @@ func assertSame(t *testing.T, got, want ports.Conversation) {
 }
 
 func TestReopenedDatabaseKeepsEverything(t *testing.T) {
-	s, path := openTest(t)
+	store, path := openTest(t)
 	ctx := context.Background()
 	want := sample()
-	if err := s.Save(ctx, want); err != nil {
+	if err := store.Save(ctx, want); err != nil {
 		t.Fatal(err)
 	}
-	_ = s.Close()
-	s2, err := Open(ctx, path)
+	_ = store.Close()
+	reopened, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = s2.Close() }()
-	got, err := s2.Load(ctx, want.ID)
+	defer func() { _ = reopened.Close() }()
+	got, err := reopened.Load(ctx, want.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,17 +108,17 @@ func TestReopenedDatabaseKeepsEverything(t *testing.T) {
 // A tainted conversation stays so, even if a later save
 // forgets the marking.
 func TestContaminationIsSticky(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	c := sample()
-	if err := s.Save(ctx, c); err != nil {
+	conversation := sample()
+	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	c.Contaminated = false
-	if err := s.Save(ctx, c); err != nil {
+	conversation.Contaminated = false
+	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := s.Load(ctx, c.ID)
+	got, _ := store.Load(ctx, conversation.ID)
 	if !got.Contaminated {
 		t.Error("the tainted marking was lifted")
 	}
@@ -127,19 +127,19 @@ func TestContaminationIsSticky(t *testing.T) {
 // A conversation created with incognito on and persisted (History switch
 // off) stays incognito, in Load and List, whatever a later Save says.
 func TestIncognitoIsPersistedAndSticky(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	c := sample()
-	c.Incognito = true
-	if err := s.Save(ctx, c); err != nil {
+	conversation := sample()
+	conversation.Incognito = true
+	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	c.Incognito = false
-	if err := s.Save(ctx, c); err != nil {
+	conversation.Incognito = false
+	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := s.Load(ctx, c.ID)
-	list, err := s.List(ctx)
+	got, _ := store.Load(ctx, conversation.ID)
+	list, err := store.List(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,65 +149,65 @@ func TestIncognitoIsPersistedAndSticky(t *testing.T) {
 }
 
 func TestSaveAppendsAndTruncates(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	c := sample()
-	if err := s.Save(ctx, c); err != nil {
+	conversation := sample()
+	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	c.Messages = append(c.Messages, ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "Fini"}}})
-	c.Summary = nil
-	if err := s.Save(ctx, c); err != nil {
+	conversation.Messages = append(conversation.Messages, ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "Fini"}}})
+	conversation.Summary = nil
+	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := s.Load(ctx, c.ID)
+	got, _ := store.Load(ctx, conversation.ID)
 	if len(got.Messages) != 5 || got.Summary != nil {
 		t.Fatalf("%d messages, summary %v; want 5 and none", len(got.Messages), got.Summary)
 	}
-	c.Messages = c.Messages[:1]
-	if err := s.Save(ctx, c); err != nil {
+	conversation.Messages = conversation.Messages[:1]
+	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = s.Load(ctx, c.ID)
+	got, _ = store.Load(ctx, conversation.ID)
 	if len(got.Messages) != 1 {
 		t.Fatalf("%d messages, want 1", len(got.Messages))
 	}
 }
 
 func TestLoadUnknown(t *testing.T) {
-	s, _ := openTest(t)
-	if _, err := s.Load(context.Background(), "absent"); !errors.Is(err, ports.ErrConversationNotFound) {
+	store, _ := openTest(t)
+	if _, err := store.Load(context.Background(), "absent"); !errors.Is(err, ports.ErrConversationNotFound) {
 		t.Fatalf("error = %v, want ErrConversationNotFound", err)
 	}
-	if err := s.SetPinned(context.Background(), "absent", true); !errors.Is(err, ports.ErrConversationNotFound) {
+	if err := store.SetPinned(context.Background(), "absent", true); !errors.Is(err, ports.ErrConversationNotFound) {
 		t.Fatalf("error = %v, want ErrConversationNotFound", err)
 	}
 }
 
 func TestListPinnedFirst(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
 	base := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	for i, id := range []ports.ConversationID{"a", "b", "c"} {
-		c := ports.Conversation{ID: id, Title: string(id), CreatedAt: base, UpdatedAt: base.Add(time.Duration(i) * time.Hour)}
-		if err := s.Save(ctx, c); err != nil {
+		conversation := ports.Conversation{ID: id, Title: string(id), CreatedAt: base, UpdatedAt: base.Add(time.Duration(i) * time.Hour)}
+		if err := store.Save(ctx, conversation); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.SetPinned(ctx, "a", true); err != nil {
+	if err := store.SetPinned(ctx, "a", true); err != nil {
 		t.Fatal(err)
 	}
 	// A new save does not unpin.
-	if err := s.Save(ctx, ports.Conversation{ID: "a", Title: "a", CreatedAt: base, UpdatedAt: base}); err != nil {
+	if err := store.Save(ctx, ports.Conversation{ID: "a", Title: "a", CreatedAt: base, UpdatedAt: base}); err != nil {
 		t.Fatal(err)
 	}
-	list, err := s.List(ctx)
+	list, err := store.List(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var ids []ports.ConversationID
-	for _, c := range list {
-		ids = append(ids, c.ID)
+	for _, summary := range list {
+		ids = append(ids, summary.ID)
 	}
 	if !reflect.DeepEqual(ids, []ports.ConversationID{"a", "c", "b"}) || !list[0].Pinned {
 		t.Fatalf("order = %v (pinned: %v), want [a c b]", ids, list[0].Pinned)
@@ -215,28 +215,28 @@ func TestListPinnedFirst(t *testing.T) {
 }
 
 func TestMigrationsAreVersioned(t *testing.T) {
-	s, path := openTest(t)
+	store, path := openTest(t)
 	ctx := context.Background()
-	v, err := schemaVersion(ctx, s.db)
-	if err != nil || v != len(migrations) {
-		t.Fatalf("version = %d, %v; want %d", v, err, len(migrations))
+	version, err := schemaVersion(ctx, store.database)
+	if err != nil || version != len(migrations) {
+		t.Fatalf("version = %d, %v; want %d", version, err, len(migrations))
 	}
-	_ = s.Close()
+	_ = store.Close()
 
 	// Reopening: nothing is replayed.
-	s2, err := Open(ctx, path)
+	reopened, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var n int
-	if err := s2.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil || n != len(migrations) {
-		t.Fatalf("%d migrations recorded, %v; want %d", n, err, len(migrations))
+	var count int
+	if err := reopened.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil || count != len(migrations) {
+		t.Fatalf("%d migrations recorded, %v; want %d", count, err, len(migrations))
 	}
 	// Database from a future version: refused, untouched.
-	if _, err := s2.db.ExecContext(ctx, `INSERT INTO schema_migrations VALUES (?, 'future', 0)`, len(migrations)+1); err != nil {
+	if _, err := reopened.database.ExecContext(ctx, `INSERT INTO schema_migrations VALUES (?, 'future', 0)`, len(migrations)+1); err != nil {
 		t.Fatal(err)
 	}
-	_ = s2.Close()
+	_ = reopened.Close()
 	if _, err := Open(ctx, path); !errors.Is(err, ErrTooRecent) {
 		t.Fatalf("error = %v, want ErrTooRecent", err)
 	}
@@ -248,22 +248,22 @@ func TestNewMigrationAppliesOnExistingBase(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "m.db")
 	first := []migration{{name: "a", sql: `CREATE TABLE a (x INTEGER)`}}
-	db, err := open(ctx, path, first)
+	database, err := open(ctx, path, first)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO a VALUES (1)`); err != nil {
+	if _, err := database.ExecContext(ctx, `INSERT INTO a VALUES (1)`); err != nil {
 		t.Fatal(err)
 	}
-	_ = db.Close()
-	db, err = open(ctx, path, append(first, migration{name: "b", sql: `ALTER TABLE a ADD COLUMN y INTEGER DEFAULT 2`}))
+	_ = database.Close()
+	database, err = open(ctx, path, append(first, migration{name: "b", sql: `ALTER TABLE a ADD COLUMN y INTEGER DEFAULT 2`}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = db.Close() }()
-	var x, y int
-	if err := db.QueryRowContext(ctx, `SELECT x, y FROM a`).Scan(&x, &y); err != nil || x != 1 || y != 2 {
-		t.Fatalf("row = %d, %d, %v", x, y, err)
+	defer func() { _ = database.Close() }()
+	var columnX, columnY int
+	if err := database.QueryRowContext(ctx, `SELECT x, y FROM a`).Scan(&columnX, &columnY); err != nil || columnX != 1 || columnY != 2 {
+		t.Fatalf("row = %d, %d, %v", columnX, columnY, err)
 	}
 }
 
@@ -275,14 +275,14 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 	if _, err := open(ctx, path, bad); err == nil {
 		t.Fatal("the migration should have failed")
 	}
-	db, err := open(ctx, path, nil)
+	database, err := open(ctx, path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = db.Close() }()
-	var n int
-	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name = 'ok'`).Scan(&n)
-	if v, _ := schemaVersion(ctx, db); v != 0 || n != 0 {
-		t.Fatalf("version %d, table created: %v", v, n == 1)
+	defer func() { _ = database.Close() }()
+	var count int
+	_ = database.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name = 'ok'`).Scan(&count)
+	if version, _ := schemaVersion(ctx, database); version != 0 || count != 0 {
+		t.Fatalf("version %d, table created: %v", version, count == 1)
 	}
 }

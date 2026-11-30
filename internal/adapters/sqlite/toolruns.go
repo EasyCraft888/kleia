@@ -45,11 +45,11 @@ ORDER BY results.at DESC, c.id, results.seq DESC
 LIMIT ?2`
 
 // ToolRuns implements ports.ToolRunHistory. A limit below 1 finds nothing.
-func (s *Store) ToolRuns(ctx context.Context, tool string, limit int) ([]ports.ToolRun, error) {
+func (store *Store) ToolRuns(ctx context.Context, tool string, limit int) ([]ports.ToolRun, error) {
 	if limit < 1 {
 		return nil, nil
 	}
-	rows, err := s.db.QueryContext(ctx, toolRunsQuery, tool, limit)
+	rows, err := store.database.QueryContext(ctx, toolRunsQuery, tool, limit)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: tool runs: %w", err)
 	}
@@ -57,17 +57,17 @@ func (s *Store) ToolRuns(ctx context.Context, tool string, limit int) ([]ports.T
 	var out []ports.ToolRun
 	for rows.Next() {
 		var (
-			r         ports.ToolRun
-			id        string
-			args, raw string
-			at        int64
+			run            ports.ToolRun
+			id             string
+			arguments, raw string
+			timestamp      int64
 		)
-		if err := rows.Scan(&id, &r.ConversationTitle, &r.CallID, &args, &raw, &at); err != nil {
+		if err := rows.Scan(&id, &run.ConversationTitle, &run.CallID, &arguments, &raw, &timestamp); err != nil {
 			return nil, fmt.Errorf("sqlite: tool runs: %w", err)
 		}
-		r.ConversationID, r.At = ports.ConversationID(id), fromNanos(at)
-		r.Args, r.Data = json.RawMessage(args), json.RawMessage(raw)
-		out = append(out, r)
+		run.ConversationID, run.At = ports.ConversationID(id), fromUnixNano(timestamp)
+		run.Args, run.Data = json.RawMessage(arguments), json.RawMessage(raw)
+		out = append(out, run)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("sqlite: tool runs: %w", err)

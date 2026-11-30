@@ -15,30 +15,30 @@ var _ ports.Secrets = (*Store)(nil)
 
 const secret = "sk-ant-api03-SECRETVALUE0123456789"
 
-func env(vars map[string]string) func(string) (string, bool) {
-	return func(k string) (string, bool) { v, ok := vars[k]; return v, ok }
+func lookupIn(vars map[string]string) func(string) (string, bool) {
+	return func(name string) (string, bool) { value, ok := vars[name]; return value, ok }
 }
 
 func TestKeyringReadWrite(t *testing.T) {
 	gokeyring.MockInit()
-	s := &Store{lookupEnv: env(nil)}
+	store := &Store{lookupEnv: lookupIn(nil)}
 	ctx := context.Background()
-	if err := s.Set(ctx, "provider/anthropic", secret); err != nil {
+	if err := store.Set(ctx, "provider/anthropic", secret); err != nil {
 		t.Fatal(err)
 	}
-	if v, err := s.Get(ctx, "provider/anthropic"); err != nil || v != secret {
-		t.Fatalf("read = %q, %v", v, err)
+	if value, err := store.Get(ctx, "provider/anthropic"); err != nil || value != secret {
+		t.Fatalf("read = %q, %v", value, err)
 	}
-	if !s.Has(ctx, "provider/anthropic") {
+	if !store.Has(ctx, "provider/anthropic") {
 		t.Error("Has")
 	}
-	if err := s.Delete(ctx, "provider/anthropic"); err != nil {
+	if err := store.Delete(ctx, "provider/anthropic"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Get(ctx, "provider/anthropic"); !errors.Is(err, ErrNotFound) {
+	if _, err := store.Get(ctx, "provider/anthropic"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("after deletion: %v", err)
 	}
-	if err := s.Delete(ctx, "provider/anthropic"); err != nil {
+	if err := store.Delete(ctx, "provider/anthropic"); err != nil {
 		t.Errorf("deleting a missing secret: %v", err)
 	}
 }
@@ -46,32 +46,32 @@ func TestKeyringReadWrite(t *testing.T) {
 func TestEnvironmentFallback(t *testing.T) {
 	gokeyring.MockInit()
 	ctx := context.Background()
-	s := &Store{lookupEnv: env(map[string]string{"KLEIA_SECRET_EMAIL_PERSO": "mdp", "OPENROUTER_API_KEY": "sk-or", "OPENAI_API_KEY": "sk-proj"})}
-	if v, _ := s.Get(ctx, "email/perso"); v != "mdp" {
-		t.Errorf("KLEIA_SECRET_…: %q", v)
+	store := &Store{lookupEnv: lookupIn(map[string]string{"KLEIA_SECRET_EMAIL_PERSO": "mdp", "OPENROUTER_API_KEY": "sk-or", "OPENAI_API_KEY": "sk-proj"})}
+	if value, _ := store.Get(ctx, "email/perso"); value != "mdp" {
+		t.Errorf("KLEIA_SECRET_…: %q", value)
 	}
-	if v, _ := s.Get(ctx, "provider/openrouter"); v != "sk-or" {
-		t.Errorf("usual variable: %q", v)
+	if value, _ := store.Get(ctx, "provider/openrouter"); value != "sk-or" {
+		t.Errorf("usual variable: %q", value)
 	}
-	if v, _ := s.Get(ctx, "provider/openai"); v != "sk-proj" {
-		t.Errorf("OPENAI_API_KEY: %q", v)
+	if value, _ := store.Get(ctx, "provider/openai"); value != "sk-proj" {
+		t.Errorf("OPENAI_API_KEY: %q", value)
 	}
 	// The keyring takes priority over the environment.
-	_ = s.Set(ctx, "provider/openrouter", "depuis-le-coffre")
-	if v, _ := s.Get(ctx, "provider/openrouter"); v != "depuis-le-coffre" {
-		t.Errorf("priority: %q", v)
+	_ = store.Set(ctx, "provider/openrouter", "depuis-le-coffre")
+	if value, _ := store.Get(ctx, "provider/openrouter"); value != "depuis-le-coffre" {
+		t.Errorf("priority: %q", value)
 	}
 }
 
 func TestUnavailableKeyringFallsBackToEnvironment(t *testing.T) {
 	gokeyring.MockInitWithError(errors.New("org.freedesktop.secrets introuvable"))
 	ctx := context.Background()
-	s := &Store{lookupEnv: env(map[string]string{"ANTHROPIC_API_KEY": secret})}
-	if v, err := s.Get(ctx, "provider/anthropic"); err != nil || v != secret {
-		t.Fatalf("%q, %v", v, err)
+	store := &Store{lookupEnv: lookupIn(map[string]string{"ANTHROPIC_API_KEY": secret})}
+	if value, err := store.Get(ctx, "provider/anthropic"); err != nil || value != secret {
+		t.Fatalf("%q, %v", value, err)
 	}
-	s.lookupEnv = env(nil)
-	_, err := s.Get(ctx, "provider/anthropic")
+	store.lookupEnv = lookupIn(nil)
+	_, err := store.Get(ctx, "provider/anthropic")
 	if !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "KLEIA_SECRET_PROVIDER_ANTHROPIC") {
 		t.Errorf("error = %v", err)
 	}
@@ -79,8 +79,8 @@ func TestUnavailableKeyringFallsBackToEnvironment(t *testing.T) {
 
 func TestSecretNeverInErrors(t *testing.T) {
 	gokeyring.MockInitWithError(errors.New("failure for " + secret))
-	s := &Store{lookupEnv: env(nil)}
-	err := s.Set(context.Background(), "provider/anthropic", secret)
+	store := &Store{lookupEnv: lookupIn(nil)}
+	err := store.Set(context.Background(), "provider/anthropic", secret)
 	if err == nil || strings.Contains(err.Error(), "SECRETVALUE") {
 		t.Errorf("the message reproduces the secret: %v", err)
 	}
@@ -88,9 +88,9 @@ func TestSecretNeverInErrors(t *testing.T) {
 
 func TestRefsAreValidated(t *testing.T) {
 	gokeyring.MockInit()
-	s := &Store{lookupEnv: env(nil)}
+	store := &Store{lookupEnv: lookupIn(nil)}
 	for _, ref := range []ports.SecretRef{"", "Provider/X", "a b", "../x"} {
-		if _, err := s.Get(context.Background(), ref); err == nil || errors.Is(err, ErrNotFound) {
+		if _, err := store.Get(context.Background(), ref); err == nil || errors.Is(err, ErrNotFound) {
 			t.Errorf("%q accepted", ref)
 		}
 	}

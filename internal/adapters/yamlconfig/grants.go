@@ -23,12 +23,12 @@ type grantConstraintsFile struct {
 }
 
 // contaminatedGrants reads the section and reports its problems.
-func contaminatedGrants(in []grantFile, add func(string, ...any)) []ports.Grant {
+func contaminatedGrants(entries []grantFile, add func(string, ...any)) []ports.Grant {
 	var out []ports.Grant
-	for i, g := range in {
-		grant := ports.Grant{Tool: g.Tool}
-		if c := g.Constraints; c != nil {
-			grant.Constraints = &ports.Constraints{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients}
+	for i, entry := range entries {
+		grant := ports.Grant{Tool: entry.Tool}
+		if constraints := entry.Constraints; constraints != nil {
+			grant.Constraints = &ports.Constraints{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients}
 		}
 		if err := policy.CheckGrants(append(out[:len(out):len(out)], grant)); err != nil {
 			add("contaminated_grants[%d]: %s", i, cause(err))
@@ -50,12 +50,12 @@ func cause(err error) string {
 // contaminatedGrantsToFile writes the grants, nil when there are none.
 func contaminatedGrantsToFile(grants []ports.Grant) []grantFile {
 	var out []grantFile
-	for _, g := range grants {
-		f := grantFile{Tool: g.Tool}
-		if c := g.Constraints; c != nil {
-			f.Constraints = &grantConstraintsFile{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients}
+	for _, entry := range grants {
+		grant := grantFile{Tool: entry.Tool}
+		if constraints := entry.Constraints; constraints != nil {
+			grant.Constraints = &grantConstraintsFile{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients}
 		}
-		out = append(out, f)
+		out = append(out, grant)
 	}
 	return out
 }

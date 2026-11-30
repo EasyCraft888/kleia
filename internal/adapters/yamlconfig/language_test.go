@@ -7,7 +7,7 @@ import (
 )
 
 func TestLanguageOverride(t *testing.T) {
-	for _, c := range []struct {
+	for _, testCase := range []struct {
 		yaml    string
 		want    string
 		invalid bool
@@ -17,23 +17,23 @@ func TestLanguageOverride(t *testing.T) {
 		{yaml: "version: 1\nlanguage: en\n", want: "en"},
 		{yaml: "version: 1\nlanguage: de\n", invalid: true},
 	} {
-		s, problems := yamlconfig.Parse([]byte(c.yaml))
-		if c.invalid {
+		settings, problems := yamlconfig.Parse([]byte(testCase.yaml))
+		if testCase.invalid {
 			if len(problems) == 0 {
-				t.Errorf("%q: unsupported language accepted", c.yaml)
+				t.Errorf("%q: unsupported language accepted", testCase.yaml)
 			}
 			continue
 		}
-		if len(problems) > 0 || s.Language != c.want {
-			t.Errorf("%q: language %q, problems %v", c.yaml, s.Language, problems)
+		if len(problems) > 0 || settings.Language != testCase.want {
+			t.Errorf("%q: language %q, problems %v", testCase.yaml, settings.Language, problems)
 		}
 	}
 }
 
 func TestLanguageRoundTrip(t *testing.T) {
-	s := yamlconfig.Defaults()
-	s.Language = "fr"
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	settings.Language = "fr"
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,23 +12,23 @@ import (
 )
 
 type mode struct {
-	mu sync.Mutex
-	st ports.IncognitoState
+	mu    sync.Mutex
+	state ports.IncognitoState
 }
 
-func (m *mode) State() ports.IncognitoState {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.st
+func (mode *mode) State() ports.IncognitoState {
+	mode.mu.Lock()
+	defer mode.mu.Unlock()
+	return mode.state
 }
-func (m *mode) set(active, logs bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.st = ports.IncognitoState{Active: active, Switches: ports.IncognitoSettings{Logs: logs}}
+func (mode *mode) set(active, logs bool) {
+	mode.mu.Lock()
+	defer mode.mu.Unlock()
+	mode.state = ports.IncognitoState{Active: active, Switches: ports.IncognitoSettings{Logs: logs}}
 }
-func (m *mode) Activate(context.Context) error   { return nil }
-func (m *mode) Deactivate(context.Context) error { return nil }
-func (m *mode) Subscribe() (<-chan ports.IncognitoState, func()) {
+func (mode *mode) Activate(context.Context) error   { return nil }
+func (mode *mode) Deactivate(context.Context) error { return nil }
+func (mode *mode) Subscribe() (<-chan ports.IncognitoState, func()) {
 	return nil, func() {}
 }
 
@@ -42,16 +42,16 @@ var levels = []struct {
 	{"error", slog.LevelError},
 }
 
-func newPair(m ports.Incognito) (*slog.Logger, *slog.Logger, *bytes.Buffer, *bytes.Buffer) {
+func newPair(incognito ports.Incognito) (*slog.Logger, *slog.Logger, *bytes.Buffer, *bytes.Buffer) {
 	var got, want bytes.Buffer
-	opts := &slog.HandlerOptions{Level: slog.LevelDebug, ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
-		if a.Key == slog.TimeKey {
+	options := &slog.HandlerOptions{Level: slog.LevelDebug, ReplaceAttr: func(_ []string, attribute slog.Attr) slog.Attr {
+		if attribute.Key == slog.TimeKey {
 			return slog.Attr{} // a fixed output to compare byte for byte
 		}
-		return a
+		return attribute
 	}}
-	wrapped := slog.New(applog.NewHandler(slog.NewTextHandler(&got, opts), m))
-	plain := slog.New(slog.NewTextHandler(&want, opts))
+	wrapped := slog.New(applog.NewHandler(slog.NewTextHandler(&got, options), incognito))
+	plain := slog.New(slog.NewTextHandler(&want, options))
 	return wrapped, plain, &got, &want
 }
 
@@ -66,20 +66,20 @@ func TestOutputByState(t *testing.T) {
 		{"on, logs in effect", true, true, true},
 		{"on, logs not in effect", true, false, false},
 	}
-	for _, c := range cases {
-		for _, l := range levels {
-			t.Run(c.name+"/"+l.name, func(t *testing.T) {
-				m := &mode{}
-				m.set(c.active, c.logs)
-				wrapped, plain, got, want := newPair(m)
+	for _, testCase := range cases {
+		for _, level := range levels {
+			t.Run(testCase.name+"/"+level.name, func(t *testing.T) {
+				mode := &mode{}
+				mode.set(testCase.active, testCase.logs)
+				wrapped, plain, got, want := newPair(mode)
 				ctx := context.Background()
-				wrapped.Log(ctx, l.level, "msg", "k", "v")
-				plain.Log(ctx, l.level, "msg", "k", "v")
-				if c.silenced {
+				wrapped.Log(ctx, level.level, "msg", "k", "v")
+				plain.Log(ctx, level.level, "msg", "k", "v")
+				if testCase.silenced {
 					if got.Len() != 0 {
 						t.Fatalf("output while silenced: %q", got)
 					}
-					if wrapped.Enabled(ctx, l.level) {
+					if wrapped.Enabled(ctx, level.level) {
 						t.Error("Enabled while silenced")
 					}
 					return
@@ -87,7 +87,7 @@ func TestOutputByState(t *testing.T) {
 				if got.String() != want.String() || got.Len() == 0 {
 					t.Fatalf("got %q, want %q", got, want)
 				}
-				if !wrapped.Enabled(ctx, l.level) {
+				if !wrapped.Enabled(ctx, level.level) {
 					t.Error("not Enabled while logging")
 				}
 			})
@@ -96,8 +96,8 @@ func TestOutputByState(t *testing.T) {
 }
 
 func TestStateFlips(t *testing.T) {
-	m := &mode{}
-	wrapped, _, got, _ := newPair(m)
+	mode := &mode{}
+	wrapped, _, got, _ := newPair(mode)
 	derived := wrapped.With("a", 1).WithGroup("g")
 	steps := []struct {
 		active, logs bool
@@ -109,20 +109,20 @@ func TestStateFlips(t *testing.T) {
 		{false, true, true},
 		{true, true, false},
 	}
-	for i, s := range steps {
-		m.set(s.active, s.logs)
+	for i, step := range steps {
+		mode.set(step.active, step.logs)
 		got.Reset()
 		wrapped.Info("direct")
 		derived.Error("derived", "x", 2)
-		if (got.Len() != 0) != s.logged {
+		if (got.Len() != 0) != step.logged {
 			t.Fatalf("step %d: logged=%v, output %q", i, got.Len() != 0, got)
 		}
 	}
 }
 
 func TestDerivedHandlersKeepAttrsAndGroups(t *testing.T) {
-	m := &mode{}
-	wrapped, plain, got, want := newPair(m)
+	mode := &mode{}
+	wrapped, plain, got, want := newPair(mode)
 	wrapped.With("a", 1).WithGroup("g").Info("m", "x", 2)
 	plain.With("a", 1).WithGroup("g").Info("m", "x", 2)
 	if got.String() != want.String() {
@@ -132,21 +132,21 @@ func TestDerivedHandlersKeepAttrsAndGroups(t *testing.T) {
 
 func TestNilModeNeverSilences(t *testing.T) {
 	var got bytes.Buffer
-	l := slog.New(applog.NewHandler(slog.NewTextHandler(&got, nil), nil))
-	l.Info("hello")
+	logger := slog.New(applog.NewHandler(slog.NewTextHandler(&got, nil), nil))
+	logger.Info("hello")
 	if got.Len() == 0 {
 		t.Fatal("nothing logged")
 	}
 }
 
 func TestEnabledHonoursNextLevel(t *testing.T) {
-	m := &mode{}
+	mode := &mode{}
 	var got bytes.Buffer
-	l := slog.New(applog.NewHandler(slog.NewTextHandler(&got, &slog.HandlerOptions{Level: slog.LevelWarn}), m))
-	if l.Enabled(context.Background(), slog.LevelInfo) {
+	logger := slog.New(applog.NewHandler(slog.NewTextHandler(&got, &slog.HandlerOptions{Level: slog.LevelWarn}), mode))
+	if logger.Enabled(context.Background(), slog.LevelInfo) {
 		t.Error("info enabled below the next handler's level")
 	}
-	if !l.Enabled(context.Background(), slog.LevelError) {
+	if !logger.Enabled(context.Background(), slog.LevelError) {
 		t.Error("error not enabled")
 	}
 }

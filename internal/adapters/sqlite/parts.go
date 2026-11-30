@@ -57,18 +57,18 @@ type storedTranscript struct {
 	Decoder string `json:"decoder,omitempty"`
 }
 
-func storedTranscriptOf(t *ports.AttachmentTranscript) *storedTranscript {
-	if t == nil {
+func storedTranscriptOf(transcript *ports.AttachmentTranscript) *storedTranscript {
+	if transcript == nil {
 		return nil
 	}
-	return &storedTranscript{ID: t.ID, Decoder: t.Decoder}
+	return &storedTranscript{ID: transcript.ID, Decoder: transcript.Decoder}
 }
 
-func (t *storedTranscript) transcript() *ports.AttachmentTranscript {
-	if t == nil || t.ID == "" {
+func (transcript *storedTranscript) transcript() *ports.AttachmentTranscript {
+	if transcript == nil || transcript.ID == "" {
 		return nil
 	}
-	return &ports.AttachmentTranscript{ID: t.ID, Decoder: t.Decoder}
+	return &ports.AttachmentTranscript{ID: transcript.ID, Decoder: transcript.Decoder}
 }
 
 // storedSheetCut is a ports.SheetCut.
@@ -100,33 +100,33 @@ const (
 
 func encodeParts(parts []ports.Part) ([]byte, error) {
 	out := make([]storedPart, 0, len(parts))
-	for _, p := range parts {
-		switch p := p.(type) {
+	for _, part := range parts {
+		switch typed := part.(type) {
 		case ports.TextPart:
-			out = append(out, storedPart{Type: partText, Text: p.Text})
+			out = append(out, storedPart{Type: partText, Text: typed.Text})
 		case ports.ToolCallPart:
-			out = append(out, storedPart{Type: partToolCall, ID: p.ID, Name: p.Name, Args: p.Args})
+			out = append(out, storedPart{Type: partToolCall, ID: typed.ID, Name: typed.Name, Args: typed.Args})
 		case ports.ToolResultPart:
 			// The view data goes in "raw": "data" is the bytes of an image (ADR 0011).
 			out = append(out, storedPart{
-				Type: partToolResult, CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted,
-				Raw: p.Data, Usage: storedUsages(p.Usage),
+				Type: partToolResult, CallID: typed.CallID, Content: typed.Content, IsError: typed.IsError, Untrusted: typed.Untrusted,
+				Raw: typed.Data, Usage: storedUsages(typed.Usage),
 			})
 		case ports.ImagePart:
-			out = append(out, storedPart{Type: partImage, MediaType: p.MediaType, Data: p.Data})
+			out = append(out, storedPart{Type: partImage, MediaType: typed.MediaType, Data: typed.Data})
 		case ports.ProviderPart:
-			out = append(out, storedPart{Type: partProvider, Provider: p.Provider, Raw: p.Data})
+			out = append(out, storedPart{Type: partProvider, Provider: typed.Provider, Raw: typed.Data})
 		case ports.AttachmentPart:
-			out = append(out, storedAttachment(p))
+			out = append(out, storedAttachment(typed))
 		default:
-			return nil, fmt.Errorf("unknown message part: %T", p)
+			return nil, fmt.Errorf("unknown message part: %T", typed)
 		}
 	}
-	b, err := json.Marshal(out)
+	encoded, err := json.Marshal(out)
 	if err != nil {
 		return nil, fmt.Errorf("parts: %w", err)
 	}
-	return b, nil
+	return encoded, nil
 }
 
 func decodeParts(data []byte) ([]ports.Part, error) {
@@ -135,80 +135,80 @@ func decodeParts(data []byte) ([]ports.Part, error) {
 		return nil, fmt.Errorf("parts: %w", err)
 	}
 	parts := make([]ports.Part, 0, len(stored))
-	for _, p := range stored {
-		switch p.Type {
+	for _, part := range stored {
+		switch part.Type {
 		case partText:
-			parts = append(parts, ports.TextPart{Text: p.Text})
+			parts = append(parts, ports.TextPart{Text: part.Text})
 		case partToolCall:
-			parts = append(parts, ports.ToolCallPart{ID: p.ID, Name: p.Name, Args: p.Args})
+			parts = append(parts, ports.ToolCallPart{ID: part.ID, Name: part.Name, Args: part.Args})
 		case partToolResult:
 			parts = append(parts, ports.ToolResultPart{
-				CallID: p.CallID, Content: p.Content, IsError: p.IsError, Untrusted: p.Untrusted,
-				Data: p.Raw, Usage: p.usages(),
+				CallID: part.CallID, Content: part.Content, IsError: part.IsError, Untrusted: part.Untrusted,
+				Data: part.Raw, Usage: part.usages(),
 			})
 		case partImage:
-			parts = append(parts, ports.ImagePart{MediaType: p.MediaType, Data: p.Data})
+			parts = append(parts, ports.ImagePart{MediaType: part.MediaType, Data: part.Data})
 		case partProvider:
-			parts = append(parts, ports.ProviderPart{Provider: p.Provider, Data: p.Raw})
+			parts = append(parts, ports.ProviderPart{Provider: part.Provider, Data: part.Raw})
 		case partAttachment:
-			parts = append(parts, p.attachment())
+			parts = append(parts, part.attachment())
 		default:
-			return nil, fmt.Errorf("unknown message part: %q", p.Type)
+			return nil, fmt.Errorf("unknown message part: %q", part.Type)
 		}
 	}
 	return parts, nil
 }
 
-func storedUsages(us []ports.MessageUsage) []storedUsage {
-	if len(us) == 0 {
+func storedUsages(usages []ports.MessageUsage) []storedUsage {
+	if len(usages) == 0 {
 		return nil
 	}
-	out := make([]storedUsage, len(us))
-	for i, u := range us {
-		out[i] = storedUsage(u)
+	out := make([]storedUsage, len(usages))
+	for i, usage := range usages {
+		out[i] = storedUsage(usage)
 	}
 	return out
 }
 
-func (p storedPart) usages() []ports.MessageUsage {
-	if len(p.Usage) == 0 {
+func (part storedPart) usages() []ports.MessageUsage {
+	if len(part.Usage) == 0 {
 		return nil
 	}
-	out := make([]ports.MessageUsage, len(p.Usage))
-	for i, u := range p.Usage {
-		out[i] = ports.MessageUsage(u)
+	out := make([]ports.MessageUsage, len(part.Usage))
+	for i, usage := range part.Usage {
+		out[i] = ports.MessageUsage(usage)
 	}
 	return out
 }
 
 // searchableText returns the text of a message indexed for search: the
 // texts and the tool results.
-func searchableText(m ports.Message) string {
-	var b strings.Builder
-	for _, p := range m.Parts {
-		var s string
-		switch p := p.(type) {
+func searchableText(message ports.Message) string {
+	var builder strings.Builder
+	for _, part := range message.Parts {
+		var text string
+		switch typed := part.(type) {
 		case ports.TextPart:
-			s = p.Text
+			text = typed.Text
 		case ports.ToolResultPart:
-			s = p.Content
+			text = typed.Content
 		default:
 			continue
 		}
-		if b.Len() > 0 {
-			b.WriteByte('\n')
+		if builder.Len() > 0 {
+			builder.WriteByte('\n')
 		}
-		b.WriteString(s)
+		builder.WriteString(text)
 	}
-	return b.String()
+	return builder.String()
 }
 
-func storedAttachment(p ports.AttachmentPart) storedPart {
+func storedAttachment(part ports.AttachmentPart) storedPart {
 	return storedPart{
-		Type: partAttachment, ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind),
-		Pages: p.Pages, DurationMs: p.Duration.Milliseconds(), Lines: p.Lines, Derived: storedDerivedOf(p.Derived),
-		Sheets: storedSheets(p.Sheets), Transcript: storedTranscriptOf(p.Transcript),
-		Width: p.Width, Height: p.Height, TextBytes: p.TextBytes,
+		Type: partAttachment, ID: part.ID, Name: part.Name, MediaType: part.MediaType, Size: part.Size, Kind: string(part.Kind),
+		Pages: part.Pages, DurationMs: part.Duration.Milliseconds(), Lines: part.Lines, Derived: storedDerivedOf(part.Derived),
+		Sheets: storedSheets(part.Sheets), Transcript: storedTranscriptOf(part.Transcript),
+		Width: part.Width, Height: part.Height, TextBytes: part.TextBytes,
 	}
 }
 
@@ -217,8 +217,8 @@ func storedSheets(cuts []ports.SheetCut) []storedSheetCut {
 		return nil
 	}
 	out := make([]storedSheetCut, len(cuts))
-	for i, c := range cuts {
-		out[i] = storedSheetCut(c)
+	for i, cut := range cuts {
+		out[i] = storedSheetCut(cut)
 	}
 	return out
 }
@@ -228,31 +228,31 @@ func sheetCuts(stored []storedSheetCut) []ports.SheetCut {
 		return nil
 	}
 	out := make([]ports.SheetCut, len(stored))
-	for i, c := range stored {
-		out[i] = ports.SheetCut(c)
+	for i, cut := range stored {
+		out[i] = ports.SheetCut(cut)
 	}
 	return out
 }
 
-func storedDerivedOf(d *ports.AttachmentDerived) *storedDerived {
-	if d == nil {
+func storedDerivedOf(derived *ports.AttachmentDerived) *storedDerived {
+	if derived == nil {
 		return nil
 	}
-	return &storedDerived{Mode: string(d.Mode), ID: d.ID, Chunks: d.Chunks, Lines: d.Lines, Bytes: d.Bytes}
+	return &storedDerived{Mode: string(derived.Mode), ID: derived.ID, Chunks: derived.Chunks, Lines: derived.Lines, Bytes: derived.Bytes}
 }
 
-func (d *storedDerived) derived() *ports.AttachmentDerived {
-	if d == nil {
+func (derived *storedDerived) derived() *ports.AttachmentDerived {
+	if derived == nil {
 		return nil
 	}
-	return &ports.AttachmentDerived{Mode: ports.DerivedMode(d.Mode), ID: d.ID, Chunks: d.Chunks, Lines: d.Lines, Bytes: d.Bytes}
+	return &ports.AttachmentDerived{Mode: ports.DerivedMode(derived.Mode), ID: derived.ID, Chunks: derived.Chunks, Lines: derived.Lines, Bytes: derived.Bytes}
 }
 
-func (p storedPart) attachment() ports.AttachmentPart {
+func (part storedPart) attachment() ports.AttachmentPart {
 	return ports.AttachmentPart{
-		ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: ports.AttachmentKind(p.Kind),
-		Pages: p.Pages, Duration: time.Duration(p.DurationMs) * time.Millisecond, Lines: p.Lines, Derived: p.Derived.derived(),
-		Sheets: sheetCuts(p.Sheets), Transcript: p.Transcript.transcript(),
-		Width: p.Width, Height: p.Height, TextBytes: p.TextBytes,
+		ID: part.ID, Name: part.Name, MediaType: part.MediaType, Size: part.Size, Kind: ports.AttachmentKind(part.Kind),
+		Pages: part.Pages, Duration: time.Duration(part.DurationMs) * time.Millisecond, Lines: part.Lines, Derived: part.Derived.derived(),
+		Sheets: sheetCuts(part.Sheets), Transcript: part.Transcript.transcript(),
+		Width: part.Width, Height: part.Height, TextBytes: part.TextBytes,
 	}
 }

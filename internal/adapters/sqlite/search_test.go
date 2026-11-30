@@ -9,32 +9,32 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-func textConv(id, title string, at time.Time, texts ...string) ports.Conversation {
-	c := ports.Conversation{ID: ports.ConversationID(id), Title: title, CreatedAt: at, UpdatedAt: at}
-	for _, t := range texts {
-		c.Messages = append(c.Messages, ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: t}}})
+func textConversation(id, title string, when time.Time, texts ...string) ports.Conversation {
+	conversation := ports.Conversation{ID: ports.ConversationID(id), Title: title, CreatedAt: when, UpdatedAt: when}
+	for _, text := range texts {
+		conversation.Messages = append(conversation.Messages, ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: text}}})
 	}
-	return c
+	return conversation
 }
 
-func ids(list []ports.ConversationSummary) []string {
+func conversationIDs(list []ports.ConversationSummary) []string {
 	out := make([]string, len(list))
-	for i, c := range list {
-		out[i] = string(c.ID)
+	for i, summary := range list {
+		out[i] = string(summary.ID)
 	}
 	return out
 }
 
 func TestSearchTitlesAndMessages(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	at := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
-	for _, c := range []ports.Conversation{
-		textConv("titre", "Préparation comité", at, "Liste les tâches"),
-		textConv("message", "Relances", at, "Envoie le compte-rendu du comité de direction à Claire"),
-		textConv("autre", "Vacances", at, "Réserve un hôtel"),
+	when := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
+	for _, conversation := range []ports.Conversation{
+		textConversation("titre", "Préparation comité", when, "Liste les tâches"),
+		textConversation("message", "Relances", when, "Envoie le compte-rendu du comité de direction à Claire"),
+		textConversation("autre", "Vacances", when, "Réserve un hôtel"),
 	} {
-		if err := s.Save(ctx, c); err != nil {
+		if err := store.Save(ctx, conversation); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -48,72 +48,72 @@ func TestSearchTitlesAndMessages(t *testing.T) {
 		`"comité" OR NEAR`: nil, // FTS5 syntax not interpreted
 		"tâches":           {"titre"},
 	}
-	for q, want := range cases {
-		got, err := s.Search(ctx, q)
+	for query, want := range cases {
+		got, err := store.Search(ctx, query)
 		if err != nil {
-			t.Fatalf("%q: %v", q, err)
+			t.Fatalf("%q: %v", query, err)
 		}
-		if fmt.Sprint(ids(got)) != fmt.Sprint(want) && (len(want) != 0 || len(got) != 0) {
-			t.Errorf("%q: %v, want %v", q, ids(got), want)
+		if fmt.Sprint(conversationIDs(got)) != fmt.Sprint(want) && (len(want) != 0 || len(got) != 0) {
+			t.Errorf("%q: %v, want %v", query, conversationIDs(got), want)
 		}
 	}
-	got, _ := s.Search(ctx, "claire")
+	got, _ := store.Search(ctx, "claire")
 	if len(got) != 1 || got[0].Snippet == "" {
 		t.Errorf("excerpt missing: %+v", got)
 	}
 }
 
 func TestSearchRanksByRelevance(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	at := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
+	when := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
 	// The most recent is the least relevant.
-	for _, c := range []ports.Conversation{
-		textConv("faible", "Divers", at.Add(time.Hour), "Un long message qui parle de beaucoup de choses et une seule fois de budget parmi d'autres sujets variés"),
-		textConv("forte", "Budget", at, "budget budget"),
+	for _, conversation := range []ports.Conversation{
+		textConversation("faible", "Divers", when.Add(time.Hour), "Un long message qui parle de beaucoup de choses et une seule fois de budget parmi d'autres sujets variés"),
+		textConversation("forte", "Budget", when, "budget budget"),
 	} {
-		if err := s.Save(ctx, c); err != nil {
+		if err := store.Save(ctx, conversation); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := s.Search(ctx, "budget")
+	got, err := store.Search(ctx, "budget")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fmt.Sprint(ids(got)) != "[forte faible]" {
-		t.Fatalf("order = %v, want [strong weak]", ids(got))
+	if fmt.Sprint(conversationIDs(got)) != "[forte faible]" {
+		t.Fatalf("order = %v, want [strong weak]", conversationIDs(got))
 	}
 }
 
 func TestSearchFollowsUpdates(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	at := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
-	c := textConv("c", "Ancien titre", at, "Message zèbre")
-	if err := s.Save(ctx, c); err != nil {
+	when := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
+	conversation := textConversation("c", "Ancien titre", when, "Message zèbre")
+	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	c.Title = "Nouveau titre"
-	c.Messages = c.Messages[:0]
-	c.Messages = append(c.Messages, textConv("", "", at, "Message girafe").Messages...)
-	if err := s.Save(ctx, c); err != nil {
+	conversation.Title = "Nouveau titre"
+	conversation.Messages = conversation.Messages[:0]
+	conversation.Messages = append(conversation.Messages, textConversation("", "", when, "Message girafe").Messages...)
+	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	for q, want := range map[string]int{"ancien": 0, "nouveau": 1, "zèbre": 0, "girafe": 1} {
-		got, err := s.Search(ctx, q)
+	for query, want := range map[string]int{"ancien": 0, "nouveau": 1, "zèbre": 0, "girafe": 1} {
+		got, err := store.Search(ctx, query)
 		if err != nil || len(got) != want {
-			t.Errorf("%q: %d results, %v; want %d", q, len(got), err, want)
+			t.Errorf("%q: %d results, %v; want %d", query, len(got), err, want)
 		}
 	}
 }
 
 func TestSearchEmptyQueryLists(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	if err := s.Save(ctx, textConv("c", "Titre", time.Now(), "x")); err != nil {
+	if err := store.Save(ctx, textConversation("c", "Titre", time.Now(), "x")); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Search(ctx, "  ")
+	got, err := store.Search(ctx, "  ")
 	if err != nil || len(got) != 1 {
 		t.Fatalf("%v, %v", got, err)
 	}
@@ -124,11 +124,11 @@ func TestSearchTenThousandMessagesUnder200ms(t *testing.T) {
 	if raceEnabled {
 		t.Skip("duration not meaningful under the race detector")
 	}
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	fillMessages(t, s, 200, 50)
+	fillMessages(t, store, 200, 50)
 	start := time.Now()
-	got, err := s.Search(ctx, "facture altis")
+	got, err := store.Search(ctx, "facture altis")
 	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatal(err)
@@ -143,30 +143,30 @@ func TestSearchTenThousandMessagesUnder200ms(t *testing.T) {
 
 var vocabulary = []string{"comité", "budget", "facture", "Altis", "Claire", "relance", "réunion", "contrat", "livraison", "prestataire", "planning", "rapport"}
 
-// fillMessages creates convs conversations of perConv messages.
-func fillMessages(t testing.TB, s *Store, convs, perConv int) {
-	t.Helper()
+// fillMessages creates the given number of conversations, each holding perConversation messages.
+func fillMessages(tester testing.TB, store *Store, conversations, perConversation int) {
+	tester.Helper()
 	ctx := context.Background()
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for i := range convs {
-		c := ports.Conversation{ID: ports.ConversationID(fmt.Sprintf("c%03d", i)), Title: fmt.Sprintf("Conversation %d %s", i, vocabulary[i%len(vocabulary)]), CreatedAt: at, UpdatedAt: at.Add(time.Duration(i) * time.Minute)}
-		for j := range perConv {
-			text := fmt.Sprintf("Message %d: point sur %s et %s, voir %s avant la %s", j, vocabulary[(i+j)%len(vocabulary)], vocabulary[(i*j+3)%len(vocabulary)], vocabulary[(j+5)%len(vocabulary)], vocabulary[(i+2*j)%len(vocabulary)])
-			c.Messages = append(c.Messages, ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: text}}})
+	when := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := range conversations {
+		conversation := ports.Conversation{ID: ports.ConversationID(fmt.Sprintf("c%03d", i)), Title: fmt.Sprintf("Conversation %d %s", i, vocabulary[i%len(vocabulary)]), CreatedAt: when, UpdatedAt: when.Add(time.Duration(i) * time.Minute)}
+		for messageIndex := range perConversation {
+			text := fmt.Sprintf("Message %d: point sur %s et %s, voir %s avant la %s", messageIndex, vocabulary[(i+messageIndex)%len(vocabulary)], vocabulary[(i*messageIndex+3)%len(vocabulary)], vocabulary[(messageIndex+5)%len(vocabulary)], vocabulary[(i+2*messageIndex)%len(vocabulary)])
+			conversation.Messages = append(conversation.Messages, ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: text}}})
 		}
-		if err := s.Save(ctx, c); err != nil {
-			t.Fatal(err)
+		if err := store.Save(ctx, conversation); err != nil {
+			tester.Fatal(err)
 		}
 	}
 }
 
 func BenchmarkSearch(b *testing.B) {
-	s, _ := openTest(b)
-	fillMessages(b, s, 200, 50)
+	store, _ := openTest(b)
+	fillMessages(b, store, 200, 50)
 	ctx := context.Background()
 	b.ResetTimer()
 	for b.Loop() {
-		if _, err := s.Search(ctx, "facture altis"); err != nil {
+		if _, err := store.Search(ctx, "facture altis"); err != nil {
 			b.Fatal(err)
 		}
 	}

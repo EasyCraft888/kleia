@@ -10,9 +10,9 @@ import (
 )
 
 func TestTranscriptionDefaultsAreNoChoiceAndAutomatic(t *testing.T) {
-	s, problems := yamlconfig.Parse([]byte("version: 1\n"))
-	if len(problems) != 0 || s.Transcription != (ports.TranscriptionSettings{}) {
-		t.Fatalf("%v %+v", problems, s.Transcription)
+	settings, problems := yamlconfig.Parse([]byte("version: 1\n"))
+	if len(problems) != 0 || settings.Transcription != (ports.TranscriptionSettings{}) {
+		t.Fatalf("%v %+v", problems, settings.Transcription)
 	}
 	data, _ := yamlconfig.Marshal(yamlconfig.Defaults())
 	if strings.Contains(string(data), "transcription") {
@@ -21,14 +21,14 @@ func TestTranscriptionDefaultsAreNoChoiceAndAutomatic(t *testing.T) {
 }
 
 func TestTranscriptionRoundTrip(t *testing.T) {
-	s := yamlconfig.Defaults()
-	s.Transcription = ports.TranscriptionSettings{Language: "fr"}
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	settings.Transcription = ports.TranscriptionSettings{Language: "fr"}
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, problems := yamlconfig.Parse(data)
-	if len(problems) != 0 || got.Transcription != s.Transcription {
+	if len(problems) != 0 || got.Transcription != settings.Transcription {
 		t.Fatalf("%v %+v\n%s", problems, got.Transcription, data)
 	}
 	clone := got.Clone()
@@ -71,13 +71,13 @@ func TestTranscriptionValidation(t *testing.T) {
 // limit and the consent round-trip; the provider is not checked against
 // the providers at load.
 func TestTranscriptionChoiceRoundTrip(t *testing.T) {
-	s := yamlconfig.Defaults()
-	s.Providers = []ports.ProviderConfig{{ID: "lan", Kind: "openai", BaseURL: "http://192.168.1.20:8000/v1", Trusted: true}}
-	s.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: "openai", Model: "whisper-1"}
-	s.Transcription.MaxUploadMiB = 50
-	s.Transcription.ConsentedAt = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
-	s.Transcription.ConsentedTo = "https://api.openai.com/v1"
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	settings.Providers = []ports.ProviderConfig{{ID: "lan", Kind: "openai", BaseURL: "http://192.168.1.20:8000/v1", Trusted: true}}
+	settings.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: "openai", Model: "whisper-1"}
+	settings.Transcription.MaxUploadMiB = 50
+	settings.Transcription.ConsentedAt = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	settings.Transcription.ConsentedTo = "https://api.openai.com/v1"
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestTranscriptionChoiceRoundTrip(t *testing.T) {
 		}
 	}
 	got, problems := yamlconfig.Parse(data)
-	if len(problems) != 0 || got.Transcription != s.Transcription || !got.Providers[0].Trusted {
+	if len(problems) != 0 || got.Transcription != settings.Transcription || !got.Providers[0].Trusted {
 		t.Fatalf("%v %+v\n%s", problems, got.Transcription, data)
 	}
 	if got.Transcription.UploadLimitMiB() != 50 || (ports.TranscriptionSettings{}).UploadLimitMiB() != 25 {

@@ -14,17 +14,17 @@ var _ ports.MemoryStore = (*Store)(nil)
 
 func memoryTexts(list []ports.Memory) []string {
 	out := make([]string, len(list))
-	for i, m := range list {
-		out[i] = m.Text
+	for i, memory := range list {
+		out[i] = memory.Text
 	}
 	return out
 }
 
-func saveMemories(t *testing.T, s *Store, at time.Time, texts ...string) []ports.MemoryID {
+func saveMemories(t *testing.T, store *Store, when time.Time, texts ...string) []ports.MemoryID {
 	t.Helper()
 	ids := make([]ports.MemoryID, 0, len(texts))
 	for i, text := range texts {
-		id, err := s.SaveMemory(context.Background(), ports.Memory{Text: text, CreatedAt: at.Add(time.Duration(i) * time.Minute)})
+		id, err := store.SaveMemory(context.Background(), ports.Memory{Text: text, CreatedAt: when.Add(time.Duration(i) * time.Minute)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,40 +34,40 @@ func saveMemories(t *testing.T, s *Store, at time.Time, texts ...string) []ports
 }
 
 func TestSaveMemoryIsIdempotent(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	at := time.Date(2026, 11, 21, 9, 30, 0, 0, time.UTC)
-	first := saveMemories(t, s, at, "Paul is the head of the finance team", "Claire lives in Lyon")
-	again, err := s.SaveMemory(ctx, ports.Memory{Text: "Paul is the head of the finance team", CreatedAt: at.Add(time.Hour)})
+	when := time.Date(2026, 11, 21, 9, 30, 0, 0, time.UTC)
+	first := saveMemories(t, store, when, "Paul is the head of the finance team", "Claire lives in Lyon")
+	again, err := store.SaveMemory(ctx, ports.Memory{Text: "Paul is the head of the finance team", CreatedAt: when.Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if again != first[0] || first[0] == first[1] || first[0] == "" {
 		t.Errorf("ids %v, then %q for the same text", first, again)
 	}
-	list, err := s.ListMemories(ctx, ports.AnyProject)
+	list, err := store.ListMemories(ctx, ports.AnyProject)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := memoryTexts(list); !slices.Equal(got, []string{"Claire lives in Lyon", "Paul is the head of the finance team"}) {
 		t.Errorf("list = %q, want the most recent first, once each", got)
 	}
-	if !list[1].CreatedAt.Equal(at) || list[1].ID != first[0] {
+	if !list[1].CreatedAt.Equal(when) || list[1].ID != first[0] {
 		t.Errorf("the first save is kept: %+v", list[1])
 	}
 }
 
 func TestSearchMemories(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	at := time.Date(2026, 11, 21, 9, 30, 0, 0, time.UTC)
-	saveMemories(t, s, at,
+	when := time.Date(2026, 11, 21, 9, 30, 0, 0, time.UTC)
+	saveMemories(t, store, when,
 		"Claire prefers the Comité meetings on Monday",
 		"Paul is the head of the finance team",
 		"The comité meets in room 4",
 		"Claire's comité comité comité",
 	)
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		query string
 		limit int
 		want  []string
@@ -83,53 +83,53 @@ func TestSearchMemories(t *testing.T) {
 		"every word needed": {"paul claire", 5, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := s.SearchMemories(ctx, tc.query, tc.limit, ports.AnyProject)
+			got, err := store.SearchMemories(ctx, testCase.query, testCase.limit, ports.AnyProject)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(memoryTexts(got), tc.want) {
-				t.Errorf("SearchMemories(%q, %d) = %q, want %q", tc.query, tc.limit, memoryTexts(got), tc.want)
+			if !slices.Equal(memoryTexts(got), testCase.want) {
+				t.Errorf("SearchMemories(%q, %d) = %q, want %q", testCase.query, testCase.limit, memoryTexts(got), testCase.want)
 			}
 		})
 	}
 }
 
 func TestDeleteMemory(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	ids := saveMemories(t, s, time.Date(2026, 11, 21, 9, 30, 0, 0, time.UTC), "Claire lives in Lyon", "Paul heads finance")
-	if err := s.DeleteMemory(ctx, ids[0]); err != nil {
+	ids := saveMemories(t, store, time.Date(2026, 11, 21, 9, 30, 0, 0, time.UTC), "Claire lives in Lyon", "Paul heads finance")
+	if err := store.DeleteMemory(ctx, ids[0]); err != nil {
 		t.Fatal(err)
 	}
-	found, err := s.SearchMemories(ctx, "lyon", 5, ports.AnyProject)
+	found, err := store.SearchMemories(ctx, "lyon", 5, ports.AnyProject)
 	if err != nil || len(found) != 0 {
 		t.Errorf("a deleted memory is still found: %v, %v", found, err)
 	}
 	for _, id := range []ports.MemoryID{ids[0], "999", "not-a-number"} {
-		if err := s.DeleteMemory(ctx, id); !errors.Is(err, ports.ErrMemoryNotFound) {
+		if err := store.DeleteMemory(ctx, id); !errors.Is(err, ports.ErrMemoryNotFound) {
 			t.Errorf("DeleteMemory(%q) = %v, want ErrMemoryNotFound", id, err)
 		}
 	}
-	list, err := s.ListMemories(ctx, ports.AnyProject)
+	list, err := store.ListMemories(ctx, ports.AnyProject)
 	if err != nil || !slices.Equal(memoryTexts(list), []string{"Paul heads finance"}) {
 		t.Errorf("list = %q, %v", memoryTexts(list), err)
 	}
 }
 
 func TestMemoriesOnAClosedStore(t *testing.T) {
-	s, _ := openTest(t)
-	_ = s.Close()
+	store, _ := openTest(t)
+	_ = store.Close()
 	ctx := context.Background()
-	if _, err := s.SaveMemory(ctx, ports.Memory{Text: "x"}); err == nil {
+	if _, err := store.SaveMemory(ctx, ports.Memory{Text: "x"}); err == nil {
 		t.Error("SaveMemory on a closed store")
 	}
-	if _, err := s.SearchMemories(ctx, "x", 5, ports.AnyProject); err == nil {
+	if _, err := store.SearchMemories(ctx, "x", 5, ports.AnyProject); err == nil {
 		t.Error("SearchMemories on a closed store")
 	}
-	if _, err := s.ListMemories(ctx, ports.AnyProject); err == nil {
+	if _, err := store.ListMemories(ctx, ports.AnyProject); err == nil {
 		t.Error("ListMemories on a closed store")
 	}
-	if err := s.DeleteMemory(ctx, "1"); err == nil {
+	if err := store.DeleteMemory(ctx, "1"); err == nil {
 		t.Error("DeleteMemory on a closed store")
 	}
 }

@@ -9,26 +9,26 @@ import (
 )
 
 func TestToolkitDefaultIsAbsent(t *testing.T) {
-	s, problems := yamlconfig.Parse([]byte("version: 1\n"))
-	if len(problems) != 0 || s.Toolkit != (ports.ToolkitSettings{}) {
-		t.Fatalf("%v %+v", problems, s.Toolkit)
+	settings, problems := yamlconfig.Parse([]byte("version: 1\n"))
+	if len(problems) != 0 || settings.Toolkit != (ports.ToolkitSettings{}) {
+		t.Fatalf("%v %+v", problems, settings.Toolkit)
 	}
-	s.Toolkit.URL = ports.DefaultToolkitURL
-	data, _ := yamlconfig.Marshal(s)
+	settings.Toolkit.URL = ports.DefaultToolkitURL
+	data, _ := yamlconfig.Marshal(settings)
 	if strings.Contains(string(data), "toolkit") {
 		t.Errorf("default toolkit written:\n%s", data)
 	}
 }
 
 func TestToolkitRoundTrip(t *testing.T) {
-	s := yamlconfig.Defaults()
-	s.Toolkit = ports.ToolkitSettings{URL: "https://toolkit.example.com", Trusted: true}
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	settings.Toolkit = ports.ToolkitSettings{URL: "https://toolkit.example.com", Trusted: true}
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, problems := yamlconfig.Parse(data)
-	if len(problems) != 0 || got.Toolkit != s.Toolkit {
+	if len(problems) != 0 || got.Toolkit != settings.Toolkit {
 		t.Fatalf("%v %+v\n%s", problems, got.Toolkit, data)
 	}
 }
@@ -37,10 +37,10 @@ func TestToolkitRoundTrip(t *testing.T) {
 // address it was saved for, never the key; a binding without a key is not
 // written.
 func TestToolkitKeyRoundTrip(t *testing.T) {
-	s := yamlconfig.Defaults()
+	settings := yamlconfig.Defaults()
 	ref := ports.ToolkitKeyRef(ports.DefaultToolkitURL)
-	s.Toolkit = ports.ToolkitSettings{APIKey: ref, APIKeyFor: ports.DefaultToolkitURL}
-	data, err := yamlconfig.Marshal(s)
+	settings.Toolkit = ports.ToolkitSettings{APIKey: ref, APIKeyFor: ports.DefaultToolkitURL}
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,11 +48,11 @@ func TestToolkitKeyRoundTrip(t *testing.T) {
 		t.Fatalf("written:\n%s", data)
 	}
 	got, problems := yamlconfig.Parse(data)
-	if len(problems) != 0 || got.Toolkit != s.Toolkit {
+	if len(problems) != 0 || got.Toolkit != settings.Toolkit {
 		t.Fatalf("%v %+v\n%s", problems, got.Toolkit, data)
 	}
-	s.Toolkit = ports.ToolkitSettings{APIKeyFor: "https://stale.example.com"}
-	if data, _ := yamlconfig.Marshal(s); strings.Contains(string(data), "toolkit") {
+	settings.Toolkit = ports.ToolkitSettings{APIKeyFor: "https://stale.example.com"}
+	if data, _ := yamlconfig.Marshal(settings); strings.Contains(string(data), "toolkit") {
 		t.Errorf("a binding without a key written:\n%s", data)
 	}
 }

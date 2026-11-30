@@ -32,12 +32,12 @@ import (
 // folder.
 const FolderName = "agents"
 
-// ext is the extension of an agent file.
-const ext = ".md"
+// extension is the extension of an agent file.
+const extension = ".md"
 
 // Store is the user's agents folder; it implements ports.AgentStore.
 type Store struct {
-	dir string
+	directory string
 	// forbidden are the tools a sub-agent never gets, refused on load and
 	// on save.
 	forbidden []string
@@ -49,16 +49,16 @@ type Store struct {
 var _ ports.AgentStore = (*Store)(nil)
 
 // New is the store of the agents folder dir, refusing the forbidden tools.
-func New(dir string, forbidden []string) *Store {
-	return &Store{dir: dir, forbidden: append([]string(nil), forbidden...)}
+func New(directory string, forbidden []string) *Store {
+	return &Store{directory: directory, forbidden: append([]string(nil), forbidden...)}
 }
 
 // List implements ports.AgentStore: every "*.md" file of the folder, by
 // file name, a missing folder being none. A file is checked for its format,
 // its name (the file's) and the tools a sub-agent never gets; whether its
 // tools exist now is the delegation's.
-func (s *Store) List(_ context.Context) ([]ports.AgentEntry, error) {
-	entries, err := os.ReadDir(s.dir)
+func (store *Store) List(_ context.Context) ([]ports.AgentEntry, error) {
+	entries, err := os.ReadDir(store.directory)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -66,13 +66,13 @@ func (s *Store) List(_ context.Context) ([]ports.AgentEntry, error) {
 		return nil, fmt.Errorf("agents: %w", err)
 	}
 	var out []ports.AgentEntry
-	for _, e := range entries {
-		name, ok := strings.CutSuffix(e.Name(), ext)
-		if !ok || strings.HasPrefix(e.Name(), ".") || !e.Type().IsRegular() {
+	for _, entry := range entries {
+		name, ok := strings.CutSuffix(entry.Name(), extension)
+		if !ok || strings.HasPrefix(entry.Name(), ".") || !entry.Type().IsRegular() {
 			continue
 		}
-		p, err := s.read(name)
-		entry := ports.AgentEntry{Name: name, Profile: p}
+		profile, err := store.read(name)
+		entry := ports.AgentEntry{Name: name, Profile: profile}
 		if err != nil {
 			// A file that cannot be read is listed too, as internal.
 			if _, ok := errcode.As(err); !ok {
@@ -86,62 +86,62 @@ func (s *Store) List(_ context.Context) ([]ports.AgentEntry, error) {
 }
 
 // read reads and checks the file of the agent name.
-func (s *Store) read(name string) (agentprofile.Profile, error) {
-	f, err := os.Open(s.path(name))
+func (store *Store) read(name string) (agentprofile.Profile, error) {
+	file, err := os.Open(store.path(name))
 	if err != nil {
 		return agentprofile.Profile{}, fmt.Errorf("agents: %w", err)
 	}
-	defer func() { _ = f.Close() }()
+	defer func() { _ = file.Close() }()
 	// One byte over the limit is enough for Parse to refuse it.
-	content, err := io.ReadAll(io.LimitReader(f, agentprofile.MaxSize+1))
+	content, err := io.ReadAll(io.LimitReader(file, agentprofile.MaxSize+1))
 	if err != nil {
 		return agentprofile.Profile{}, fmt.Errorf("agents: %w", err)
 	}
-	p, err := agentprofile.Parse(content)
+	profile, err := agentprofile.Parse(content)
 	if err != nil {
 		return agentprofile.Profile{}, err //nolint:wrapcheck // already coded
 	}
-	if p.Name != name {
+	if profile.Name != name {
 		return agentprofile.Profile{}, refuse(errcode.AgentProfileInvalidName, "name", name)
 	}
-	if err := agentprofile.Validate(p, nil, s.forbidden); err != nil {
+	if err := agentprofile.Validate(profile, nil, store.forbidden); err != nil {
 		return agentprofile.Profile{}, err //nolint:wrapcheck // already coded
 	}
-	return p, nil
+	return profile, nil
 }
 
 // Create implements ports.AgentStore.
-func (s *Store) Create(_ context.Context, p agentprofile.Profile) error {
-	if err := agentprofile.Validate(p, nil, s.forbidden); err != nil {
+func (store *Store) Create(_ context.Context, profile agentprofile.Profile) error {
+	if err := agentprofile.Validate(profile, nil, store.forbidden); err != nil {
 		return err //nolint:wrapcheck // already coded
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.exists(p.Name) {
-		return refuse(errcode.AgentProfileDuplicateName, "name", p.Name)
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.exists(profile.Name) {
+		return refuse(errcode.AgentProfileDuplicateName, "name", profile.Name)
 	}
-	return s.write(p)
+	return store.write(profile)
 }
 
 // Update implements ports.AgentStore: the new file is written before the
 // old one of a renamed agent is removed.
-func (s *Store) Update(_ context.Context, name string, p agentprofile.Profile) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.exists(name) {
+func (store *Store) Update(_ context.Context, name string, profile agentprofile.Profile) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if !store.exists(name) {
 		return refuse(errcode.AgentProfileNotFound, "name", name)
 	}
-	if err := agentprofile.Validate(p, nil, s.forbidden); err != nil {
+	if err := agentprofile.Validate(profile, nil, store.forbidden); err != nil {
 		return err //nolint:wrapcheck // already coded
 	}
-	if p.Name != name && s.exists(p.Name) {
-		return refuse(errcode.AgentProfileDuplicateName, "name", p.Name)
+	if profile.Name != name && store.exists(profile.Name) {
+		return refuse(errcode.AgentProfileDuplicateName, "name", profile.Name)
 	}
-	if err := s.write(p); err != nil {
+	if err := store.write(profile); err != nil {
 		return err
 	}
-	if p.Name != name {
-		if err := os.Remove(s.path(name)); err != nil {
+	if profile.Name != name {
+		if err := os.Remove(store.path(name)); err != nil {
 			return fmt.Errorf("agents: %w", err)
 		}
 	}
@@ -149,13 +149,13 @@ func (s *Store) Update(_ context.Context, name string, p agentprofile.Profile) e
 }
 
 // Delete implements ports.AgentStore.
-func (s *Store) Delete(_ context.Context, name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.exists(name) {
+func (store *Store) Delete(_ context.Context, name string) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if !store.exists(name) {
 		return refuse(errcode.AgentProfileNotFound, "name", name)
 	}
-	if err := os.Remove(s.path(name)); err != nil {
+	if err := os.Remove(store.path(name)); err != nil {
 		return fmt.Errorf("agents: %w", err)
 	}
 	return nil
@@ -163,56 +163,56 @@ func (s *Store) Delete(_ context.Context, name string) error {
 
 // exists: name is a file name of the folder (never a path) and its agent
 // file is there.
-func (s *Store) exists(name string) bool {
+func (store *Store) exists(name string) bool {
 	if name == "" || strings.HasPrefix(name, ".") || strings.ContainsAny(name, `/\`) || filepath.Base(name) != name {
 		return false
 	}
-	info, err := os.Lstat(s.path(name))
+	info, err := os.Lstat(store.path(name))
 	return err == nil && info.Mode().IsRegular()
 }
 
-func (s *Store) path(name string) string { return filepath.Join(s.dir, name+ext) }
+func (store *Store) path(name string) string { return filepath.Join(store.directory, name+extension) }
 
-// write replaces the file of p in one go, through a temporary file of the
+// write replaces the file of profile in one go, through a temporary file of the
 // folder.
-func (s *Store) write(p agentprofile.Profile) error {
-	content, err := agentprofile.Format(p)
+func (store *Store) write(profile agentprofile.Profile) error {
+	content, err := agentprofile.Format(profile)
 	if err != nil {
 		return err //nolint:wrapcheck // agentprofile's own
 	}
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+	if err := os.MkdirAll(store.directory, 0o700); err != nil {
 		return fmt.Errorf("agents: %w", err)
 	}
 	// MkdirAll leaves an existing folder as it is, the umask a new one.
-	if err := os.Chmod(s.dir, 0o700); err != nil { //nolint:gosec // G302: a folder, searchable by its owner alone
+	if err := os.Chmod(store.directory, 0o700); err != nil { //nolint:gosec // G302: a folder, searchable by its owner alone
 		return fmt.Errorf("agents: %w", err)
 	}
-	var b [6]byte
-	if _, err := rand.Read(b[:]); err != nil {
+	var random [6]byte
+	if _, err := rand.Read(random[:]); err != nil {
 		return fmt.Errorf("agents: %w", err)
 	}
-	tmp := filepath.Join(s.dir, "."+p.Name+"-"+hex.EncodeToString(b[:]))
-	if err := writeSynced(tmp, content); err != nil {
+	temporary := filepath.Join(store.directory, "."+profile.Name+"-"+hex.EncodeToString(random[:]))
+	if err := writeSynced(temporary, content); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, s.path(p.Name)); err != nil {
-		_ = os.Remove(tmp)
+	if err := os.Rename(temporary, store.path(profile.Name)); err != nil {
+		_ = os.Remove(temporary)
 		return fmt.Errorf("agents: %w", err)
 	}
 	return nil
 }
 
 func writeSynced(path string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // G304: a file of the agents folder
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // G304: a file of the agents folder
 	if err != nil {
 		return fmt.Errorf("agents: %w", err)
 	}
-	_, err = f.Write(data)
+	_, err = file.Write(data)
 	if err == nil {
-		err = f.Sync()
+		err = file.Sync()
 	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
 	}
 	if err != nil {
 		_ = os.Remove(path)
@@ -222,6 +222,6 @@ func writeSynced(path string, data []byte) error {
 }
 
 // refuse is a coded refusal of the store.
-func refuse(code errcode.Code, params ...string) error {
-	return fmt.Errorf("agents: %w", errcode.New(code, params...))
+func refuse(code errcode.Code, parameters ...string) error {
+	return fmt.Errorf("agents: %w", errcode.New(code, parameters...))
 }

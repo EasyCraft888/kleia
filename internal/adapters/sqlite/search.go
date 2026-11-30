@@ -17,12 +17,12 @@ const titleWeight = 3.0
 // must be present; the last one may be only the start of a word (search
 // as you type). Results are sorted by relevance (BM25), with
 // an excerpt of the best message. An empty query returns the list.
-func (s *Store) Search(ctx context.Context, query string) ([]ports.ConversationSummary, error) {
+func (store *Store) Search(ctx context.Context, query string) ([]ports.ConversationSummary, error) {
 	match := matchExpression(query)
 	if match == "" {
-		return s.List(ctx)
+		return store.List(ctx)
 	}
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := store.database.QueryContext(ctx, `
 WITH hits AS (
 	SELECT c.id AS cid, bm25(conversations_fts) * ?2 AS score, '' AS snip
 	FROM conversations_fts JOIN conversations c ON c.rowid = conversations_fts.rowid
@@ -52,13 +52,13 @@ LIMIT 100`, match, titleWeight)
 // each word quoted, the last one as a prefix. The FTS5 syntax of the
 // input (operators, quotes) is never interpreted.
 func matchExpression(query string) string {
-	words := strings.FieldsFunc(query, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	words := strings.FieldsFunc(query, func(character rune) bool { return !unicode.IsLetter(character) && !unicode.IsDigit(character) })
 	if len(words) == 0 {
 		return ""
 	}
 	terms := make([]string, len(words))
-	for i, w := range words {
-		terms[i] = `"` + w + `"`
+	for i, word := range words {
+		terms[i] = `"` + word + `"`
 	}
 	if !strings.HasSuffix(query, " ") {
 		terms[len(terms)-1] += "*"

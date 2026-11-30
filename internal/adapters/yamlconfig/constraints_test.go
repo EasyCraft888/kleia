@@ -14,16 +14,16 @@ import (
 // TestConstraintsRoundTrip: a rule's constraints are written under the rule
 // and read back as they were (ADR 0079).
 func TestConstraintsRoundTrip(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "Projects")
-	s := yamlconfig.Defaults()
-	s.Permissions = []ports.PermissionRule{
+	directory := filepath.Join(t.TempDir(), "Projects")
+	settings := yamlconfig.Defaults()
+	settings.Permissions = []ports.PermissionRule{
 		{Pattern: "notes.*", Level: ports.LevelAuto},
-		{Pattern: "files.*", Level: ports.LevelAuto, Constraints: &ports.Constraints{Folders: []string{dir}, Outside: ports.LevelForbidden}},
+		{Pattern: "files.*", Level: ports.LevelAuto, Constraints: &ports.Constraints{Folders: []string{directory}, Outside: ports.LevelForbidden}},
 		{Pattern: "email.send", Level: ports.LevelConfirm, Constraints: &ports.Constraints{
 			Accounts: []string{"work"}, Recipients: []string{"@example.org", "bob@friends.net"}, Outside: ports.LevelConfirm,
 		}},
 	}
-	data, err := yamlconfig.Marshal(s)
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestConstraintsRoundTrip(t *testing.T) {
 		t.Errorf("constraints not written under their rules:\n%s", data)
 	}
 	got, problems := yamlconfig.Parse(data)
-	if len(problems) != 0 || !reflect.DeepEqual(got.Permissions, s.Permissions) {
+	if len(problems) != 0 || !reflect.DeepEqual(got.Permissions, settings.Permissions) {
 		t.Fatalf("%v\n%+v\n%s", problems, got.Permissions, data)
 	}
 }
@@ -43,13 +43,13 @@ func TestConstraintsFoldersExpandHome(t *testing.T) {
 	if err != nil {
 		t.Skip("no home folder:", err)
 	}
-	s, problems := yamlconfig.Parse([]byte("permissions:\n  - pattern: files.*\n    level: auto\n    constraints:\n      folders: [\"~/Projects/\"]\n"))
+	settings, problems := yamlconfig.Parse([]byte("permissions:\n  - pattern: files.*\n    level: auto\n    constraints:\n      folders: [\"~/Projects/\"]\n"))
 	if len(problems) != 0 {
 		t.Fatal(problems)
 	}
-	c := s.Permissions[0].Constraints
-	if c == nil || !reflect.DeepEqual(c.Folders, []string{filepath.Join(home, "Projects")}) || c.Outside != ports.LevelConfirm {
-		t.Fatalf("constraints %+v", c)
+	constraints := settings.Permissions[0].Constraints
+	if constraints == nil || !reflect.DeepEqual(constraints.Folders, []string{filepath.Join(home, "Projects")}) || constraints.Outside != ports.LevelConfirm {
+		t.Fatalf("constraints %+v", constraints)
 	}
 }
 
@@ -61,9 +61,9 @@ func TestInvalidConstraintsAreRefused(t *testing.T) {
 		"empty":           "permissions:\n  - pattern: files.*\n    level: auto\n    constraints: {}\n",
 		"bad recipient":   "permissions:\n  - pattern: email.send\n    level: auto\n    constraints: {recipients: [bob]}\n",
 	}
-	for name, doc := range cases {
+	for name, document := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, problems := yamlconfig.Parse([]byte(doc))
+			_, problems := yamlconfig.Parse([]byte(document))
 			if len(problems) != 1 || !strings.Contains(problems[0], "permissions[0]") || !strings.Contains(problems[0], "settings.invalid_constraint") {
 				t.Errorf("problems %q", problems)
 			}

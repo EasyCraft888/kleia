@@ -11,75 +11,75 @@ import (
 )
 
 // Marshal writes a configuration in the file format.
-func Marshal(s ports.Settings) ([]byte, error) {
-	f := file{Version: Version, DefaultModel: s.DefaultModel, AllowedFolders: s.AllowedFolders, Language: s.Language, ExplainCommands: s.ExplainCommands, TrustedPluginKeys: s.TrustedPluginKeys}
-	for _, p := range s.Providers {
-		f.Providers = append(f.Providers, providerFile{
-			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: string(p.APIKey), Models: p.Models, Local: p.Local,
-			Trusted: p.Trusted, NativeAttachments: nativeAttachmentsToFile(p.NativeAttachments),
+func Marshal(settings ports.Settings) ([]byte, error) {
+	out := file{Version: Version, DefaultModel: settings.DefaultModel, AllowedFolders: settings.AllowedFolders, Language: settings.Language, ExplainCommands: settings.ExplainCommands, TrustedPluginKeys: settings.TrustedPluginKeys}
+	for _, provider := range settings.Providers {
+		out.Providers = append(out.Providers, providerFile{
+			ID: provider.ID, Kind: provider.Kind, BaseURL: provider.BaseURL, APIKey: string(provider.APIKey), Models: provider.Models, Local: provider.Local,
+			Trusted: provider.Trusted, NativeAttachments: nativeAttachmentsToFile(provider.NativeAttachments),
 		})
 	}
-	for _, r := range s.Permissions {
-		f.Permissions = append(f.Permissions, permissionFile{Pattern: r.Pattern, Level: string(r.Level), Constraints: constraintsToFile(r.Constraints)})
+	for _, rule := range settings.Permissions {
+		out.Permissions = append(out.Permissions, permissionFile{Pattern: rule.Pattern, Level: string(rule.Level), Constraints: constraintsToFile(rule.Constraints)})
 	}
-	f.ContaminatedGrants = contaminatedGrantsToFile(s.ContaminatedGrants)
-	if len(s.Modules) > 0 {
-		f.Modules = map[string]moduleFile{}
-		for _, id := range sortedKeys(s.Modules) {
-			m := s.Modules[id]
-			cfg, err := fromJSON(m.Config)
+	out.ContaminatedGrants = contaminatedGrantsToFile(settings.ContaminatedGrants)
+	if len(settings.Modules) > 0 {
+		out.Modules = map[string]moduleFile{}
+		for _, id := range sortedKeys(settings.Modules) {
+			moduleConfig := settings.Modules[id]
+			config, err := fromJSON(moduleConfig.Config)
 			if err != nil {
 				return nil, fmt.Errorf("yamlconfig: modules.%s: %w", id, err)
 			}
-			enabled := m.Enabled
-			mf := moduleFile{Enabled: &enabled, Config: cfg}
-			for _, accID := range sortedKeys(m.Accounts) {
-				a := m.Accounts[accID]
-				accCfg, err := fromJSON(a.Config)
+			enabled := moduleConfig.Enabled
+			module := moduleFile{Enabled: &enabled, Config: config}
+			for _, accountID := range sortedKeys(moduleConfig.Accounts) {
+				account := moduleConfig.Accounts[accountID]
+				accountConfig, err := fromJSON(account.Config)
 				if err != nil {
-					return nil, fmt.Errorf("yamlconfig: modules.%s.accounts.%s: %w", id, accID, err)
+					return nil, fmt.Errorf("yamlconfig: modules.%s.accounts.%s: %w", id, accountID, err)
 				}
-				if mf.Accounts == nil {
-					mf.Accounts = map[string]accountFile{}
+				if module.Accounts == nil {
+					module.Accounts = map[string]accountFile{}
 				}
-				mf.Accounts[accID] = accountFile{Kind: a.Kind, Stamp: a.Stamp, Config: accCfg}
+				module.Accounts[accountID] = accountFile{Kind: account.Kind, Stamp: account.Stamp, Config: accountConfig}
 			}
-			f.Modules[id] = mf
+			out.Modules[id] = module
 		}
 	}
-	if len(s.Plugins) > 0 {
-		f.Plugins = map[string]pluginFile{}
-		for _, id := range sortedKeys(s.Plugins) {
-			p := s.Plugins[id]
-			cfg, err := fromJSON(p.Config)
+	if len(settings.Plugins) > 0 {
+		out.Plugins = map[string]pluginFile{}
+		for _, id := range sortedKeys(settings.Plugins) {
+			plugin := settings.Plugins[id]
+			config, err := fromJSON(plugin.Config)
 			if err != nil {
 				return nil, fmt.Errorf("yamlconfig: plugins.%s: %w", id, err)
 			}
-			f.Plugins[id] = pluginFile{Enabled: p.Enabled, Config: cfg, Capabilities: p.Capabilities, AcceptedKey: p.AcceptedKey}
+			out.Plugins[id] = pluginFile{Enabled: plugin.Enabled, Config: config, Capabilities: plugin.Capabilities, AcceptedKey: plugin.AcceptedKey}
 		}
 	}
-	native := s.Notifications.Native
-	f.Notifications = &notificationsFile{Native: &native, Sources: s.Notifications.Sources}
-	if b := s.Budget; b != nil {
-		f.Budget = &budgetFile{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
+	native := settings.Notifications.Native
+	out.Notifications = &notificationsFile{Native: &native, Sources: settings.Notifications.Sources}
+	if budget := settings.Budget; budget != nil {
+		out.Budget = &budgetFile{MonthlyLimit: budget.MonthlyLimit, Currency: budget.Currency}
 	}
-	for _, p := range s.Pricing {
-		f.Pricing = append(f.Pricing, priceFile{
-			Provider: p.Provider, Model: p.Model, Input: p.InputPerM, Output: p.OutputPerM,
-			CacheRead: p.CacheReadPerM, CacheWrite: p.CacheWritePerM,
+	for _, price := range settings.Pricing {
+		out.Pricing = append(out.Pricing, priceFile{
+			Provider: price.Provider, Model: price.Model, Input: price.InputPerM, Output: price.OutputPerM,
+			CacheRead: price.CacheReadPerM, CacheWrite: price.CacheWritePerM,
 		})
 	}
-	f.MCP = mcpToFile(s.MCPServers)
-	f.Attachments = attachmentsToFile(s.Attachments)
-	f.Knowledge = knowledgeToFile(s.Knowledge)
-	f.Documents = documentsToFile(s.Documents)
-	f.Transcription = transcriptionToFile(s.Transcription)
-	f.Toolkit = toolkitToFile(s.Toolkit)
-	f.Setup = setupToFile(s.Setup)
-	f.Incognito = incognitoToFile(s.Incognito)
-	f.Contamination = contaminationToFile(s.Contamination)
-	f.SubAgents = subAgentsToFile(s.SubAgents)
-	data, err := yaml.Marshal(f)
+	out.MCP = mcpToFile(settings.MCPServers)
+	out.Attachments = attachmentsToFile(settings.Attachments)
+	out.Knowledge = knowledgeToFile(settings.Knowledge)
+	out.Documents = documentsToFile(settings.Documents)
+	out.Transcription = transcriptionToFile(settings.Transcription)
+	out.Toolkit = toolkitToFile(settings.Toolkit)
+	out.Setup = setupToFile(settings.Setup)
+	out.Incognito = incognitoToFile(settings.Incognito)
+	out.Contamination = contaminationToFile(settings.Contamination)
+	out.SubAgents = subAgentsToFile(settings.SubAgents)
+	data, err := yaml.Marshal(out)
 	if err != nil {
 		return nil, fmt.Errorf("yamlconfig: %w", err)
 	}
@@ -90,17 +90,17 @@ func fromJSON(raw json.RawMessage) (map[string]any, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
-	var m map[string]any
-	if err := json.Unmarshal(raw, &m); err != nil {
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
 		return nil, fmt.Errorf("unreadable configuration: %w", err)
 	}
-	return m, nil
+	return fields, nil
 }
 
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
+func sortedKeys[V any](entries map[string]V) []string {
+	keys := make([]string, 0, len(entries))
+	for key := range entries {
+		keys = append(keys, key)
 	}
 	sort.Strings(keys)
 	return keys

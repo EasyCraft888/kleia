@@ -10,20 +10,20 @@ import (
 )
 
 func TestSetupAbsentIsNeverCompleted(t *testing.T) {
-	s, problems := yamlconfig.Parse([]byte("version: 1\n"))
-	if len(problems) != 0 || s.Setup.Completed() {
-		t.Fatalf("%v %+v", problems, s.Setup)
+	settings, problems := yamlconfig.Parse([]byte("version: 1\n"))
+	if len(problems) != 0 || settings.Setup.Completed() {
+		t.Fatalf("%v %+v", problems, settings.Setup)
 	}
-	data, _ := yamlconfig.Marshal(s)
+	data, _ := yamlconfig.Marshal(settings)
 	if strings.Contains(string(data), "setup") {
 		t.Errorf("setup written:\n%s", data)
 	}
 }
 
 func TestSetupRoundTrip(t *testing.T) {
-	s := yamlconfig.Defaults()
-	s.Setup = ports.SetupSettings{CompletedAt: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)}
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	settings.Setup = ports.SetupSettings{CompletedAt: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)}
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestSetupRoundTrip(t *testing.T) {
 		t.Errorf("date not written:\n%s", data)
 	}
 	got, problems := yamlconfig.Parse(data)
-	if len(problems) != 0 || !got.Setup.CompletedAt.Equal(s.Setup.CompletedAt) {
+	if len(problems) != 0 || !got.Setup.CompletedAt.Equal(settings.Setup.CompletedAt) {
 		t.Fatalf("%v %+v\n%s", problems, got.Setup, data)
 	}
 }

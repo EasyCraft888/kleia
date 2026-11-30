@@ -7,17 +7,17 @@ import (
 )
 
 func TestExplainCommandsDefaultsOn(t *testing.T) {
-	s, problems := yamlconfig.Parse([]byte("version: 1\n"))
-	if len(problems) > 0 || !s.ExplainsCommands() {
-		t.Fatalf("explain commands %v, problems %v", s.ExplainsCommands(), problems)
+	settings, problems := yamlconfig.Parse([]byte("version: 1\n"))
+	if len(problems) > 0 || !settings.ExplainsCommands() {
+		t.Fatalf("explain commands %v, problems %v", settings.ExplainsCommands(), problems)
 	}
 }
 
 func TestExplainCommandsRoundTrip(t *testing.T) {
-	s := yamlconfig.Defaults()
-	off := false
-	s.ExplainCommands = &off
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	offset := false
+	settings.ExplainCommands = &offset
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}

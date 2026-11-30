@@ -39,34 +39,34 @@ type mcpVariableFile struct {
 // servers validates the MCP servers: each one is valid
 // (ports.MCPServerConfig.Invalid) and its id is unique. A server without
 // "enabled" is enabled.
-func (m *mcpFile) servers(problems []string) ([]ports.MCPServerConfig, []string) {
-	if m == nil {
+func (mcp *mcpFile) servers(problems []string) ([]ports.MCPServerConfig, []string) {
+	if mcp == nil {
 		return nil, problems
 	}
 	var out []ports.MCPServerConfig
 	ids := map[string]bool{}
-	for i, f := range m.Servers {
-		where := fmt.Sprintf("mcp.servers[%d] (%s)", i, f.ID)
-		c := ports.MCPServerConfig{
-			ID: f.ID, Name: f.Name, Transport: f.Transport, Command: f.Command, Args: f.Args,
-			Env: variables(f.Env), URL: f.URL, Headers: variables(f.Headers), Auth: f.Auth, OAuthClientID: f.OAuthClientID, Enabled: f.Enabled == nil || *f.Enabled,
+	for i, mcpServer := range mcp.Servers {
+		where := fmt.Sprintf("mcp.servers[%d] (%s)", i, mcpServer.ID)
+		server := ports.MCPServerConfig{
+			ID: mcpServer.ID, Name: mcpServer.Name, Transport: mcpServer.Transport, Command: mcpServer.Command, Args: mcpServer.Args,
+			Env: variables(mcpServer.Env), URL: mcpServer.URL, Headers: variables(mcpServer.Headers), Auth: mcpServer.Auth, OAuthClientID: mcpServer.OAuthClientID, Enabled: mcpServer.Enabled == nil || *mcpServer.Enabled,
 		}
-		if field := c.Invalid(); field != "" {
+		if field := server.Invalid(); field != "" {
 			problems = append(problems, fmt.Sprintf("%s: invalid %s (a secret value is never written in the file)", where, field))
 		}
-		if ids[f.ID] {
+		if ids[mcpServer.ID] {
 			problems = append(problems, fmt.Sprintf("%s: duplicate id", where))
 		}
-		ids[f.ID] = true
-		out = append(out, c)
+		ids[mcpServer.ID] = true
+		out = append(out, server)
 	}
 	return out, problems
 }
 
-func variables(in []mcpVariableFile) []ports.MCPVariable {
+func variables(files []mcpVariableFile) []ports.MCPVariable {
 	var out []ports.MCPVariable
-	for _, v := range in {
-		out = append(out, ports.MCPVariable{Name: v.Name, Value: v.Value, Secret: v.Secret})
+	for _, variable := range files {
+		out = append(out, ports.MCPVariable{Name: variable.Name, Value: variable.Value, Secret: variable.Secret})
 	}
 	return out
 }
@@ -75,25 +75,25 @@ func mcpToFile(servers []ports.MCPServerConfig) *mcpFile {
 	if len(servers) == 0 {
 		return nil
 	}
-	f := &mcpFile{}
-	for _, c := range servers {
-		enabled := c.Enabled
-		f.Servers = append(f.Servers, mcpServerFile{
-			ID: c.ID, Name: c.Name, Transport: c.Transport, Command: c.Command, Args: c.Args,
-			Env: variablesToFile(c.Env), URL: c.URL, Headers: variablesToFile(c.Headers), Auth: c.Auth, OAuthClientID: c.OAuthClientID, Enabled: &enabled,
+	mcp := &mcpFile{}
+	for _, server := range servers {
+		enabled := server.Enabled
+		mcp.Servers = append(mcp.Servers, mcpServerFile{
+			ID: server.ID, Name: server.Name, Transport: server.Transport, Command: server.Command, Args: server.Args,
+			Env: variablesToFile(server.Env), URL: server.URL, Headers: variablesToFile(server.Headers), Auth: server.Auth, OAuthClientID: server.OAuthClientID, Enabled: &enabled,
 		})
 	}
-	return f
+	return mcp
 }
 
-func variablesToFile(in []ports.MCPVariable) []mcpVariableFile {
+func variablesToFile(mcpVariables []ports.MCPVariable) []mcpVariableFile {
 	var out []mcpVariableFile
-	for _, v := range in {
-		value := v.Value
-		if v.Secret {
+	for _, variable := range mcpVariables {
+		value := variable.Value
+		if variable.Secret {
 			value = "" // never the secret, whatever the caller left in it
 		}
-		out = append(out, mcpVariableFile{Name: v.Name, Value: value, Secret: v.Secret})
+		out = append(out, mcpVariableFile{Name: variable.Name, Value: value, Secret: variable.Secret})
 	}
 	return out
 }

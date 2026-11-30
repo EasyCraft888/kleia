@@ -11,13 +11,13 @@ import (
 )
 
 func TestAttachmentLimits(t *testing.T) {
-	s, problems := yamlconfig.Parse([]byte("version: 1\nattachments:\n  max_files: 4\n"))
+	settings, problems := yamlconfig.Parse([]byte("version: 1\nattachments:\n  max_files: 4\n"))
 	want := ports.AttachmentLimits{MaxFileBytes: 32 << 20, MaxCount: 4, MaxMessageBytes: 64 << 20, MaxTextBytes: 200 << 10, PasteTextChars: 5000, MaxPDFPages: 500, MaxSheetRows: 1000, MaxAudioDuration: time.Hour}
-	if len(problems) > 0 || s.Attachments != want {
-		t.Errorf("limits %+v, problems %v", s.Attachments, problems)
+	if len(problems) > 0 || settings.Attachments != want {
+		t.Errorf("limits %+v, problems %v", settings.Attachments, problems)
 	}
-	if d := yamlconfig.Defaults().Attachments; d.MaxFileBytes != 32<<20 || d.MaxCount != 10 || d.MaxMessageBytes != 64<<20 || d.MaxTextBytes != 200<<10 || d.PasteTextChars != 5000 || d.MaxPDFPages != 500 || d.MaxSheetRows != 1000 || d.MaxAudioDuration != time.Hour {
-		t.Errorf("defaults %+v", d)
+	if defaults := yamlconfig.Defaults().Attachments; defaults.MaxFileBytes != 32<<20 || defaults.MaxCount != 10 || defaults.MaxMessageBytes != 64<<20 || defaults.MaxTextBytes != 200<<10 || defaults.PasteTextChars != 5000 || defaults.MaxPDFPages != 500 || defaults.MaxSheetRows != 1000 || defaults.MaxAudioDuration != time.Hour {
+		t.Errorf("defaults %+v", defaults)
 	}
 }
 
@@ -36,20 +36,20 @@ func TestInvalidAttachmentLimits(t *testing.T) {
 // Only the limits that differ from the defaults are written, and they read
 // back the same.
 func TestAttachmentLimitsRoundTrip(t *testing.T) {
-	s := yamlconfig.Defaults()
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(data), "attachments") {
 		t.Errorf("defaults written:\n%s", data)
 	}
-	s.Attachments = ports.AttachmentLimits{MaxFileBytes: 5 << 20, MaxCount: 3, MaxMessageBytes: 8 << 20, MaxTextBytes: 64 << 10, PasteTextChars: 800, MaxPDFPages: 40, MaxSheetRows: 250, MaxAudioDuration: 15 * time.Minute}
-	if data, err = yamlconfig.Marshal(s); err != nil {
+	settings.Attachments = ports.AttachmentLimits{MaxFileBytes: 5 << 20, MaxCount: 3, MaxMessageBytes: 8 << 20, MaxTextBytes: 64 << 10, PasteTextChars: 800, MaxPDFPages: 40, MaxSheetRows: 250, MaxAudioDuration: 15 * time.Minute}
+	if data, err = yamlconfig.Marshal(settings); err != nil {
 		t.Fatal(err)
 	}
 	back, problems := yamlconfig.Parse(data)
-	if len(problems) > 0 || back.Attachments != s.Attachments {
+	if len(problems) > 0 || back.Attachments != settings.Attachments {
 		t.Errorf("read back %+v, problems %v\n%s", back.Attachments, problems, data)
 	}
 }
@@ -57,9 +57,9 @@ func TestAttachmentLimitsRoundTrip(t *testing.T) {
 // native_attachments reads back the same: absent, empty (no kind) or set.
 func TestNativeAttachmentsRoundTrip(t *testing.T) {
 	for _, kinds := range [][]ports.AttachmentKind{nil, {}, {ports.AttachmentImage, ports.AttachmentPDF}} {
-		s := yamlconfig.Defaults()
-		s.Providers = []ports.ProviderConfig{{ID: "ollama", Kind: "openai", BaseURL: "http://localhost:11434/v1", NativeAttachments: kinds}}
-		data, err := yamlconfig.Marshal(s)
+		settings := yamlconfig.Defaults()
+		settings.Providers = []ports.ProviderConfig{{ID: "ollama", Kind: "openai", BaseURL: "http://localhost:11434/v1", NativeAttachments: kinds}}
+		data, err := yamlconfig.Marshal(settings)
 		if err != nil {
 			t.Fatal(err)
 		}

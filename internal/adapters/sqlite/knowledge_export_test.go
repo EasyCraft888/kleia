@@ -6,13 +6,13 @@ import (
 )
 
 // countVectors is the number of vectors in the knowledge index (tests).
-func countVectors(t *testing.T, k *Knowledge) int {
+func countVectors(t *testing.T, knowledge *Knowledge) int {
 	t.Helper()
-	var n int
-	if err := k.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM chunks_vec`).Scan(&n); err != nil {
+	var count int
+	if err := knowledge.database.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM chunks_vec`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
-	return n
+	return count
 }
 
 // CountVectors exposes countVectors to the external tests.

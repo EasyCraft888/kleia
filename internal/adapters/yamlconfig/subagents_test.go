@@ -10,9 +10,9 @@ import (
 
 // Absent, the section is the default, and the default is not written.
 func TestSubAgentsDefault(t *testing.T) {
-	s, problems := yamlconfig.Parse([]byte("version: 1\n"))
-	if len(problems) != 0 || s.SubAgents.MaxParallel != ports.DefaultSubAgentsParallel {
-		t.Fatalf("%v %+v", problems, s.SubAgents)
+	settings, problems := yamlconfig.Parse([]byte("version: 1\n"))
+	if len(problems) != 0 || settings.SubAgents.MaxParallel != ports.DefaultSubAgentsParallel {
+		t.Fatalf("%v %+v", problems, settings.SubAgents)
 	}
 	if yamlconfig.Defaults().SubAgents.MaxParallel != ports.DefaultSubAgentsParallel {
 		t.Fatal("the defaults have no number of sub-agents at once")
@@ -24,9 +24,9 @@ func TestSubAgentsDefault(t *testing.T) {
 }
 
 func TestSubAgentsRoundTrip(t *testing.T) {
-	s := yamlconfig.Defaults()
-	s.SubAgents.MaxParallel = 8
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	settings.SubAgents.MaxParallel = 8
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,10 +41,10 @@ func TestSubAgentsRoundTrip(t *testing.T) {
 
 // Out of range is a problem, never silently replaced.
 func TestSubAgentsOutOfRange(t *testing.T) {
-	for _, n := range []string{"0", "9", "-2"} {
-		_, problems := yamlconfig.Parse([]byte("version: 1\nsubagents:\n  max_parallel: " + n + "\n"))
+	for _, value := range []string{"0", "9", "-2"} {
+		_, problems := yamlconfig.Parse([]byte("version: 1\nsubagents:\n  max_parallel: " + value + "\n"))
 		if len(problems) != 1 || !strings.Contains(problems[0], "subagents.max_parallel") {
-			t.Errorf("%s: %v", n, problems)
+			t.Errorf("%s: %v", value, problems)
 		}
 	}
 }
@@ -53,9 +53,9 @@ func TestSubAgentsOutOfRange(t *testing.T) {
 // alone without max_parallel, and read back; a valid name outside the
 // catalog is kept.
 func TestAgentSwitchesRoundTrip(t *testing.T) {
-	s := yamlconfig.Defaults()
-	s.SubAgents.Agents = map[string]bool{"review": false, "translator": true}
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	settings.SubAgents.Agents = map[string]bool{"review": false, "translator": true}
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,14 +74,14 @@ func TestAgentSwitchesRoundTrip(t *testing.T) {
 // A switch under a name that is not a valid agent name, or without its
 // value, is a problem.
 func TestAgentSwitchProblems(t *testing.T) {
-	for doc, want := range map[string]string{
+	for document, want := range map[string]string{
 		`"Review": {enabled: false}`:  `subagents.agents: "Review"`,
 		`"my agent": {enabled: true}`: `subagents.agents: "my agent"`,
 		`review: {}`:                  "subagents.agents.review: enabled is missing",
 	} {
-		_, problems := yamlconfig.Parse([]byte("version: 1\nsubagents:\n  agents:\n    " + doc + "\n"))
+		_, problems := yamlconfig.Parse([]byte("version: 1\nsubagents:\n  agents:\n    " + document + "\n"))
 		if len(problems) != 1 || !strings.Contains(problems[0], want) {
-			t.Errorf("%s: %v", doc, problems)
+			t.Errorf("%s: %v", document, problems)
 		}
 	}
 }

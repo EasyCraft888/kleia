@@ -33,43 +33,43 @@ var isoLanguage = regexp.MustCompile(`^[a-z]{2}$`)
 // silently replaced. add records a problem. The provider is not checked
 // against the providers: Kleia refuses a choice it cannot build when it
 // builds the transcriber (settings.unknown_provider).
-func (t *transcriptionFile) settings(add func(format string, args ...any)) ports.TranscriptionSettings {
+func (transcription *transcriptionFile) settings(add func(format string, arguments ...any)) ports.TranscriptionSettings {
 	var out ports.TranscriptionSettings
-	if t == nil {
+	if transcription == nil {
 		return out
 	}
-	out.CapabilityChoice = ports.CapabilityChoice{Provider: t.Provider, Model: t.Model}
-	if t.MaxUploadMiB < 0 {
+	out.CapabilityChoice = ports.CapabilityChoice{Provider: transcription.Provider, Model: transcription.Model}
+	if transcription.MaxUploadMiB < 0 {
 		add("transcription.max_upload_mib: must be positive")
 	} else {
-		out.MaxUploadMiB = t.MaxUploadMiB
+		out.MaxUploadMiB = transcription.MaxUploadMiB
 	}
-	if t.ConsentedAt != "" {
-		at, err := time.Parse(time.RFC3339, t.ConsentedAt)
+	if transcription.ConsentedAt != "" {
+		consentedAt, err := time.Parse(time.RFC3339, transcription.ConsentedAt)
 		if err != nil {
 			add("transcription.consented_at: an RFC 3339 date is required")
 		}
-		out.ConsentedAt = at
+		out.ConsentedAt = consentedAt
 	}
-	out.ConsentedTo = t.ConsentedTo
-	if t.Language != "" && !isoLanguage.MatchString(t.Language) {
-		add("transcription.language: %q is not an ISO 639-1 code (absent: automatic)", t.Language)
+	out.ConsentedTo = transcription.ConsentedTo
+	if transcription.Language != "" && !isoLanguage.MatchString(transcription.Language) {
+		add("transcription.language: %q is not an ISO 639-1 code (absent: automatic)", transcription.Language)
 	} else {
-		out.Language = t.Language
+		out.Language = transcription.Language
 	}
 	return out
 }
 
-func transcriptionToFile(t ports.TranscriptionSettings) *transcriptionFile {
-	f := &transcriptionFile{
-		Provider: t.Provider, Model: t.Model, Language: t.Language, MaxUploadMiB: t.MaxUploadMiB,
-		ConsentedTo: t.ConsentedTo,
+func transcriptionToFile(settings ports.TranscriptionSettings) *transcriptionFile {
+	transcription := &transcriptionFile{
+		Provider: settings.Provider, Model: settings.Model, Language: settings.Language, MaxUploadMiB: settings.MaxUploadMiB,
+		ConsentedTo: settings.ConsentedTo,
 	}
-	if !t.ConsentedAt.IsZero() {
-		f.ConsentedAt = t.ConsentedAt.UTC().Format(time.RFC3339)
+	if !settings.ConsentedAt.IsZero() {
+		transcription.ConsentedAt = settings.ConsentedAt.UTC().Format(time.RFC3339)
 	}
-	if *f == (transcriptionFile{}) {
+	if *transcription == (transcriptionFile{}) {
 		return nil
 	}
-	return f
+	return transcription
 }

@@ -6,49 +6,49 @@ import "strings"
 // removed line, "+" for an added line, "␣" for an unchanged line
 // (only the lines close to a change are kept).
 func Diff(before, after string) string {
-	a, b := lines(before), lines(after)
+	beforeLines, afterLines := lines(before), lines(after)
 	// Plus longue sous-suite commune (fichiers de configuration : petits).
-	lcs := make([][]int, len(a)+1)
-	for i := range lcs {
-		lcs[i] = make([]int, len(b)+1)
+	commonLengths := make([][]int, len(beforeLines)+1)
+	for i := range commonLengths {
+		commonLengths[i] = make([]int, len(afterLines)+1)
 	}
-	for i := len(a) - 1; i >= 0; i-- {
-		for j := len(b) - 1; j >= 0; j-- {
-			if a[i] == b[j] {
-				lcs[i][j] = lcs[i+1][j+1] + 1
+	for i := len(beforeLines) - 1; i >= 0; i-- {
+		for afterIndex := len(afterLines) - 1; afterIndex >= 0; afterIndex-- {
+			if beforeLines[i] == afterLines[afterIndex] {
+				commonLengths[i][afterIndex] = commonLengths[i+1][afterIndex+1] + 1
 			} else {
-				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
+				commonLengths[i][afterIndex] = max(commonLengths[i+1][afterIndex], commonLengths[i][afterIndex+1])
 			}
 		}
 	}
 	type line struct {
-		op   byte
-		text string
+		marker byte
+		text   string
 	}
-	var ops []line
-	i, j := 0, 0
-	for i < len(a) || j < len(b) {
+	var edits []line
+	beforeIndex, afterIndex := 0, 0
+	for beforeIndex < len(beforeLines) || afterIndex < len(afterLines) {
 		switch {
-		case i < len(a) && j < len(b) && a[i] == b[j]:
-			ops = append(ops, line{' ', a[i]})
-			i++
-			j++
-		case i < len(a) && (j == len(b) || lcs[i+1][j] >= lcs[i][j+1]):
-			ops = append(ops, line{'-', a[i]})
-			i++
+		case beforeIndex < len(beforeLines) && afterIndex < len(afterLines) && beforeLines[beforeIndex] == afterLines[afterIndex]:
+			edits = append(edits, line{' ', beforeLines[beforeIndex]})
+			beforeIndex++
+			afterIndex++
+		case beforeIndex < len(beforeLines) && (afterIndex == len(afterLines) || commonLengths[beforeIndex+1][afterIndex] >= commonLengths[beforeIndex][afterIndex+1]):
+			edits = append(edits, line{'-', beforeLines[beforeIndex]})
+			beforeIndex++
 		default:
-			ops = append(ops, line{'+', b[j]})
-			j++
+			edits = append(edits, line{'+', afterLines[afterIndex]})
+			afterIndex++
 		}
 	}
 	const context = 2
 	var out strings.Builder
 	last := -1
-	for k, op := range ops {
-		if op.op == ' ' {
+	for position, edit := range edits {
+		if edit.marker == ' ' {
 			near := false
-			for d := -context; d <= context; d++ {
-				if k+d >= 0 && k+d < len(ops) && ops[k+d].op != ' ' {
+			for offset := -context; offset <= context; offset++ {
+				if position+offset >= 0 && position+offset < len(edits) && edits[position+offset].marker != ' ' {
 					near = true
 				}
 			}
@@ -56,22 +56,22 @@ func Diff(before, after string) string {
 				continue
 			}
 		}
-		if last >= 0 && k > last+1 {
+		if last >= 0 && position > last+1 {
 			out.WriteString("…\n")
 		}
-		out.WriteByte(op.op)
+		out.WriteByte(edit.marker)
 		out.WriteByte(' ')
-		out.WriteString(op.text)
+		out.WriteString(edit.text)
 		out.WriteByte('\n')
-		last = k
+		last = position
 	}
 	return out.String()
 }
 
-func lines(s string) []string {
-	s = strings.TrimRight(s, "\n")
-	if s == "" {
+func lines(text string) []string {
+	text = strings.TrimRight(text, "\n")
+	if text == "" {
 		return nil
 	}
-	return strings.Split(s, "\n")
+	return strings.Split(text, "\n")
 }

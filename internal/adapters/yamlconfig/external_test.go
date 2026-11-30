@@ -14,12 +14,12 @@ import (
 
 func TestFirstStartWithFileIsNotAppliedSilently(t *testing.T) {
 	store := write(t, valid)
-	s, err := store.Load(context.Background())
+	settings, err := store.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Providers) != 0 || len(s.Permissions) != 0 {
-		t.Fatalf("file applied without confirmation: %+v", s)
+	if len(settings.Providers) != 0 || len(settings.Permissions) != 0 {
+		t.Fatalf("file applied without confirmation: %+v", settings)
 	}
 	change, ok := store.Pending()
 	if !ok || !change.External || !strings.Contains(change.Diff, "+ default_model: claude-opus-5-5") || len(change.Current.Providers) != 2 {
@@ -31,8 +31,8 @@ func TestFirstStartWithFileIsNotAppliedSilently(t *testing.T) {
 	}
 	// Restart: nothing pending anymore.
 	again := yamlconfig.New(store.Path())
-	if s, _ := again.Load(context.Background()); len(s.Providers) != 2 {
-		t.Errorf("approved configuration lost: %+v", s)
+	if settings, _ := again.Load(context.Background()); len(settings.Providers) != 2 {
+		t.Errorf("approved configuration lost: %+v", settings)
 	}
 	if _, ok := again.Pending(); ok {
 		t.Error("already approved change still pending")
@@ -57,11 +57,11 @@ func TestExternalEditAfterSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted := yamlconfig.New(store.Path())
-	s, err := restarted.Load(context.Background())
+	reloaded, err := restarted.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Permissions[0].Level != ports.LevelConfirm {
+	if reloaded.Permissions[0].Level != ports.LevelConfirm {
 		t.Fatal("external change applied silently")
 	}
 	change, ok := restarted.Pending()
@@ -86,9 +86,9 @@ func TestInvalidExternalEditKeepsApprovedSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted := yamlconfig.New(store.Path())
-	s, err := restarted.Load(context.Background())
-	if err != nil || s.SafeMode || len(s.Providers) != 2 {
-		t.Fatalf("the approved version must stay in force: %+v, %v", s, err)
+	settings, err := restarted.Load(context.Background())
+	if err != nil || settings.SafeMode || len(settings.Providers) != 2 {
+		t.Fatalf("the approved version must stay in force: %+v, %v", settings, err)
 	}
 	change, _ := restarted.Pending()
 	if len(change.Problems) == 0 {
@@ -114,9 +114,9 @@ func TestWatchReportsRuntimeEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	select {
-	case c := <-changes:
-		if !c.External || len(c.Problems) == 0 && !strings.Contains(c.Diff, "+ ") {
-			t.Errorf("changement = %+v", c)
+	case change := <-changes:
+		if !change.External || len(change.Problems) == 0 && !strings.Contains(change.Diff, "+ ") {
+			t.Errorf("changement = %+v", change)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("change not detected")
@@ -128,9 +128,9 @@ func TestWatchReportsRuntimeEdits(t *testing.T) {
 
 func TestSaveRoundTrip(t *testing.T) {
 	store := write(t, valid)
-	s := loadApproved(t, store)
-	s.DefaultModel = "claude-sonnet-5-5"
-	if err := store.Save(s); err != nil {
+	settings := loadApproved(t, store)
+	settings.DefaultModel = "claude-sonnet-5-5"
+	if err := store.Save(settings); err != nil {
 		t.Fatal(err)
 	}
 	restarted := yamlconfig.New(store.Path())
@@ -141,7 +141,7 @@ func TestSaveRoundTrip(t *testing.T) {
 	if _, ok := restarted.Pending(); ok {
 		t.Error("a change made by the application must not be pending")
 	}
-	bad := s
+	bad := settings
 	bad.Permissions = []ports.PermissionRule{{Pattern: "x*", Level: "auto"}}
 	if err := store.Save(bad); err == nil {
 		t.Error("invalid configuration saved")
@@ -149,9 +149,9 @@ func TestSaveRoundTrip(t *testing.T) {
 }
 
 func TestDiff(t *testing.T) {
-	d := yamlconfig.Diff("a\nb\nc\n", "a\nB\nc\nd\n")
-	if d != "  a\n- b\n+ B\n  c\n+ d\n" {
-		t.Errorf("diff = %q", d)
+	diff := yamlconfig.Diff("a\nb\nc\n", "a\nB\nc\nd\n")
+	if diff != "  a\n- b\n+ B\n  c\n+ d\n" {
+		t.Errorf("diff = %q", diff)
 	}
 	if yamlconfig.Diff("x\n", "x\n") != "" {
 		t.Error("diff of two identical texts is not empty")

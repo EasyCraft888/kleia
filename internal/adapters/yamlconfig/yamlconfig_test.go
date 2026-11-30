@@ -49,16 +49,16 @@ pricing:
 
 func write(t *testing.T, content string) *yamlconfig.Store {
 	t.Helper()
-	dirs := appdirs.In(t.TempDir())
-	if err := os.MkdirAll(dirs.Config, 0o700); err != nil {
+	directories := appdirs.In(t.TempDir())
+	if err := os.MkdirAll(directories.Config, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if content != "" {
-		if err := os.WriteFile(dirs.ConfigFile(), []byte(content), 0o600); err != nil {
+		if err := os.WriteFile(directories.ConfigFile(), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return yamlconfig.New(dirs.ConfigFile())
+	return yamlconfig.New(directories.ConfigFile())
 }
 
 // loadApproved loads the file then confirms the external change,
@@ -71,36 +71,36 @@ func loadApproved(t *testing.T, store *yamlconfig.Store) ports.Settings {
 	if _, ok := store.Pending(); !ok {
 		return store.Current()
 	}
-	s, err := store.Approve()
+	settings, err := store.Approve()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s
+	return settings
 }
 
 func TestLoadValidFile(t *testing.T) {
-	s := loadApproved(t, write(t, valid))
-	if s.SafeMode || s.DefaultModel != "claude-opus-5-5" || len(s.Providers) != 2 || s.Providers[0].APIKey != "provider/anthropic" {
-		t.Errorf("configuration = %+v", s)
+	settings := loadApproved(t, write(t, valid))
+	if settings.SafeMode || settings.DefaultModel != "claude-opus-5-5" || len(settings.Providers) != 2 || settings.Providers[0].APIKey != "provider/anthropic" {
+		t.Errorf("configuration = %+v", settings)
 	}
-	if len(s.Permissions) != 2 || s.Permissions[1].Level != ports.LevelConfirm {
-		t.Errorf("permissions = %+v", s.Permissions)
+	if len(settings.Permissions) != 2 || settings.Permissions[1].Level != ports.LevelConfirm {
+		t.Errorf("permissions = %+v", settings.Permissions)
 	}
-	if !s.Modules["files"].Enabled || string(s.Modules["files"].Config) != `{"max_size":10}` || s.Modules["email"].Enabled {
-		t.Errorf("modules = %+v", s.Modules)
+	if !settings.Modules["files"].Enabled || string(settings.Modules["files"].Config) != `{"max_size":10}` || settings.Modules["email"].Enabled {
+		t.Errorf("modules = %+v", settings.Modules)
 	}
-	if s.Notifications.Native || !s.Notifications.Sources["email"] || s.Budget.MonthlyLimit != 20 {
-		t.Errorf("notifications %+v, budget %+v", s.Notifications, s.Budget)
+	if settings.Notifications.Native || !settings.Notifications.Sources["email"] || settings.Budget.MonthlyLimit != 20 {
+		t.Errorf("notifications %+v, budget %+v", settings.Notifications, settings.Budget)
 	}
-	if len(s.Pricing) != 1 || s.Pricing[0] != (ports.PriceRule{Provider: "anthropic", Model: "claude-*", InputPerM: 3, OutputPerM: 15}) {
-		t.Errorf("grille de prix = %+v", s.Pricing)
+	if len(settings.Pricing) != 1 || settings.Pricing[0] != (ports.PriceRule{Provider: "anthropic", Model: "claude-*", InputPerM: 3, OutputPerM: 15}) {
+		t.Errorf("grille de prix = %+v", settings.Pricing)
 	}
 }
 
 func TestMissingFileGivesDefaults(t *testing.T) {
-	s, err := write(t, "").Load(context.Background())
-	if err != nil || s.SafeMode || len(s.Providers) != 0 || len(s.Permissions) != 0 {
-		t.Fatalf("%+v, %v", s, err)
+	settings, err := write(t, "").Load(context.Background())
+	if err != nil || settings.SafeMode || len(settings.Providers) != 0 || len(settings.Permissions) != 0 {
+		t.Fatalf("%+v, %v", settings, err)
 	}
 }
 
@@ -119,18 +119,18 @@ func TestInvalidFileStartsInSafeMode(t *testing.T) {
 		"orphan price":    {"pricing:\n  - {provider: b, model: x, input: 1, output: 1}\n", `unknown provider "b"`},
 		"key reference":   {"providers:\n  - {id: a, kind: anthropic, api_key: 'my key'}\n", "reference to the keyring"},
 	}
-	for name, c := range cases {
+	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			s, err := write(t, c.content).Load(context.Background())
+			settings, err := write(t, testCase.content).Load(context.Background())
 			var invalid *yamlconfig.InvalidError
 			if !errors.As(err, &invalid) {
 				t.Fatalf("error = %v", err)
 			}
-			if !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "config.yaml") {
+			if !strings.Contains(err.Error(), testCase.want) || !strings.Contains(err.Error(), "config.yaml") {
 				t.Errorf("unclear message: %v", err)
 			}
-			if !s.SafeMode || len(s.Providers) != 0 || len(s.AllowedFolders) != 0 || len(s.Permissions) != 0 {
-				t.Errorf("safe mode expected: %+v", s)
+			if !settings.SafeMode || len(settings.Providers) != 0 || len(settings.AllowedFolders) != 0 || len(settings.Permissions) != 0 {
+				t.Errorf("safe mode expected: %+v", settings)
 			}
 		})
 	}
@@ -149,13 +149,13 @@ func TestPlainKeyIsRefusedWithoutBeingRepeated(t *testing.T) {
 
 func TestSettingsAreFrozen(t *testing.T) {
 	store := write(t, valid)
-	s := loadApproved(t, store)
-	s.Providers[0].ID = "modified"
-	s.Permissions[0].Level = ports.LevelForbidden
-	s.Modules["files"] = ports.ModuleConfig{}
-	s.AllowedFolders[0] = "/"
-	s.Budget.MonthlyLimit = 1e9
-	s.Pricing[0].InputPerM = 0
+	settings := loadApproved(t, store)
+	settings.Providers[0].ID = "modified"
+	settings.Permissions[0].Level = ports.LevelForbidden
+	settings.Modules["files"] = ports.ModuleConfig{}
+	settings.AllowedFolders[0] = "/"
+	settings.Budget.MonthlyLimit = 1e9
+	settings.Pricing[0].InputPerM = 0
 	again := store.Current()
 	if again.Providers[0].ID != "anthropic" || again.Permissions[0].Level != ports.LevelAuto ||
 		!again.Modules["files"].Enabled || again.AllowedFolders[0] != "~/Documents" || again.Budget.MonthlyLimit != 20 || again.Pricing[0].InputPerM != 3 {
@@ -164,12 +164,12 @@ func TestSettingsAreFrozen(t *testing.T) {
 }
 
 func TestFileLivesInUserConfigDir(t *testing.T) {
-	dirs, err := appdirs.Default()
+	directories, err := appdirs.Default()
 	if err != nil {
 		t.Skip(err)
 	}
 	base, _ := os.UserConfigDir()
-	if got := yamlconfig.New(dirs.ConfigFile()).Path(); filepath.Dir(filepath.Dir(got)) != base {
+	if got := yamlconfig.New(directories.ConfigFile()).Path(); filepath.Dir(filepath.Dir(got)) != base {
 		t.Errorf("file outside os.UserConfigDir: %s", got)
 	}
 }

@@ -15,9 +15,9 @@ import (
 
 func TestKnowledgeRoundTrip(t *testing.T) {
 	root := t.TempDir()
-	s := yamlconfig.Defaults()
-	s.Providers = []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: "https://api.openai.com/v1"}}
-	s.Knowledge = ports.KnowledgeSettings{
+	settings := yamlconfig.Defaults()
+	settings.Providers = []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: "https://api.openai.com/v1"}}
+	settings.Knowledge = ports.KnowledgeSettings{
 		DefaultScope: "default",
 		Scopes: []ports.KnowledgeScope{
 			{ID: "default", Name: "Default", Sources: []ports.KnowledgeScopeSource{
@@ -35,7 +35,7 @@ func TestKnowledgeRoundTrip(t *testing.T) {
 			ConsentedAt: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC),
 		},
 	}
-	data, err := yamlconfig.Marshal(s)
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,9 +43,9 @@ func TestKnowledgeRoundTrip(t *testing.T) {
 	if len(problems) != 0 {
 		t.Fatalf("problems %v\n%s", problems, data)
 	}
-	ge, se := got.Knowledge.Embedder, s.Knowledge.Embedder
-	if !reflect.DeepEqual(got.Knowledge.Scopes, s.Knowledge.Scopes) || got.Knowledge.DefaultScope != "default" || ge.CapabilityChoice != se.CapabilityChoice ||
-		ge.Dimensions != se.Dimensions || !ge.ConsentedAt.Equal(se.ConsentedAt) {
+	gotEmbedder, embedder := got.Knowledge.Embedder, settings.Knowledge.Embedder
+	if !reflect.DeepEqual(got.Knowledge.Scopes, settings.Knowledge.Scopes) || got.Knowledge.DefaultScope != "default" || gotEmbedder.CapabilityChoice != embedder.CapabilityChoice ||
+		gotEmbedder.Dimensions != embedder.Dimensions || !gotEmbedder.ConsentedAt.Equal(embedder.ConsentedAt) {
 		t.Fatalf("knowledge %+v", got.Knowledge)
 	}
 	// The defaults write no knowledge section.
@@ -86,9 +86,9 @@ func TestKnowledgeValidation(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		return // "/a" is not an absolute path there
 	}
-	s, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  sources: [/a/../b]\n"))
-	if len(problems) != 0 || s.Knowledge.Scopes[0].Sources[0].Ref != "/b" || s.Knowledge.Embedder.Chosen() {
-		t.Errorf("%v %+v", problems, s.Knowledge)
+	settings, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  sources: [/a/../b]\n"))
+	if len(problems) != 0 || settings.Knowledge.Scopes[0].Sources[0].Ref != "/b" || settings.Knowledge.Embedder.Chosen() {
+		t.Errorf("%v %+v", problems, settings.Knowledge)
 	}
 	_, problems = yamlconfig.Parse([]byte("version: 1\nknowledge:\n  sources: [notes]\n"))
 	if len(problems) != 1 || !strings.Contains(problems[0], "knowledge.invalid_source") {
@@ -99,11 +99,11 @@ func TestKnowledgeValidation(t *testing.T) {
 // A file written before E38-17 may hold the idle delay of the removed
 // embedded embedder: it loads, and is written back without it.
 func TestKnowledgeIdleSecondsIsIgnored(t *testing.T) {
-	s, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  idle_seconds: 90\n"))
+	settings, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  idle_seconds: 90\n"))
 	if len(problems) != 0 {
 		t.Fatalf("problems %v", problems)
 	}
-	data, err := yamlconfig.Marshal(s)
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,12 +117,12 @@ func TestKnowledgeIdleSecondsIsIgnored(t *testing.T) {
 func TestKnowledgeEmbedderWithoutConsent(t *testing.T) {
 	yaml := "version: 1\nproviders:\n  - {id: lmstudio, kind: openai, base_url: 'http://localhost:1234/v1'}\n" +
 		"knowledge:\n  embedder: {provider: lmstudio, model: nomic, dimensions: 768}\n"
-	s, problems := yamlconfig.Parse([]byte(yaml))
-	e := s.Knowledge.Embedder
-	if len(problems) != 0 || e.Provider != "lmstudio" || e.Model != "nomic" || e.Dimensions != 768 || !e.ConsentedAt.IsZero() {
-		t.Fatalf("%v %+v", problems, e)
+	settings, problems := yamlconfig.Parse([]byte(yaml))
+	embedder := settings.Knowledge.Embedder
+	if len(problems) != 0 || embedder.Provider != "lmstudio" || embedder.Model != "nomic" || embedder.Dimensions != 768 || !embedder.ConsentedAt.IsZero() {
+		t.Fatalf("%v %+v", problems, embedder)
 	}
-	data, err := yamlconfig.Marshal(s)
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,15 +135,15 @@ func TestKnowledgeEmbedderWithoutConsent(t *testing.T) {
 // list, and its model may be left empty (ADR 0065, E38-14); its dimensions
 // stay required.
 func TestKnowledgeEmbedderOnTheToolkit(t *testing.T) {
-	s, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  embedder: {provider: kleia_toolkit, dimensions: 768}\n"))
-	if e := s.Knowledge.Embedder; len(problems) != 0 || e.Provider != ports.KleiaToolkit || e.Model != "" || e.Dimensions != 768 {
-		t.Fatalf("%v %+v", problems, e)
+	settings, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  embedder: {provider: kleia_toolkit, dimensions: 768}\n"))
+	if embedder := settings.Knowledge.Embedder; len(problems) != 0 || embedder.Provider != ports.KleiaToolkit || embedder.Model != "" || embedder.Dimensions != 768 {
+		t.Fatalf("%v %+v", problems, embedder)
 	}
-	data, err := yamlconfig.Marshal(s)
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if back, problems := yamlconfig.Parse(data); len(problems) != 0 || back.Knowledge.Embedder != s.Knowledge.Embedder {
+	if back, problems := yamlconfig.Parse(data); len(problems) != 0 || back.Knowledge.Embedder != settings.Knowledge.Embedder {
 		t.Errorf("%v %+v\n%s", problems, back.Knowledge.Embedder, data)
 	}
 	if _, problems := yamlconfig.Parse([]byte("version: 1\nknowledge:\n  embedder: {provider: kleia_toolkit}\n")); len(problems) != 1 {
@@ -154,14 +154,14 @@ func TestKnowledgeEmbedderOnTheToolkit(t *testing.T) {
 // The vector store (E38-12): its key stays a reference, the collection
 // defaults to "kleia", and a file without the section is the local index.
 func TestKnowledgeStoreRoundTrip(t *testing.T) {
-	s := yamlconfig.Defaults()
-	s.Knowledge.Store = ports.KnowledgeStore{
+	settings := yamlconfig.Defaults()
+	settings.Knowledge.Store = ports.KnowledgeStore{
 		CapabilityChoice: ports.CapabilityChoice{Provider: ports.KnowledgeStoreQdrant},
 		URL:              "https://qdrant.example.com:6333", APIKey: "provider/qdrant", APIKeyFor: "https://qdrant.example.com:6333",
 		Collection: "notes", Trusted: true,
 		ConsentedAt: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC),
 	}
-	data, err := yamlconfig.Marshal(s)
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,11 +169,11 @@ func TestKnowledgeStoreRoundTrip(t *testing.T) {
 	if len(problems) != 0 {
 		t.Fatalf("problems %v\n%s", problems, data)
 	}
-	g := got.Knowledge.Store
-	if g.CapabilityChoice != s.Knowledge.Store.CapabilityChoice || g.URL != s.Knowledge.Store.URL || g.APIKey != "provider/qdrant" ||
-		g.APIKeyFor != "https://qdrant.example.com:6333" ||
-		g.Collection != "notes" || !g.Trusted || !g.ConsentedAt.Equal(s.Knowledge.Store.ConsentedAt) {
-		t.Fatalf("store %+v\n%s", g, data)
+	store := got.Knowledge.Store
+	if store.CapabilityChoice != settings.Knowledge.Store.CapabilityChoice || store.URL != settings.Knowledge.Store.URL || store.APIKey != "provider/qdrant" ||
+		store.APIKeyFor != "https://qdrant.example.com:6333" ||
+		store.Collection != "notes" || !store.Trusted || !store.ConsentedAt.Equal(settings.Knowledge.Store.ConsentedAt) {
+		t.Fatalf("store %+v\n%s", store, data)
 	}
 	got, problems = yamlconfig.Parse([]byte("version: 1\nknowledge:\n  store: {kind: qdrant, url: 'http://localhost:6333'}\n"))
 	if len(problems) != 0 || got.Knowledge.Store.Collection != "kleia" {
@@ -194,9 +194,9 @@ func TestKnowledgeStoreRoundTrip(t *testing.T) {
 // The limits of an indexed document (ADR 0066) are in MiB, absent when they
 // are the default; anything but a positive whole number is a problem.
 func TestKnowledgeDocumentLimits(t *testing.T) {
-	s := yamlconfig.Defaults()
-	s.Knowledge.MaxDocumentBytes, s.Knowledge.MaxExtractedTextBytes = 64<<20, 8<<20
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	settings.Knowledge.MaxDocumentBytes, settings.Knowledge.MaxExtractedTextBytes = 64<<20, 8<<20
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,9 +233,9 @@ func TestKnowledgeEmailAttachmentLimits(t *testing.T) {
 		t.Fatalf("defaults written: %s %v", data, err)
 	}
 
-	s := yamlconfig.Defaults()
-	s.Knowledge.EmailAttachments = ports.KnowledgeAttachmentLimits{MaxBytes: 4 << 20, Types: []string{"pdf", "txt"}}
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	settings.Knowledge.EmailAttachments = ports.KnowledgeAttachmentLimits{MaxBytes: 4 << 20, Types: []string{"pdf", "txt"}}
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,12 +271,12 @@ func TestKnowledgeEmailAttachmentLimits(t *testing.T) {
 }
 
 func TestKnowledgeStoreOfTheToolkitKeepsOnlyItsConsent(t *testing.T) {
-	s := yamlconfig.Defaults()
-	s.Knowledge.Store = ports.KnowledgeStore{
+	settings := yamlconfig.Defaults()
+	settings.Knowledge.Store = ports.KnowledgeStore{
 		CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit},
 		ConsentedAt:      time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC),
 	}
-	data, err := yamlconfig.Marshal(s)
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,12 +284,12 @@ func TestKnowledgeStoreOfTheToolkitKeepsOnlyItsConsent(t *testing.T) {
 		t.Errorf("the toolkit's store writes an address or a collection:\n%s", data)
 	}
 	got, problems := yamlconfig.Parse(data)
-	if g := got.Knowledge.Store; len(problems) != 0 || g.Provider != ports.KleiaToolkit || !g.ConsentedAt.Equal(s.Knowledge.Store.ConsentedAt) {
-		t.Fatalf("%v %+v\n%s", problems, g, data)
+	if store := got.Knowledge.Store; len(problems) != 0 || store.Provider != ports.KleiaToolkit || !store.ConsentedAt.Equal(settings.Knowledge.Store.ConsentedAt) {
+		t.Fatalf("%v %+v\n%s", problems, store, data)
 	}
 	got, problems = yamlconfig.Parse([]byte("version: 1\nknowledge:\n  store: {kind: kleia_toolkit, url: 'http://x', collection: c, trusted: true}\n"))
-	if g := got.Knowledge.Store; len(problems) != 0 || g.URL != "" || g.Collection != "" || g.Trusted || !g.ConsentedAt.IsZero() {
-		t.Errorf("the toolkit's store read %v %+v", problems, g)
+	if store := got.Knowledge.Store; len(problems) != 0 || store.URL != "" || store.Collection != "" || store.Trusted || !store.ConsentedAt.IsZero() {
+		t.Errorf("the toolkit's store read %v %+v", problems, store)
 	}
 	if _, problems = yamlconfig.Parse([]byte("version: 1\nknowledge:\n  store: {kind: kleia_toolkit, consented_at: yesterday}\n")); len(problems) == 0 {
 		t.Error("a bad consent date accepted")

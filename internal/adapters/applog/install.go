@@ -15,6 +15,6 @@ import (
 // built-in default handler writes through the log package, which
 // slog.SetDefault redirects back into the new default, so the first record
 // would deadlock on the log.Logger mutex.
-func Install(w io.Writer, mode ports.Incognito) {
-	slog.SetDefault(slog.New(NewHandler(slog.NewTextHandler(w, nil), mode)))
+func Install(writer io.Writer, mode ports.Incognito) {
+	slog.SetDefault(slog.New(NewHandler(slog.NewTextHandler(writer, nil), mode)))
 }

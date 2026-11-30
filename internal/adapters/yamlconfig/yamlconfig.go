@@ -46,8 +46,8 @@ type InvalidError struct {
 	Problems []string
 }
 
-func (e *InvalidError) Error() string {
-	return fmt.Sprintf("invalid configuration (%s):\n- %s", e.Path, strings.Join(e.Problems, "\n- "))
+func (invalid *InvalidError) Error() string {
+	return fmt.Sprintf("invalid configuration (%s):\n- %s", invalid.Path, strings.Join(invalid.Problems, "\n- "))
 }
 
 // ErrNoPendingChange is returned by Approve and Reject without a pending
@@ -83,14 +83,14 @@ func New(path string) *Store {
 }
 
 // SetPollInterval sets the watching interval (before Watch).
-func (s *Store) SetPollInterval(d time.Duration) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.interval = d
+func (store *Store) SetPollInterval(interval time.Duration) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	store.interval = interval
 }
 
 // Path returns the path of the file.
-func (s *Store) Path() string { return s.path }
+func (store *Store) Path() string { return store.path }
 
 // Defaults returns the configuration of a first install: no
 // provider, everything is to be confirmed.
@@ -109,10 +109,10 @@ func Defaults() ports.Settings {
 // SafeSettings returns the safe-mode configuration: nothing enabled, no
 // allowed folder, everything to be confirmed, native notifications off.
 func SafeSettings() ports.Settings {
-	s := Defaults()
-	s.Notifications.Native = false
-	s.SafeMode = true
-	return s
+	settings := Defaults()
+	settings.Notifications.Native = false
+	settings.SafeMode = true
+	return settings
 }
 
 func readOptional(path string) ([]byte, error) {
@@ -130,45 +130,45 @@ func readOptional(path string) ([]byte, error) {
 // external change is put on hold (Pending) without being applied.
 // Without a valid approved version and with an invalid file, Load returns the
 // safe-mode configuration and an *InvalidError.
-func (s *Store) Load(_ context.Context) (ports.Settings, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	approved, err := readOptional(s.snapshot)
+func (store *Store) Load(_ context.Context) (ports.Settings, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	approved, err := readOptional(store.snapshot)
 	if err != nil {
-		return s.keep(SafeSettings()), &InvalidError{Path: s.snapshot, Problems: []string{err.Error()}}
+		return store.keep(SafeSettings()), &InvalidError{Path: store.snapshot, Problems: []string{err.Error()}}
 	}
-	current, err := readOptional(s.path)
+	current, err := readOptional(store.path)
 	if err != nil {
-		return s.keep(SafeSettings()), &InvalidError{Path: s.path, Problems: []string{err.Error()}}
+		return store.keep(SafeSettings()), &InvalidError{Path: store.path, Problems: []string{err.Error()}}
 	}
-	s.approved = approved
+	store.approved = approved
 	base := Defaults()
 	if approved != nil {
 		parsed, problems := Parse(approved)
 		if len(problems) > 0 {
-			return s.keep(SafeSettings()), &InvalidError{Path: s.snapshot, Problems: problems}
+			return store.keep(SafeSettings()), &InvalidError{Path: store.snapshot, Problems: problems}
 		}
 		base = parsed
 	}
-	s.keep(base)
-	s.pending, s.proposed = nil, nil
+	store.keep(base)
+	store.pending, store.proposed = nil, nil
 	if bytes.Equal(current, approved) {
 		return base.Clone(), nil
 	}
-	change := s.change(current)
-	s.pending, s.proposed = &change, current
+	change := store.change(current)
+	store.pending, store.proposed = &change, current
 	if approved == nil && len(change.Problems) > 0 {
 		// First start with an invalid file: safe mode.
-		return s.keep(SafeSettings()), &InvalidError{Path: s.path, Problems: change.Problems}
+		return store.keep(SafeSettings()), &InvalidError{Path: store.path, Problems: change.Problems}
 	}
 	return base.Clone(), nil
 }
 
-func (s *Store) change(current []byte) ports.ConfigChange {
+func (store *Store) change(current []byte) ports.ConfigChange {
 	change := ports.ConfigChange{
-		Previous: s.last.Clone(),
+		Previous: store.last.Clone(),
 		External: true,
-		Diff:     Diff(string(s.approved), string(current)),
+		Diff:     Diff(string(store.approved), string(current)),
 	}
 	if current == nil {
 		change.Current = Defaults()
@@ -179,109 +179,109 @@ func (s *Store) change(current []byte) ports.ConfigChange {
 	return change
 }
 
-func (s *Store) keep(settings ports.Settings) ports.Settings {
-	s.last = settings.Clone()
+func (store *Store) keep(settings ports.Settings) ports.Settings {
+	store.last = settings.Clone()
 	return settings.Clone()
 }
 
 // Current returns a copy of the configuration in force.
-func (s *Store) Current() ports.Settings {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.last.Clone()
+func (store *Store) Current() ports.Settings {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return store.last.Clone()
 }
 
 // Pending returns the external change awaiting confirmation.
-func (s *Store) Pending() (ports.ConfigChange, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.pending == nil {
+func (store *Store) Pending() (ports.ConfigChange, bool) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.pending == nil {
 		return ports.ConfigChange{}, false
 	}
-	c := *s.pending
-	c.Previous, c.Current = c.Previous.Clone(), c.Current.Clone()
-	return c, true
+	change := *store.pending
+	change.Previous, change.Current = change.Previous.Clone(), change.Current.Clone()
+	return change, true
 }
 
 // Approve applies the pending external change, after confirmation by
 // the user. An invalid change cannot be applied.
-func (s *Store) Approve() (ports.Settings, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.pending == nil {
+func (store *Store) Approve() (ports.Settings, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.pending == nil {
 		return ports.Settings{}, ErrNoPendingChange
 	}
-	if len(s.pending.Problems) > 0 {
-		return ports.Settings{}, &InvalidError{Path: s.path, Problems: s.pending.Problems}
+	if len(store.pending.Problems) > 0 {
+		return ports.Settings{}, &InvalidError{Path: store.path, Problems: store.pending.Problems}
 	}
-	if s.proposed == nil {
-		if err := os.Remove(s.snapshot); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if store.proposed == nil {
+		if err := os.Remove(store.snapshot); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return ports.Settings{}, fmt.Errorf("yamlconfig: %w", err)
 		}
-	} else if err := writeAtomic(s.snapshot, s.proposed); err != nil {
+	} else if err := writeAtomic(store.snapshot, store.proposed); err != nil {
 		return ports.Settings{}, err
 	}
-	s.approved = s.proposed
-	settings := s.keep(s.pending.Current)
-	s.pending, s.proposed = nil, nil
+	store.approved = store.proposed
+	settings := store.keep(store.pending.Current)
+	store.pending, store.proposed = nil, nil
 	return settings, nil
 }
 
 // Reject discards the external change: the file goes back to the
 // approved version.
-func (s *Store) Reject() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.pending == nil {
+func (store *Store) Reject() error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.pending == nil {
 		return ErrNoPendingChange
 	}
-	if s.approved == nil {
-		if err := os.Remove(s.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if store.approved == nil {
+		if err := os.Remove(store.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("yamlconfig: %w", err)
 		}
-	} else if err := writeAtomic(s.path, s.approved); err != nil {
+	} else if err := writeAtomic(store.path, store.approved); err != nil {
 		return err
 	}
-	s.pending, s.proposed = nil, nil
+	store.pending, store.proposed = nil, nil
 	return nil
 }
 
 // Save writes a configuration modified from the application (settings): the
 // file and the approved version are updated together.
-func (s *Store) Save(settings ports.Settings) error {
+func (store *Store) Save(settings ports.Settings) error {
 	data, err := Marshal(settings)
 	if err != nil {
 		return err
 	}
 	if _, problems := Parse(data); len(problems) > 0 {
-		return &InvalidError{Path: s.path, Problems: problems}
+		return &InvalidError{Path: store.path, Problems: problems}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := writeAtomic(s.path, data); err != nil {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if err := writeAtomic(store.path, data); err != nil {
 		return err
 	}
-	if err := writeAtomic(s.snapshot, data); err != nil {
+	if err := writeAtomic(store.snapshot, data); err != nil {
 		return err
 	}
-	s.approved, s.pending, s.proposed = data, nil, nil
-	s.keep(settings)
+	store.approved, store.pending, store.proposed = data, nil, nil
+	store.keep(settings)
 	return nil
 }
 
 // Watch implements ports.Config: it watches the file and reports each
 // external change (not applied), including one found at startup.
-func (s *Store) Watch(ctx context.Context) (<-chan ports.ConfigChange, error) {
-	ch := make(chan ports.ConfigChange, 1)
-	s.mu.Lock()
-	seen, _ := readOptional(s.path)
-	if s.pending != nil {
-		ch <- *s.pending
+func (store *Store) Watch(ctx context.Context) (<-chan ports.ConfigChange, error) {
+	changes := make(chan ports.ConfigChange, 1)
+	store.mu.Lock()
+	seen, _ := readOptional(store.path)
+	if store.pending != nil {
+		changes <- *store.pending
 	}
-	interval := s.interval
-	s.mu.Unlock()
+	interval := store.interval
+	store.mu.Unlock()
 	go func() {
-		defer close(ch)
+		defer close(changes)
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
@@ -290,28 +290,28 @@ func (s *Store) Watch(ctx context.Context) (<-chan ports.ConfigChange, error) {
 				return
 			case <-ticker.C:
 			}
-			current, err := readOptional(s.path)
+			current, err := readOptional(store.path)
 			if err != nil || bytes.Equal(current, seen) {
 				continue
 			}
 			seen = current
-			s.mu.Lock()
-			if bytes.Equal(current, s.approved) {
-				s.pending, s.proposed = nil, nil
-				s.mu.Unlock()
+			store.mu.Lock()
+			if bytes.Equal(current, store.approved) {
+				store.pending, store.proposed = nil, nil
+				store.mu.Unlock()
 				continue
 			}
-			change := s.change(current)
-			s.pending, s.proposed = &change, current
-			s.mu.Unlock()
+			change := store.change(current)
+			store.pending, store.proposed = &change, current
+			store.mu.Unlock()
 			select {
-			case ch <- change:
+			case changes <- change:
 			case <-ctx.Done():
 				return
 			}
 		}
 	}()
-	return ch, nil
+	return changes, nil
 }
 
 // writeAtomic writes a file by replacing it in one go.
@@ -319,23 +319,23 @@ func writeAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("yamlconfig: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*")
+	temporary, err := os.CreateTemp(filepath.Dir(path), ".config-*")
 	if err != nil {
 		return fmt.Errorf("yamlconfig: %w", err)
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
+	defer func() { _ = os.Remove(temporary.Name()) }()
+	if _, err := temporary.Write(data); err != nil {
+		_ = temporary.Close()
 		return fmt.Errorf("yamlconfig: %w", err)
 	}
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
+	if err := temporary.Chmod(0o600); err != nil {
+		_ = temporary.Close()
 		return fmt.Errorf("yamlconfig: %w", err)
 	}
-	if err := tmp.Close(); err != nil {
+	if err := temporary.Close(); err != nil {
 		return fmt.Errorf("yamlconfig: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := os.Rename(temporary.Name(), path); err != nil {
 		return fmt.Errorf("yamlconfig: %w", err)
 	}
 	return nil
@@ -424,24 +424,24 @@ type constraintsFile struct {
 	Outside    string   `yaml:"outside,omitempty"`
 }
 
-func (c *constraintsFile) constraints() *ports.Constraints {
-	if c == nil {
+func (constraints *constraintsFile) constraints() *ports.Constraints {
+	if constraints == nil {
 		return nil
 	}
-	return &ports.Constraints{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients, Outside: ports.PermissionLevel(c.Outside)}
+	return &ports.Constraints{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Outside: ports.PermissionLevel(constraints.Outside)}
 }
 
-func constraintsToFile(c *ports.Constraints) *constraintsFile {
-	if c == nil {
+func constraintsToFile(constraints *ports.Constraints) *constraintsFile {
+	if constraints == nil {
 		return nil
 	}
-	return &constraintsFile{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients, Outside: string(c.Outside)}
+	return &constraintsFile{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Outside: string(constraints.Outside)}
 }
 
-// homeDir is the user's home folder, against which "~" expands in the
+// homeDirectory is the user's home folder, against which "~" expands in the
 // folders of a constraint; "" when unknown (a "~" folder is then refused as
 // relative).
-func homeDir() string {
+func homeDirectory() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
@@ -471,69 +471,69 @@ type budgetFile struct {
 // Parse reads and validates a configuration file. Problems are described
 // in plain text, without ever reproducing the value of a secret.
 func Parse(data []byte) (ports.Settings, []string) {
-	if loc := plainKey.FindIndex(data); loc != nil {
-		line := bytes.Count(data[:loc[0]], []byte("\n")) + 1
+	if location := plainKey.FindIndex(data); location != nil {
+		line := bytes.Count(data[:location[0]], []byte("\n")) + 1
 		return ports.Settings{}, []string{fmt.Sprintf(
 			"line %d: an API key is written in clear text; it must be stored in the keychain from the settings, and the file must hold only its reference (ex. provider/anthropic)", line)}
 	}
-	var f file
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
+	var parsed file
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&parsed); err != nil && !errors.Is(err, io.EOF) {
 		return ports.Settings{}, []string{"syntax: " + strings.TrimPrefix(err.Error(), "yaml: ")}
 	}
-	return f.validate()
+	return parsed.validate()
 }
 
-func (f *file) validate() (ports.Settings, []string) {
+func (config *file) validate() (ports.Settings, []string) {
 	var problems []string
-	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
+	add := func(format string, arguments ...any) { problems = append(problems, fmt.Sprintf(format, arguments...)) }
 
-	if f.Version != 0 && f.Version != Version {
-		add("version %d not supported (expected %d)", f.Version, Version)
+	if config.Version != 0 && config.Version != Version {
+		add("version %d not supported (expected %d)", config.Version, Version)
 	}
 	out := Defaults()
-	out.DefaultModel = f.DefaultModel
+	out.DefaultModel = config.DefaultModel
 
 	ids := map[string]bool{}
-	for i, p := range f.Providers {
+	for i, provider := range config.Providers {
 		where := fmt.Sprintf("providers[%d]", i)
 		switch {
-		case p.ID == "":
+		case provider.ID == "":
 			add("%s: id is missing", where)
-		case ids[p.ID]:
-			add("%s: duplicate id %q", where, p.ID)
-		case p.ID == ports.KleiaToolkit:
-			add("%s: the id %q is the Kleia toolkit's", where, p.ID)
+		case ids[provider.ID]:
+			add("%s: duplicate id %q", where, provider.ID)
+		case provider.ID == ports.KleiaToolkit:
+			add("%s: the id %q is the Kleia toolkit's", where, provider.ID)
 		}
-		ids[p.ID] = true
-		switch p.Kind {
+		ids[provider.ID] = true
+		switch provider.Kind {
 		case "anthropic":
 		case "openai":
-			if p.BaseURL == "" {
-				add("%s (%s): base_url is missing for an OpenAI-compatible provider", where, p.ID)
+			if provider.BaseURL == "" {
+				add("%s (%s): base_url is missing for an OpenAI-compatible provider", where, provider.ID)
 			}
 		default:
-			add("%s (%s): unknown kind %q (anthropic or openai)", where, p.ID, p.Kind)
+			add("%s (%s): unknown kind %q (anthropic or openai)", where, provider.ID, provider.Kind)
 		}
-		if p.APIKey != "" && !ports.SecretRef(p.APIKey).Valid() {
-			add("%s (%s): api_key must be a reference to the keyring (e.g. provider/%s), never the key itself", where, p.ID, p.ID)
+		if provider.APIKey != "" && !ports.SecretRef(provider.APIKey).Valid() {
+			add("%s (%s): api_key must be a reference to the keyring (e.g. provider/%s), never the key itself", where, provider.ID, provider.ID)
 		}
 		out.Providers = append(out.Providers, ports.ProviderConfig{
-			ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, APIKey: ports.SecretRef(p.APIKey), Models: p.Models, Local: p.Local,
-			Trusted: p.Trusted,
-			NativeAttachments: nativeAttachments(p.NativeAttachments, func(kind string) {
-				add("%s (%s): native_attachments: unknown kind %q (image or pdf)", where, p.ID, kind)
+			ID: provider.ID, Kind: provider.Kind, BaseURL: provider.BaseURL, APIKey: ports.SecretRef(provider.APIKey), Models: provider.Models, Local: provider.Local,
+			Trusted: provider.Trusted,
+			NativeAttachments: nativeAttachments(provider.NativeAttachments, func(kind string) {
+				add("%s (%s): native_attachments: unknown kind %q (image or pdf)", where, provider.ID, kind)
 			}),
 		})
 	}
 
-	for _, r := range f.Permissions {
-		out.Permissions = append(out.Permissions, ports.PermissionRule{Pattern: r.Pattern, Level: ports.PermissionLevel(r.Level), Constraints: r.Constraints.constraints()})
+	for _, rule := range config.Permissions {
+		out.Permissions = append(out.Permissions, ports.PermissionRule{Pattern: rule.Pattern, Level: ports.PermissionLevel(rule.Level), Constraints: rule.Constraints.constraints()})
 	}
 	if len(out.Permissions) > 0 {
 		// Folders absolute, "~" expanded (ADR 0079).
-		out.Permissions = policy.NormalizeConstraints(out.Permissions, homeDir())
+		out.Permissions = policy.NormalizeConstraints(out.Permissions, homeDirectory())
 	}
 	for i := range out.Permissions {
 		if _, err := policy.New(out.Permissions[i : i+1]); err != nil {
@@ -543,102 +543,102 @@ func (f *file) validate() (ports.Settings, []string) {
 	if _, err := policy.New(out.Permissions); err != nil && len(problems) == 0 {
 		add("permissions: %s", strings.TrimPrefix(err.Error(), "policy: "))
 	}
-	out.ContaminatedGrants = contaminatedGrants(f.ContaminatedGrants, add)
+	out.ContaminatedGrants = contaminatedGrants(config.ContaminatedGrants, add)
 
-	for i, folder := range f.AllowedFolders {
+	for i, folder := range config.AllowedFolders {
 		if strings.TrimSpace(folder) == "" {
 			add("allowed_folders[%d]: empty path", i)
 		}
 	}
-	out.AllowedFolders = f.AllowedFolders
-	out.TrustedPluginKeys = f.TrustedPluginKeys
+	out.AllowedFolders = config.AllowedFolders
+	out.TrustedPluginKeys = config.TrustedPluginKeys
 
-	for id, m := range f.Modules {
-		raw, err := toJSON(m.Config)
+	for id, module := range config.Modules {
+		raw, err := toJSON(module.Config)
 		if err != nil {
 			add("modules.%s.config: %v", id, err)
 		}
-		enabled := m.Enabled == nil || *m.Enabled
-		out.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: raw, Accounts: accounts(id, m.Accounts, add)}
+		enabled := module.Enabled == nil || *module.Enabled
+		out.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: raw, Accounts: accounts(id, module.Accounts, add)}
 	}
-	for id, p := range f.Plugins {
-		raw, err := toJSON(p.Config)
+	for id, plugin := range config.Plugins {
+		raw, err := toJSON(plugin.Config)
 		if err != nil {
 			add("plugins.%s.config: %v", id, err)
 		}
-		out.Plugins[id] = ports.PluginConfig{Enabled: p.Enabled, Config: raw, Capabilities: p.Capabilities, AcceptedKey: p.AcceptedKey}
+		out.Plugins[id] = ports.PluginConfig{Enabled: plugin.Enabled, Config: raw, Capabilities: plugin.Capabilities, AcceptedKey: plugin.AcceptedKey}
 	}
-	if n := f.Notifications; n != nil {
-		if n.Native != nil {
-			out.Notifications.Native = *n.Native
+	if notifications := config.Notifications; notifications != nil {
+		if notifications.Native != nil {
+			out.Notifications.Native = *notifications.Native
 		}
-		for k, v := range n.Sources {
-			out.Notifications.Sources[k] = v
+		for source, enabled := range notifications.Sources {
+			out.Notifications.Sources[source] = enabled
 		}
 	}
-	if b := f.Budget; b != nil {
-		if b.MonthlyLimit < 0 {
+	if budget := config.Budget; budget != nil {
+		if budget.MonthlyLimit < 0 {
 			add("budget.monthly_limit: must be positive")
 		}
-		out.Budget = &ports.BudgetConfig{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
+		out.Budget = &ports.BudgetConfig{MonthlyLimit: budget.MonthlyLimit, Currency: budget.Currency}
 	}
-	for i, p := range f.Pricing {
+	for i, price := range config.Pricing {
 		where := fmt.Sprintf("pricing[%d]", i)
-		if p.Provider == "" || p.Model == "" {
+		if price.Provider == "" || price.Model == "" {
 			add("%s: provider and model are required", where)
-		} else if p.Provider != "*" && !ids[p.Provider] {
-			add("%s: unknown provider %q", where, p.Provider)
+		} else if price.Provider != "*" && !ids[price.Provider] {
+			add("%s: unknown provider %q", where, price.Provider)
 		}
-		if p.Input < 0 || p.Output < 0 || p.CacheRead < 0 || p.CacheWrite < 0 {
+		if price.Input < 0 || price.Output < 0 || price.CacheRead < 0 || price.CacheWrite < 0 {
 			add("%s: prices must be positive", where)
 		}
 		out.Pricing = append(out.Pricing, ports.PriceRule{
-			Provider: p.Provider, Model: p.Model, InputPerM: p.Input, OutputPerM: p.Output,
-			CacheReadPerM: p.CacheRead, CacheWritePerM: p.CacheWrite,
+			Provider: price.Provider, Model: price.Model, InputPerM: price.Input, OutputPerM: price.Output,
+			CacheReadPerM: price.CacheRead, CacheWritePerM: price.CacheWrite,
 		})
 	}
-	out.MCPServers, problems = f.MCP.servers(problems)
-	out.Attachments = f.Attachments.limits(add)
-	out.Knowledge, problems = f.Knowledge.knowledge(ids, problems)
-	out.Documents = f.Documents.settings(add)
-	out.Transcription = f.Transcription.settings(add)
-	out.Toolkit = f.Toolkit.settings(add)
-	out.Setup = f.Setup.settings(add)
-	out.Incognito = f.Incognito.incognito()
-	out.Contamination = f.Contamination.settings(add)
-	out.SubAgents = f.SubAgents.settings(add)
-	out.ExplainCommands = f.ExplainCommands
-	switch f.Language {
+	out.MCPServers, problems = config.MCP.servers(problems)
+	out.Attachments = config.Attachments.limits(add)
+	out.Knowledge, problems = config.Knowledge.knowledge(ids, problems)
+	out.Documents = config.Documents.settings(add)
+	out.Transcription = config.Transcription.settings(add)
+	out.Toolkit = config.Toolkit.settings(add)
+	out.Setup = config.Setup.settings(add)
+	out.Incognito = config.Incognito.incognito()
+	out.Contamination = config.Contamination.settings(add)
+	out.SubAgents = config.SubAgents.settings(add)
+	out.ExplainCommands = config.ExplainCommands
+	switch config.Language {
 	case "", "en", "fr":
-		out.Language = f.Language
+		out.Language = config.Language
 	default:
-		add("language: %q not supported (en or fr; absent: system language)", f.Language)
+		add("language: %q not supported (en or fr; absent: system language)", config.Language)
 	}
 	return out, problems
 }
 
-func accounts(moduleID string, in map[string]accountFile, add func(string, ...any)) map[string]ports.AccountConfig {
-	if len(in) == 0 {
+func accounts(moduleID string, files map[string]accountFile, add func(string, ...any)) map[string]ports.AccountConfig {
+	if len(files) == 0 {
 		return nil
 	}
-	out := make(map[string]ports.AccountConfig, len(in))
-	for id, a := range in {
-		raw, err := toJSON(a.Config)
+	out := make(map[string]ports.AccountConfig, len(files))
+	for id, account := range files {
+		raw, err := toJSON(account.Config)
 		if err != nil {
 			add("modules.%s.accounts.%s.config: %v", moduleID, id, err)
 		}
-		out[id] = ports.AccountConfig{Kind: a.Kind, Stamp: a.Stamp, Config: raw}
+		out[id] = ports.AccountConfig{Kind: account.Kind, Stamp: account.Stamp, Config: raw}
 	}
 	return out
 }
 
-func toJSON(v map[string]any) (json.RawMessage, error) {
-	if v == nil {
+func toJSON(fields map[string]any) (json.RawMessage, error) {
+	if fields == nil {
 		return nil, nil
 	}
-	b, err := json.Marshal(v)
+	encoded, err := json.Marshal(fields)
 	if err != nil {
 		return nil, fmt.Errorf("value cannot be converted: %w", err)
 	}
-	return b, nil
+	return encoded, nil
 }

@@ -14,39 +14,39 @@ import (
 
 // syncBuffer is written by the logging goroutine and read by the test.
 type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu     sync.Mutex
+	buffer bytes.Buffer
 }
 
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p) //nolint:wrapcheck // a test double
+func (buffer *syncBuffer) Write(data []byte) (int, error) {
+	buffer.mu.Lock()
+	defer buffer.mu.Unlock()
+	return buffer.buffer.Write(data) //nolint:wrapcheck // a test double
 }
 
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
+func (buffer *syncBuffer) String() string {
+	buffer.mu.Lock()
+	defer buffer.mu.Unlock()
+	return buffer.buffer.String()
 }
 
 // The default slog handler writes through the log package, which
 // slog.SetDefault redirects to the new default: wrapping it deadlocked on the
 // first record.
 func TestInstallLogsWithoutDeadlock(t *testing.T) {
-	prevLogger, prevOut, prevFlags := slog.Default(), log.Writer(), log.Flags()
+	previousLogger, previousOutput, previousFlags := slog.Default(), log.Writer(), log.Flags()
 	deadlocked := false
 	t.Cleanup(func() {
-		slog.SetDefault(prevLogger)
+		slog.SetDefault(previousLogger)
 		if !deadlocked { // the stuck goroutine holds the log mutex for good
-			log.SetOutput(prevOut)
-			log.SetFlags(prevFlags)
+			log.SetOutput(previousOutput)
+			log.SetFlags(previousFlags)
 		}
 	})
 
 	var out syncBuffer
-	m := &mode{}
-	applog.Install(&out, m)
+	mode := &mode{}
+	applog.Install(&out, mode)
 
 	done := make(chan struct{})
 	go func() {
@@ -68,7 +68,7 @@ func TestInstallLogsWithoutDeadlock(t *testing.T) {
 		}
 	}
 
-	m.set(true, true)
+	mode.set(true, true)
 	slog.Info("silenced")
 	log.Printf("silenced too")
 	if strings.Contains(out.String(), "silenced") {

@@ -13,7 +13,7 @@ import (
 
 // Store is the main database: conversations and usage.
 type Store struct {
-	db *sql.DB
+	database *sql.DB
 	// projectsMu serialises the read-modify-writes of the projects
 	// (UpdateProject): SQLite would refuse a second writer's upgrade
 	// rather than wait.
@@ -25,16 +25,16 @@ var _ ports.ConversationStore = (*Store)(nil)
 // Open opens (or creates) the main database and applies its migrations. path
 // is ":memory:" for an in-memory database.
 func Open(ctx context.Context, path string) (*Store, error) {
-	db, err := open(ctx, path, migrations)
+	database, err := open(ctx, path, migrations)
 	if err != nil {
 		return nil, err
 	}
-	return &Store{db: db}, nil
+	return &Store{database: database}, nil
 }
 
 // Close closes the database.
-func (s *Store) Close() error {
-	if err := s.db.Close(); err != nil {
+func (store *Store) Close() error {
+	if err := store.database.Close(); err != nil {
 		return fmt.Errorf("sqlite: fermeture: %w", err)
 	}
 	return nil
@@ -42,24 +42,24 @@ func (s *Store) Close() error {
 
 // Save stores the complete conversation: messages, tool calls and
 // their results, summary, tainted state. Pinning is not modified.
-func (s *Store) Save(ctx context.Context, c ports.Conversation) error {
-	if c.ID == "" {
+func (store *Store) Save(ctx context.Context, conversation ports.Conversation) error {
+	if conversation.ID == "" {
 		return errors.New("sqlite: conversation without an identifier")
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	transaction, err := store.database.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("sqlite: transaction: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = transaction.Rollback() }()
 
-	var sumText sql.NullString
-	var sumCovers, sumAt sql.NullInt64
-	if c.Summary != nil {
-		sumText = sql.NullString{String: c.Summary.Text, Valid: true}
-		sumCovers = sql.NullInt64{Int64: int64(c.Summary.Covers), Valid: true}
-		sumAt = sql.NullInt64{Int64: nanos(c.Summary.CreatedAt), Valid: true}
+	var summaryText sql.NullString
+	var summaryCovers, summaryAt sql.NullInt64
+	if conversation.Summary != nil {
+		summaryText = sql.NullString{String: conversation.Summary.Text, Valid: true}
+		summaryCovers = sql.NullInt64{Int64: int64(conversation.Summary.Covers), Valid: true}
+		summaryAt = sql.NullInt64{Int64: unixNano(conversation.Summary.CreatedAt), Valid: true}
 	}
-	if _, err := tx.ExecContext(ctx, `
+	if _, err := transaction.ExecContext(ctx, `
 INSERT INTO conversations (id, title, contaminated, incognito, provider, model, summary_text, summary_covers, summary_created_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
@@ -74,12 +74,12 @@ ON CONFLICT (id) DO UPDATE SET
 	summary_covers = excluded.summary_covers,
 	summary_created_at = excluded.summary_created_at,
 	updated_at = excluded.updated_at`,
-		string(c.ID), c.Title, c.Contaminated, c.Incognito, c.Provider, c.Model, sumText, sumCovers, sumAt, nanos(c.CreatedAt), nanos(c.UpdatedAt),
+		string(conversation.ID), conversation.Title, conversation.Contaminated, conversation.Incognito, conversation.Provider, conversation.Model, summaryText, summaryCovers, summaryAt, unixNano(conversation.CreatedAt), unixNano(conversation.UpdatedAt),
 	); err != nil {
-		return fmt.Errorf("sqlite: conversation %s: %w", c.ID, err)
+		return fmt.Errorf("sqlite: conversation %s: %w", conversation.ID, err)
 	}
 
-	stmt, err := tx.PrepareContext(ctx, `
+	statement, err := transaction.PrepareContext(ctx, `
 INSERT INTO messages (conversation_id, seq, role, origin, parts, body, at, usage) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (conversation_id, seq) DO UPDATE SET
 	role = excluded.role, origin = excluded.origin, parts = excluded.parts, body = excluded.body, at = excluded.at,
@@ -89,81 +89,81 @@ WHERE messages.parts <> excluded.parts OR messages.role <> excluded.role OR mess
 	if err != nil {
 		return fmt.Errorf("sqlite: messages: %w", err)
 	}
-	defer func() { _ = stmt.Close() }()
-	for i, m := range c.Messages {
-		parts, err := encodeParts(m.Parts)
+	defer func() { _ = statement.Close() }()
+	for i, message := range conversation.Messages {
+		parts, err := encodeParts(message.Parts)
 		if err != nil {
 			return fmt.Errorf("sqlite: message %d: %w", i, err)
 		}
-		usage, err := encodeUsage(m.Usage)
+		usage, err := encodeUsage(message.Usage)
 		if err != nil {
 			return fmt.Errorf("sqlite: message %d: %w", i, err)
 		}
-		if _, err := stmt.ExecContext(ctx, string(c.ID), i, string(m.Role), string(m.Origin), string(parts), searchableText(m), nanos(m.At), usage); err != nil {
+		if _, err := statement.ExecContext(ctx, string(conversation.ID), i, string(message.Role), string(message.Origin), string(parts), searchableText(message), unixNano(message.At), usage); err != nil {
 			return fmt.Errorf("sqlite: message %d: %w", i, err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ? AND seq >= ?`, string(c.ID), len(c.Messages)); err != nil {
+	if _, err := transaction.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ? AND seq >= ?`, string(conversation.ID), len(conversation.Messages)); err != nil {
 		return fmt.Errorf("sqlite: messages: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
+	if err := transaction.Commit(); err != nil {
 		return fmt.Errorf("sqlite: validation: %w", err)
 	}
 	return nil
 }
 
 // Load reloads a complete conversation.
-func (s *Store) Load(ctx context.Context, id ports.ConversationID) (ports.Conversation, error) {
-	c := ports.Conversation{ID: id}
-	var sumText sql.NullString
-	var sumCovers, sumAt sql.NullInt64
+func (store *Store) Load(ctx context.Context, id ports.ConversationID) (ports.Conversation, error) {
+	conversation := ports.Conversation{ID: id}
+	var summaryText sql.NullString
+	var summaryCovers, summaryAt sql.NullInt64
 	var created, updated int64
-	err := s.db.QueryRowContext(ctx, `
+	err := store.database.QueryRowContext(ctx, `
 SELECT title, contaminated, incognito, provider, model, summary_text, summary_covers, summary_created_at, created_at, updated_at
 FROM conversations WHERE id = ?`, string(id)).Scan(
-		&c.Title, &c.Contaminated, &c.Incognito, &c.Provider, &c.Model, &sumText, &sumCovers, &sumAt, &created, &updated)
+		&conversation.Title, &conversation.Contaminated, &conversation.Incognito, &conversation.Provider, &conversation.Model, &summaryText, &summaryCovers, &summaryAt, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ports.Conversation{}, fmt.Errorf("sqlite: %s: %w", id, ports.ErrConversationNotFound)
 	}
 	if err != nil {
 		return ports.Conversation{}, fmt.Errorf("sqlite: conversation %s: %w", id, err)
 	}
-	c.CreatedAt, c.UpdatedAt = fromNanos(created), fromNanos(updated)
-	if sumText.Valid {
-		c.Summary = &ports.Summary{Text: sumText.String, Covers: int(sumCovers.Int64), CreatedAt: fromNanos(sumAt.Int64)}
+	conversation.CreatedAt, conversation.UpdatedAt = fromUnixNano(created), fromUnixNano(updated)
+	if summaryText.Valid {
+		conversation.Summary = &ports.Summary{Text: summaryText.String, Covers: int(summaryCovers.Int64), CreatedAt: fromUnixNano(summaryAt.Int64)}
 	}
 
-	rows, err := s.db.QueryContext(ctx, `SELECT role, origin, parts, at, usage FROM messages WHERE conversation_id = ? ORDER BY seq`, string(id))
+	rows, err := store.database.QueryContext(ctx, `SELECT role, origin, parts, at, usage FROM messages WHERE conversation_id = ? ORDER BY seq`, string(id))
 	if err != nil {
 		return ports.Conversation{}, fmt.Errorf("sqlite: messages de %s: %w", id, err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var role, origin, raw string
-		var at int64
+		var timestamp int64
 		var usage sql.NullString
-		if err := rows.Scan(&role, &origin, &raw, &at, &usage); err != nil {
+		if err := rows.Scan(&role, &origin, &raw, &timestamp, &usage); err != nil {
 			return ports.Conversation{}, fmt.Errorf("sqlite: messages de %s: %w", id, err)
 		}
 		parts, err := decodeParts([]byte(raw))
 		if err != nil {
 			return ports.Conversation{}, fmt.Errorf("sqlite: messages de %s: %w", id, err)
 		}
-		m := ports.Message{Role: ports.Role(role), Origin: ports.Origin(origin), Parts: parts, At: fromNanos(at)}
-		if m.Usage, err = decodeUsage(usage); err != nil {
+		message := ports.Message{Role: ports.Role(role), Origin: ports.Origin(origin), Parts: parts, At: fromUnixNano(timestamp)}
+		if message.Usage, err = decodeUsage(usage); err != nil {
 			return ports.Conversation{}, fmt.Errorf("sqlite: messages de %s: %w", id, err)
 		}
-		c.Messages = append(c.Messages, m)
+		conversation.Messages = append(conversation.Messages, message)
 	}
 	if err := rows.Err(); err != nil {
 		return ports.Conversation{}, fmt.Errorf("sqlite: messages de %s: %w", id, err)
 	}
-	return c, nil
+	return conversation, nil
 }
 
 // List returns the conversations, pinned first, then the most recent.
-func (s *Store) List(ctx context.Context) ([]ports.ConversationSummary, error) {
-	rows, err := s.db.QueryContext(ctx, `
+func (store *Store) List(ctx context.Context) ([]ports.ConversationSummary, error) {
+	rows, err := store.database.QueryContext(ctx, `
 SELECT c.id, c.title, c.pinned, c.contaminated, c.incognito, c.updated_at, COALESCE(s.project, '')
 FROM conversations c LEFT JOIN conversation_settings s ON s.conversation_id = c.id
 ORDER BY c.pinned DESC, c.updated_at DESC`)
@@ -177,18 +177,18 @@ func scanSummaries(rows *sql.Rows, snippet bool) ([]ports.ConversationSummary, e
 	defer func() { _ = rows.Close() }()
 	var out []ports.ConversationSummary
 	for rows.Next() {
-		var c ports.ConversationSummary
+		var summary ports.ConversationSummary
 		var id, project string
 		var updated int64
-		dest := []any{&id, &c.Title, &c.Pinned, &c.Contaminated, &c.Incognito, &updated, &project}
+		dest := []any{&id, &summary.Title, &summary.Pinned, &summary.Contaminated, &summary.Incognito, &updated, &project}
 		if snippet {
-			dest = append(dest, &c.Snippet)
+			dest = append(dest, &summary.Snippet)
 		}
 		if err := rows.Scan(dest...); err != nil {
 			return nil, fmt.Errorf("sqlite: conversations: %w", err)
 		}
-		c.ID, c.UpdatedAt, c.Project = ports.ConversationID(id), fromNanos(updated), ports.ProjectID(project)
-		out = append(out, c)
+		summary.ID, summary.UpdatedAt, summary.Project = ports.ConversationID(id), fromUnixNano(updated), ports.ProjectID(project)
+		out = append(out, summary)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("sqlite: conversations: %w", err)
@@ -197,12 +197,12 @@ func scanSummaries(rows *sql.Rows, snippet bool) ([]ports.ConversationSummary, e
 }
 
 // SetPinned pins or unpins a conversation.
-func (s *Store) SetPinned(ctx context.Context, id ports.ConversationID, pinned bool) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE conversations SET pinned = ? WHERE id = ?`, pinned, string(id))
+func (store *Store) SetPinned(ctx context.Context, id ports.ConversationID, pinned bool) error {
+	result, err := store.database.ExecContext(ctx, `UPDATE conversations SET pinned = ? WHERE id = ?`, pinned, string(id))
 	if err != nil {
 		return fmt.Errorf("sqlite: pinning %s: %w", id, err)
 	}
-	if n, err := res.RowsAffected(); err == nil && n == 0 {
+	if affected, err := result.RowsAffected(); err == nil && affected == 0 {
 		return fmt.Errorf("sqlite: %s: %w", id, ports.ErrConversationNotFound)
 	}
 	return nil
@@ -233,34 +233,34 @@ const attachmentIDs = `SELECT DISTINCT ref FROM (` + attachmentRefs + `) WHERE `
 // attachments (and of their derived texts) that no remaining message
 // references. Both happen in one
 // transaction: the list matches the base the deletion left.
-func (s *Store) Delete(ctx context.Context, id ports.ConversationID) ([]string, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+func (store *Store) Delete(ctx context.Context, id ports.ConversationID) ([]string, error) {
+	transaction, err := store.database.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: transaction: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
-	referenced, err := queryStrings(ctx, tx, attachmentIDs+`conv = ?`, string(id))
+	defer func() { _ = transaction.Rollback() }()
+	referenced, err := queryStrings(ctx, transaction, attachmentIDs+`conv = ?`, string(id))
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: attachments of %s: %w", id, err)
 	}
-	res, err := tx.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, string(id))
+	result, err := transaction.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, string(id))
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: deleting %s: %w", id, err)
 	}
-	if n, err := res.RowsAffected(); err == nil && n == 0 {
+	if affected, err := result.RowsAffected(); err == nil && affected == 0 {
 		return nil, fmt.Errorf("sqlite: %s: %w", id, ports.ErrConversationNotFound)
 	}
 	var orphans []string
-	for _, a := range referenced {
+	for _, attachmentID := range referenced {
 		var still bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (`+attachmentIDs+`ref = ?)`, a).Scan(&still); err != nil {
-			return nil, fmt.Errorf("sqlite: attachment %s: %w", a, err)
+		if err := transaction.QueryRowContext(ctx, `SELECT EXISTS (`+attachmentIDs+`ref = ?)`, attachmentID).Scan(&still); err != nil {
+			return nil, fmt.Errorf("sqlite: attachment %s: %w", attachmentID, err)
 		}
 		if !still {
-			orphans = append(orphans, a)
+			orphans = append(orphans, attachmentID)
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := transaction.Commit(); err != nil {
 		return nil, fmt.Errorf("sqlite: validation: %w", err)
 	}
 	return orphans, nil
@@ -268,8 +268,8 @@ func (s *Store) Delete(ctx context.Context, id ports.ConversationID) ([]string, 
 
 // AttachmentIDs returns the distinct ids of the attachments the saved
 // messages reference, derived texts (summaries, transcripts) included.
-func (s *Store) AttachmentIDs(ctx context.Context) ([]string, error) {
-	ids, err := queryStrings(ctx, s.db, attachmentIDs+`1`)
+func (store *Store) AttachmentIDs(ctx context.Context) ([]string, error) {
+	ids, err := queryStrings(ctx, store.database, attachmentIDs+`1`)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: attachments: %w", err)
 	}
@@ -278,62 +278,62 @@ func (s *Store) AttachmentIDs(ctx context.Context) ([]string, error) {
 
 // SavedSummary returns the first summary a saved message sent of the
 // attachment id, nil if none.
-func (s *Store) SavedSummary(ctx context.Context, id string) (*ports.AttachmentDerived, error) {
-	raws, err := queryStrings(ctx, s.db, `
+func (store *Store) SavedSummary(ctx context.Context, id string) (*ports.AttachmentDerived, error) {
+	rawValues, err := queryStrings(ctx, store.database, `
 SELECT json_extract(p.value, '$.derived') FROM messages, json_each(messages.parts) AS p
 WHERE json_extract(p.value, '$.type') = '`+partAttachment+`' AND json_extract(p.value, '$.id') = ?
 AND json_extract(p.value, '$.derived.mode') = '`+string(ports.DerivedSummary)+`' LIMIT 1`, id)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: summary of %s: %w", id, err)
 	}
-	if len(raws) == 0 {
+	if len(rawValues) == 0 {
 		return nil, nil
 	}
-	var d storedDerived
-	if err := json.Unmarshal([]byte(raws[0]), &d); err != nil {
+	var derived storedDerived
+	if err := json.Unmarshal([]byte(rawValues[0]), &derived); err != nil {
 		return nil, fmt.Errorf("sqlite: summary of %s: %w", id, err)
 	}
-	return d.derived(), nil
+	return derived.derived(), nil
 }
 
 // SavedTranscript returns the transcript a saved message keeps of the
 // attachment id, nil if none.
-func (s *Store) SavedTranscript(ctx context.Context, id string) (*ports.AttachmentTranscript, error) {
-	raws, err := queryStrings(ctx, s.db, `
+func (store *Store) SavedTranscript(ctx context.Context, id string) (*ports.AttachmentTranscript, error) {
+	rawValues, err := queryStrings(ctx, store.database, `
 SELECT json_extract(p.value, '$.transcript') FROM messages, json_each(messages.parts) AS p
 WHERE json_extract(p.value, '$.type') = '`+partAttachment+`' AND json_extract(p.value, '$.id') = ?
 AND json_extract(p.value, '$.transcript.id') IS NOT NULL LIMIT 1`, id)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: transcript of %s: %w", id, err)
 	}
-	if len(raws) == 0 {
+	if len(rawValues) == 0 {
 		return nil, nil
 	}
-	var t storedTranscript
-	if err := json.Unmarshal([]byte(raws[0]), &t); err != nil {
+	var transcript storedTranscript
+	if err := json.Unmarshal([]byte(rawValues[0]), &transcript); err != nil {
 		return nil, fmt.Errorf("sqlite: transcript of %s: %w", id, err)
 	}
-	return t.transcript(), nil
+	return transcript.transcript(), nil
 }
 
 // querier is a *sql.DB or a *sql.Tx.
 type querier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryContext(ctx context.Context, query string, arguments ...any) (*sql.Rows, error)
 }
 
-func queryStrings(ctx context.Context, q querier, query string, args ...any) ([]string, error) {
-	rows, err := q.QueryContext(ctx, query, args...)
+func queryStrings(ctx context.Context, querier querier, query string, arguments ...any) ([]string, error) {
+	rows, err := querier.QueryContext(ctx, query, arguments...)
 	if err != nil {
 		return nil, fmt.Errorf("query: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []string
 	for rows.Next() {
-		var v string
-		if err := rows.Scan(&v); err != nil {
+		var value string
+		if err := rows.Scan(&value); err != nil {
 			return nil, fmt.Errorf("scan: %w", err)
 		}
-		out = append(out, v)
+		out = append(out, value)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("rows: %w", err)
@@ -355,25 +355,25 @@ type storedUsage struct {
 	SkillTokens      int     `json:"skills,omitempty"`
 }
 
-func encodeUsage(u *ports.MessageUsage) (sql.NullString, error) {
-	if u == nil {
+func encodeUsage(usage *ports.MessageUsage) (sql.NullString, error) {
+	if usage == nil {
 		return sql.NullString{}, nil
 	}
-	b, err := json.Marshal(storedUsage(*u))
+	encoded, err := json.Marshal(storedUsage(*usage))
 	if err != nil {
 		return sql.NullString{}, fmt.Errorf("usage: %w", err)
 	}
-	return sql.NullString{String: string(b), Valid: true}, nil
+	return sql.NullString{String: string(encoded), Valid: true}, nil
 }
 
-func decodeUsage(s sql.NullString) (*ports.MessageUsage, error) {
-	if !s.Valid || s.String == "" {
+func decodeUsage(value sql.NullString) (*ports.MessageUsage, error) {
+	if !value.Valid || value.String == "" {
 		return nil, nil
 	}
-	var u storedUsage
-	if err := json.Unmarshal([]byte(s.String), &u); err != nil {
+	var stored storedUsage
+	if err := json.Unmarshal([]byte(value.String), &stored); err != nil {
 		return nil, fmt.Errorf("usage: %w", err)
 	}
-	m := ports.MessageUsage(u)
-	return &m, nil
+	usage := ports.MessageUsage(stored)
+	return &usage, nil
 }

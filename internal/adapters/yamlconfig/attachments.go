@@ -30,90 +30,90 @@ const (
 )
 
 // limits validates the limits: each one given is a positive whole number.
-func (a *attachmentsFile) limits(add func(format string, args ...any)) ports.AttachmentLimits {
+func (attachments *attachmentsFile) limits(add func(format string, arguments ...any)) ports.AttachmentLimits {
 	out := attachment.DefaultLimits()
-	if a == nil {
+	if attachments == nil {
 		return out
 	}
-	positive := func(key string, v *int) (int, bool) {
-		if v == nil {
+	positive := func(key string, value *int) (int, bool) {
+		if value == nil {
 			return 0, false
 		}
-		if *v <= 0 {
+		if *value <= 0 {
 			add("attachments.%s: must be a positive whole number", key)
 			return 0, false
 		}
-		return *v, true
+		return *value, true
 	}
-	if v, ok := positive("max_file_mb", a.MaxFileMB); ok {
-		out.MaxFileBytes = int64(v) * mib
+	if value, ok := positive("max_file_mb", attachments.MaxFileMB); ok {
+		out.MaxFileBytes = int64(value) * mib
 	}
-	if v, ok := positive("max_files", a.MaxFiles); ok {
-		out.MaxCount = v
+	if value, ok := positive("max_files", attachments.MaxFiles); ok {
+		out.MaxCount = value
 	}
-	if v, ok := positive("max_message_mb", a.MaxMessageMB); ok {
-		out.MaxMessageBytes = int64(v) * mib
+	if value, ok := positive("max_message_mb", attachments.MaxMessageMB); ok {
+		out.MaxMessageBytes = int64(value) * mib
 	}
-	if v, ok := positive("max_text_kb", a.MaxTextKB); ok {
-		out.MaxTextBytes = int64(v) * kib
+	if value, ok := positive("max_text_kb", attachments.MaxTextKB); ok {
+		out.MaxTextBytes = int64(value) * kib
 	}
-	if v, ok := positive("paste_text_chars", a.PasteChars); ok {
-		out.PasteTextChars = v
+	if value, ok := positive("paste_text_chars", attachments.PasteChars); ok {
+		out.PasteTextChars = value
 	}
-	if v, ok := positive("max_pdf_pages", a.MaxPDFPages); ok {
-		out.MaxPDFPages = v
+	if value, ok := positive("max_pdf_pages", attachments.MaxPDFPages); ok {
+		out.MaxPDFPages = value
 	}
-	if v, ok := positive("max_sheet_rows", a.MaxSheetRows); ok {
-		out.MaxSheetRows = v
+	if value, ok := positive("max_sheet_rows", attachments.MaxSheetRows); ok {
+		out.MaxSheetRows = value
 	}
-	if v, ok := positive("max_audio_minutes", a.MaxAudioMin); ok {
-		out.MaxAudioDuration = time.Duration(v) * time.Minute
+	if value, ok := positive("max_audio_minutes", attachments.MaxAudioMin); ok {
+		out.MaxAudioDuration = time.Duration(value) * time.Minute
 	}
 	return out
 }
 
 // attachmentsToFile writes the limits that differ from the defaults; nil
 // when none does.
-func attachmentsToFile(l ports.AttachmentLimits) *attachmentsFile {
-	d := attachment.DefaultLimits()
-	var f attachmentsFile
+func attachmentsToFile(limits ports.AttachmentLimits) *attachmentsFile {
+	defaults := attachment.DefaultLimits()
+	var attachments attachmentsFile
 	set := false
-	if l.MaxFileBytes > 0 && l.MaxFileBytes != d.MaxFileBytes {
-		v := int(max(l.MaxFileBytes/mib, 1))
-		f.MaxFileMB, set = &v, true
+	if limits.MaxFileBytes > 0 && limits.MaxFileBytes != defaults.MaxFileBytes {
+		value := int(max(limits.MaxFileBytes/mib, 1))
+		attachments.MaxFileMB, set = &value, true
 	}
-	if l.MaxCount > 0 && l.MaxCount != d.MaxCount {
-		v := l.MaxCount
-		f.MaxFiles, set = &v, true
+	if limits.MaxCount > 0 && limits.MaxCount != defaults.MaxCount {
+		value := limits.MaxCount
+		attachments.MaxFiles, set = &value, true
 	}
-	if l.MaxMessageBytes > 0 && l.MaxMessageBytes != d.MaxMessageBytes {
-		v := int(max(l.MaxMessageBytes/mib, 1))
-		f.MaxMessageMB, set = &v, true
+	if limits.MaxMessageBytes > 0 && limits.MaxMessageBytes != defaults.MaxMessageBytes {
+		value := int(max(limits.MaxMessageBytes/mib, 1))
+		attachments.MaxMessageMB, set = &value, true
 	}
-	if l.MaxTextBytes > 0 && l.MaxTextBytes != d.MaxTextBytes {
-		v := int(max(l.MaxTextBytes/kib, 1))
-		f.MaxTextKB, set = &v, true
+	if limits.MaxTextBytes > 0 && limits.MaxTextBytes != defaults.MaxTextBytes {
+		value := int(max(limits.MaxTextBytes/kib, 1))
+		attachments.MaxTextKB, set = &value, true
 	}
-	if l.PasteTextChars > 0 && l.PasteTextChars != d.PasteTextChars {
-		v := l.PasteTextChars
-		f.PasteChars, set = &v, true
+	if limits.PasteTextChars > 0 && limits.PasteTextChars != defaults.PasteTextChars {
+		value := limits.PasteTextChars
+		attachments.PasteChars, set = &value, true
 	}
-	if l.MaxPDFPages > 0 && l.MaxPDFPages != d.MaxPDFPages {
-		v := l.MaxPDFPages
-		f.MaxPDFPages, set = &v, true
+	if limits.MaxPDFPages > 0 && limits.MaxPDFPages != defaults.MaxPDFPages {
+		value := limits.MaxPDFPages
+		attachments.MaxPDFPages, set = &value, true
 	}
-	if l.MaxSheetRows > 0 && l.MaxSheetRows != d.MaxSheetRows {
-		v := l.MaxSheetRows
-		f.MaxSheetRows, set = &v, true
+	if limits.MaxSheetRows > 0 && limits.MaxSheetRows != defaults.MaxSheetRows {
+		value := limits.MaxSheetRows
+		attachments.MaxSheetRows, set = &value, true
 	}
-	if l.MaxAudioDuration > 0 && l.MaxAudioDuration != d.MaxAudioDuration {
-		v := int(max(l.MaxAudioDuration/time.Minute, 1))
-		f.MaxAudioMin, set = &v, true
+	if limits.MaxAudioDuration > 0 && limits.MaxAudioDuration != defaults.MaxAudioDuration {
+		value := int(max(limits.MaxAudioDuration/time.Minute, 1))
+		attachments.MaxAudioMin, set = &value, true
 	}
 	if !set {
 		return nil
 	}
-	return &f
+	return &attachments
 }
 
 // nativeAttachments reads the native_attachments of a provider: the kinds a
@@ -124,12 +124,12 @@ func nativeAttachments(kinds *[]string, unknown func(kind string)) []ports.Attac
 		return nil
 	}
 	out := []ports.AttachmentKind{}
-	for _, k := range *kinds {
-		switch kind := ports.AttachmentKind(k); kind {
+	for _, name := range *kinds {
+		switch kind := ports.AttachmentKind(name); kind {
 		case ports.AttachmentImage, ports.AttachmentPDF:
 			out = append(out, kind)
 		default:
-			unknown(k)
+			unknown(name)
 		}
 	}
 	return out
@@ -141,8 +141,8 @@ func nativeAttachmentsToFile(kinds []ports.AttachmentKind) *[]string {
 		return nil
 	}
 	out := []string{}
-	for _, k := range kinds {
-		out = append(out, string(k))
+	for _, kind := range kinds {
+		out = append(out, string(kind))
 	}
 	return &out
 }

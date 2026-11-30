@@ -61,76 +61,76 @@ type knowledgeRuleFile struct {
 // with a sources list and no scope, is read as the default scope holding
 // those paths: the same files are indexed, nothing is embedded again. A
 // file with no scope at all has the empty default scope.
-func (k *knowledgeFile) scopes(add func(string, ...any)) ([]ports.KnowledgeScope, string) {
-	if len(k.Scopes) == 0 {
+func (knowledge *knowledgeFile) scopes(add func(string, ...any)) ([]ports.KnowledgeScope, string) {
+	if len(knowledge.Scopes) == 0 {
 		var paths []string
-		for i, s := range k.Sources {
-			if strings.TrimSpace(s) == "" || !filepath.IsAbs(s) {
-				add("knowledge.sources[%d]: %s", i, errcode.New(errcode.KnowledgeInvalidSource, "path", s))
+		for i, source := range knowledge.Sources {
+			if strings.TrimSpace(source) == "" || !filepath.IsAbs(source) {
+				add("knowledge.sources[%d]: %s", i, errcode.New(errcode.KnowledgeInvalidSource, "path", source))
 				continue
 			}
-			paths = append(paths, filepath.Clean(s))
+			paths = append(paths, filepath.Clean(source))
 		}
 		return []ports.KnowledgeScope{scope.Default(paths)}, scope.DefaultID
 	}
-	if len(k.Sources) > 0 {
-		add("knowledge.sources: %s", errcode.New(errcode.KnowledgeInvalidSource, "path", strings.Join(k.Sources, ", ")))
+	if len(knowledge.Sources) > 0 {
+		add("knowledge.sources: %s", errcode.New(errcode.KnowledgeInvalidSource, "path", strings.Join(knowledge.Sources, ", ")))
 	}
-	out := make([]ports.KnowledgeScope, 0, len(k.Scopes))
-	for _, s := range k.Scopes {
-		sc := ports.KnowledgeScope{ID: s.ID, Name: s.Name}
-		for _, src := range s.Sources {
-			ref := src.Ref
-			if src.Kind == ports.KnowledgeFile && filepath.IsAbs(ref) {
+	out := make([]ports.KnowledgeScope, 0, len(knowledge.Scopes))
+	for _, entry := range knowledge.Scopes {
+		scope := ports.KnowledgeScope{ID: entry.ID, Name: entry.Name}
+		for _, source := range entry.Sources {
+			ref := source.Ref
+			if source.Kind == ports.KnowledgeFile && filepath.IsAbs(ref) {
 				ref = filepath.Clean(ref)
 			}
-			sc.Sources = append(sc.Sources, ports.KnowledgeScopeSource{
-				Kind: src.Kind, Ref: ref, Include: rules(src.Include), Exclude: rules(src.Exclude),
+			scope.Sources = append(scope.Sources, ports.KnowledgeScopeSource{
+				Kind: source.Kind, Ref: ref, Include: rules(source.Include), Exclude: rules(source.Exclude),
 			})
 		}
-		out = append(out, sc)
+		out = append(out, scope)
 	}
-	return out, k.DefaultScope
+	return out, knowledge.DefaultScope
 }
 
-func rules(in []knowledgeRuleFile) []ports.KnowledgeRule {
+func rules(files []knowledgeRuleFile) []ports.KnowledgeRule {
 	var out []ports.KnowledgeRule
-	for _, r := range in {
-		out = append(out, ports.KnowledgeRule{Dimension: r.Dimension, Value: r.Value})
+	for _, rule := range files {
+		out = append(out, ports.KnowledgeRule{Dimension: rule.Dimension, Value: rule.Value})
 	}
 	return out
 }
 
-func rulesToFile(in []ports.KnowledgeRule) []knowledgeRuleFile {
+func rulesToFile(knowledgeRules []ports.KnowledgeRule) []knowledgeRuleFile {
 	var out []knowledgeRuleFile
-	for _, r := range in {
-		out = append(out, knowledgeRuleFile{Dimension: r.Dimension, Value: r.Value})
+	for _, rule := range knowledgeRules {
+		out = append(out, knowledgeRuleFile{Dimension: rule.Dimension, Value: rule.Value})
 	}
 	return out
 }
 
 // emptyDefault tells whether the scopes are only the empty default scope,
 // which a file with no scope reads as: nothing to write.
-func emptyDefault(k ports.KnowledgeSettings) bool {
-	return k.DefaultScope == scope.DefaultID && len(k.Scopes) == 1 && k.Scopes[0].ID == scope.DefaultID &&
-		k.Scopes[0].Name == scope.DefaultName && len(k.Scopes[0].Sources) == 0
+func emptyDefault(settings ports.KnowledgeSettings) bool {
+	return settings.DefaultScope == scope.DefaultID && len(settings.Scopes) == 1 && settings.Scopes[0].ID == scope.DefaultID &&
+		settings.Scopes[0].Name == scope.DefaultName && len(settings.Scopes[0].Sources) == 0
 }
 
-func scopesToFile(k ports.KnowledgeSettings) (string, []knowledgeScopeFile) {
-	if len(k.Scopes) == 0 || emptyDefault(k) {
+func scopesToFile(settings ports.KnowledgeSettings) (string, []knowledgeScopeFile) {
+	if len(settings.Scopes) == 0 || emptyDefault(settings) {
 		return "", nil
 	}
-	out := make([]knowledgeScopeFile, 0, len(k.Scopes))
-	for _, s := range k.Scopes {
-		f := knowledgeScopeFile{ID: s.ID, Name: s.Name}
-		for _, src := range s.Sources {
-			f.Sources = append(f.Sources, knowledgeSourceFile{
-				Kind: src.Kind, Ref: src.Ref, Include: rulesToFile(src.Include), Exclude: rulesToFile(src.Exclude),
+	out := make([]knowledgeScopeFile, 0, len(settings.Scopes))
+	for _, scope := range settings.Scopes {
+		knowledgeScope := knowledgeScopeFile{ID: scope.ID, Name: scope.Name}
+		for _, source := range scope.Sources {
+			knowledgeScope.Sources = append(knowledgeScope.Sources, knowledgeSourceFile{
+				Kind: source.Kind, Ref: source.Ref, Include: rulesToFile(source.Include), Exclude: rulesToFile(source.Exclude),
 			})
 		}
-		out = append(out, f)
+		out = append(out, knowledgeScope)
 	}
-	return k.DefaultScope, out
+	return settings.DefaultScope, out
 }
 
 // knowledgeStoreFile is the vector store (E38-12); absent is the local
@@ -151,71 +151,71 @@ type knowledgeStoreFile struct {
 const defaultCollection = "kleia"
 
 // store validates the vector store section.
-func (f *knowledgeStoreFile) store(add func(string, ...any)) ports.KnowledgeStore {
-	if f == nil {
+func (store *knowledgeStoreFile) store(add func(string, ...any)) ports.KnowledgeStore {
+	if store == nil {
 		return ports.KnowledgeStore{}
 	}
-	out := ports.KnowledgeStore{APIKey: ports.SecretRef(f.APIKey), APIKeyFor: f.APIKeyFor}
-	if f.APIKey != "" && !out.APIKey.Valid() {
+	out := ports.KnowledgeStore{APIKey: ports.SecretRef(store.APIKey), APIKeyFor: store.APIKeyFor}
+	if store.APIKey != "" && !out.APIKey.Valid() {
 		add("knowledge.store.api_key must be a reference to the keyring (e.g. provider/qdrant), never the key itself")
 	}
-	switch f.Kind {
+	switch store.Kind {
 	case "":
 		return out
 	case ports.KnowledgeStoreQdrant:
 	case ports.KleiaToolkit:
 		// The toolkit's index (E45-5) uses the toolkit's address, trust and
 		// key: the section holds the kind and the consent only.
-		out.Provider, out.ConsentedAt = f.Kind, f.consentedAt(add)
+		out.Provider, out.ConsentedAt = store.Kind, store.consentedAt(add)
 		return out
 	default:
-		add("knowledge.store.kind: unknown store %q", f.Kind)
+		add("knowledge.store.kind: unknown store %q", store.Kind)
 		return out
 	}
-	if u, err := url.Parse(f.URL); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+	if parsed, err := url.Parse(store.URL); err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil {
 		add("knowledge.store.url: an http or https address is required")
 	}
-	out.Provider, out.URL, out.Collection, out.Trusted = f.Kind, f.URL, f.Collection, f.Trusted
+	out.Provider, out.URL, out.Collection, out.Trusted = store.Kind, store.URL, store.Collection, store.Trusted
 	if out.Collection == "" {
 		out.Collection = defaultCollection
 	}
-	if f.ConsentedAt != "" {
-		at, err := time.Parse(time.RFC3339, f.ConsentedAt)
+	if store.ConsentedAt != "" {
+		consentedAt, err := time.Parse(time.RFC3339, store.ConsentedAt)
 		if err != nil {
 			add("knowledge.store.consented_at: an RFC 3339 date is required")
 		}
-		out.ConsentedAt = at
+		out.ConsentedAt = consentedAt
 	}
 	return out
 }
 
 // consentedAt is the date of the consent to the store, zero for none.
-func (f *knowledgeStoreFile) consentedAt(add func(string, ...any)) time.Time {
-	if f.ConsentedAt == "" {
+func (store *knowledgeStoreFile) consentedAt(add func(string, ...any)) time.Time {
+	if store.ConsentedAt == "" {
 		return time.Time{}
 	}
-	at, err := time.Parse(time.RFC3339, f.ConsentedAt)
+	consentedAt, err := time.Parse(time.RFC3339, store.ConsentedAt)
 	if err != nil {
 		add("knowledge.store.consented_at: an RFC 3339 date is required")
 	}
-	return at
+	return consentedAt
 }
 
-func storeToFile(s ports.KnowledgeStore) *knowledgeStoreFile {
-	if s.Local() && s.APIKey == "" {
+func storeToFile(store ports.KnowledgeStore) *knowledgeStoreFile {
+	if store.Local() && store.APIKey == "" {
 		return nil
 	}
-	f := &knowledgeStoreFile{APIKey: string(s.APIKey)}
-	if s.APIKey != "" {
-		f.APIKeyFor = s.APIKeyFor
+	knowledgeStore := &knowledgeStoreFile{APIKey: string(store.APIKey)}
+	if store.APIKey != "" {
+		knowledgeStore.APIKeyFor = store.APIKeyFor
 	}
-	if s.Chosen() {
-		f.Kind, f.URL, f.Collection, f.Trusted = s.Provider, s.URL, s.Collection, s.Trusted
-		if !s.ConsentedAt.IsZero() {
-			f.ConsentedAt = s.ConsentedAt.UTC().Format(time.RFC3339)
+	if store.Chosen() {
+		knowledgeStore.Kind, knowledgeStore.URL, knowledgeStore.Collection, knowledgeStore.Trusted = store.Provider, store.URL, store.Collection, store.Trusted
+		if !store.ConsentedAt.IsZero() {
+			knowledgeStore.ConsentedAt = store.ConsentedAt.UTC().Format(time.RFC3339)
 		}
 	}
-	return f
+	return knowledgeStore
 }
 
 type knowledgeEmbedderFile struct {
@@ -228,41 +228,41 @@ type knowledgeEmbedderFile struct {
 }
 
 // knowledge validates the section; providers are the ids of the settings.
-func (k *knowledgeFile) knowledge(providers map[string]bool, problems []string) (ports.KnowledgeSettings, []string) {
+func (knowledge *knowledgeFile) knowledge(providers map[string]bool, problems []string) (ports.KnowledgeSettings, []string) {
 	out := ports.KnowledgeSettings{Scopes: []ports.KnowledgeScope{scope.Default(nil)}, DefaultScope: scope.DefaultID}
-	if k == nil {
+	if knowledge == nil {
 		return out, problems
 	}
-	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
-	out.Scopes, out.DefaultScope = k.scopes(add)
+	add := func(format string, arguments ...any) { problems = append(problems, fmt.Sprintf(format, arguments...)) }
+	out.Scopes, out.DefaultScope = knowledge.scopes(add)
 	if err := scope.Validate(out); err != nil {
 		add("knowledge.scopes: %s", err)
 	}
-	if e := k.Embedder; e != nil && e.Provider != "" {
+	if embedder := knowledge.Embedder; embedder != nil && embedder.Provider != "" {
 		// The Kleia toolkit is an endpoint, not a provider of the list; an
 		// empty model is its own (ADR 0065).
-		toolkit := e.Provider == ports.KleiaToolkit
+		toolkit := embedder.Provider == ports.KleiaToolkit
 		switch {
-		case !providers[e.Provider] && !toolkit:
-			add("knowledge.embedder.provider: unknown provider %q", e.Provider)
-		case (e.Model == "" && !toolkit) || e.Dimensions <= 0:
+		case !providers[embedder.Provider] && !toolkit:
+			add("knowledge.embedder.provider: unknown provider %q", embedder.Provider)
+		case (embedder.Model == "" && !toolkit) || embedder.Dimensions <= 0:
 			add("knowledge.embedder: a model and its dimensions are required")
 		}
 		out.Embedder = ports.KnowledgeEmbedder{
-			CapabilityChoice: ports.CapabilityChoice{Provider: e.Provider, Model: e.Model}, Dimensions: e.Dimensions,
+			CapabilityChoice: ports.CapabilityChoice{Provider: embedder.Provider, Model: embedder.Model}, Dimensions: embedder.Dimensions,
 		}
-		if e.ConsentedAt != "" {
-			at, err := time.Parse(time.RFC3339, e.ConsentedAt)
+		if embedder.ConsentedAt != "" {
+			consentedAt, err := time.Parse(time.RFC3339, embedder.ConsentedAt)
 			if err != nil {
 				add("knowledge.embedder.consented_at: an RFC 3339 date is required")
 			}
-			out.Embedder.ConsentedAt = at
+			out.Embedder.ConsentedAt = consentedAt
 		}
 	}
-	out.Store = k.Store.store(add)
-	out.MaxDocumentBytes = positiveMiB("knowledge.max_document_mib", k.MaxDocumentMiB, add)
-	out.MaxExtractedTextBytes = positiveMiB("knowledge.max_extracted_text_mib", k.MaxExtractedTextMiB, add)
-	out.EmailAttachments = k.EmailAttachments.limits(add)
+	out.Store = knowledge.Store.store(add)
+	out.MaxDocumentBytes = positiveMiB("knowledge.max_document_mib", knowledge.MaxDocumentMiB, add)
+	out.MaxExtractedTextBytes = positiveMiB("knowledge.max_extracted_text_mib", knowledge.MaxExtractedTextMiB, add)
+	out.EmailAttachments = knowledge.EmailAttachments.limits(add)
 	return out, problems
 }
 
@@ -275,30 +275,30 @@ type emailAttachmentsFile struct {
 
 // limits validates the limits: a positive size, known types. A key absent,
 // or refused, is the default.
-func (f *emailAttachmentsFile) limits(add func(string, ...any)) ports.KnowledgeAttachmentLimits {
+func (emailAttachments *emailAttachmentsFile) limits(add func(string, ...any)) ports.KnowledgeAttachmentLimits {
 	var out ports.KnowledgeAttachmentLimits
-	if f == nil {
+	if emailAttachments == nil {
 		return out
 	}
-	if f.MaxMiB != nil {
-		if *f.MaxMiB <= 0 {
+	if emailAttachments.MaxMiB != nil {
+		if *emailAttachments.MaxMiB <= 0 {
 			add("knowledge.email_attachments.max_mib: %s", errcode.New(errcode.KnowledgeInvalidAttachmentSize))
 		} else {
-			out.MaxBytes = int64(*f.MaxMiB) * mib
+			out.MaxBytes = int64(*emailAttachments.MaxMiB) * mib
 		}
 	}
-	if f.Types == nil {
+	if emailAttachments.Types == nil {
 		return out
 	}
 	known := ports.KnowledgeIndexedTypes()
-	types := make([]string, 0, len(f.Types))
-	for _, t := range f.Types {
-		if !slices.Contains(known, t) {
-			add("knowledge.email_attachments.types: %s", errcode.New(errcode.KnowledgeUnknownAttachmentType, "type", t))
+	types := make([]string, 0, len(emailAttachments.Types))
+	for _, name := range emailAttachments.Types {
+		if !slices.Contains(known, name) {
+			add("knowledge.email_attachments.types: %s", errcode.New(errcode.KnowledgeUnknownAttachmentType, "type", name))
 			return ports.KnowledgeAttachmentLimits{MaxBytes: out.MaxBytes}
 		}
-		if !slices.Contains(types, t) {
-			types = append(types, t)
+		if !slices.Contains(types, name) {
+			types = append(types, name)
 		}
 	}
 	if len(types) == 0 {
@@ -311,24 +311,24 @@ func (f *emailAttachmentsFile) limits(add func(string, ...any)) ports.KnowledgeA
 
 // emailAttachmentsToFile are the limits as the file writes them: nil when
 // they are the default.
-func emailAttachmentsToFile(l ports.KnowledgeAttachmentLimits) *emailAttachmentsFile {
-	if l.MaxBytes <= 0 && l.Types == nil {
+func emailAttachmentsToFile(limits ports.KnowledgeAttachmentLimits) *emailAttachmentsFile {
+	if limits.MaxBytes <= 0 && limits.Types == nil {
 		return nil
 	}
-	return &emailAttachmentsFile{MaxMiB: mibOf(l.MaxBytes), Types: slices.Clone(l.Types)}
+	return &emailAttachmentsFile{MaxMiB: mibOf(limits.MaxBytes), Types: slices.Clone(limits.Types)}
 }
 
 // positiveMiB is a limit given in MiB, in bytes: 0 when absent or not a
 // positive whole number (a problem).
-func positiveMiB(key string, v *int, add func(string, ...any)) int64 {
-	if v == nil {
+func positiveMiB(key string, mebibytes *int, add func(string, ...any)) int64 {
+	if mebibytes == nil {
 		return 0
 	}
-	if *v <= 0 {
+	if *mebibytes <= 0 {
 		add("%s: must be a positive whole number", key)
 		return 0
 	}
-	return int64(*v) * mib
+	return int64(*mebibytes) * mib
 }
 
 // mibOf is a limit in bytes as the file writes it: nil when it is the
@@ -337,27 +337,27 @@ func mibOf(bytes int64) *int {
 	if bytes <= 0 {
 		return nil
 	}
-	v := int(bytes / mib)
-	return &v
+	mebibytes := int(bytes / mib)
+	return &mebibytes
 }
 
-func knowledgeToFile(k ports.KnowledgeSettings) *knowledgeFile {
-	store := storeToFile(k.Store)
-	defaultScope, scopes := scopesToFile(k)
-	maxDocument, maxText := mibOf(k.MaxDocumentBytes), mibOf(k.MaxExtractedTextBytes)
-	attachments := emailAttachmentsToFile(k.EmailAttachments)
-	if scopes == nil && !k.Embedder.Chosen() && store == nil && maxDocument == nil && maxText == nil && attachments == nil {
+func knowledgeToFile(settings ports.KnowledgeSettings) *knowledgeFile {
+	store := storeToFile(settings.Store)
+	defaultScope, scopes := scopesToFile(settings)
+	maxDocument, maxText := mibOf(settings.MaxDocumentBytes), mibOf(settings.MaxExtractedTextBytes)
+	attachments := emailAttachmentsToFile(settings.EmailAttachments)
+	if scopes == nil && !settings.Embedder.Chosen() && store == nil && maxDocument == nil && maxText == nil && attachments == nil {
 		return nil
 	}
-	f := &knowledgeFile{
+	knowledge := &knowledgeFile{
 		DefaultScope: defaultScope, Scopes: scopes, Store: store,
 		MaxDocumentMiB: maxDocument, MaxExtractedTextMiB: maxText, EmailAttachments: attachments,
 	}
-	if k.Embedder.Chosen() {
-		f.Embedder = &knowledgeEmbedderFile{Provider: k.Embedder.Provider, Model: k.Embedder.Model, Dimensions: k.Embedder.Dimensions}
-		if !k.Embedder.ConsentedAt.IsZero() {
-			f.Embedder.ConsentedAt = k.Embedder.ConsentedAt.UTC().Format(time.RFC3339)
+	if settings.Embedder.Chosen() {
+		knowledge.Embedder = &knowledgeEmbedderFile{Provider: settings.Embedder.Provider, Model: settings.Embedder.Model, Dimensions: settings.Embedder.Dimensions}
+		if !settings.Embedder.ConsentedAt.IsZero() {
+			knowledge.Embedder.ConsentedAt = settings.Embedder.ConsentedAt.UTC().Format(time.RFC3339)
 		}
 	}
-	return f
+	return knowledge
 }

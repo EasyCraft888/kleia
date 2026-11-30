@@ -18,9 +18,9 @@ func TestMCPServersRoundTrip(t *testing.T) {
 		{ID: "notion", Transport: ports.MCPHTTP, URL: "https://mcp.notion.com/mcp", Auth: ports.MCPAuthOAuth, Enabled: true},
 		{ID: "slack", Transport: ports.MCPHTTP, URL: "https://mcp.slack.com/mcp", Auth: ports.MCPAuthOAuth, OAuthClientID: "123.456"},
 	}
-	s := yamlconfig.Defaults()
-	s.MCPServers = servers
-	data, err := yamlconfig.Marshal(s)
+	settings := yamlconfig.Defaults()
+	settings.MCPServers = servers
+	data, err := yamlconfig.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,10 +46,10 @@ func TestMCPServersValidation(t *testing.T) {
 	}
 	for name, file := range cases {
 		t.Run(name, func(t *testing.T) {
-			s, problems := yamlconfig.Parse([]byte(file))
+			settings, problems := yamlconfig.Parse([]byte(file))
 			if name == "enabled by default" {
-				if len(problems) > 0 || !s.MCPServers[0].Enabled {
-					t.Errorf("%v %+v", problems, s.MCPServers)
+				if len(problems) > 0 || !settings.MCPServers[0].Enabled {
+					t.Errorf("%v %+v", problems, settings.MCPServers)
 				}
 				return
 			}

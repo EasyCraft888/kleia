@@ -87,7 +87,7 @@ func TestToolResultWithoutUsage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := got[0].(ports.ToolResultPart); r.Usage != nil {
-		t.Fatalf("usage %+v", r.Usage)
+	if result := got[0].(ports.ToolResultPart); result.Usage != nil {
+		t.Fatalf("usage %+v", result.Usage)
 	}
 }

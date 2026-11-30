@@ -12,28 +12,28 @@ import (
 	"github.com/easycraft/kleia/internal/ports/embeddertest"
 )
 
-const dims = 64
+const dimensions = 64
 
-var testModel = ports.EmbeddingModel{ID: "fake", Dimensions: dims}
+var testModel = ports.EmbeddingModel{ID: "fake", Dimensions: dimensions}
 
 func openKnowledge(t *testing.T, path string) *sqlite.Knowledge {
 	t.Helper()
 	if path == "" {
 		path = filepath.Join(t.TempDir(), "knowledge.db")
 	}
-	at := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
-	k, err := sqlite.OpenKnowledge(context.Background(), path, func() time.Time { return at })
+	when := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
+	knowledge, err := sqlite.OpenKnowledge(context.Background(), path, func() time.Time { return when })
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = k.Close() })
-	return k
+	t.Cleanup(func() { _ = knowledge.Close() })
+	return knowledge
 }
 
 func chunks(texts ...string) []ports.KnowledgeChunk {
 	out := make([]ports.KnowledgeChunk, len(texts))
-	for i, t := range texts {
-		out[i] = ports.KnowledgeChunk{Text: t, Vector: embeddertest.Vector(t, dims)}
+	for i, text := range texts {
+		out[i] = ports.KnowledgeChunk{Text: text, Vector: embeddertest.Vector(text, dimensions)}
 	}
 	return out
 }
@@ -42,9 +42,9 @@ func file(ref string) ports.KnowledgeSource {
 	return ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeFile, Ref: ref}, Fingerprint: "fp-" + ref}
 }
 
-func setModel(t *testing.T, k *sqlite.Knowledge, m ports.EmbeddingModel) bool {
+func setModel(t *testing.T, knowledge *sqlite.Knowledge, model ports.EmbeddingModel) bool {
 	t.Helper()
-	rebuild, err := k.SetModel(context.Background(), m)
+	rebuild, err := knowledge.SetModel(context.Background(), model)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,22 +53,22 @@ func setModel(t *testing.T, k *sqlite.Knowledge, m ports.EmbeddingModel) bool {
 
 func TestKnowledgeHybridSearch(t *testing.T) {
 	ctx := context.Background()
-	k := openKnowledge(t, "")
-	if !setModel(t, k, testModel) {
+	knowledge := openKnowledge(t, "")
+	if !setModel(t, knowledge, testModel) {
 		t.Fatal("a first model must ask for a build")
 	}
-	if setModel(t, k, testModel) {
+	if setModel(t, knowledge, testModel) {
 		t.Fatal("the same model must not ask for a rebuild")
 	}
-	if err := k.Upsert(ctx, file("/docs/budget.md"), chunks("Quarterly budget review for the finance team", "Travel expenses")); err != nil {
+	if err := knowledge.Upsert(ctx, file("/docs/budget.md"), chunks("Quarterly budget review for the finance team", "Travel expenses")); err != nil {
 		t.Fatal(err)
 	}
-	if err := k.Upsert(ctx, file("/docs/holiday.md"), chunks("Holiday photos from Lyon", "Comité des fêtes")); err != nil {
+	if err := knowledge.Upsert(ctx, file("/docs/holiday.md"), chunks("Holiday photos from Lyon", "Comité des fêtes")); err != nil {
 		t.Fatal(err)
 	}
 
-	q := "budget of the finance team"
-	hits, err := k.Search(ctx, ports.KnowledgeQuery{Text: q, Vector: embeddertest.Vector(q, dims), Limit: 2})
+	query := "budget of the finance team"
+	hits, err := knowledge.Search(ctx, ports.KnowledgeQuery{Text: query, Vector: embeddertest.Vector(query, dimensions), Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestKnowledgeHybridSearch(t *testing.T) {
 	}
 
 	// Keyword only, whatever the accents.
-	hits, err = k.Search(ctx, ports.KnowledgeQuery{Text: "comite"})
+	hits, err = knowledge.Search(ctx, ports.KnowledgeQuery{Text: "comite"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestKnowledgeHybridSearch(t *testing.T) {
 	}
 
 	// Vector only.
-	hits, err = k.Search(ctx, ports.KnowledgeQuery{Vector: embeddertest.Vector("photos Lyon holiday", dims), Limit: 1})
+	hits, err = knowledge.Search(ctx, ports.KnowledgeQuery{Vector: embeddertest.Vector("photos Lyon holiday", dimensions), Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,41 +100,41 @@ func TestKnowledgeHybridSearch(t *testing.T) {
 
 func TestKnowledgeInputIsNeverFTSSyntax(t *testing.T) {
 	ctx := context.Background()
-	k := openKnowledge(t, "")
-	setModel(t, k, testModel)
-	if err := k.Upsert(ctx, file("/a.md"), chunks("NOT a column: text")); err != nil {
+	knowledge := openKnowledge(t, "")
+	setModel(t, knowledge, testModel)
+	if err := knowledge.Upsert(ctx, file("/a.md"), chunks("NOT a column: text")); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`"unbalanced`, `text:NOT`, `a* AND NEAR(`, `-`, `^`, `***`} {
-		if _, err := k.Search(ctx, ports.KnowledgeQuery{Text: q}); err != nil {
-			t.Errorf("%q: %v", q, err)
+	for _, query := range []string{`"unbalanced`, `text:NOT`, `a* AND NEAR(`, `-`, `^`, `***`} {
+		if _, err := knowledge.Search(ctx, ports.KnowledgeQuery{Text: query}); err != nil {
+			t.Errorf("%q: %v", query, err)
 		}
 	}
-	hits, err := k.Search(ctx, ports.KnowledgeQuery{Text: "NOT"})
+	hits, err := knowledge.Search(ctx, ports.KnowledgeQuery{Text: "NOT"})
 	if err != nil || len(hits) != 1 {
 		t.Fatalf("hits %+v, %v", hits, err)
 	}
-	if hits, _ := k.Search(ctx, ports.KnowledgeQuery{}); hits != nil {
+	if hits, _ := knowledge.Search(ctx, ports.KnowledgeQuery{}); hits != nil {
 		t.Errorf("empty query: %+v", hits)
 	}
 }
 
 func TestKnowledgeUpsertReplacesAndForgetRemoves(t *testing.T) {
 	ctx := context.Background()
-	k := openKnowledge(t, "")
-	setModel(t, k, testModel)
-	if err := k.Upsert(ctx, file("/a.md"), chunks("old budget", "old travel")); err != nil {
+	knowledge := openKnowledge(t, "")
+	setModel(t, knowledge, testModel)
+	if err := knowledge.Upsert(ctx, file("/a.md"), chunks("old budget", "old travel")); err != nil {
 		t.Fatal(err)
 	}
-	src := file("/a.md")
-	src.Fingerprint = "v2"
-	if err := k.Upsert(ctx, src, chunks("new agenda")); err != nil {
+	source := file("/a.md")
+	source.Fingerprint = "v2"
+	if err := knowledge.Upsert(ctx, source, chunks("new agenda")); err != nil {
 		t.Fatal(err)
 	}
-	if err := k.Upsert(ctx, file("/empty.md"), nil); err != nil {
+	if err := knowledge.Upsert(ctx, file("/empty.md"), nil); err != nil {
 		t.Fatal(err)
 	}
-	sources, err := k.Sources(ctx)
+	sources, err := knowledge.Sources(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,87 +142,87 @@ func TestKnowledgeUpsertReplacesAndForgetRemoves(t *testing.T) {
 		sources[1].Chunks != 0 || sources[0].IndexedAt.IsZero() {
 		t.Fatalf("sources %+v", sources)
 	}
-	if hits, _ := k.Search(ctx, ports.KnowledgeQuery{Text: "budget", Vector: embeddertest.Vector("old budget", dims)}); len(hits) != 1 || hits[0].Text != "new agenda" {
+	if hits, _ := knowledge.Search(ctx, ports.KnowledgeQuery{Text: "budget", Vector: embeddertest.Vector("old budget", dimensions)}); len(hits) != 1 || hits[0].Text != "new agenda" {
 		t.Fatalf("the old chunks are still found: %+v", hits)
 	}
 
-	if err := k.Forget(ctx, src.KnowledgeRef); err != nil {
+	if err := knowledge.Forget(ctx, source.KnowledgeRef); err != nil {
 		t.Fatal(err)
 	}
-	if err := k.Forget(ctx, ports.KnowledgeRef{Kind: "file", Ref: "/unknown"}); err != nil {
+	if err := knowledge.Forget(ctx, ports.KnowledgeRef{Kind: "file", Ref: "/unknown"}); err != nil {
 		t.Fatal(err)
 	}
-	hits, err := k.Search(ctx, ports.KnowledgeQuery{Text: "agenda", Vector: embeddertest.Vector("new agenda", dims)})
+	hits, err := knowledge.Search(ctx, ports.KnowledgeQuery{Text: "agenda", Vector: embeddertest.Vector("new agenda", dimensions)})
 	if err != nil || len(hits) != 0 {
 		t.Fatalf("a forgotten source is still found: %+v %v", hits, err)
 	}
-	if n := sqlite.CountVectors(t, k); n != 0 {
-		t.Errorf("%d vectors left", n)
+	if count := sqlite.CountVectors(t, knowledge); count != 0 {
+		t.Errorf("%d vectors left", count)
 	}
 }
 
 func TestKnowledgeModelChangeEmptiesTheIndex(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "knowledge.db")
-	k := openKnowledge(t, path)
-	if m, err := k.Model(ctx); err != nil || m != (ports.EmbeddingModel{}) {
-		t.Fatalf("model before any: %+v %v", m, err)
+	knowledge := openKnowledge(t, path)
+	if model, err := knowledge.Model(ctx); err != nil || model != (ports.EmbeddingModel{}) {
+		t.Fatalf("model before any: %+v %v", model, err)
 	}
-	if err := k.Upsert(ctx, file("/a.md"), chunks("x")); !errors.Is(err, ports.ErrKnowledgeModelMismatch) {
+	if err := knowledge.Upsert(ctx, file("/a.md"), chunks("x")); !errors.Is(err, ports.ErrKnowledgeModelMismatch) {
 		t.Fatalf("upsert with no model: %v", err)
 	}
-	if hits, err := k.Search(ctx, ports.KnowledgeQuery{Vector: make([]float32, dims)}); err != nil || hits != nil {
+	if hits, err := knowledge.Search(ctx, ports.KnowledgeQuery{Vector: make([]float32, dimensions)}); err != nil || hits != nil {
 		t.Fatalf("search with no model: %v %v", hits, err)
 	}
-	setModel(t, k, testModel)
-	if err := k.Upsert(ctx, file("/a.md"), chunks("budget")); err != nil {
+	setModel(t, knowledge, testModel)
+	if err := knowledge.Upsert(ctx, file("/a.md"), chunks("budget")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Search(ctx, ports.KnowledgeQuery{Vector: make([]float32, 8)}); !errors.Is(err, ports.ErrKnowledgeModelMismatch) {
+	if _, err := knowledge.Search(ctx, ports.KnowledgeQuery{Vector: make([]float32, 8)}); !errors.Is(err, ports.ErrKnowledgeModelMismatch) {
 		t.Fatalf("query of other dimensions: %v", err)
 	}
-	if err := k.Upsert(ctx, file("/b.md"), []ports.KnowledgeChunk{{Text: "x", Vector: make([]float32, 8)}}); !errors.Is(err, ports.ErrKnowledgeModelMismatch) {
+	if err := knowledge.Upsert(ctx, file("/b.md"), []ports.KnowledgeChunk{{Text: "x", Vector: make([]float32, 8)}}); !errors.Is(err, ports.ErrKnowledgeModelMismatch) {
 		t.Fatalf("chunk of other dimensions: %v", err)
 	}
-	if _, err := k.SetModel(ctx, ports.EmbeddingModel{ID: "bad"}); !errors.Is(err, ports.ErrKnowledgeModelMismatch) {
+	if _, err := knowledge.SetModel(ctx, ports.EmbeddingModel{ID: "bad"}); !errors.Is(err, ports.ErrKnowledgeModelMismatch) {
 		t.Fatalf("model without dimensions: %v", err)
 	}
 
 	other := ports.EmbeddingModel{ID: "other", Dimensions: 16}
-	if !setModel(t, k, other) {
+	if !setModel(t, knowledge, other) {
 		t.Fatal("a model change must ask for a rebuild")
 	}
-	if sources, _ := k.Sources(ctx); len(sources) != 0 {
+	if sources, _ := knowledge.Sources(ctx); len(sources) != 0 {
 		t.Fatalf("sources kept across a model change: %+v", sources)
 	}
-	if err := k.Upsert(ctx, file("/a.md"), []ports.KnowledgeChunk{{Text: "budget", Vector: embeddertest.Vector("budget", 16)}}); err != nil {
+	if err := knowledge.Upsert(ctx, file("/a.md"), []ports.KnowledgeChunk{{Text: "budget", Vector: embeddertest.Vector("budget", 16)}}); err != nil {
 		t.Fatal(err)
 	}
-	_ = k.Close()
+	_ = knowledge.Close()
 
 	// The model survives a restart.
-	k = openKnowledge(t, path)
-	if m, _ := k.Model(ctx); m != other {
-		t.Fatalf("model after a restart: %+v", m)
+	knowledge = openKnowledge(t, path)
+	if model, _ := knowledge.Model(ctx); model != other {
+		t.Fatalf("model after a restart: %+v", model)
 	}
-	if hits, err := k.Search(ctx, ports.KnowledgeQuery{Vector: embeddertest.Vector("budget", 16)}); err != nil || len(hits) != 1 {
+	if hits, err := knowledge.Search(ctx, ports.KnowledgeQuery{Vector: embeddertest.Vector("budget", 16)}); err != nil || len(hits) != 1 {
 		t.Fatalf("hits after a restart: %+v %v", hits, err)
 	}
 }
 
 func TestKnowledgeLimits(t *testing.T) {
 	ctx := context.Background()
-	k := openKnowledge(t, "")
-	setModel(t, k, testModel)
+	knowledge := openKnowledge(t, "")
+	setModel(t, knowledge, testModel)
 	var texts []string
 	for i := range 60 {
 		texts = append(texts, "budget line "+string(rune('a'+i%26))+string(rune('a'+i/26)))
 	}
-	if err := k.Upsert(ctx, file("/big.md"), chunks(texts...)); err != nil {
+	if err := knowledge.Upsert(ctx, file("/big.md"), chunks(texts...)); err != nil {
 		t.Fatal(err)
 	}
 	for limit, want := range map[int]int{0: ports.KnowledgeDefaultResults, 3: 3, 500: ports.KnowledgeMaxResults} {
-		hits, err := k.Search(ctx, ports.KnowledgeQuery{Text: "budget", Vector: embeddertest.Vector("budget", dims), Limit: limit})
+		hits, err := knowledge.Search(ctx, ports.KnowledgeQuery{Text: "budget", Vector: embeddertest.Vector("budget", dimensions), Limit: limit})
 		if err != nil || len(hits) != want {
 			t.Errorf("limit %d: %d hits, want %d (%v)", limit, len(hits), want, err)
 		}
@@ -231,28 +231,28 @@ func TestKnowledgeLimits(t *testing.T) {
 
 func TestKnowledgeClosedDatabaseFails(t *testing.T) {
 	ctx := context.Background()
-	k := openKnowledge(t, "")
-	setModel(t, k, testModel)
-	_ = k.Close()
-	if _, err := k.Model(ctx); err == nil {
+	knowledge := openKnowledge(t, "")
+	setModel(t, knowledge, testModel)
+	_ = knowledge.Close()
+	if _, err := knowledge.Model(ctx); err == nil {
 		t.Error("model of a closed index")
 	}
-	if _, err := k.SetModel(ctx, testModel); err == nil {
+	if _, err := knowledge.SetModel(ctx, testModel); err == nil {
 		t.Error("set model of a closed index")
 	}
-	if err := k.Upsert(ctx, file("/a.md"), nil); err == nil {
+	if err := knowledge.Upsert(ctx, file("/a.md"), nil); err == nil {
 		t.Error("upsert into a closed index")
 	}
-	if err := k.Forget(ctx, ports.KnowledgeRef{}); err == nil {
+	if err := knowledge.Forget(ctx, ports.KnowledgeRef{}); err == nil {
 		t.Error("forget in a closed index")
 	}
-	if _, err := k.Sources(ctx); err == nil {
+	if _, err := knowledge.Sources(ctx); err == nil {
 		t.Error("sources of a closed index")
 	}
-	if _, err := k.Search(ctx, ports.KnowledgeQuery{Text: "x"}); err == nil {
+	if _, err := knowledge.Search(ctx, ports.KnowledgeQuery{Text: "x"}); err == nil {
 		t.Error("search of a closed index")
 	}
-	if err := k.Close(); err != nil {
+	if err := knowledge.Close(); err != nil {
 		t.Errorf("closing twice: %v", err)
 	}
 }
@@ -261,19 +261,19 @@ func TestKnowledgeClosedDatabaseFails(t *testing.T) {
 // before fusion: the best match of an excluded source is never returned.
 func TestKnowledgeExceptRefs(t *testing.T) {
 	ctx := context.Background()
-	k := openKnowledge(t, "")
-	setModel(t, k, testModel)
+	knowledge := openKnowledge(t, "")
+	setModel(t, knowledge, testModel)
 	conversation := func(ref string) ports.KnowledgeSource {
 		return ports.KnowledgeSource{KnowledgeRef: ports.KnowledgeRef{Kind: ports.KnowledgeConversation, Ref: ref}, Fingerprint: "fp-" + ref}
 	}
-	if err := k.Upsert(ctx, conversation("current"), chunks("hotel in Lisbon")); err != nil {
+	if err := knowledge.Upsert(ctx, conversation("current"), chunks("hotel in Lisbon")); err != nil {
 		t.Fatal(err)
 	}
-	if err := k.Upsert(ctx, conversation("past"), chunks("the hotel in Lisbon is booked")); err != nil {
+	if err := knowledge.Upsert(ctx, conversation("past"), chunks("the hotel in Lisbon is booked")); err != nil {
 		t.Fatal(err)
 	}
-	q := "hotel in Lisbon"
-	hits, err := k.Search(ctx, ports.KnowledgeQuery{Text: q, Vector: embeddertest.Vector(q, dims), Filter: &ports.KnowledgeFilter{
+	query := "hotel in Lisbon"
+	hits, err := knowledge.Search(ctx, ports.KnowledgeQuery{Text: query, Vector: embeddertest.Vector(query, dimensions), Filter: &ports.KnowledgeFilter{
 		Clauses: []ports.KnowledgeClause{{Kind: ports.KnowledgeConversation, ExceptRefs: []string{"current"}}},
 	}})
 	if err != nil {

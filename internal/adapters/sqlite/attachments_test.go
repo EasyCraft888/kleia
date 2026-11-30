@@ -40,74 +40,74 @@ func TestAttachmentPartRoundTrip(t *testing.T) {
 }
 
 func withAttachments(id ports.ConversationID, ids ...string) ports.Conversation {
-	c := ports.Conversation{ID: id}
-	for _, a := range ids {
-		c.Messages = append(c.Messages, ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{
-			ports.TextPart{Text: "see"}, ports.AttachmentPart{ID: a, Name: a + ".txt", Kind: ports.AttachmentText},
+	conversation := ports.Conversation{ID: id}
+	for _, attachmentID := range ids {
+		conversation.Messages = append(conversation.Messages, ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{
+			ports.TextPart{Text: "see"}, ports.AttachmentPart{ID: attachmentID, Name: attachmentID + ".txt", Kind: ports.AttachmentText},
 		}})
 	}
-	return c
+	return conversation
 }
 
 // Delete returns the attachments of the conversation no other message
 // references, once.
 func TestDeleteReturnsOrphanAttachments(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	for _, c := range []ports.Conversation{
+	for _, conversation := range []ports.Conversation{
 		withAttachments("a", "shared", "only-a", "only-a"),
 		withAttachments("b", "shared"),
 	} {
-		if err := s.Save(ctx, c); err != nil {
+		if err := store.Save(ctx, conversation); err != nil {
 			t.Fatal(err)
 		}
 	}
-	refs, err := s.AttachmentIDs(ctx)
-	slices.Sort(refs)
-	if err != nil || !slices.Equal(refs, []string{"only-a", "shared"}) {
-		t.Errorf("references %v, %v", refs, err)
+	references, err := store.AttachmentIDs(ctx)
+	slices.Sort(references)
+	if err != nil || !slices.Equal(references, []string{"only-a", "shared"}) {
+		t.Errorf("references %v, %v", references, err)
 	}
-	orphans, err := s.Delete(ctx, "a")
+	orphans, err := store.Delete(ctx, "a")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(orphans, []string{"only-a"}) {
 		t.Errorf("orphans %v", orphans)
 	}
-	if _, err := s.Load(ctx, "a"); !errors.Is(err, ports.ErrConversationNotFound) {
+	if _, err := store.Load(ctx, "a"); !errors.Is(err, ports.ErrConversationNotFound) {
 		t.Errorf("load after delete: %v", err)
 	}
-	orphans, err = s.Delete(ctx, "b")
+	orphans, err = store.Delete(ctx, "b")
 	if err != nil || !slices.Equal(orphans, []string{"shared"}) {
 		t.Errorf("orphans %v, %v", orphans, err)
 	}
-	if _, err := s.Delete(ctx, "b"); !errors.Is(err, ports.ErrConversationNotFound) {
+	if _, err := store.Delete(ctx, "b"); !errors.Is(err, ports.ErrConversationNotFound) {
 		t.Errorf("second delete: %v", err)
 	}
 }
 
 func TestDeleteWithoutAttachments(t *testing.T) {
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	if err := s.Save(ctx, sample()); err != nil {
+	if err := store.Save(ctx, sample()); err != nil {
 		t.Fatal(err)
 	}
-	orphans, err := s.Delete(ctx, "c1")
+	orphans, err := store.Delete(ctx, "c1")
 	if err != nil || len(orphans) != 0 {
 		t.Errorf("orphans %v, %v", orphans, err)
 	}
-	if res, err := s.Search(ctx, "comité"); err != nil || len(res) != 0 {
-		t.Errorf("search after delete: %v, %v", res, err)
+	if summaries, err := store.Search(ctx, "comité"); err != nil || len(summaries) != 0 {
+		t.Errorf("search after delete: %v, %v", summaries, err)
 	}
 }
 
 func TestDeleteOnClosedStore(t *testing.T) {
-	s, _ := openTest(t)
-	_ = s.Close()
-	if _, err := s.Delete(context.Background(), "a"); err == nil {
+	store, _ := openTest(t)
+	_ = store.Close()
+	if _, err := store.Delete(context.Background(), "a"); err == nil {
 		t.Error("no error on a closed store")
 	}
-	if _, err := s.AttachmentIDs(context.Background()); err == nil {
+	if _, err := store.AttachmentIDs(context.Background()); err == nil {
 		t.Error("no error listing the references of a closed store")
 	}
 }
@@ -123,9 +123,9 @@ func TestAttachmentsSavedBeforeTheirMeasurementsDecodeToZero(t *testing.T) {
 	if err != nil || len(got) != 2 {
 		t.Fatalf("parts %+v (%v)", got, err)
 	}
-	img, doc := got[0].(ports.AttachmentPart), got[1].(ports.AttachmentPart)
-	if img.Width != 0 || img.Height != 0 || img.TextBytes != 0 || doc.TextBytes != 0 || doc.Derived == nil || doc.Derived.Bytes != 0 {
-		t.Errorf("parts %+v, %+v", img, doc)
+	image, document := got[0].(ports.AttachmentPart), got[1].(ports.AttachmentPart)
+	if image.Width != 0 || image.Height != 0 || image.TextBytes != 0 || document.TextBytes != 0 || document.Derived == nil || document.Derived.Bytes != 0 {
+		t.Errorf("parts %+v, %+v", image, document)
 	}
 }
 
@@ -148,28 +148,28 @@ func TestDerivedAttachments(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("parts %+v, want %+v (%v)", got, want, err)
 	}
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	c := ports.Conversation{ID: "c", Messages: []ports.Message{{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: want}}}
-	if err := s.Save(ctx, c); err != nil {
+	conversation := ports.Conversation{ID: "c", Messages: []ports.Message{{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: want}}}
+	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := s.SavedSummary(ctx, "b"); err != nil || d == nil || *d != *want[1].(ports.AttachmentPart).Derived {
-		t.Errorf("saved summary %+v, %v", d, err)
+	if derived, err := store.SavedSummary(ctx, "b"); err != nil || derived == nil || *derived != *want[1].(ports.AttachmentPart).Derived {
+		t.Errorf("saved summary %+v, %v", derived, err)
 	}
-	if d, err := s.SavedSummary(ctx, "a"); err != nil || d != nil {
-		t.Errorf("truncated is no summary: %+v, %v", d, err)
+	if derived, err := store.SavedSummary(ctx, "a"); err != nil || derived != nil {
+		t.Errorf("truncated is no summary: %+v, %v", derived, err)
 	}
-	ids, err := s.AttachmentIDs(ctx)
+	ids, err := store.AttachmentIDs(ctx)
 	slices.Sort(ids)
 	if err != nil || !slices.Equal(ids, []string{"a", "b", "c", "d", "sum"}) {
 		t.Errorf("ids %v, %v", ids, err)
 	}
-	loaded, err := s.Load(ctx, "c")
+	loaded, err := store.Load(ctx, "c")
 	if err != nil || len(loaded.Messages) != 1 || !reflect.DeepEqual(loaded.Messages[0].Parts, want) {
 		t.Fatalf("loaded %+v, want %+v (%v)", loaded.Messages, want, err)
 	}
-	orphans, err := s.Delete(ctx, "c")
+	orphans, err := store.Delete(ctx, "c")
 	slices.Sort(orphans)
 	if err != nil || !slices.Equal(orphans, []string{"a", "b", "c", "d", "sum"}) {
 		t.Errorf("orphans %v, %v", orphans, err)
@@ -188,34 +188,34 @@ func TestTranscribedAttachments(t *testing.T) {
 			Transcript: &ports.AttachmentTranscript{ID: "tr", Decoder: "ffmpeg-system"}},
 		ports.AttachmentPart{ID: "v", Name: "v.mp4", Kind: ports.AttachmentVideo},
 	}
-	s, _ := openTest(t)
+	store, _ := openTest(t)
 	ctx := context.Background()
-	c := ports.Conversation{ID: "c", Messages: []ports.Message{{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: want}}}
-	if err := s.Save(ctx, c); err != nil {
+	conversation := ports.Conversation{ID: "c", Messages: []ports.Message{{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: want}}}
+	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.SavedTranscript(ctx, "a"); err != nil || got == nil || *got != *want[0].(ports.AttachmentPart).Transcript {
+	if got, err := store.SavedTranscript(ctx, "a"); err != nil || got == nil || *got != *want[0].(ports.AttachmentPart).Transcript {
 		t.Errorf("saved transcript %+v, %v", got, err)
 	}
-	if got, err := s.SavedTranscript(ctx, "v"); err != nil || got != nil {
+	if got, err := store.SavedTranscript(ctx, "v"); err != nil || got != nil {
 		t.Errorf("no transcript: %+v, %v", got, err)
 	}
-	loaded, err := s.Load(ctx, "c")
+	loaded, err := store.Load(ctx, "c")
 	if err != nil || !reflect.DeepEqual(loaded.Messages[0].Parts, want) {
 		t.Fatalf("loaded %+v (%v)", loaded.Messages, err)
 	}
-	ids, err := s.AttachmentIDs(ctx)
+	ids, err := store.AttachmentIDs(ctx)
 	slices.Sort(ids)
 	if err != nil || !slices.Equal(ids, []string{"a", "tr", "v"}) {
 		t.Errorf("ids %v, %v", ids, err)
 	}
-	orphans, err := s.Delete(ctx, "c")
+	orphans, err := store.Delete(ctx, "c")
 	slices.Sort(orphans)
 	if err != nil || !slices.Equal(orphans, []string{"a", "tr", "v"}) {
 		t.Errorf("orphans %v, %v", orphans, err)
 	}
-	_ = s.Close()
-	if _, err := s.SavedTranscript(ctx, "a"); err == nil {
+	_ = store.Close()
+	if _, err := store.SavedTranscript(ctx, "a"); err == nil {
 		t.Error("no error on a closed store")
 	}
 }

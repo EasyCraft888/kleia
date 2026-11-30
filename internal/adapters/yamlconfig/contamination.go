@@ -22,43 +22,43 @@ type contaminationFile struct {
 }
 
 // settings reads the section and reports its problems.
-func (f *contaminationFile) settings(add func(string, ...any)) ports.ContaminationSettings {
+func (contamination *contaminationFile) settings(add func(string, ...any)) ports.ContaminationSettings {
 	var out ports.ContaminationSettings
-	if f == nil {
+	if contamination == nil {
 		return out
 	}
 	known := ports.TaintSources()
-	for i, s := range f.IgnoredSources {
-		src := ports.TaintSource(s)
-		if !slices.Contains(known, src) {
-			add("contamination.ignored_sources[%d]: unknown source %q", i, s)
+	for i, name := range contamination.IgnoredSources {
+		source := ports.TaintSource(name)
+		if !slices.Contains(known, source) {
+			add("contamination.ignored_sources[%d]: unknown source %q", i, name)
 			continue
 		}
-		out.Ignored = append(out.Ignored, src)
+		out.Ignored = append(out.Ignored, source)
 	}
-	for i, e := range f.Exceptions {
-		if _, err := policy.New([]ports.PermissionRule{{Pattern: e, Level: ports.LevelAuto}}); err != nil {
+	for i, pattern := range contamination.Exceptions {
+		if _, err := policy.New([]ports.PermissionRule{{Pattern: pattern, Level: ports.LevelAuto}}); err != nil {
 			add("contamination.exceptions[%d]: %s", i, strings.TrimPrefix(err.Error(), "policy: "))
 			continue
 		}
-		out.Exceptions = append(out.Exceptions, e)
+		out.Exceptions = append(out.Exceptions, pattern)
 	}
-	out.StrictSession = f.SessionApproval != nil && !*f.SessionApproval
+	out.StrictSession = contamination.SessionApproval != nil && !*contamination.SessionApproval
 	return out
 }
 
 // contaminationToFile writes only what differs from the default.
-func contaminationToFile(s ports.ContaminationSettings) *contaminationFile {
-	if len(s.Ignored) == 0 && len(s.Exceptions) == 0 && !s.StrictSession {
+func contaminationToFile(settings ports.ContaminationSettings) *contaminationFile {
+	if len(settings.Ignored) == 0 && len(settings.Exceptions) == 0 && !settings.StrictSession {
 		return nil
 	}
-	f := &contaminationFile{Exceptions: append([]string(nil), s.Exceptions...)}
-	for _, src := range s.Ignored {
-		f.IgnoredSources = append(f.IgnoredSources, string(src))
+	contamination := &contaminationFile{Exceptions: append([]string(nil), settings.Exceptions...)}
+	for _, source := range settings.Ignored {
+		contamination.IgnoredSources = append(contamination.IgnoredSources, string(source))
 	}
-	if s.StrictSession {
-		off := false
-		f.SessionApproval = &off
+	if settings.StrictSession {
+		offset := false
+		contamination.SessionApproval = &offset
 	}
-	return f
+	return contamination
 }

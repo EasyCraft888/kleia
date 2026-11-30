@@ -11,12 +11,12 @@ import (
 var _ ports.UsageLedger = (*Store)(nil)
 
 // RecordUsage records the consumption of an exchange with a model.
-func (s *Store) RecordUsage(ctx context.Context, r ports.UsageRecord) error {
-	if _, err := s.db.ExecContext(ctx, `
+func (store *Store) RecordUsage(ctx context.Context, record ports.UsageRecord) error {
+	if _, err := store.database.ExecContext(ctx, `
 INSERT INTO usage (at, day, conversation, provider, model, local, input_tokens, output_tokens, cost, priced)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.At.UnixNano(), r.At.Format("2006-01-02"), string(r.Conversation), r.Provider, r.Model, r.Local,
-		r.InputTokens, r.OutputTokens, r.Cost, r.Priced,
+		record.At.UnixNano(), record.At.Format("2006-01-02"), string(record.Conversation), record.Provider, record.Model, record.Local,
+		record.InputTokens, record.OutputTokens, record.Cost, record.Priced,
 	); err != nil {
 		return fmt.Errorf("sqlite: consommation: %w", err)
 	}
@@ -41,37 +41,37 @@ var groups = map[ports.UsageGroup]groupSpec{
 
 // UsageTotals returns the consumption grouped over [From, To), by key
 // croissante.
-func (s *Store) UsageTotals(ctx context.Context, q ports.UsageQuery) ([]ports.UsageTotal, error) {
-	g, ok := groups[q.Group]
+func (store *Store) UsageTotals(ctx context.Context, query ports.UsageQuery) ([]ports.UsageTotal, error) {
+	group, ok := groups[query.Group]
 	if !ok {
-		return nil, fmt.Errorf("sqlite: unknown grouping: %q", q.Group)
+		return nil, fmt.Errorf("sqlite: unknown grouping: %q", query.Group)
 	}
 	from, to := int64(math.MinInt64), int64(math.MaxInt64)
-	if !q.From.IsZero() {
-		from = q.From.UnixNano()
+	if !query.From.IsZero() {
+		from = query.From.UnixNano()
 	}
-	if !q.To.IsZero() {
-		to = q.To.UnixNano()
+	if !query.To.IsZero() {
+		to = query.To.UnixNano()
 	}
-	detail, by := "'', ''", "k"
-	if g.detailed {
-		detail, by = "provider, model", "k, provider, model"
+	detail, groupBy := "'', ''", "k"
+	if group.detailed {
+		detail, groupBy = "provider, model", "k, provider, model"
 	}
 	//nolint:gosec // the expressions come from groups, never from the caller.
-	rows, err := s.db.QueryContext(ctx, `
-SELECT `+g.key+` AS k, `+detail+`, SUM(input_tokens), SUM(output_tokens), SUM(cost), SUM(1 - priced)
-FROM usage WHERE at >= ? AND at < ? GROUP BY `+by+` ORDER BY `+by, from, to)
+	rows, err := store.database.QueryContext(ctx, `
+SELECT `+group.key+` AS k, `+detail+`, SUM(input_tokens), SUM(output_tokens), SUM(cost), SUM(1 - priced)
+FROM usage WHERE at >= ? AND at < ? GROUP BY `+groupBy+` ORDER BY `+groupBy, from, to)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: totaux: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []ports.UsageTotal
 	for rows.Next() {
-		var t ports.UsageTotal
-		if err := rows.Scan(&t.Key, &t.Provider, &t.Model, &t.InputTokens, &t.OutputTokens, &t.Cost, &t.Unpriced); err != nil {
+		var total ports.UsageTotal
+		if err := rows.Scan(&total.Key, &total.Provider, &total.Model, &total.InputTokens, &total.OutputTokens, &total.Cost, &total.Unpriced); err != nil {
 			return nil, fmt.Errorf("sqlite: totaux: %w", err)
 		}
-		out = append(out, t)
+		out = append(out, total)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("sqlite: totaux: %w", err)

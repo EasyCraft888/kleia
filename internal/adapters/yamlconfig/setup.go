@@ -14,21 +14,21 @@ type setupFile struct {
 }
 
 // settings validates the section: the date, when set, is RFC 3339.
-func (f *setupFile) settings(add func(format string, args ...any)) ports.SetupSettings {
-	if f == nil || f.CompletedAt == "" {
+func (setup *setupFile) settings(add func(format string, arguments ...any)) ports.SetupSettings {
+	if setup == nil || setup.CompletedAt == "" {
 		return ports.SetupSettings{}
 	}
-	at, err := time.Parse(time.RFC3339, f.CompletedAt)
+	completedAt, err := time.Parse(time.RFC3339, setup.CompletedAt)
 	if err != nil {
 		add("setup.completed_at: an RFC 3339 date is required")
 		return ports.SetupSettings{}
 	}
-	return ports.SetupSettings{CompletedAt: at}
+	return ports.SetupSettings{CompletedAt: completedAt}
 }
 
-func setupToFile(s ports.SetupSettings) *setupFile {
-	if !s.Completed() {
+func setupToFile(settings ports.SetupSettings) *setupFile {
+	if !settings.Completed() {
 		return nil
 	}
-	return &setupFile{CompletedAt: s.CompletedAt.UTC().Format(time.RFC3339)}
+	return &setupFile{CompletedAt: settings.CompletedAt.UTC().Format(time.RFC3339)}
 }

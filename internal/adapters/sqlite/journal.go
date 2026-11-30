@@ -62,12 +62,12 @@ type journalGrant struct {
 	Constraints      *constraintsRow       `json:"constraints,omitempty"`
 }
 
-func encodeGrant(g *ports.GrantRecord) (string, error) {
-	if g == nil {
+func encodeGrant(record *ports.GrantRecord) (string, error) {
+	if record == nil {
 		return "", nil
 	}
-	row := journalGrant{Tool: g.Tool, Level: g.Level, Scope: g.Scope, EvenContaminated: g.EvenContaminated,
-		Constraints: rowOf(ports.PermissionRule{Constraints: g.Constraints}).Constraints}
+	row := journalGrant{Tool: record.Tool, Level: record.Level, Scope: record.Scope, EvenContaminated: record.EvenContaminated,
+		Constraints: rowOf(ports.PermissionRule{Constraints: record.Constraints}).Constraints}
 	raw, err := json.Marshal(row)
 	if err != nil {
 		return "", fmt.Errorf("sqlite: journal: %w", err)
@@ -75,12 +75,12 @@ func encodeGrant(g *ports.GrantRecord) (string, error) {
 	return string(raw), nil
 }
 
-func decodeGrant(s string) (*ports.GrantRecord, error) {
-	if s == "" {
+func decodeGrant(encoded string) (*ports.GrantRecord, error) {
+	if encoded == "" {
 		return nil, nil
 	}
 	var row journalGrant
-	if err := json.Unmarshal([]byte(s), &row); err != nil {
+	if err := json.Unmarshal([]byte(encoded), &row); err != nil {
 		return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
 	}
 	return &ports.GrantRecord{Tool: row.Tool, Level: row.Level, Scope: row.Scope, EvenContaminated: row.EvenContaminated,
@@ -106,8 +106,8 @@ type JournalOptions struct {
 // past the retention period are purged automatically: at
 // opening, then at most once an hour when recording.
 type Journal struct {
-	db   *sql.DB
-	opts JournalOptions
+	database *sql.DB
+	options  JournalOptions
 
 	mu        sync.Mutex
 	lastPurge time.Time
@@ -116,141 +116,141 @@ type Journal struct {
 var _ ports.Journal = (*Journal)(nil)
 
 // OpenJournal opens (or creates) the journal and purges expired entries.
-func OpenJournal(ctx context.Context, path string, opts JournalOptions) (*Journal, error) {
-	if opts.Retention <= 0 {
-		opts.Retention = DefaultRetention
+func OpenJournal(ctx context.Context, path string, options JournalOptions) (*Journal, error) {
+	if options.Retention <= 0 {
+		options.Retention = DefaultRetention
 	}
-	if opts.DetailRetention <= 0 {
-		opts.DetailRetention = DefaultDetailRetention
+	if options.DetailRetention <= 0 {
+		options.DetailRetention = DefaultDetailRetention
 	}
-	if opts.DetailRetention > opts.Retention {
-		opts.DetailRetention = opts.Retention
+	if options.DetailRetention > options.Retention {
+		options.DetailRetention = options.Retention
 	}
-	if opts.Now == nil {
-		opts.Now = time.Now
+	if options.Now == nil {
+		options.Now = time.Now
 	}
-	db, err := open(ctx, path, journalMigrations)
+	database, err := open(ctx, path, journalMigrations)
 	if err != nil {
 		return nil, err
 	}
-	j := &Journal{db: db, opts: opts}
-	if err := j.Purge(ctx); err != nil {
-		_ = db.Close()
+	journal := &Journal{database: database, options: options}
+	if err := journal.Purge(ctx); err != nil {
+		_ = database.Close()
 		return nil, err
 	}
-	return j, nil
+	return journal, nil
 }
 
 // Close ferme le journal.
-func (j *Journal) Close() error {
-	if err := j.db.Close(); err != nil {
+func (journal *Journal) Close() error {
+	if err := journal.database.Close(); err != nil {
 		return fmt.Errorf("sqlite: fermeture du journal: %w", err)
 	}
 	return nil
 }
 
 // Record records an entry.
-func (j *Journal) Record(ctx context.Context, e ports.JournalEntry) error {
+func (journal *Journal) Record(ctx context.Context, entry ports.JournalEntry) error {
 	var detail sql.NullString
-	if j.opts.Debug && len(e.Detail) > 0 {
-		detail = sql.NullString{String: string(e.Detail), Valid: true}
+	if journal.options.Debug && len(entry.Detail) > 0 {
+		detail = sql.NullString{String: string(entry.Detail), Valid: true}
 	}
 	facts := ""
-	if len(e.Facts) > 0 {
-		raw, err := json.Marshal(e.Facts)
+	if len(entry.Facts) > 0 {
+		raw, err := json.Marshal(entry.Facts)
 		if err != nil {
 			return fmt.Errorf("sqlite: journal: %w", err)
 		}
 		facts = string(raw)
 	}
-	grant, err := encodeGrant(e.Grant)
+	grant, err := encodeGrant(entry.Grant)
 	if err != nil {
 		return err
 	}
-	at := e.At
-	if at.IsZero() {
-		at = j.opts.Now()
+	when := entry.At
+	if when.IsZero() {
+		when = journal.options.Now()
 	}
-	if _, err := j.db.ExecContext(ctx, `
+	if _, err := journal.database.ExecContext(ctx, `
 INSERT INTO journal (at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, grant_record, detail)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		at.UnixNano(), string(e.Conversation), encodeChain(e.Chain), e.Tool, e.ArgsDigest,
-		string(e.Decision), string(e.Outcome), int64(e.Duration), strings.Join(e.Warnings, ","), facts, grant, detail,
+		when.UnixNano(), string(entry.Conversation), encodeChain(entry.Chain), entry.Tool, entry.ArgsDigest,
+		string(entry.Decision), string(entry.Outcome), int64(entry.Duration), strings.Join(entry.Warnings, ","), facts, grant, detail,
 	); err != nil {
 		return fmt.Errorf("sqlite: journal: %w", err)
 	}
-	return j.maybePurge(ctx)
+	return journal.maybePurge(ctx)
 }
 
-func (j *Journal) maybePurge(ctx context.Context) error {
-	j.mu.Lock()
-	due := j.opts.Now().Sub(j.lastPurge) >= purgeInterval
-	j.mu.Unlock()
+func (journal *Journal) maybePurge(ctx context.Context) error {
+	journal.mu.Lock()
+	due := journal.options.Now().Sub(journal.lastPurge) >= purgeInterval
+	journal.mu.Unlock()
 	if !due {
 		return nil
 	}
-	return j.Purge(ctx)
+	return journal.Purge(ctx)
 }
 
 // Purge deletes entries past the retention period and erases the
 // full content past its own period.
-func (j *Journal) Purge(ctx context.Context) error {
-	now := j.opts.Now()
-	if _, err := j.db.ExecContext(ctx, `DELETE FROM journal WHERE at < ?`, now.Add(-j.opts.Retention).UnixNano()); err != nil {
+func (journal *Journal) Purge(ctx context.Context) error {
+	now := journal.options.Now()
+	if _, err := journal.database.ExecContext(ctx, `DELETE FROM journal WHERE at < ?`, now.Add(-journal.options.Retention).UnixNano()); err != nil {
 		return fmt.Errorf("sqlite: purging the journal: %w", err)
 	}
-	if _, err := j.db.ExecContext(ctx, `UPDATE journal SET detail = NULL WHERE detail IS NOT NULL AND at < ?`,
-		now.Add(-j.opts.DetailRetention).UnixNano()); err != nil {
+	if _, err := journal.database.ExecContext(ctx, `UPDATE journal SET detail = NULL WHERE detail IS NOT NULL AND at < ?`,
+		now.Add(-journal.options.DetailRetention).UnixNano()); err != nil {
 		return fmt.Errorf("sqlite: purging the journal: %w", err)
 	}
-	j.mu.Lock()
-	j.lastPurge = now
-	j.mu.Unlock()
+	journal.mu.Lock()
+	journal.lastPurge = now
+	journal.mu.Unlock()
 	return nil
 }
 
 // Entries returns the entries, from most recent to oldest. conv
 // empty: all conversations; zero limit: no limit.
-func (j *Journal) Entries(ctx context.Context, conv ports.ConversationID, limit int) ([]ports.JournalEntry, error) {
+func (journal *Journal) Entries(ctx context.Context, conversationID ports.ConversationID, limit int) ([]ports.JournalEntry, error) {
 	if limit <= 0 {
 		limit = -1
 	}
-	rows, err := j.db.QueryContext(ctx, `
+	rows, err := journal.database.QueryContext(ctx, `
 SELECT at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, grant_record, detail FROM journal
-WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(conv), limit)
+WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(conversationID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []ports.JournalEntry
 	for rows.Next() {
-		var e ports.JournalEntry
-		var at, dur int64
+		var entry ports.JournalEntry
+		var timestamp, duration int64
 		var conversation, chain, decision, outcome, warnings, facts, grant string
 		var detail sql.NullString
-		if err := rows.Scan(&at, &conversation, &chain, &e.Tool, &e.ArgsDigest, &decision, &outcome, &dur, &warnings, &facts, &grant, &detail); err != nil {
+		if err := rows.Scan(&timestamp, &conversation, &chain, &entry.Tool, &entry.ArgsDigest, &decision, &outcome, &duration, &warnings, &facts, &grant, &detail); err != nil {
 			return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
 		}
-		e.At, e.Duration = time.Unix(0, at), time.Duration(dur)
-		e.Conversation, e.Chain = ports.ConversationID(conversation), decodeChain(chain)
-		e.Decision, e.Outcome = ports.DecisionKind(decision), ports.Outcome(outcome)
+		entry.At, entry.Duration = time.Unix(0, timestamp), time.Duration(duration)
+		entry.Conversation, entry.Chain = ports.ConversationID(conversation), decodeChain(chain)
+		entry.Decision, entry.Outcome = ports.DecisionKind(decision), ports.Outcome(outcome)
 		if warnings != "" {
-			e.Warnings = strings.Split(warnings, ",")
+			entry.Warnings = strings.Split(warnings, ",")
 		}
 		if facts != "" {
-			if err := json.Unmarshal([]byte(facts), &e.Facts); err != nil {
+			if err := json.Unmarshal([]byte(facts), &entry.Facts); err != nil {
 				return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
 			}
 		}
-		g, err := decodeGrant(grant)
+		record, err := decodeGrant(grant)
 		if err != nil {
 			return nil, err
 		}
-		e.Grant = g
+		entry.Grant = record
 		if detail.Valid {
-			e.Detail = json.RawMessage(detail.String)
+			entry.Detail = json.RawMessage(detail.String)
 		}
-		out = append(out, e)
+		out = append(out, entry)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
@@ -261,19 +261,19 @@ WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(c
 // encodeChain writes the call chain in the form "agent:agent > plugin:docker".
 func encodeChain(chain []ports.Caller) string {
 	parts := make([]string, len(chain))
-	for i, c := range chain {
-		parts[i] = string(c.Kind) + ":" + c.ID
+	for i, caller := range chain {
+		parts[i] = string(caller.Kind) + ":" + caller.ID
 	}
 	return strings.Join(parts, " > ")
 }
 
-func decodeChain(s string) []ports.Caller {
-	if s == "" {
+func decodeChain(encoded string) []ports.Caller {
+	if encoded == "" {
 		return nil
 	}
 	var out []ports.Caller
-	for _, p := range strings.Split(s, " > ") {
-		kind, id, _ := strings.Cut(p, ":")
+	for _, name := range strings.Split(encoded, " > ") {
+		kind, id, _ := strings.Cut(name, ":")
 		out = append(out, ports.Caller{Kind: ports.CallerKind(kind), ID: id})
 	}
 	return out

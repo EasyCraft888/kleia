@@ -24,20 +24,20 @@ type toolkitFile struct {
 // address; api_key, when set, a keychain reference under
 // ports.ToolkitKeyRefPrefix, the only ones the toolkit section writes or
 // deletes (ADR 0084).
-func (t *toolkitFile) settings(add func(format string, args ...any)) ports.ToolkitSettings {
-	if t == nil {
+func (toolkit *toolkitFile) settings(add func(format string, arguments ...any)) ports.ToolkitSettings {
+	if toolkit == nil {
 		return ports.ToolkitSettings{}
 	}
-	out := ports.ToolkitSettings{Trusted: t.Trusted, APIKey: ports.SecretRef(t.APIKey), APIKeyFor: t.APIKeyFor}
+	out := ports.ToolkitSettings{Trusted: toolkit.Trusted, APIKey: ports.SecretRef(toolkit.APIKey), APIKeyFor: toolkit.APIKeyFor}
 	switch {
-	case t.APIKey == "":
+	case toolkit.APIKey == "":
 	case !out.APIKey.Valid():
 		add("toolkit.api_key must be a reference to the keyring (e.g. " + ports.ToolkitKeyRefPrefix + "/<host>), never the key itself")
 	case !ports.IsToolkitKeyRef(out.APIKey):
 		add("toolkit.api_key must be a reference under " + ports.ToolkitKeyRefPrefix + "/, the toolkit's own keys")
 	}
-	if raw := strings.TrimSpace(t.URL); raw != "" {
-		if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	if raw := strings.TrimSpace(toolkit.URL); raw != "" {
+		if parsed, err := url.Parse(raw); err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 			add("toolkit.url: an http or https address is required")
 		} else {
 			out.URL = raw
@@ -46,16 +46,16 @@ func (t *toolkitFile) settings(add func(format string, args ...any)) ports.Toolk
 	return out
 }
 
-func toolkitToFile(t ports.ToolkitSettings) *toolkitFile {
-	f := &toolkitFile{URL: strings.TrimSpace(t.URL), Trusted: t.Trusted, APIKey: string(t.APIKey)}
-	if t.APIKey != "" {
-		f.APIKeyFor = t.APIKeyFor
+func toolkitToFile(settings ports.ToolkitSettings) *toolkitFile {
+	toolkit := &toolkitFile{URL: strings.TrimSpace(settings.URL), Trusted: settings.Trusted, APIKey: string(settings.APIKey)}
+	if settings.APIKey != "" {
+		toolkit.APIKeyFor = settings.APIKeyFor
 	}
-	if f.URL == ports.DefaultToolkitURL {
-		f.URL = ""
+	if toolkit.URL == ports.DefaultToolkitURL {
+		toolkit.URL = ""
 	}
-	if *f == (toolkitFile{}) {
+	if *toolkit == (toolkitFile{}) {
 		return nil
 	}
-	return f
+	return toolkit
 }
