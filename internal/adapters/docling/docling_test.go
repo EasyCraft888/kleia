@@ -30,9 +30,9 @@ const (
 
 type keychain map[ports.SecretRef]string
 
-func (k keychain) Get(_ context.Context, ref ports.SecretRef) (string, error) {
-	if v, ok := k[ref]; ok {
-		return v, nil
+func (keychain keychain) Get(_ context.Context, ref ports.SecretRef) (string, error) {
+	if value, ok := keychain[ref]; ok {
+		return value, nil
 	}
 	return "", ports.ErrSecretNotFound
 }
@@ -45,91 +45,91 @@ type request struct {
 
 // server is a docling-serve answering every request with handle.
 type server struct {
-	srv    *httptest.Server
-	mu     sync.Mutex
-	got    []request
-	handle func(w http.ResponseWriter, r *http.Request)
+	httpServer *httptest.Server
+	mu         sync.Mutex
+	got        []request
+	handle     func(writer http.ResponseWriter, request *http.Request)
 }
 
-func newServer(t *testing.T, handle func(w http.ResponseWriter, r *http.Request)) *server {
+func newServer(t *testing.T, handle func(writer http.ResponseWriter, request *http.Request)) *server {
 	t.Helper()
-	s := &server{handle: handle}
-	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		req := request{path: r.URL.Path, apiKey: r.Header.Get("X-Api-Key")}
-		if _, ok := r.Header["X-Api-Key"]; ok {
-			req.hasKey = "yes"
+	server := &server{handle: handle}
+	server.httpServer = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, incoming *http.Request) {
+		request := request{path: incoming.URL.Path, apiKey: incoming.Header.Get("X-Api-Key")}
+		if _, ok := incoming.Header["X-Api-Key"]; ok {
+			request.hasKey = "yes"
 		}
-		if r.URL.Path == "/v1/convert/file" {
-			if _, h, err := r.FormFile("files"); err == nil {
-				req.fileName = h.Filename
+		if incoming.URL.Path == "/v1/convert/file" {
+			if _, header, err := incoming.FormFile("files"); err == nil {
+				request.fileName = header.Filename
 			}
-			req.toFormats, req.doOCR = r.FormValue("to_formats"), r.FormValue("do_ocr")
-			req.imageExportMode = r.FormValue("image_export_mode")
+			request.toFormats, request.doOCR = incoming.FormValue("to_formats"), incoming.FormValue("do_ocr")
+			request.imageExportMode = incoming.FormValue("image_export_mode")
 		}
-		s.mu.Lock()
-		s.got = append(s.got, req)
-		s.mu.Unlock()
-		s.handle(w, r)
+		server.mu.Lock()
+		server.got = append(server.got, request)
+		server.mu.Unlock()
+		server.handle(writer, incoming)
 	}))
-	t.Cleanup(s.srv.Close)
-	return s
+	t.Cleanup(server.httpServer.Close)
+	return server
 }
 
-func (s *server) requests() []request {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]request(nil), s.got...)
+func (server *server) requests() []request {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	return append([]request(nil), server.got...)
 }
 
 func answering(status int, body string) func(http.ResponseWriter, *http.Request) {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		_, _ = io.WriteString(w, body)
+	return func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(status)
+		_, _ = io.WriteString(writer, body)
 	}
 }
 
-// module is the module on s, with cfg's URL set to s when empty.
-func module(s *server, cfg docling.Config, o docling.Options) func(context.Context, []byte, string) (ports.ExtractedText, error) {
-	if cfg.URL == "" {
-		cfg.URL = s.srv.URL
+// module is the module on server, with config's URL set to server when empty.
+func module(server *server, config docling.Config, options docling.Options) func(context.Context, []byte, string) (ports.ExtractedText, error) {
+	if config.URL == "" {
+		config.URL = server.httpServer.URL
 	}
-	o.Config = func() docling.Config { return cfg }
-	if o.HTTP == nil {
-		o.HTTP = s.srv.Client()
+	options.Config = func() docling.Config { return config }
+	if options.HTTP == nil {
+		options.HTTP = server.httpServer.Client()
 	}
-	return docling.Module(o).Extract
+	return docling.Module(options).Extract
 }
 
 // logs captures slog's default logger for the test.
 func logs(t *testing.T) *bytes.Buffer {
 	t.Helper()
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-	return &buf
+	var buffer bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buffer, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return &buffer
 }
 
 func code(err error) errcode.Code {
-	if c, ok := errcode.As(err); ok {
-		return c.Code
+	if coded, ok := errcode.As(err); ok {
+		return coded.Code
 	}
 	return ""
 }
 
 func TestModuleIDAndSupports(t *testing.T) {
-	m := docling.Module(docling.Options{})
-	if m.ID != "docling" {
-		t.Errorf("ID = %q, want docling", m.ID)
+	module := docling.Module(docling.Options{})
+	if module.ID != "docling" {
+		t.Errorf("ID = %q, want docling", module.ID)
 	}
 	want := map[ports.DocumentType]bool{
 		ports.DocumentPDF: true, ports.DocumentImage: true, ports.DocumentOffice: true, ports.DocumentOther: false,
 		ports.DocumentEbook: false, "unknown": false,
 	}
-	for typ, ok := range want {
-		if got := m.Supports(typ); got != ok {
-			t.Errorf("Supports(%s) = %t, want %t", typ, got, ok)
+	for documentType, ok := range want {
+		if got := module.Supports(documentType); got != ok {
+			t.Errorf("Supports(%s) = %t, want %t", documentType, got, ok)
 		}
 	}
 }
@@ -137,13 +137,13 @@ func TestModuleIDAndSupports(t *testing.T) {
 // The toolkit gateway's Documents upstream is docling-serve at a fixed
 // address, with no key, its failures named as asked.
 func TestExtractorOnAFixedAddress(t *testing.T) {
-	s := newServer(t, answering(http.StatusOK, success))
-	e := docling.Extractor(s.srv.URL, docling.Options{ID: ports.KleiaToolkit})
-	pdf, err := e.Extract(context.Background(), []byte(content), "application/pdf")
+	server := newServer(t, answering(http.StatusOK, success))
+	extractor := docling.Extractor(server.httpServer.URL, docling.Options{ID: ports.KleiaToolkit})
+	pdf, err := extractor.Extract(context.Background(), []byte(content), "application/pdf")
 	if err != nil || pdf.Text != markdown {
 		t.Fatalf("PDF %+v, %v", pdf, err)
 	}
-	if got := s.requests(); len(got) != 1 || got[0].path != "/v1/convert/file" || got[0].apiKey != "" {
+	if got := server.requests(); len(got) != 1 || got[0].path != "/v1/convert/file" || got[0].apiKey != "" {
 		t.Fatalf("requests %+v", got)
 	}
 	_, err = docling.Extractor("ftp://nowhere", docling.Options{ID: ports.KleiaToolkit}).Extract(context.Background(), []byte(content), "application/pdf")
@@ -153,24 +153,24 @@ func TestExtractorOnAFixedAddress(t *testing.T) {
 }
 
 func TestNoConfigIsNotConfigured(t *testing.T) {
-	buf := logs(t)
-	for name, o := range map[string]docling.Options{
+	buffer := logs(t)
+	for name, options := range map[string]docling.Options{
 		"no config":  {},
 		"no address": {Config: func() docling.Config { return docling.Config{URL: "  "} }},
 	} {
-		_, err := docling.Module(o).Extract(context.Background(), []byte(content), "application/pdf")
+		_, err := docling.Module(options).Extract(context.Background(), []byte(content), "application/pdf")
 		if !errors.Is(err, ports.ErrModuleNotConfigured) {
 			t.Errorf("%s: err = %v, want ErrModuleNotConfigured", name, err)
 		}
 	}
-	if buf.Len() != 0 {
-		t.Errorf("a module not configured logged %q", buf.String())
+	if buffer.Len() != 0 {
+		t.Errorf("a module not configured logged %q", buffer.String())
 	}
 }
 
 func TestFileNamedFromItsType(t *testing.T) {
-	s := newServer(t, answering(http.StatusOK, success))
-	extract := module(s, docling.Config{}, docling.Options{})
+	server := newServer(t, answering(http.StatusOK, success))
+	extract := module(server, docling.Config{}, docling.Options{})
 	types := map[string]string{
 		"application/pdf": "document.pdf",
 		"image/png":       "document.png",
@@ -184,7 +184,7 @@ func TestFileNamedFromItsType(t *testing.T) {
 		if err != nil || text.Text != markdown {
 			t.Fatalf("%s: %+v, %v", mediaType, text, err)
 		}
-		got := s.requests()
+		got := server.requests()
 		if last := got[len(got)-1].fileName; last != name {
 			t.Errorf("%s: sent as %q, want %q", mediaType, last, name)
 		}
@@ -192,83 +192,83 @@ func TestFileNamedFromItsType(t *testing.T) {
 }
 
 func TestNoKeyNoHeader(t *testing.T) {
-	s := newServer(t, answering(http.StatusOK, success))
-	if _, err := module(s, docling.Config{}, docling.Options{})(context.Background(), []byte(content), "application/pdf"); err != nil {
+	server := newServer(t, answering(http.StatusOK, success))
+	if _, err := module(server, docling.Config{}, docling.Options{})(context.Background(), []byte(content), "application/pdf"); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.requests(); len(got) != 1 || got[0].hasKey != "" {
+	if got := server.requests(); len(got) != 1 || got[0].hasKey != "" {
 		t.Errorf("requests %+v, want one without X-Api-Key", got)
 	}
 }
 
 func TestKeyMissingWithoutKeychain(t *testing.T) {
-	s := newServer(t, answering(http.StatusOK, success))
-	_, err := module(s, docling.Config{APIKey: "docling"}, docling.Options{})(context.Background(), []byte(content), "application/pdf")
-	if code(err) != errcode.SettingsProviderKeyMissing || len(s.requests()) != 0 {
-		t.Errorf("err = %v after %d requests, want provider_key_missing before any", err, len(s.requests()))
+	server := newServer(t, answering(http.StatusOK, success))
+	_, err := module(server, docling.Config{APIKey: "docling"}, docling.Options{})(context.Background(), []byte(content), "application/pdf")
+	if code(err) != errcode.SettingsProviderKeyMissing || len(server.requests()) != 0 {
+		t.Errorf("err = %v after %d requests, want provider_key_missing before any", err, len(server.requests()))
 	}
 }
 
 func TestCancelIsTheContextError(t *testing.T) {
-	buf := logs(t)
+	buffer := logs(t)
 	started := make(chan struct{})
-	s := newServer(t, func(_ http.ResponseWriter, r *http.Request) {
+	server := newServer(t, func(_ http.ResponseWriter, request *http.Request) {
 		close(started)
-		<-r.Context().Done()
+		<-request.Context().Done()
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		<-started
 		cancel()
 	}()
-	_, err := module(s, docling.Config{}, docling.Options{})(ctx, []byte(content), "application/pdf")
+	_, err := module(server, docling.Config{}, docling.Options{})(ctx, []byte(content), "application/pdf")
 	if !errors.Is(err, context.Canceled) || code(err) != "" {
 		t.Errorf("err = %v, want the bare context error", err)
 	}
-	if buf.Len() != 0 {
-		t.Errorf("a cancel logged %q", buf.String())
+	if buffer.Len() != 0 {
+		t.Errorf("a cancel logged %q", buffer.String())
 	}
 }
 
 func TestTimeoutIsUnreachable(t *testing.T) {
-	s := newServer(t, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
-	_, err := module(s, docling.Config{}, docling.Options{Timeout: 50 * time.Millisecond})(context.Background(), []byte(content), "application/pdf")
+	server := newServer(t, func(_ http.ResponseWriter, request *http.Request) { <-request.Context().Done() })
+	_, err := module(server, docling.Config{}, docling.Options{Timeout: 50 * time.Millisecond})(context.Background(), []byte(content), "application/pdf")
 	if code(err) != errcode.SettingsProviderUnreachable {
 		t.Errorf("err = %v, want provider_unreachable", err)
 	}
 }
 
 func TestRedirectRefused(t *testing.T) {
-	s := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/elsewhere" {
-			answering(http.StatusOK, success)(w, r)
+	server := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/elsewhere" {
+			answering(http.StatusOK, success)(writer, request)
 			return
 		}
-		http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+		http.Redirect(writer, request, "/elsewhere", http.StatusTemporaryRedirect)
 	})
-	_, err := module(s, docling.Config{}, docling.Options{})(context.Background(), []byte(content), "application/pdf")
+	_, err := module(server, docling.Config{}, docling.Options{})(context.Background(), []byte(content), "application/pdf")
 	if code(err) != errcode.SettingsProviderUnreachable {
 		t.Errorf("err = %v, want provider_unreachable", err)
 	}
-	if got := s.requests(); len(got) != 1 {
+	if got := server.requests(); len(got) != 1 {
 		t.Errorf("requests %+v, want the redirect not followed", got)
 	}
 }
 
 func TestOneWarnPerFailureWithoutContentOrKey(t *testing.T) {
-	buf := logs(t)
-	s := newServer(t, answering(http.StatusInternalServerError, markdown))
-	extract := module(s, docling.Config{APIKey: "docling"}, docling.Options{Secrets: keychain{"docling": secret}})
+	buffer := logs(t)
+	server := newServer(t, answering(http.StatusInternalServerError, markdown))
+	extract := module(server, docling.Config{APIKey: "docling"}, docling.Options{Secrets: keychain{"docling": secret}})
 	_, err := extract(context.Background(), []byte(content), "application/pdf")
 	if code(err) != errcode.SettingsProviderUnreachable {
 		t.Fatalf("err = %v, want provider_unreachable", err)
 	}
-	if got := s.requests(); len(got) != 1 || got[0].apiKey != secret {
+	if got := server.requests(); len(got) != 1 || got[0].apiKey != secret {
 		t.Errorf("requests %+v, want one, with the key, not retried", got)
 	}
-	out := buf.String()
-	if n := strings.Count(out, "level=WARN"); n != 1 {
-		t.Errorf("%d warnings, want 1: %s", n, out)
+	out := buffer.String()
+	if count := strings.Count(out, "level=WARN"); count != 1 {
+		t.Errorf("%d warnings, want 1: %s", count, out)
 	}
 	for _, want := range []string{"capability=document_analysis", "module=docling", "provider=docling", "code=settings.provider_unreachable", "status=500"} {
 		if !strings.Contains(out, want) {
@@ -296,53 +296,53 @@ func TestAnswers(t *testing.T) {
 		{"too many requests", http.StatusTooManyRequests, `{}`, nil, errcode.SettingsProviderUnreachable},
 		{"bad gateway", http.StatusBadGateway, ``, nil, errcode.SettingsProviderUnreachable},
 	}
-	for _, c := range cases {
-		s := newServer(t, answering(c.status, c.body))
-		_, err := module(s, docling.Config{}, docling.Options{})(context.Background(), []byte(content), "application/pdf")
-		if c.want != nil && !errors.Is(err, c.want) {
-			t.Errorf("%s: err = %v, want %v", c.name, err, c.want)
+	for _, testCase := range cases {
+		server := newServer(t, answering(testCase.status, testCase.body))
+		_, err := module(server, docling.Config{}, docling.Options{})(context.Background(), []byte(content), "application/pdf")
+		if testCase.want != nil && !errors.Is(err, testCase.want) {
+			t.Errorf("%s: err = %v, want %v", testCase.name, err, testCase.want)
 		}
-		if code(err) != c.code {
-			t.Errorf("%s: code %q, want %q", c.name, code(err), c.code)
+		if code(err) != testCase.code {
+			t.Errorf("%s: code %q, want %q", testCase.name, code(err), testCase.code)
 		}
 	}
 }
 
 func TestTooLargeAtTheDefaultLimitBeforeTheUpload(t *testing.T) {
-	s := newServer(t, answering(http.StatusOK, success))
-	_, err := module(s, docling.Config{}, docling.Options{})(context.Background(), make([]byte, docling.DefaultMaxBytes+1), "application/pdf")
-	c, ok := errcode.As(err)
-	if !ok || c.Code != errcode.DocumentAnalysisTooLarge || c.Params["limit"] != "100" || c.Params["unit"] != "mib" {
+	server := newServer(t, answering(http.StatusOK, success))
+	_, err := module(server, docling.Config{}, docling.Options{})(context.Background(), make([]byte, docling.DefaultMaxBytes+1), "application/pdf")
+	coded, ok := errcode.As(err)
+	if !ok || coded.Code != errcode.DocumentAnalysisTooLarge || coded.Params["limit"] != "100" || coded.Params["unit"] != "mib" {
 		t.Fatalf("err = %v, want too_large limit=100 unit=mib", err)
 	}
-	if !errors.Is(err, ports.ErrDocumentUnreadable) || len(s.requests()) != 0 {
-		t.Errorf("err = %v after %d requests, want unreadable before any", err, len(s.requests()))
+	if !errors.Is(err, ports.ErrDocumentUnreadable) || len(server.requests()) != 0 {
+		t.Errorf("err = %v after %d requests, want unreadable before any", err, len(server.requests()))
 	}
 }
 
 func TestInvalidAddresses(t *testing.T) {
 	for _, url := range []string{"ftp://docling.lan", "http://", "docling.lan:5001", "http://docling.lan/?q=1", "http://docling.lan/#x", "http://%zz"} {
-		m := docling.Module(docling.Options{Config: func() docling.Config { return docling.Config{URL: url} }})
-		if _, err := m.Extract(context.Background(), []byte(content), "application/pdf"); code(err) != errcode.SettingsInvalidURL {
+		module := docling.Module(docling.Options{Config: func() docling.Config { return docling.Config{URL: url} }})
+		if _, err := module.Extract(context.Background(), []byte(content), "application/pdf"); code(err) != errcode.SettingsInvalidURL {
 			t.Errorf("%q: err = %v, want settings.invalid_url", url, err)
 		}
 	}
 }
 
 func TestAddressWithAPathAndATrailingSlash(t *testing.T) {
-	s := newServer(t, answering(http.StatusOK, success))
-	_, _ = module(s, docling.Config{URL: s.srv.URL + "/docling/"}, docling.Options{})(context.Background(), []byte(content), "application/pdf")
-	if got := s.requests(); len(got) != 1 || got[0].path != "/docling/v1/convert/file" {
+	server := newServer(t, answering(http.StatusOK, success))
+	_, _ = module(server, docling.Config{URL: server.httpServer.URL + "/docling/"}, docling.Options{})(context.Background(), []byte(content), "application/pdf")
+	if got := server.requests(); len(got) != 1 || got[0].path != "/docling/v1/convert/file" {
 		t.Errorf("requests %+v, want /docling/v1/convert/file", got)
 	}
 }
 
 func TestAsksForMarkdownWithOCRAndImagePlaceholders(t *testing.T) {
-	s := newServer(t, answering(http.StatusOK, success))
-	if _, err := module(s, docling.Config{}, docling.Options{})(context.Background(), []byte(content), "application/pdf"); err != nil {
+	server := newServer(t, answering(http.StatusOK, success))
+	if _, err := module(server, docling.Config{}, docling.Options{})(context.Background(), []byte(content), "application/pdf"); err != nil {
 		t.Fatal(err)
 	}
-	got := s.requests()
+	got := server.requests()
 	if len(got) != 1 || got[0].toFormats != "md" || got[0].doOCR != "true" || got[0].imageExportMode != "placeholder" {
 		t.Errorf("requests %+v, want to_formats=md, do_ocr=true, image_export_mode=placeholder", got)
 	}
@@ -351,10 +351,10 @@ func TestAsksForMarkdownWithOCRAndImagePlaceholders(t *testing.T) {
 func TestTooLargeLimitInWholeMiBRoundedUp(t *testing.T) {
 	cases := map[int64]string{1: "1", 1 << 20: "1", 3 << 19: "2", 5<<20 + 1: "6"}
 	for maxBytes, limit := range cases {
-		s := newServer(t, answering(http.StatusRequestEntityTooLarge, ``))
-		_, err := module(s, docling.Config{}, docling.Options{MaxBytes: maxBytes})(context.Background(), []byte{'%'}, "application/pdf")
-		c, ok := errcode.As(err)
-		if !ok || c.Code != errcode.DocumentAnalysisTooLarge || c.Params["limit"] != limit {
+		server := newServer(t, answering(http.StatusRequestEntityTooLarge, ``))
+		_, err := module(server, docling.Config{}, docling.Options{MaxBytes: maxBytes})(context.Background(), []byte{'%'}, "application/pdf")
+		coded, ok := errcode.As(err)
+		if !ok || coded.Code != errcode.DocumentAnalysisTooLarge || coded.Params["limit"] != limit {
 			t.Errorf("MaxBytes %d: err = %v, want too_large limit=%s", maxBytes, err, limit)
 		}
 	}
@@ -362,16 +362,16 @@ func TestTooLargeLimitInWholeMiBRoundedUp(t *testing.T) {
 
 func TestFailureBodyReadBounded(t *testing.T) {
 	// A failed answer far longer than what is read still maps its status.
-	s := newServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
+	server := newServer(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusUnauthorized)
 		chunk := bytes.Repeat([]byte{'x'}, 64<<10)
 		for range 64 {
-			if _, err := w.Write(chunk); err != nil {
+			if _, err := writer.Write(chunk); err != nil {
 				return
 			}
 		}
 	})
-	_, err := module(s, docling.Config{}, docling.Options{})(context.Background(), []byte(content), "application/pdf")
+	_, err := module(server, docling.Config{}, docling.Options{})(context.Background(), []byte(content), "application/pdf")
 	if code(err) != errcode.SettingsProviderUnauthorized {
 		t.Errorf("err = %v, want provider_unauthorized", err)
 	}

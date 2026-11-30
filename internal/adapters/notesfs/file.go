@@ -29,9 +29,9 @@ const fence = "---\n"
 // file is one note file: its name in the folder, its front matter (nil when
 // the file has none, or an unreadable one) and the note.
 type file struct {
-	name string
-	meta *yaml.Node // a mapping
-	note ports.Note
+	name     string
+	metadata *yaml.Node // a mapping
+	note     ports.Note
 }
 
 var validID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -39,26 +39,26 @@ var validID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 // parse reads a note file. A file without a readable front matter is a note
 // whose body is the whole file; modified stands for its missing dates.
 func parse(name, text string, modified time.Time) *file {
-	f := &file{name: name, note: ports.Note{Body: text, Created: modified, Updated: modified}}
-	if meta, body, ok := split(text); ok {
-		f.meta, f.note.Body = meta, body
+	file := &file{name: name, note: ports.Note{Body: text, Created: modified, Updated: modified}}
+	if metadata, body, ok := split(text); ok {
+		file.metadata, file.note.Body = metadata, body
 	}
-	f.note.ID = f.value(keyID)
-	if !validID.MatchString(f.note.ID) {
-		f.note.ID = derivedID(name)
+	file.note.ID = file.value(keyID)
+	if !validID.MatchString(file.note.ID) {
+		file.note.ID = derivedID(name)
 	}
-	f.note.Title = strings.TrimSpace(f.value(keyTitle))
-	if f.note.Title == "" || strings.ContainsAny(f.note.Title, "\r\n") {
-		f.note.Title = defaultTitle(name, f.note.Body)
+	file.note.Title = strings.TrimSpace(file.value(keyTitle))
+	if file.note.Title == "" || strings.ContainsAny(file.note.Title, "\r\n") {
+		file.note.Title = defaultTitle(name, file.note.Body)
 	}
-	if t, ok := parseTime(f.value(keyCreated)); ok {
-		f.note.Created = t
+	if created, ok := parseTime(file.value(keyCreated)); ok {
+		file.note.Created = created
 	}
-	if t, ok := parseTime(f.value(keyUpdated)); ok {
-		f.note.Updated = t
+	if updated, ok := parseTime(file.value(keyUpdated)); ok {
+		file.note.Updated = updated
 	}
-	f.note.Project = ports.ProjectID(strings.TrimSpace(f.value(keyProject)))
-	return f
+	file.note.Project = ports.ProjectID(strings.TrimSpace(file.value(keyProject)))
+	return file
 }
 
 // split separates the front matter, a YAML mapping between two "---" lines
@@ -73,96 +73,96 @@ func split(text string) (*yaml.Node, string, bool) {
 	case strings.HasPrefix(rest, fence):
 		body = rest[len(fence):]
 	case strings.Contains(rest, "\n"+fence):
-		i := strings.Index(rest, "\n"+fence)
-		head, body = rest[:i+1], rest[i+1+len(fence):]
+		end := strings.Index(rest, "\n"+fence)
+		head, body = rest[:end+1], rest[end+1+len(fence):]
 	case strings.HasSuffix(rest, "\n---"):
 		head = rest[:len(rest)-len("---")]
 	default:
 		return nil, "", false
 	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(head), &doc); err != nil {
+	var document yaml.Node
+	if err := yaml.Unmarshal([]byte(head), &document); err != nil {
 		return nil, "", false
 	}
-	if doc.Kind == 0 {
+	if document.Kind == 0 {
 		return &yaml.Node{Kind: yaml.MappingNode}, body, true
 	}
-	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+	if document.Kind != yaml.DocumentNode || len(document.Content) != 1 || document.Content[0].Kind != yaml.MappingNode {
 		return nil, "", false
 	}
-	return doc.Content[0], body, true
+	return document.Content[0], body, true
 }
 
 // value is the scalar of a front matter key, "" when absent.
-func (f *file) value(key string) string {
-	if f.meta == nil {
+func (file *file) value(key string) string {
+	if file.metadata == nil {
 		return ""
 	}
-	for i := 0; i+1 < len(f.meta.Content); i += 2 {
-		if f.meta.Content[i].Value == key && f.meta.Content[i+1].Kind == yaml.ScalarNode {
-			return f.meta.Content[i+1].Value
+	for i := 0; i+1 < len(file.metadata.Content); i += 2 {
+		if file.metadata.Content[i].Value == key && file.metadata.Content[i+1].Kind == yaml.ScalarNode {
+			return file.metadata.Content[i+1].Value
 		}
 	}
 	return ""
 }
 
 // set sets a front matter key in place, or adds it at the end.
-func (f *file) set(key, value, tag string) {
+func (file *file) set(key, value, tag string) {
 	node := &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: value}
-	for i := 0; i+1 < len(f.meta.Content); i += 2 {
-		if f.meta.Content[i].Value == key {
-			old := f.meta.Content[i+1]
+	for i := 0; i+1 < len(file.metadata.Content); i += 2 {
+		if file.metadata.Content[i].Value == key {
+			old := file.metadata.Content[i+1]
 			node.LineComment, node.HeadComment, node.FootComment = old.LineComment, old.HeadComment, old.FootComment
-			f.meta.Content[i+1] = node
+			file.metadata.Content[i+1] = node
 			return
 		}
 	}
-	f.meta.Content = append(f.meta.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, node)
+	file.metadata.Content = append(file.metadata.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, node)
 }
 
 // unset removes a front matter key.
-func (f *file) unset(key string) {
-	for i := 0; i+1 < len(f.meta.Content); i += 2 {
-		if f.meta.Content[i].Value == key {
-			f.meta.Content = append(f.meta.Content[:i], f.meta.Content[i+2:]...)
+func (file *file) unset(key string) {
+	for i := 0; i+1 < len(file.metadata.Content); i += 2 {
+		if file.metadata.Content[i].Value == key {
+			file.metadata.Content = append(file.metadata.Content[:i], file.metadata.Content[i+2:]...)
 			return
 		}
 	}
 }
 
 // render is the content of the file: the front matter, then the body.
-func (f *file) render() ([]byte, error) {
-	if f.meta == nil {
-		f.meta = &yaml.Node{Kind: yaml.MappingNode}
+func (file *file) render() ([]byte, error) {
+	if file.metadata == nil {
+		file.metadata = &yaml.Node{Kind: yaml.MappingNode}
 	}
-	f.set(keyID, f.note.ID, "!!str")
-	f.set(keyTitle, f.note.Title, "!!str")
-	f.set(keyCreated, f.note.Created.Format(time.RFC3339), "!!timestamp")
-	f.set(keyUpdated, f.note.Updated.Format(time.RFC3339), "!!timestamp")
-	if f.note.Project == "" {
-		f.unset(keyProject)
+	file.set(keyID, file.note.ID, "!!str")
+	file.set(keyTitle, file.note.Title, "!!str")
+	file.set(keyCreated, file.note.Created.Format(time.RFC3339), "!!timestamp")
+	file.set(keyUpdated, file.note.Updated.Format(time.RFC3339), "!!timestamp")
+	if file.note.Project == "" {
+		file.unset(keyProject)
 	} else {
-		f.set(keyProject, string(f.note.Project), "!!str")
+		file.set(keyProject, string(file.note.Project), "!!str")
 	}
-	var buf bytes.Buffer
-	buf.WriteString(fence)
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(f.meta); err != nil {
-		return nil, fmt.Errorf("cannot write the front matter of %s: %w", f.name, err)
+	var buffer bytes.Buffer
+	buffer.WriteString(fence)
+	encoder := yaml.NewEncoder(&buffer)
+	encoder.SetIndent(2)
+	if err := encoder.Encode(file.metadata); err != nil {
+		return nil, fmt.Errorf("cannot write the front matter of %s: %w", file.name, err)
 	}
-	if err := enc.Close(); err != nil {
-		return nil, fmt.Errorf("cannot write the front matter of %s: %w", f.name, err)
+	if err := encoder.Close(); err != nil {
+		return nil, fmt.Errorf("cannot write the front matter of %s: %w", file.name, err)
 	}
-	buf.WriteString(fence)
-	buf.WriteString(f.note.Body)
-	return buf.Bytes(), nil
+	buffer.WriteString(fence)
+	buffer.WriteString(file.note.Body)
+	return buffer.Bytes(), nil
 }
 
-func parseTime(s string) (time.Time, bool) {
+func parseTime(value string) (time.Time, bool) {
 	for _, layout := range []string{time.RFC3339, "2006-01-02"} {
-		if t, err := time.Parse(layout, s); err == nil {
-			return t, true
+		if parsed, err := time.Parse(layout, value); err == nil {
+			return parsed, true
 		}
 	}
 	return time.Time{}, false
@@ -172,9 +172,9 @@ func parseTime(s string) (time.Time, bool) {
 // or its file name.
 func defaultTitle(name, body string) string {
 	for line := range strings.Lines(body) {
-		if h, ok := strings.CutPrefix(line, "# "); ok {
-			if h = strings.TrimSpace(h); h != "" {
-				return h
+		if heading, ok := strings.CutPrefix(line, "# "); ok {
+			if heading = strings.TrimSpace(heading); heading != "" {
+				return heading
 			}
 		}
 	}

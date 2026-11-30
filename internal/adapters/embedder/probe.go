@@ -32,23 +32,23 @@ type ProbeOptions struct {
 // without a vector is knowledge.embedder_no_vector; the other failures are
 // the port's embedding errors, a timeout being ErrEmbeddingUnavailable. A
 // failure writes one line to the application log (LogFailure).
-func Probe(ctx context.Context, o ProbeOptions) (int, error) {
-	dims, err := probe(ctx, o)
+func Probe(ctx context.Context, options ProbeOptions) (int, error) {
+	dimensions, err := probe(ctx, options)
 	if err != nil {
-		LogFailure(o.Provider.ID, err)
+		LogFailure(options.Provider.ID, err)
 	}
-	return dims, err
+	return dimensions, err
 }
 
-func probe(ctx context.Context, o ProbeOptions) (int, error) {
-	if o.Provider.Kind != "openai" || o.Provider.BaseURL == "" {
-		return 0, fmt.Errorf("%w: %s (%s): %w", ErrUnsupportedProvider, o.Provider.ID, o.Provider.Kind, ports.ErrEmbeddingUnavailable)
+func probe(ctx context.Context, options ProbeOptions) (int, error) {
+	if options.Provider.Kind != "openai" || options.Provider.BaseURL == "" {
+		return 0, fmt.Errorf("%w: %s (%s): %w", ErrUnsupportedProvider, options.Provider.ID, options.Provider.Kind, ports.ErrEmbeddingUnavailable)
 	}
-	key, err := providerKey(ctx, o.Provider, o.Secrets)
+	key, err := providerKey(ctx, options.Provider, options.Secrets)
 	if err != nil {
 		return 0, err
 	}
-	client := o.Client
+	client := options.Client
 	if client == nil {
 		client = &Client{}
 	}
@@ -57,30 +57,30 @@ func probe(ctx context.Context, o ProbeOptions) (int, error) {
 		ctx, cancel = context.WithTimeout(ctx, probeTimeout)
 		defer cancel()
 	}
-	vectors, err := client.Embed(ctx, Target{BaseURL: o.Provider.BaseURL, APIKey: key, Model: o.Model}, []string{probeText})
+	vectors, err := client.Embed(ctx, Target{BaseURL: options.Provider.BaseURL, APIKey: key, Model: options.Model}, []string{probeText})
 	if errors.Is(err, context.DeadlineExceeded) {
-		return 0, fmt.Errorf("embedder: probe %s/%s: %w: %w", o.Provider.ID, o.Model, ports.ErrEmbeddingUnavailable, err)
+		return 0, fmt.Errorf("embedder: probe %s/%s: %w: %w", options.Provider.ID, options.Model, ports.ErrEmbeddingUnavailable, err)
 	}
 	if errors.Is(err, ports.ErrEmbeddingMismatch) {
-		return 0, fmt.Errorf("embedder: probe %s/%s: %w", o.Provider.ID, o.Model, errcode.Wrap(errcode.KnowledgeEmbedderNoVector, err))
+		return 0, fmt.Errorf("embedder: probe %s/%s: %w", options.Provider.ID, options.Model, errcode.Wrap(errcode.KnowledgeEmbedderNoVector, err))
 	}
 	if err != nil {
-		return 0, fmt.Errorf("embedder: probe %s/%s: %w", o.Provider.ID, o.Model, err)
+		return 0, fmt.Errorf("embedder: probe %s/%s: %w", options.Provider.ID, options.Model, err)
 	}
 	return len(vectors[0]), nil
 }
 
 // providerKey reads the provider's key; none without a reference.
-func providerKey(ctx context.Context, p ports.ProviderConfig, secrets ports.Secrets) (string, error) {
-	if p.APIKey == "" {
+func providerKey(ctx context.Context, provider ports.ProviderConfig, secrets ports.Secrets) (string, error) {
+	if provider.APIKey == "" {
 		return "", nil
 	}
 	if secrets == nil {
-		return "", fmt.Errorf("embedder: no keychain for the key of %s: %w", p.ID, ports.ErrEmbeddingUnauthorized)
+		return "", fmt.Errorf("embedder: no keychain for the key of %s: %w", provider.ID, ports.ErrEmbeddingUnauthorized)
 	}
-	k, err := secrets.Get(ctx, p.APIKey)
+	key, err := secrets.Get(ctx, provider.APIKey)
 	if err != nil {
 		return "", fmt.Errorf("embedder: provider key: %w: %w", ports.ErrEmbeddingUnauthorized, err)
 	}
-	return k, nil
+	return key, nil
 }

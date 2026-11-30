@@ -38,8 +38,8 @@ func fakeSips(t *testing.T, body string) string {
 const copyOut = `cp "$4" "$6"`
 
 func TestSipsConvertsThroughTheBinary(t *testing.T) {
-	s := imageconv.Sips{Path: fakeSips(t, copyOut)}
-	got, err := s.ToJPEG(context.Background(), []byte("jpeg bytes"))
+	sips := imageconv.Sips{Path: fakeSips(t, copyOut)}
+	got, err := sips.ToJPEG(context.Background(), []byte("jpeg bytes"))
 	if err != nil || string(got) != "jpeg bytes" {
 		t.Errorf("%q, %v", got, err)
 	}
@@ -86,16 +86,16 @@ func TestRealSips(t *testing.T) {
 	if _, err := os.Stat(imageconv.SipsPath); err != nil {
 		t.Skip("no sips")
 	}
-	var src bytes.Buffer
-	if err := jpeg.Encode(&src, image.NewRGBA(image.Rect(0, 0, 8, 6)), nil); err != nil {
+	var source bytes.Buffer
+	if err := jpeg.Encode(&source, image.NewRGBA(image.Rect(0, 0, 8, 6)), nil); err != nil {
 		t.Fatal(err)
 	}
-	got, err := imageconv.New().ToJPEG(context.Background(), src.Bytes())
+	got, err := imageconv.New().ToJPEG(context.Background(), source.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := jpeg.DecodeConfig(bytes.NewReader(got))
-	if err != nil || cfg.Width != 8 || cfg.Height != 6 {
-		t.Errorf("%+v, %v", cfg, err)
+	config, err := jpeg.DecodeConfig(bytes.NewReader(got))
+	if err != nil || config.Width != 8 || config.Height != 6 {
+		t.Errorf("%+v, %v", config, err)
 	}
 }

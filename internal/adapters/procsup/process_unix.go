@@ -15,47 +15,47 @@ import (
 
 // Environment of the supervisor mode of Kleia's executable.
 const (
-	envSupervisor = "KLEIA_LLAMA_SUPERVISOR"
-	envParent     = "KLEIA_LLAMA_PARENT"
+	supervisorVariable = "KLEIA_LLAMA_SUPERVISOR"
+	parentVariable     = "KLEIA_LLAMA_PARENT"
 )
 
 // Command builds the command that runs the server. With a supervisor, it
 // runs the supervisor, which runs the server; both are in their own process
 // group, so killing the group kills both.
-func Command(exe string, args, env []string, supervisor string) *exec.Cmd {
-	var cmd *exec.Cmd
+func Command(executable string, arguments, environment []string, supervisor string) *exec.Cmd {
+	var command *exec.Cmd
 	if supervisor == "" {
-		cmd = exec.Command(exe, args...) //nolint:gosec,noctx // our verified runtime; its lifetime is the Server's
+		command = exec.Command(executable, arguments...) //nolint:gosec,noctx // our verified runtime; its lifetime is the Server's
 	} else {
-		cmd = exec.Command(supervisor, append([]string{exe}, args...)...) //nolint:gosec,noctx // Kleia's own executable
-		env = append(env, envSupervisor+"=1", envParent+"="+strconv.Itoa(os.Getpid()))
+		command = exec.Command(supervisor, append([]string{executable}, arguments...)...) //nolint:gosec,noctx // Kleia's own executable
+		environment = append(environment, supervisorVariable+"=1", parentVariable+"="+strconv.Itoa(os.Getpid()))
 	}
-	cmd.Env = env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	return cmd
+	command.Env = environment
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return command
 }
 
 // Attach has nothing to attach on Unix: the supervisor watches Kleia.
 func Attach(*exec.Cmd) (func(), error) { return func() {}, nil }
 
 // Terminate asks the server (or its supervisor) to exit.
-func Terminate(cmd *exec.Cmd) {
-	_ = cmd.Process.Signal(syscall.SIGTERM)
+func Terminate(command *exec.Cmd) {
+	_ = command.Process.Signal(syscall.SIGTERM)
 }
 
 // Kill kills the whole process group: the supervisor and the server.
-func Kill(cmd *exec.Cmd) {
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+func Kill(command *exec.Cmd) {
+	_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
 }
 
 // RunSupervisorIfAsked turns the current process into a supervisor when
 // Kleia started it as one, and exits with the server's status. Call it
 // first thing in main (and in TestMain of the tests that start a server).
 func RunSupervisorIfAsked() {
-	if os.Getenv(envSupervisor) != "1" {
+	if os.Getenv(supervisorVariable) != "1" {
 		return
 	}
-	parent, err := strconv.Atoi(os.Getenv(envParent))
+	parent, err := strconv.Atoi(os.Getenv(parentVariable))
 	if err != nil || len(os.Args) < 2 {
 		os.Exit(2)
 	}
@@ -65,16 +65,16 @@ func RunSupervisorIfAsked() {
 // supervise runs the server and kills it as soon as the parent is gone (an
 // orphan is adopted by another process, so its parent id changes), or when
 // it is asked to stop. It returns the server's exit status.
-func supervise(exe string, args []string, parent int, every time.Duration) int {
-	cmd := exec.Command(exe, args...) //nolint:gosec,noctx // the verified runtime Kleia asked for
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	cmd.Env = withoutSupervisorEnv(os.Environ())
-	if err := cmd.Start(); err != nil {
+func supervise(executable string, arguments []string, parent int, every time.Duration) int {
+	command := exec.Command(executable, arguments...) //nolint:gosec,noctx // the verified runtime Kleia asked for
+	command.Stdout, command.Stderr = os.Stdout, os.Stderr
+	command.Env = withoutSupervisorVariables(os.Environ())
+	if err := command.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, "procsup supervisor:", err)
 		return 1
 	}
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() { done <- command.Wait() }()
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 	tick := time.NewTicker(every)
@@ -84,23 +84,23 @@ func supervise(exe string, args []string, parent int, every time.Duration) int {
 		case err := <-done:
 			return exitCode(err)
 		case <-stop:
-			_ = cmd.Process.Signal(syscall.SIGTERM)
+			_ = command.Process.Signal(syscall.SIGTERM)
 		case <-tick.C:
 			if os.Getppid() != parent {
-				_ = cmd.Process.Kill()
+				_ = command.Process.Kill()
 			}
 		}
 	}
 }
 
-func withoutSupervisorEnv(env []string) []string {
-	out := env[:0:0]
-	for _, kv := range env {
-		if len(kv) >= len(envSupervisor) && kv[:len(envSupervisor)] == envSupervisor ||
-			len(kv) >= len(envParent) && kv[:len(envParent)] == envParent {
+func withoutSupervisorVariables(environment []string) []string {
+	out := environment[:0:0]
+	for _, variable := range environment {
+		if len(variable) >= len(supervisorVariable) && variable[:len(supervisorVariable)] == supervisorVariable ||
+			len(variable) >= len(parentVariable) && variable[:len(parentVariable)] == parentVariable {
 			continue
 		}
-		out = append(out, kv)
+		out = append(out, variable)
 	}
 	return out
 }

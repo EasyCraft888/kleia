@@ -21,48 +21,48 @@ type toolHandler struct {
 	spec    command.Spec
 }
 
-func (h *toolHandler) Spec() command.Spec { return h.spec }
+func (handler *toolHandler) Spec() command.Spec { return handler.spec }
 
 // Effects: nothing coming from an MCP server, local or remote, can be
 // verified (specifications: "always a side effect and an untrusted
 // output").
-func (h *toolHandler) Effects() command.Effects {
+func (handler *toolHandler) Effects() command.Effects {
 	return command.Effects{Impact: command.SideEffect, Output: command.Untrusted, Source: ports.SourceMCP}
 }
 
 // Run calls the tool. The context carries the Command's time limit and the
 // user's cancellation: the SDK sends notifications/cancelled to the server
 // when it ends before the answer.
-func (h *toolHandler) Run(ctx context.Context, args json.RawMessage) (command.Output, error) {
-	res, err := h.session.CallTool(ctx, &mcp.CallToolParams{Name: h.tool, Arguments: args})
+func (handler *toolHandler) Run(ctx context.Context, arguments json.RawMessage) (command.Output, error) {
+	result, err := handler.session.CallTool(ctx, &mcp.CallToolParams{Name: handler.tool, Arguments: arguments})
 	if err != nil {
 		if ctx.Err() != nil {
-			return command.Output{}, fmt.Errorf("mcp: %s: %w", h.tool, ctx.Err())
+			return command.Output{}, fmt.Errorf("mcp: %s: %w", handler.tool, ctx.Err())
 		}
-		return command.Output{}, fmt.Errorf("mcp: %s: %w", h.tool, err)
+		return command.Output{}, fmt.Errorf("mcp: %s: %w", handler.tool, err)
 	}
-	return output(res)
+	return output(result)
 }
 
 // output turns a tool result into the Command's output: the text contents
 // joined, the other contents summarised ("[image]"…), the structured
 // content as the data of the view. A result flagged isError fails with the
 // server's text.
-func output(res *mcp.CallToolResult) (command.Output, error) {
-	parts := make([]string, 0, len(res.Content))
-	for _, c := range res.Content {
-		parts = append(parts, contentText(c))
+func output(result *mcp.CallToolResult) (command.Output, error) {
+	parts := make([]string, 0, len(result.Content))
+	for _, content := range result.Content {
+		parts = append(parts, contentText(content))
 	}
 	text := strings.Join(parts, "\n")
-	if res.IsError {
+	if result.IsError {
 		if text == "" {
 			text = "the server reported an error"
 		}
 		return command.Output{}, errors.New(text)
 	}
 	out := command.Output{Text: text}
-	if res.StructuredContent != nil {
-		data, err := json.Marshal(res.StructuredContent)
+	if result.StructuredContent != nil {
+		data, err := json.Marshal(result.StructuredContent)
 		if err != nil {
 			return command.Output{}, fmt.Errorf("mcp: structured content: %w", err)
 		}
@@ -74,19 +74,19 @@ func output(res *mcp.CallToolResult) (command.Output, error) {
 	return out, nil
 }
 
-func contentText(c mcp.Content) string {
-	switch c := c.(type) {
+func contentText(content mcp.Content) string {
+	switch typed := content.(type) {
 	case *mcp.TextContent:
-		return c.Text
+		return typed.Text
 	case *mcp.ImageContent:
 		return "[image]"
 	case *mcp.AudioContent:
 		return "[audio]"
 	case *mcp.ResourceLink:
-		return "[resource " + c.URI + "]"
+		return "[resource " + typed.URI + "]"
 	case *mcp.EmbeddedResource:
-		if c.Resource != nil && c.Resource.Text != "" {
-			return c.Resource.Text
+		if typed.Resource != nil && typed.Resource.Text != "" {
+			return typed.Resource.Text
 		}
 		return "[resource]"
 	default:

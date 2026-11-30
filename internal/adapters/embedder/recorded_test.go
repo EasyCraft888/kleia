@@ -59,10 +59,10 @@ func recordedTarget(t *testing.T, name, key string) (embedder.Target, *embedder.
 	return target, &embedder.Client{HTTP: &http.Client{Transport: &cassette.Transport{Path: path}}}
 }
 
-func cosine(a, b []float32) float64 {
+func cosine(left, right []float32) float64 {
 	var dot float64
-	for i := range a {
-		dot += float64(a[i]) * float64(b[i])
+	for i := range left {
+		dot += float64(left[i]) * float64(right[i])
 	}
 	return dot
 }
@@ -76,9 +76,9 @@ func TestRecordedEmbeddings(t *testing.T) {
 	if len(vectors) != 3 || len(vectors[0]) != 768 {
 		t.Fatalf("%d vectors of %d values", len(vectors), len(vectors[0]))
 	}
-	for _, v := range vectors {
-		if n := cosine(v, v); math.Abs(n-1) > 1e-4 {
-			t.Errorf("norm² %f", n)
+	for _, vector := range vectors {
+		if similarity := cosine(vector, vector); math.Abs(similarity-1) > 1e-4 {
+			t.Errorf("norm² %f", similarity)
 		}
 	}
 	// French and English of the same sentence are closer than an unrelated

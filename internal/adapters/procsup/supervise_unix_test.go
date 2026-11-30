@@ -13,13 +13,13 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/procsup"
 )
 
-// envChild turns the test binary into the supervised child: it exits with
+// childVariable turns the test binary into the supervised child: it exits with
 // CHILD_EXIT, with 2 when it is given no argument, and otherwise runs until
 // it is killed.
-const envChild = "PROCSUP_TEST_CHILD"
+const childVariable = "PROCSUP_TEST_CHILD"
 
-func TestMain(m *testing.M) {
-	if os.Getenv(envChild) == "1" {
+func TestMain(tests *testing.M) {
+	if os.Getenv(childVariable) == "1" {
 		if code, err := strconv.Atoi(os.Getenv("CHILD_EXIT")); err == nil {
 			os.Exit(code)
 		}
@@ -29,26 +29,26 @@ func TestMain(m *testing.M) {
 		time.Sleep(time.Minute)
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	os.Exit(tests.Run())
 }
 
 // child is the test binary, run as the supervised child.
 func child(t *testing.T) string {
 	t.Helper()
-	t.Setenv(envChild, "1")
-	exe, err := os.Executable()
+	t.Setenv(childVariable, "1")
+	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return exe
+	return executable
 }
 
 func TestSuperviseKillsTheChildWhenTheParentIsGone(t *testing.T) {
-	exe := child(t)
+	executable := child(t)
 	done := make(chan int, 1)
 	// A parent that is not ours: the supervisor kills the child at once.
 	go func() {
-		done <- procsup.Supervise(exe, []string{"run"}, -1, 20*time.Millisecond)
+		done <- procsup.Supervise(executable, []string{"run"}, -1, 20*time.Millisecond)
 	}()
 	select {
 	case code := <-done:
@@ -61,12 +61,12 @@ func TestSuperviseKillsTheChildWhenTheParentIsGone(t *testing.T) {
 }
 
 func TestSuperviseReturnsTheChildStatus(t *testing.T) {
-	exe := child(t)
-	if code := procsup.Supervise(exe, nil, os.Getppid(), time.Second); code != 2 {
+	executable := child(t)
+	if code := procsup.Supervise(executable, nil, os.Getppid(), time.Second); code != 2 {
 		t.Errorf("status %d, want 2 (no argument)", code)
 	}
 	t.Setenv("CHILD_EXIT", "0")
-	if code := procsup.Supervise(exe, nil, os.Getppid(), time.Second); code != 0 {
+	if code := procsup.Supervise(executable, nil, os.Getppid(), time.Second); code != 0 {
 		t.Errorf("status %d, want 0", code)
 	}
 	if code := procsup.Supervise(filepath.Join(t.TempDir(), "none"), nil, os.Getppid(), time.Second); code != 1 {

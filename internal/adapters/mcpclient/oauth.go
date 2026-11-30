@@ -49,9 +49,9 @@ type KleiaClient struct {
 type KleiaClients map[string]KleiaClient
 
 // For returns Kleia's client for a server URL.
-func (k KleiaClients) For(url string) (KleiaClient, bool) {
-	c, ok := k[url]
-	return c, ok && c.ID != ""
+func (clients KleiaClients) For(url string) (KleiaClient, bool) {
+	client, ok := clients[url]
+	return client, ok && client.ID != ""
 }
 
 var (
@@ -81,10 +81,10 @@ type storedClient struct {
 	Scopes       []string `json:"scopes,omitempty"`
 }
 
-func (c storedClient) config() *oauth2.Config {
+func (stored storedClient) config() *oauth2.Config {
 	return &oauth2.Config{
-		ClientID: c.ClientID, ClientSecret: c.ClientSecret, Scopes: c.Scopes,
-		Endpoint: oauth2.Endpoint{AuthURL: c.AuthURL, TokenURL: c.TokenURL, AuthStyle: oauth2.AuthStyle(c.AuthStyle)},
+		ClientID: stored.ClientID, ClientSecret: stored.ClientSecret, Scopes: stored.Scopes,
+		Endpoint: oauth2.Endpoint{AuthURL: stored.AuthURL, TokenURL: stored.TokenURL, AuthStyle: oauth2.AuthStyle(stored.AuthStyle)},
 	}
 }
 
@@ -99,44 +99,44 @@ func SignedIn(ctx context.Context, secrets ports.Secrets, id string) bool {
 
 // sessionHandler is the OAuth handler of a running server, from its stored
 // session; errSignInRequired when there is none.
-func (d *Deps) sessionHandler(ctx context.Context, id string) (auth.OAuthHandler, error) {
-	if d.Secrets == nil {
+func (dependencies *Deps) sessionHandler(ctx context.Context, id string) (auth.OAuthHandler, error) {
+	if dependencies.Secrets == nil {
 		return nil, errSignInRequired
 	}
-	rawClient, err := d.Secrets.Get(ctx, ports.MCPOAuthRef(id, ports.MCPOAuthClient))
+	rawClient, err := dependencies.Secrets.Get(ctx, ports.MCPOAuthRef(id, ports.MCPOAuthClient))
 	if err != nil {
 		return nil, errors.Join(errSignInRequired, err)
 	}
-	rawToken, err := d.Secrets.Get(ctx, ports.MCPOAuthRef(id, ports.MCPOAuthToken))
+	rawToken, err := dependencies.Secrets.Get(ctx, ports.MCPOAuthRef(id, ports.MCPOAuthToken))
 	if err != nil {
 		return nil, errors.Join(errSignInRequired, err)
 	}
 	var client storedClient
-	var tok oauth2.Token
-	if json.Unmarshal([]byte(rawClient), &client) != nil || json.Unmarshal([]byte(rawToken), &tok) != nil {
+	var token oauth2.Token
+	if json.Unmarshal([]byte(rawClient), &client) != nil || json.Unmarshal([]byte(rawToken), &token) != nil {
 		return nil, fmt.Errorf("%w: unreadable session", errSignInRequired)
 	}
-	refresh := context.WithValue(context.Background(), oauth2.HTTPClient, d.httpClient())
-	src := &persistingSource{
-		base: client.config().TokenSource(refresh, &tok), last: tok.AccessToken,
-		save: func(t *oauth2.Token) error { return d.saveToken(context.Background(), id, t) },
+	refresh := context.WithValue(context.Background(), oauth2.HTTPClient, dependencies.httpClient())
+	source := &persistingSource{
+		base: client.config().TokenSource(refresh, &token), last: token.AccessToken,
+		save: func(token *oauth2.Token) error { return dependencies.saveToken(context.Background(), id, token) },
 	}
-	return sessionHandler{src}, nil
+	return sessionHandler{source}, nil
 }
 
-func (d *Deps) httpClient() *http.Client {
-	if d.HTTPClient != nil {
-		return d.HTTPClient
+func (dependencies *Deps) httpClient() *http.Client {
+	if dependencies.HTTPClient != nil {
+		return dependencies.HTTPClient
 	}
 	return http.DefaultClient
 }
 
-func (d *Deps) saveToken(ctx context.Context, id string, t *oauth2.Token) error {
-	raw, err := json.Marshal(t) //nolint:gosec // G117: the token goes to the keychain only
+func (dependencies *Deps) saveToken(ctx context.Context, id string, token *oauth2.Token) error {
+	raw, err := json.Marshal(token) //nolint:gosec // G117: the token goes to the keychain only
 	if err != nil {
 		return fmt.Errorf("mcp: token: %w", err)
 	}
-	if err := d.Secrets.Set(ctx, ports.MCPOAuthRef(id, ports.MCPOAuthToken), string(raw)); err != nil {
+	if err := dependencies.Secrets.Set(ctx, ports.MCPOAuthRef(id, ports.MCPOAuthToken), string(raw)); err != nil {
 		return fmt.Errorf("mcp: save the token: %w", err)
 	}
 	return nil
@@ -145,13 +145,15 @@ func (d *Deps) saveToken(ctx context.Context, id string, t *oauth2.Token) error 
 // sessionHandler sends the session's token. A request refused anyway (the
 // token was revoked, or the refresh refused) means the user signs in
 // again: it never opens a browser itself.
-type sessionHandler struct{ src oauth2.TokenSource }
+type sessionHandler struct{ source oauth2.TokenSource }
 
-func (h sessionHandler) TokenSource(context.Context) (oauth2.TokenSource, error) { return h.src, nil }
+func (handler sessionHandler) TokenSource(context.Context) (oauth2.TokenSource, error) {
+	return handler.source, nil
+}
 
-func (sessionHandler) Authorize(_ context.Context, _ *http.Request, resp *http.Response) error {
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
+func (sessionHandler) Authorize(_ context.Context, _ *http.Request, response *http.Response) error {
+	_, _ = io.Copy(io.Discard, response.Body)
+	_ = response.Body.Close()
 	return errSignInRequired
 }
 
@@ -164,20 +166,20 @@ type persistingSource struct {
 	save func(*oauth2.Token) error
 }
 
-func (p *persistingSource) Token() (*oauth2.Token, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	tok, err := p.base.Token()
+func (source *persistingSource) Token() (*oauth2.Token, error) {
+	source.mu.Lock()
+	defer source.mu.Unlock()
+	token, err := source.base.Token()
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the transport reads oauth2.RetrieveError
 	}
-	if tok.AccessToken != p.last {
-		if err := p.save(tok); err != nil {
+	if token.AccessToken != source.last {
+		if err := source.save(token); err != nil {
 			return nil, err
 		}
-		p.last = tok.AccessToken
+		source.last = token.AccessToken
 	}
-	return tok, nil
+	return token, nil
 }
 
 // signIn runs the MCP authorization flow for the server: it asks the
@@ -186,124 +188,124 @@ func (p *persistingSource) Token() (*oauth2.Token, error) {
 // else Kleia's own client for that server, else register Kleia, open the
 // consent page and exchange the code. The session is written to the
 // keychain, client first.
-func (d *Deps) signIn(ctx context.Context, cfg ports.MCPServerConfig) error {
-	if d.Open == nil || d.Secrets == nil {
+func (dependencies *Deps) signIn(ctx context.Context, config ports.MCPServerConfig) error {
+	if dependencies.Open == nil || dependencies.Secrets == nil {
 		return errors.New("mcp: no browser or no keychain")
 	}
-	var creds *oauthex.ClientCredentials
-	if cfg.OAuthClientID != "" {
-		creds = &oauthex.ClientCredentials{ClientID: cfg.OAuthClientID}
-		if secret, err := d.Secrets.Get(ctx, ports.MCPOAuthRef(cfg.ID, ports.MCPOAuthClientSecret)); err == nil && secret != "" {
-			creds.ClientSecretAuth = &oauthex.ClientSecretAuth{ClientSecret: secret}
+	var credentials *oauthex.ClientCredentials
+	if config.OAuthClientID != "" {
+		credentials = &oauthex.ClientCredentials{ClientID: config.OAuthClientID}
+		if secret, err := dependencies.Secrets.Get(ctx, ports.MCPOAuthRef(config.ID, ports.MCPOAuthClientSecret)); err == nil && secret != "" {
+			credentials.ClientSecretAuth = &oauthex.ClientSecretAuth{ClientSecret: secret}
 		}
-	} else if k, ok := d.KleiaClients.For(cfg.URL); ok {
-		creds = &oauthex.ClientCredentials{ClientID: k.ID}
-		if k.Secret != "" {
-			creds.ClientSecretAuth = &oauthex.ClientSecretAuth{ClientSecret: k.Secret}
+	} else if client, ok := dependencies.KleiaClients.For(config.URL); ok {
+		credentials = &oauthex.ClientCredentials{ClientID: client.ID}
+		if client.Secret != "" {
+			credentials.ClientSecretAuth = &oauthex.ClientSecretAuth{ClientSecret: client.Secret}
 		}
 	}
 	port := 0
-	if creds != nil {
-		port = d.OwnClientPort
+	if credentials != nil {
+		port = dependencies.OwnClientPort
 		if port == 0 {
 			port = OwnClientPort
 		}
 	}
-	l, err := oauthloopback.Listen("127.0.0.1", port)
+	listener, err := oauthloopback.Listen("127.0.0.1", port)
 	if err != nil {
 		return err //nolint:wrapcheck // already says what failed
 	}
-	defer l.Close()
+	defer listener.Close()
 	var got struct {
-		cfg *oauth2.Config
-		tok *oauth2.Token
+		config *oauth2.Config
+		token  *oauth2.Token
 	}
-	hc := &auth.AuthorizationCodeHandlerConfig{
-		RedirectURL:         l.Redirect,
+	handlerConfig := &auth.AuthorizationCodeHandlerConfig{
+		RedirectURL:         listener.Redirect,
 		RequestRefreshToken: true,
-		Client:              d.httpClient(),
-		AuthorizationCodeFetcher: func(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
-			return d.consent(ctx, l, args.URL)
+		Client:              dependencies.httpClient(),
+		AuthorizationCodeFetcher: func(ctx context.Context, arguments *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
+			return dependencies.consent(ctx, listener, arguments.URL)
 		},
-		NewTokenSource: func(_ context.Context, c *oauth2.Config, t *oauth2.Token) (oauth2.TokenSource, error) {
-			got.cfg, got.tok = c, t
-			return oauth2.StaticTokenSource(t), nil
+		NewTokenSource: func(_ context.Context, config *oauth2.Config, token *oauth2.Token) (oauth2.TokenSource, error) {
+			got.config, got.token = config, token
+			return oauth2.StaticTokenSource(token), nil
 		},
 	}
-	if creds != nil {
-		hc.PreregisteredClient = creds
+	if credentials != nil {
+		handlerConfig.PreregisteredClient = credentials
 	} else {
-		hc.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
-			ClientName: "Kleia", RedirectURIs: []string{l.Redirect},
+		handlerConfig.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
+			ClientName: "Kleia", RedirectURIs: []string{listener.Redirect},
 			GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"},
 			TokenEndpointAuthMethod: "none",
 		}}
 	}
-	h, err := auth.NewAuthorizationCodeHandler(hc)
+	handler, err := auth.NewAuthorizationCodeHandler(handlerConfig)
 	if err != nil {
 		return fmt.Errorf("mcp: sign-in: %w", err)
 	}
-	req, resp, err := d.challenge(ctx, cfg) //nolint:bodyclose // Authorize closes it
+	request, response, err := dependencies.challenge(ctx, config) //nolint:bodyclose // Authorize closes it
 	if err != nil {
 		return err
 	}
-	if err := h.Authorize(ctx, req, resp); err != nil {
+	if err := handler.Authorize(ctx, request, response); err != nil {
 		if strings.Contains(err.Error(), "no configured client registration methods") {
 			return errors.Join(errOAuthUnsupported, err)
 		}
 		return fmt.Errorf("mcp: sign-in: %w", err)
 	}
-	if got.tok == nil || got.cfg == nil {
+	if got.token == nil || got.config == nil {
 		return errors.New("mcp: sign-in: no token")
 	}
 	client := storedClient{
-		ClientID: got.cfg.ClientID, ClientSecret: got.cfg.ClientSecret, AuthURL: got.cfg.Endpoint.AuthURL,
-		TokenURL: got.cfg.Endpoint.TokenURL, AuthStyle: int(got.cfg.Endpoint.AuthStyle), Scopes: got.cfg.Scopes,
+		ClientID: got.config.ClientID, ClientSecret: got.config.ClientSecret, AuthURL: got.config.Endpoint.AuthURL,
+		TokenURL: got.config.Endpoint.TokenURL, AuthStyle: int(got.config.Endpoint.AuthStyle), Scopes: got.config.Scopes,
 	}
 	raw, err := json.Marshal(client) //nolint:gosec // G117: the client goes to the keychain only
 	if err != nil {
 		return fmt.Errorf("mcp: client: %w", err)
 	}
-	if err := d.Secrets.Set(ctx, ports.MCPOAuthRef(cfg.ID, ports.MCPOAuthClient), string(raw)); err != nil {
+	if err := dependencies.Secrets.Set(ctx, ports.MCPOAuthRef(config.ID, ports.MCPOAuthClient), string(raw)); err != nil {
 		return fmt.Errorf("mcp: save the client: %w", err)
 	}
-	return d.saveToken(ctx, cfg.ID, got.tok)
+	return dependencies.saveToken(ctx, config.ID, got.token)
 }
 
 // consent sends the browser to the authorization page and waits for its
 // answer on the loopback.
-func (d *Deps) consent(ctx context.Context, l *oauthloopback.Listener, page string) (*auth.AuthorizationResult, error) {
-	u, err := url.Parse(page)
-	if err != nil || !safePage(u) {
+func (dependencies *Deps) consent(ctx context.Context, listener *oauthloopback.Listener, page string) (*auth.AuthorizationResult, error) {
+	parsed, err := url.Parse(page)
+	if err != nil || !safePage(parsed) {
 		return nil, errAuthURL
 	}
-	state := u.Query().Get("state")
-	timeout := d.SignInTimeout
+	state := parsed.Query().Get("state")
+	timeout := dependencies.SignInTimeout
 	if timeout == 0 {
 		timeout = oauthloopback.Timeout
 	}
-	cb, err := l.Await(ctx, state, timeout, func() error { return d.Open(page) })
+	callback, err := listener.Await(ctx, state, timeout, func() error { return dependencies.Open(page) })
 	if err != nil {
 		return nil, err //nolint:wrapcheck // ErrTimeout, ctx's error or the browser's, read by signInError
 	}
-	if cb.Error != "" || cb.Code == "" {
+	if callback.Error != "" || callback.Code == "" {
 		return nil, errSignInDenied
 	}
-	return &auth.AuthorizationResult{Code: cb.Code, State: state, Iss: cb.Iss}, nil
+	return &auth.AuthorizationResult{Code: callback.Code, State: state, Iss: callback.Iss}, nil
 }
 
 // safePage accepts an https page, or an http one on loopback (a local
 // authorization server).
-func safePage(u *url.URL) bool {
-	if u.Scheme == "https" && u.Host != "" {
+func safePage(page *url.URL) bool {
+	if page.Scheme == "https" && page.Host != "" {
 		return true
 	}
-	if u.Scheme != "http" {
+	if page.Scheme != "http" {
 		return false
 	}
-	host := u.Hostname()
-	ip := net.ParseIP(host)
-	return host == "localhost" || (ip != nil && ip.IsLoopback())
+	host := page.Hostname()
+	address := net.ParseIP(host)
+	return host == "localhost" || (address != nil && address.IsLoopback())
 }
 
 // initialize is the request that draws the server's challenge.
@@ -313,32 +315,32 @@ var initialize = []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":
 // challenge sends an unauthenticated initialize to the server, with its
 // other headers: an OAuth server answers 401 with the challenge the
 // handler reads.
-func (d *Deps) challenge(ctx context.Context, cfg ports.MCPServerConfig) (*http.Request, *http.Response, error) {
-	e, err := endpointOf(ctx, cfg, d.Secrets)
+func (dependencies *Deps) challenge(ctx context.Context, config ports.MCPServerConfig) (*http.Request, *http.Response, error) {
+	endpoint, err := endpointOf(ctx, config, dependencies.Secrets)
 	if err != nil {
 		return nil, nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.URL, bytes.NewReader(initialize))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, config.URL, bytes.NewReader(initialize))
 	if err != nil {
 		return nil, nil, fmt.Errorf("mcp: sign-in: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	for k, v := range e.Headers {
-		req.Header.Set(k, v)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json, text/event-stream")
+	for key, value := range endpoint.Headers {
+		request.Header.Set(key, value)
 	}
-	c := d.httpClient()
-	client := &http.Client{Transport: c.Transport, Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
+	baseClient := dependencies.httpClient()
+	client := &http.Client{Transport: baseClient.Transport, Timeout: 30 * time.Second}
+	response, err := client.Do(request)
 	if err != nil {
 		return nil, nil, fmt.Errorf("mcp: sign-in: %w", err)
 	}
-	if resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
+	if response.StatusCode != http.StatusUnauthorized && response.StatusCode != http.StatusForbidden {
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
 		return nil, nil, errNoChallenge
 	}
-	return req, resp, nil
+	return request, response, nil
 }
 
 // signInError is the error code of a failed sign-in.
@@ -359,11 +361,11 @@ func signInError(id string, err error) *errcode.Error {
 
 // deleteSession removes the server's OAuth entries from the keychain.
 func deleteSession(ctx context.Context, secrets SecretStore, id string) error {
-	var errs []error
+	var failures []error
 	for _, name := range []string{ports.MCPOAuthToken, ports.MCPOAuthClient} {
 		if err := secrets.Delete(ctx, ports.MCPOAuthRef(id, name)); err != nil && !errors.Is(err, ports.ErrSecretNotFound) {
-			errs = append(errs, err)
+			failures = append(failures, err)
 		}
 	}
-	return errors.Join(errs...)
+	return errors.Join(failures...)
 }

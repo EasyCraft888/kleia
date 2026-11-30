@@ -59,40 +59,40 @@ type Sips struct {
 }
 
 // ToJPEG implements ports.ImageConverter.
-func (s Sips) ToJPEG(ctx context.Context, data []byte) ([]byte, error) {
-	if s.Timeout <= 0 {
-		s.Timeout = DefaultTimeout
+func (sips Sips) ToJPEG(ctx context.Context, data []byte) ([]byte, error) {
+	if sips.Timeout <= 0 {
+		sips.Timeout = DefaultTimeout
 	}
-	if s.MaxOutput <= 0 {
-		s.MaxOutput = DefaultMaxOutput
+	if sips.MaxOutput <= 0 {
+		sips.MaxOutput = DefaultMaxOutput
 	}
-	if _, err := os.Stat(s.Path); err != nil {
+	if _, err := os.Stat(sips.Path); err != nil {
 		return nil, fmt.Errorf("imageconv: %w", errors.Join(ports.ErrConversionUnavailable, err))
 	}
-	dir, err := os.MkdirTemp(s.TempDir, "kleia-convert-")
+	directory, err := os.MkdirTemp(sips.TempDir, "kleia-convert-")
 	if err != nil {
 		return nil, fmt.Errorf("imageconv: %w", err)
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	in, out := filepath.Join(dir, "photo.heic"), filepath.Join(dir, "photo.jpg")
-	if err := os.WriteFile(in, data, 0o600); err != nil {
+	defer func() { _ = os.RemoveAll(directory) }()
+	input, out := filepath.Join(directory, "photo.heic"), filepath.Join(directory, "photo.jpg")
+	if err := os.WriteFile(input, data, 0o600); err != nil {
 		return nil, fmt.Errorf("imageconv: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
+	ctx, cancel := context.WithTimeout(ctx, sips.Timeout)
 	defer cancel()
 	// The binary is a fixed system path and the arguments are paths Kleia
 	// made: nothing of the user's reaches a shell.
-	cmd := exec.CommandContext(ctx, s.Path, "-s", "format", "jpeg", in, "--out", out) //nolint:gosec // G204: fixed binary, own temporary paths
+	command := exec.CommandContext(ctx, sips.Path, "-s", "format", "jpeg", input, "--out", out) //nolint:gosec // G204: fixed binary, own temporary paths
 	// Stdout left nil (discarded by the OS); stderr kept, its tail only, for
 	// the error. WaitDelay: a child holding the pipe open cannot block Wait
 	// past the timeout.
 	stderr := &tail{max: stderrTail}
-	cmd.Stderr = stderr
-	cmd.WaitDelay = 2 * time.Second
-	if err := cmd.Run(); err != nil {
+	command.Stderr = stderr
+	command.WaitDelay = 2 * time.Second
+	if err := command.Run(); err != nil {
 		return nil, fmt.Errorf("imageconv: sips: %w: %s", err, stderr.String())
 	}
-	return readBounded(out, s.MaxOutput)
+	return readBounded(out, sips.MaxOutput)
 }
 
 // stderrTail is how much of sips's error output an error keeps.
@@ -100,27 +100,27 @@ const stderrTail = 4 << 10
 
 // tail keeps the last max bytes written to it.
 type tail struct {
-	max int
-	buf []byte
+	max    int
+	buffer []byte
 }
 
-func (t *tail) Write(p []byte) (int, error) {
-	t.buf = append(t.buf, p...)
-	if over := len(t.buf) - t.max; over > 0 {
-		t.buf = append(t.buf[:0], t.buf[over:]...)
+func (tail *tail) Write(data []byte) (int, error) {
+	tail.buffer = append(tail.buffer, data...)
+	if over := len(tail.buffer) - tail.max; over > 0 {
+		tail.buffer = append(tail.buffer[:0], tail.buffer[over:]...)
 	}
-	return len(p), nil
+	return len(data), nil
 }
 
-func (t *tail) String() string { return strings.TrimSpace(string(t.buf)) }
+func (tail *tail) String() string { return strings.TrimSpace(string(tail.buffer)) }
 
 func readBounded(path string, limit int64) ([]byte, error) {
-	f, err := os.Open(path) //nolint:gosec // G304: a path of our temporary folder
+	file, err := os.Open(path) //nolint:gosec // G304: a path of our temporary folder
 	if err != nil {
 		return nil, fmt.Errorf("imageconv: %w", err)
 	}
-	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("imageconv: %w", err)
 	}

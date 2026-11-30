@@ -18,16 +18,16 @@ import (
 // zip archive (.zip, .skill). When everything sits in one top folder (the
 // usual shape of an archive of a folder), that folder is the skill. Nothing
 // is written; the files are then checked by skill.Parse.
-func ReadSource(p string) ([]ports.SkillFile, error) {
-	fi, err := os.Stat(p)
+func ReadSource(path string) ([]ports.SkillFile, error) {
+	info, err := os.Stat(path)
 	if err != nil {
 		return nil, refuse(errcode.SkillsMissingManifest)
 	}
 	var files []ports.SkillFile
-	if fi.IsDir() {
-		files, err = ReadFolder(p)
+	if info.IsDir() {
+		files, err = ReadFolder(path)
 	} else {
-		files, err = readArchive(p)
+		files, err = readArchive(path)
 	}
 	if err != nil {
 		return nil, err
@@ -38,33 +38,33 @@ func ReadSource(p string) ([]ports.SkillFile, error) {
 // readArchive reads a zip archive within the limits of a skill: the sizes
 // it declares are checked before reading, and reading stops at them, so an
 // archive that lies about its sizes is never read whole.
-func readArchive(p string) ([]ports.SkillFile, error) {
-	r, err := zip.OpenReader(p)
+func readArchive(path string) ([]ports.SkillFile, error) {
+	archive, err := zip.OpenReader(path)
 	if err != nil {
-		return nil, refuse(errcode.SkillsInvalidFile, "path", filepath.Base(p))
+		return nil, refuse(errcode.SkillsInvalidFile, "path", filepath.Base(path))
 	}
-	defer func() { _ = r.Close() }()
+	defer func() { _ = archive.Close() }()
 	var files []ports.SkillFile
 	var total int64
-	for _, f := range r.File {
-		name := strings.ReplaceAll(f.Name, "\\", "/")
-		if f.FileInfo().IsDir() || skill.Skipped(name) {
+	for _, entry := range archive.File {
+		name := strings.ReplaceAll(entry.Name, "\\", "/")
+		if entry.FileInfo().IsDir() || skill.Skipped(name) {
 			continue
 		}
-		if !f.Mode().IsRegular() {
+		if !entry.Mode().IsRegular() {
 			return nil, refuse(errcode.SkillsInvalidFile, "path", name)
 		}
 		if len(files) >= skill.MaxFiles+1 { // a top folder may hold them all
 			return nil, refuse(errcode.SkillsTooLarge, "limit", skill.LimitFiles)
 		}
-		size := int64(f.UncompressedSize64)       //nolint:gosec // G115: checked against the limits below
+		size := int64(entry.UncompressedSize64)   //nolint:gosec // G115: checked against the limits below
 		if size < 0 || size > skill.MaxFileSize { // the largest file a skill may hold
 			return nil, refuse(errcode.SkillsTooLarge, "limit", skill.LimitFile, "path", name)
 		}
 		if total += size; total > skill.MaxTotalSize {
 			return nil, refuse(errcode.SkillsTooLarge, "limit", skill.LimitTotal)
 		}
-		content, err := readEntry(f, size)
+		content, err := readEntry(entry, size)
 		if err != nil {
 			return nil, err
 		}
@@ -73,15 +73,15 @@ func readArchive(p string) ([]ports.SkillFile, error) {
 	return files, nil
 }
 
-func readEntry(f *zip.File, size int64) ([]byte, error) {
-	rc, err := f.Open()
+func readEntry(entry *zip.File, size int64) ([]byte, error) {
+	reader, err := entry.Open()
 	if err != nil {
-		return nil, refuse(errcode.SkillsInvalidFile, "path", f.Name)
+		return nil, refuse(errcode.SkillsInvalidFile, "path", entry.Name)
 	}
-	defer func() { _ = rc.Close() }()
-	content, err := io.ReadAll(io.LimitReader(rc, size+1))
+	defer func() { _ = reader.Close() }()
+	content, err := io.ReadAll(io.LimitReader(reader, size+1))
 	if err != nil || int64(len(content)) > size {
-		return nil, refuse(errcode.SkillsInvalidFile, "path", f.Name)
+		return nil, refuse(errcode.SkillsInvalidFile, "path", entry.Name)
 	}
 	return content, nil
 }
@@ -90,11 +90,11 @@ func readEntry(f *zip.File, size int64) ([]byte, error) {
 // already at the root.
 func unwrap(files []ports.SkillFile) []ports.SkillFile {
 	top := ""
-	for _, f := range files {
-		if f.Path == skill.ManifestFile {
+	for _, file := range files {
+		if file.Path == skill.ManifestFile {
 			return files
 		}
-		first, _, ok := strings.Cut(path.Clean(f.Path), "/")
+		first, _, ok := strings.Cut(path.Clean(file.Path), "/")
 		if !ok || (top != "" && first != top) {
 			return files
 		}
@@ -104,11 +104,11 @@ func unwrap(files []ports.SkillFile) []ports.SkillFile {
 		return files
 	}
 	out := make([]ports.SkillFile, len(files))
-	for i, f := range files {
-		out[i] = ports.SkillFile{Path: strings.TrimPrefix(path.Clean(f.Path), top+"/"), Content: f.Content}
+	for i, file := range files {
+		out[i] = ports.SkillFile{Path: strings.TrimPrefix(path.Clean(file.Path), top+"/"), Content: file.Content}
 	}
 	return out
 }
 
 // SourceName is the name an imported skill shows as its source.
-func SourceName(p string) string { return filepath.Base(p) }
+func SourceName(path string) string { return filepath.Base(path) }

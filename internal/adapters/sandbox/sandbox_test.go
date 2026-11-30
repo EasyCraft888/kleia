@@ -16,32 +16,32 @@ import (
 
 func resolved(t *testing.T) string {
 	t.Helper()
-	d, err := filepath.EvalSymlinks(t.TempDir())
+	directory, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return d
+	return directory
 }
 
 // confined runs a shell script under the system's sandbox.
-func confined(t *testing.T, p ports.SandboxPolicy, script string) ports.ProcessResult {
+func confined(t *testing.T, policy ports.SandboxPolicy, script string) ports.ProcessResult {
 	t.Helper()
-	sb := sandbox.New(execrun.NewLocator(nil))
-	if !sb.Available() {
+	sandbox := sandbox.New(execrun.NewLocator(nil))
+	if !sandbox.Available() {
 		t.Skipf("no sandbox on %s", runtime.GOOS)
 	}
-	req, err := sb.Wrap(ports.ProcessRequest{Path: "/bin/sh", Args: []string{"-c", script}, Dir: p.Writable[0], Env: []string{"PATH=/usr/bin:/bin"}}, p)
+	request, err := sandbox.Wrap(ports.ProcessRequest{Path: "/bin/sh", Args: []string{"-c", script}, Dir: policy.Writable[0], Env: []string{"PATH=/usr/bin:/bin"}}, policy)
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := execrun.New().Run(context.Background(), req)
+	result, err := execrun.New().Run(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if runtime.GOOS == "linux" && strings.Contains(string(res.Stderr), "bwrap:") {
-		t.Skipf("bubblewrap cannot run here: %s", res.Stderr)
+	if runtime.GOOS == "linux" && strings.Contains(string(result.Stderr), "bwrap:") {
+		t.Skipf("bubblewrap cannot run here: %s", result.Stderr)
 	}
-	return res
+	return result
 }
 
 func TestWritesOnlyInTheAllowedFolders(t *testing.T) {
@@ -49,15 +49,15 @@ func TestWritesOnlyInTheAllowedFolders(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(hidden, "secret"), []byte("s"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p := ports.SandboxPolicy{Writable: []string{allowed}, Hidden: []string{hidden}}
-	res := confined(t, p, "echo in > "+allowed+"/a; echo out > "+outside+"/b; cat "+hidden+"/secret; exit 0")
+	policy := ports.SandboxPolicy{Writable: []string{allowed}, Hidden: []string{hidden}}
+	result := confined(t, policy, "echo in > "+allowed+"/a; echo out > "+outside+"/b; cat "+hidden+"/secret; exit 0")
 	if _, err := os.Stat(filepath.Join(allowed, "a")); err != nil {
-		t.Fatalf("no write in the allowed folder: %s", res.Stderr)
+		t.Fatalf("no write in the allowed folder: %s", result.Stderr)
 	}
 	if _, err := os.Stat(filepath.Join(outside, "b")); err == nil {
 		t.Fatal("wrote outside the allowed folders")
 	}
-	if strings.Contains(string(res.Stdout), "s") {
+	if strings.Contains(string(result.Stdout), "s") {
 		t.Fatal("read a hidden folder")
 	}
 }
@@ -67,25 +67,25 @@ func TestNetworkOffByDefault(t *testing.T) {
 		t.Skip("no curl")
 	}
 	allowed := resolved(t)
-	res := confined(t, ports.SandboxPolicy{Writable: []string{allowed}},
+	result := confined(t, ports.SandboxPolicy{Writable: []string{allowed}},
 		"curl -sS -m 3 -o /dev/null https://example.com && echo reached || echo blocked")
-	if !strings.Contains(string(res.Stdout), "blocked") {
-		t.Fatalf("the network was reachable: %s %s", res.Stdout, res.Stderr)
+	if !strings.Contains(string(result.Stdout), "blocked") {
+		t.Fatalf("the network was reachable: %s %s", result.Stdout, result.Stderr)
 	}
 }
 
 func TestProfileAndArgs(t *testing.T) {
-	prof := sandbox.Profile(ports.SandboxPolicy{Writable: []string{`/a "b"`}, Temp: "/t", Network: true})
-	if strings.Contains(prof, "deny network") || !strings.Contains(prof, `(subpath "/a \"b\"")`) || !strings.Contains(prof, `(subpath "/t")`) {
-		t.Fatalf("%s", prof)
+	profile := sandbox.Profile(ports.SandboxPolicy{Writable: []string{`/a "b"`}, Temp: "/t", Network: true})
+	if strings.Contains(profile, "deny network") || !strings.Contains(profile, `(subpath "/a \"b\"")`) || !strings.Contains(profile, `(subpath "/t")`) {
+		t.Fatalf("%s", profile)
 	}
-	args := strings.Join(sandbox.BwrapArgs(ports.SandboxPolicy{Writable: []string{"/w"}, Temp: "/t"}, "/w"), " ")
+	arguments := strings.Join(sandbox.BwrapArgs(ports.SandboxPolicy{Writable: []string{"/w"}, Temp: "/t"}, "/w"), " ")
 	for _, want := range []string{"--unshare-all", "--bind /w /w", "--bind /t /t", "--chdir /w"} {
-		if !strings.Contains(args, want) {
-			t.Fatalf("%s lacks %s", args, want)
+		if !strings.Contains(arguments, want) {
+			t.Fatalf("%s lacks %s", arguments, want)
 		}
 	}
-	if strings.Contains(args, "--share-net") {
+	if strings.Contains(arguments, "--share-net") {
 		t.Fatal("network shared by default")
 	}
 }

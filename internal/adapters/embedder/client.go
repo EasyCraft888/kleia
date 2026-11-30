@@ -59,14 +59,14 @@ type embeddingsResponse struct {
 }
 
 // Embed returns one unit vector per text, in order.
-func (c *Client) Embed(ctx context.Context, t Target, texts []string) ([][]float32, error) {
-	batch := c.Batch
+func (client *Client) Embed(ctx context.Context, target Target, texts []string) ([][]float32, error) {
+	batch := client.Batch
 	if batch <= 0 {
 		batch = DefaultBatch
 	}
 	out := make([][]float32, 0, len(texts))
 	for start := 0; start < len(texts); start += batch {
-		vectors, err := c.batch(ctx, t, texts[start:min(start+batch, len(texts))])
+		vectors, err := client.batch(ctx, target, texts[start:min(start+batch, len(texts))])
 		if err != nil {
 			return nil, err
 		}
@@ -75,49 +75,49 @@ func (c *Client) Embed(ctx context.Context, t Target, texts []string) ([][]float
 	return out, nil
 }
 
-func (c *Client) batch(ctx context.Context, t Target, texts []string) ([][]float32, error) {
-	body, err := json.Marshal(embeddingsRequest{Model: t.Model, Input: texts, EncodingFormat: "float"})
+func (client *Client) batch(ctx context.Context, target Target, texts []string) ([][]float32, error) {
+	body, err := json.Marshal(embeddingsRequest{Model: target.Model, Input: texts, EncodingFormat: "float"})
 	if err != nil {
 		return nil, fmt.Errorf("embedder: request: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(t.BaseURL, "/")+"/embeddings", bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(target.BaseURL, "/")+"/embeddings", bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("embedder: request: %w: %w", ports.ErrEmbeddingUnavailable, err)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	if t.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+t.APIKey)
+	request.Header.Set("Content-Type", "application/json")
+	if target.APIKey != "" {
+		request.Header.Set("Authorization", "Bearer "+target.APIKey)
 	}
-	client := c.HTTP
-	if client == nil {
-		client = http.DefaultClient
+	httpClient := client.HTTP
+	if httpClient == nil {
+		httpClient = http.DefaultClient
 	}
-	resp, err := client.Do(req)
+	response, err := httpClient.Do(request)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("embedder: %w", ctx.Err())
 		}
 		return nil, fmt.Errorf("embedder: %w: %w", ports.ErrEmbeddingUnavailable, err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode/100 != 2 {
-		detail, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
-		return nil, fmt.Errorf("embedder: %s: %w: %s", resp.Status, statusError(resp.StatusCode), bytes.TrimSpace(detail))
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode/100 != 2 {
+		detail, _ := io.ReadAll(io.LimitReader(response.Body, maxErrorBody))
+		return nil, fmt.Errorf("embedder: %s: %w: %s", response.Status, statusError(response.StatusCode), bytes.TrimSpace(detail))
 	}
 	var decoded embeddingsResponse
-	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
+	if err := json.NewDecoder(response.Body).Decode(&decoded); err != nil {
 		return nil, fmt.Errorf("embedder: response: %w: %w", ports.ErrEmbeddingUnavailable, err)
 	}
 	if len(decoded.Data) != len(texts) {
 		return nil, fmt.Errorf("embedder: %d vectors for %d texts: %w", len(decoded.Data), len(texts), ports.ErrEmbeddingMismatch)
 	}
-	sort.Slice(decoded.Data, func(i, j int) bool { return decoded.Data[i].Index < decoded.Data[j].Index })
+	sort.Slice(decoded.Data, func(left, right int) bool { return decoded.Data[left].Index < decoded.Data[right].Index })
 	out := make([][]float32, len(texts))
-	for i, d := range decoded.Data {
-		if d.Index != i || (t.Dimensions > 0 && len(d.Embedding) != t.Dimensions) || len(d.Embedding) == 0 {
-			return nil, fmt.Errorf("embedder: vector %d of %d values, want %d: %w", d.Index, len(d.Embedding), t.Dimensions, ports.ErrEmbeddingMismatch)
+	for i, item := range decoded.Data {
+		if item.Index != i || (target.Dimensions > 0 && len(item.Embedding) != target.Dimensions) || len(item.Embedding) == 0 {
+			return nil, fmt.Errorf("embedder: vector %d of %d values, want %d: %w", item.Index, len(item.Embedding), target.Dimensions, ports.ErrEmbeddingMismatch)
 		}
-		out[i] = normalize(d.Embedding)
+		out[i] = normalize(item.Embedding)
 	}
 	return out, nil
 }
@@ -134,27 +134,27 @@ func statusError(status int) error {
 
 // normalize scales a vector to unit length: the index quantises unit
 // vectors. A zero vector is kept.
-func normalize(v []float32) []float32 {
+func normalize(vector []float32) []float32 {
 	var sum float64
-	for _, x := range v {
-		sum += float64(x) * float64(x)
+	for _, component := range vector {
+		sum += float64(component) * float64(component)
 	}
 	if sum == 0 {
-		return v
+		return vector
 	}
-	n := float32(math.Sqrt(sum))
-	for i := range v {
-		v[i] /= n
+	norm := float32(math.Sqrt(sum))
+	for i := range vector {
+		vector[i] /= norm
 	}
-	return v
+	return vector
 }
 
 // Code maps an embedding failure to the error code the interface shows:
 // the code of a coded failure (embedding.not_configured,
 // settings.unknown_provider…), otherwise the embedder's.
 func Code(err error) errcode.Code {
-	if c, ok := errcode.As(err); ok {
-		return c.Code
+	if coded, ok := errcode.As(err); ok {
+		return coded.Code
 	}
 	switch {
 	case errors.Is(err, ports.ErrEmbeddingUnauthorized):

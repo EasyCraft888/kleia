@@ -21,36 +21,36 @@ var errInstanceClosed = errors.New("wasmhost: instance closed")
 // The port never Closes it because a call failed: a trap leaves it in place,
 // and a cancelled call is reopened below.
 type instance struct {
-	rt       wazero.Runtime
+	runtime  wazero.Runtime
 	compiled wazero.CompiledModule
 	limit    uint64
-	mod      api.Module
+	module   api.Module
 	exceeded atomic.Bool
 }
 
 // Call implements ports.WasmInstance.
-func (inst *instance) Call(ctx context.Context, export string, params []uint64) ([]uint64, error) {
-	if inst.mod == nil || inst.mod.IsClosed() {
+func (instance *instance) Call(ctx context.Context, export string, parameters []uint64) ([]uint64, error) {
+	if instance.module == nil || instance.module.IsClosed() {
 		return nil, errInstanceClosed
 	}
-	inst.exceeded.Store(false)
-	fn := inst.mod.ExportedFunction(export)
-	if fn == nil {
+	instance.exceeded.Store(false)
+	function := instance.module.ExportedFunction(export)
+	if function == nil {
 		return nil, fmt.Errorf("wasmhost: unknown export %q", export)
 	}
-	results, err := fn.Call(ctx, params...)
-	if inst.mod.IsClosed() {
+	results, err := function.Call(ctx, parameters...)
+	if instance.module.IsClosed() {
 		// wazero aborts a running guest by closing its module. Open another
 		// from the same compiled module so this port instance stays callable.
 		// Guest memory and globals from before the abort are not kept.
-		if reopenErr := inst.open(context.WithoutCancel(ctx)); reopenErr != nil {
+		if reopenErr := instance.open(context.WithoutCancel(ctx)); reopenErr != nil {
 			return nil, fmt.Errorf("wasmhost: reopen: %w", reopenErr)
 		}
-		if cerr := ctx.Err(); cerr != nil {
-			return nil, fmt.Errorf("wasmhost: %w", cerr)
+		if closeErr := ctx.Err(); closeErr != nil {
+			return nil, fmt.Errorf("wasmhost: %w", closeErr)
 		}
 	}
-	if inst.exceeded.Load() {
+	if instance.exceeded.Load() {
 		return nil, ports.ErrWasmMemoryLimit
 	}
 	if err != nil {
@@ -60,28 +60,28 @@ func (inst *instance) Call(ctx context.Context, export string, params []uint64) 
 }
 
 // Close implements ports.WasmInstance.
-func (inst *instance) Close(ctx context.Context) error {
-	if inst.mod == nil {
+func (instance *instance) Close(ctx context.Context) error {
+	if instance.module == nil {
 		return nil
 	}
-	mod := inst.mod
-	inst.mod = nil
-	if err := mod.Close(ctx); err != nil {
+	module := instance.module
+	instance.module = nil
+	if err := module.Close(ctx); err != nil {
 		return fmt.Errorf("wasmhost: close instance: %w", err)
 	}
 	return nil
 }
 
-func (inst *instance) open(ctx context.Context) error {
-	allocCtx := withMemoryLimit(ctx, inst.limit, &inst.exceeded)
-	mod, err := inst.rt.InstantiateModule(allocCtx, inst.compiled, wazero.NewModuleConfig())
+func (instance *instance) open(ctx context.Context) error {
+	allocCtx := withMemoryLimit(ctx, instance.limit, &instance.exceeded)
+	module, err := instance.runtime.InstantiateModule(allocCtx, instance.compiled, wazero.NewModuleConfig())
 	if err != nil {
 		if unresolvedImport(err) {
 			return ports.ErrWasmUnresolvedImport
 		}
 		return fmt.Errorf("wasmhost: instantiate: %w", err)
 	}
-	inst.mod = mod
+	instance.module = module
 	return nil
 }
 

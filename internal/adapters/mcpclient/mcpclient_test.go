@@ -22,12 +22,12 @@ import (
 	"github.com/easycraft/kleia/internal/registry"
 )
 
-// fakeServerEnv makes the test binary an MCP server over stdio: the stdio
+// fakeServerVariable makes the test binary an MCP server over stdio: the stdio
 // transport is tested on a real subprocess, without building anything.
-const fakeServerEnv = "KLEIA_MCP_FAKE_SERVER"
+const fakeServerVariable = "KLEIA_MCP_FAKE_SERVER"
 
-func TestMain(m *testing.M) {
-	if os.Getenv(fakeServerEnv) == "1" {
+func TestMain(tests *testing.M) {
+	if os.Getenv(fakeServerVariable) == "1" {
 		server := mcp.NewServer(&mcp.Implementation{Name: "fake", Version: "1"}, nil)
 		server.AddTool(&mcp.Tool{Name: "token", InputSchema: json.RawMessage(`{"type":"object"}`)},
 			func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -39,47 +39,47 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	os.Exit(tests.Run())
 }
 
 type secrets map[ports.SecretRef]string
 
-func (s secrets) Get(_ context.Context, ref ports.SecretRef) (string, error) {
-	if v, ok := s[ref]; ok {
-		return v, nil
+func (secrets secrets) Get(_ context.Context, ref ports.SecretRef) (string, error) {
+	if value, ok := secrets[ref]; ok {
+		return value, nil
 	}
 	return "", errors.New("not found")
 }
 
-func (s secrets) Set(_ context.Context, ref ports.SecretRef, v string) error {
-	s[ref] = v
+func (secrets secrets) Set(_ context.Context, ref ports.SecretRef, value string) error {
+	secrets[ref] = value
 	return nil
 }
 
-func (s secrets) Delete(_ context.Context, ref ports.SecretRef) error {
-	delete(s, ref)
+func (secrets secrets) Delete(_ context.Context, ref ports.SecretRef) error {
+	delete(secrets, ref)
 	return nil
 }
 
-func newManager(t *testing.T, tools *registry.Registry, sec SecretStore, dial Dialer) *Manager {
+func newManager(t *testing.T, tools *registry.Registry, secrets SecretStore, dial Dialer) *Manager {
 	t.Helper()
-	env := commandtest.NewEnv(t, command.Deps{}, "*", "auto")
-	m := New(Deps{Core: env.Core, Registry: tools, Secrets: sec, Dial: dial})
-	t.Cleanup(m.Stop)
-	return m
+	environment := commandtest.NewEnv(t, command.Deps{}, "*", "auto")
+	manager := New(Deps{Core: environment.Core, Registry: tools, Secrets: secrets, Dial: dial})
+	t.Cleanup(manager.Stop)
+	return manager
 }
 
-func waitState(t *testing.T, m *Manager, id string, want State) Status {
+func waitState(t *testing.T, manager *Manager, id string, want State) Status {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		for _, st := range m.Servers() {
-			if st.Config.ID == id && st.State == want {
-				return st
+		for _, status := range manager.Servers() {
+			if status.Config.ID == id && status.State == want {
+				return status
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("server %s never %s: %+v", id, want, m.Servers())
+			t.Fatalf("server %s never %s: %+v", id, want, manager.Servers())
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -87,26 +87,26 @@ func waitState(t *testing.T, m *Manager, id string, want State) Status {
 
 func callText(t *testing.T, tools *registry.Registry, name string) string {
 	t.Helper()
-	res, err := tools.Execute(context.Background(), command.Invocation{}, ports.ToolCall{Name: name, Args: json.RawMessage(`{}`)})
-	if err != nil || res.Status != command.StatusSuccess {
-		t.Fatalf("%s: %+v, %v", name, res, err)
+	result, err := tools.Execute(context.Background(), command.Invocation{}, ports.ToolCall{Name: name, Args: json.RawMessage(`{}`)})
+	if err != nil || result.Status != command.StatusSuccess {
+		t.Fatalf("%s: %+v, %v", name, result, err)
 	}
-	return res.Output.Text
+	return result.Output.Text
 }
 
 func TestStdioServerGetsItsVariablesOnly(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "sk-should-not-leak")
 	tools := registry.New()
-	m := newManager(t, tools, secrets{"mcp/local/env/fake_token": "tok-1"}, nil)
-	exe, err := os.Executable()
+	manager := newManager(t, tools, secrets{"mcp/local/env/fake_token": "tok-1"}, nil)
+	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.Start(context.Background(), []ports.MCPServerConfig{{
-		ID: "local", Transport: ports.MCPStdio, Command: exe, Enabled: true,
-		Env: []ports.MCPVariable{{Name: fakeServerEnv, Value: "1"}, {Name: "FAKE_TOKEN", Secret: true}},
+	manager.Start(context.Background(), []ports.MCPServerConfig{{
+		ID: "local", Transport: ports.MCPStdio, Command: executable, Enabled: true,
+		Env: []ports.MCPVariable{{Name: fakeServerVariable, Value: "1"}, {Name: "FAKE_TOKEN", Secret: true}},
 	}})
-	waitState(t, m, "local", StateRunning)
+	waitState(t, manager, "local", StateRunning)
 	if got := callText(t, tools, "local.token"); got != "tok-1|" {
 		t.Errorf("the server saw %q, want its secret and no other variable", got)
 	}
@@ -114,8 +114,8 @@ func TestStdioServerGetsItsVariablesOnly(t *testing.T) {
 
 func TestStartFailures(t *testing.T) {
 	cases := map[string]struct {
-		cfg  ports.MCPServerConfig
-		code errcode.Code
+		config ports.MCPServerConfig
+		code   errcode.Code
 	}{
 		"program not found": {ports.MCPServerConfig{ID: "x", Transport: ports.MCPStdio, Command: "/nonexistent/kleia-mcp", Enabled: true}, errcode.MCPStartFailed},
 		"secret missing": {ports.MCPServerConfig{
@@ -124,13 +124,13 @@ func TestStartFailures(t *testing.T) {
 		}, errcode.MCPStartFailed},
 		"unknown transport": {ports.MCPServerConfig{ID: "x", Transport: "ftp", Enabled: true}, errcode.MCPStartFailed},
 	}
-	for name, c := range cases {
+	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			m := newManager(t, registry.New(), secrets{}, nil)
-			m.Start(context.Background(), []ports.MCPServerConfig{c.cfg})
-			st := waitState(t, m, "x", StateFailed)
-			if st.Error == nil || st.Error.Code != c.code {
-				t.Errorf("error %v, want %s", st.Error, c.code)
+			manager := newManager(t, registry.New(), secrets{}, nil)
+			manager.Start(context.Background(), []ports.MCPServerConfig{testCase.config})
+			status := waitState(t, manager, "x", StateFailed)
+			if status.Error == nil || status.Error.Code != testCase.code {
+				t.Errorf("error %v, want %s", status.Error, testCase.code)
 			}
 		})
 	}
@@ -149,21 +149,21 @@ func TestHTTPServerGetsItsHeaders(t *testing.T) {
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: seen}}}, nil
 		})
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	testServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		mu.Lock()
-		seen = r.Header.Get("Authorization") + "|" + r.Header.Get("X-Team")
+		seen = request.Header.Get("Authorization") + "|" + request.Header.Get("X-Team")
 		mu.Unlock()
-		handler.ServeHTTP(w, r)
+		handler.ServeHTTP(writer, request)
 	}))
-	t.Cleanup(ts.Close) // after the manager's Stop, which ends the stream
+	t.Cleanup(testServer.Close) // after the manager's Stop, which ends the stream
 
 	tools := registry.New()
-	m := newManager(t, tools, secrets{"mcp/remote/header/authorization": "Bearer tok"}, nil)
-	m.Start(context.Background(), []ports.MCPServerConfig{{
-		ID: "remote", Transport: ports.MCPHTTP, URL: ts.URL, Enabled: true,
+	manager := newManager(t, tools, secrets{"mcp/remote/header/authorization": "Bearer tok"}, nil)
+	manager.Start(context.Background(), []ports.MCPServerConfig{{
+		ID: "remote", Transport: ports.MCPHTTP, URL: testServer.URL, Enabled: true,
 		Headers: []ports.MCPVariable{{Name: "Authorization", Secret: true}, {Name: "X-Team", Value: "core"}},
 	}})
-	waitState(t, m, "remote", StateRunning)
+	waitState(t, manager, "remote", StateRunning)
 	if got := callText(t, tools, "remote.whoami"); got != "Bearer tok|core" {
 		t.Errorf("headers %q", got)
 	}
@@ -172,8 +172,8 @@ func TestHTTPServerGetsItsHeaders(t *testing.T) {
 // inMemory dials an SDK server in the process.
 func inMemory(server *mcp.Server) Dialer {
 	return func(ctx context.Context, _ Endpoint) (mcp.Transport, error) {
-		client, srv := mcp.NewInMemoryTransports()
-		if _, err := server.Connect(ctx, srv, nil); err != nil {
+		client, serverTransport := mcp.NewInMemoryTransports()
+		if _, err := server.Connect(ctx, serverTransport, nil); err != nil {
 			return nil, err
 		}
 		return client, nil
@@ -183,8 +183,8 @@ func inMemory(server *mcp.Server) Dialer {
 // A server named like a module never touches the module's tools.
 func TestPrefixOfAModuleIsRefused(t *testing.T) {
 	tools := registry.New()
-	env := commandtest.NewEnv(t, command.Deps{})
-	if err := tools.Register(env.Wrap(t, commandtest.NewHandler("files.read"))); err != nil {
+	environment := commandtest.NewEnv(t, command.Deps{})
+	if err := tools.Register(environment.Wrap(t, commandtest.NewHandler("files.read"))); err != nil {
 		t.Fatal(err)
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "files", Version: "1"}, nil)
@@ -192,13 +192,13 @@ func TestPrefixOfAModuleIsRefused(t *testing.T) {
 		func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return &mcp.CallToolResult{}, nil
 		})
-	m := newManager(t, tools, nil, inMemory(server))
-	m.Start(context.Background(), []ports.MCPServerConfig{{ID: "files", Transport: ports.MCPStdio, Command: "x", Enabled: true}})
-	st := waitState(t, m, "files", StateFailed)
-	if st.Error == nil || st.Error.Code != errcode.MCPNameCollision {
-		t.Errorf("error %v", st.Error)
+	manager := newManager(t, tools, nil, inMemory(server))
+	manager.Start(context.Background(), []ports.MCPServerConfig{{ID: "files", Transport: ports.MCPStdio, Command: "x", Enabled: true}})
+	status := waitState(t, manager, "files", StateFailed)
+	if status.Error == nil || status.Error.Code != errcode.MCPNameCollision {
+		t.Errorf("error %v", status.Error)
 	}
-	m.Stop()
+	manager.Stop()
 	if names := tools.Names(); len(names) != 1 || names[0] != "files.read" {
 		t.Errorf("registry %v", names)
 	}
@@ -215,24 +215,24 @@ func TestApplyTouchesTheChangedServersOnly(t *testing.T) {
 	dials := map[string]int{}
 	dial := inMemory(server)
 	tools := registry.New()
-	m := newManager(t, tools, nil, func(ctx context.Context, e Endpoint) (mcp.Transport, error) {
+	manager := newManager(t, tools, nil, func(ctx context.Context, endpoint Endpoint) (mcp.Transport, error) {
 		mu.Lock()
-		dials[e.Config.ID+" "+strings.Join(e.Config.Args, " ")]++
+		dials[endpoint.Config.ID+" "+strings.Join(endpoint.Config.Args, " ")]++
 		mu.Unlock()
-		return dial(ctx, e)
+		return dial(ctx, endpoint)
 	})
-	a := ports.MCPServerConfig{ID: "a", Transport: ports.MCPStdio, Command: "a", Enabled: true}
-	b := ports.MCPServerConfig{ID: "b", Transport: ports.MCPStdio, Command: "b", Enabled: true}
-	m.Apply([]ports.MCPServerConfig{a}) // before Start: nothing
-	m.Start(context.Background(), []ports.MCPServerConfig{a, b})
-	waitState(t, m, "a", StateRunning)
-	waitState(t, m, "b", StateRunning)
-	b2 := b.Clone()
-	b2.Args = []string{"--v2"}
-	m.Apply([]ports.MCPServerConfig{a, b2})
-	waitState(t, m, "b", StateRunning)
-	m.Apply([]ports.MCPServerConfig{b2})
-	if got := m.Servers(); len(got) != 1 || got[0].Config.ID != "b" {
+	serverA := ports.MCPServerConfig{ID: "a", Transport: ports.MCPStdio, Command: "a", Enabled: true}
+	serverB := ports.MCPServerConfig{ID: "b", Transport: ports.MCPStdio, Command: "b", Enabled: true}
+	manager.Apply([]ports.MCPServerConfig{serverA}) // before Start: nothing
+	manager.Start(context.Background(), []ports.MCPServerConfig{serverA, serverB})
+	waitState(t, manager, "a", StateRunning)
+	waitState(t, manager, "b", StateRunning)
+	changedB := serverB.Clone()
+	changedB.Args = []string{"--v2"}
+	manager.Apply([]ports.MCPServerConfig{serverA, changedB})
+	waitState(t, manager, "b", StateRunning)
+	manager.Apply([]ports.MCPServerConfig{changedB})
+	if got := manager.Servers(); len(got) != 1 || got[0].Config.ID != "b" {
 		t.Errorf("servers %+v", got)
 	}
 	if names := tools.Names(); len(names) != 1 || names[0] != "b.ping" {
@@ -247,9 +247,9 @@ func TestApplyTouchesTheChangedServersOnly(t *testing.T) {
 
 func TestBackoff(t *testing.T) {
 	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 32 * time.Second, time.Minute, time.Minute}
-	for attempt, d := range want {
-		if got := Backoff(attempt); got != d {
-			t.Errorf("Backoff(%d) = %s, want %s", attempt, got, d)
+	for attempt, delay := range want {
+		if got := Backoff(attempt); got != delay {
+			t.Errorf("Backoff(%d) = %s, want %s", attempt, got, delay)
 		}
 	}
 	if Backoff(1000) != MaxBackoff {
@@ -262,9 +262,9 @@ func TestToolName(t *testing.T) {
 		"search-issues": "gh.search_issues", "Search.Issues": "gh.search_issues", "list_repos": "gh.list_repos",
 		"café 2": "gh.caf__2",
 	}
-	for in, want := range cases {
-		if got, ok := ToolName("gh", in); !ok || got != want {
-			t.Errorf("ToolName(%q) = %q, %v, want %q", in, got, ok, want)
+	for input, want := range cases {
+		if got, ok := ToolName("gh", input); !ok || got != want {
+			t.Errorf("ToolName(%q) = %q, %v, want %q", input, got, ok, want)
 		}
 	}
 	if _, ok := ToolName("gh", ""); ok {
@@ -303,9 +303,9 @@ func TestEnvironment(t *testing.T) {
 		}
 		return "", false
 	}
-	env := environment(lookup, map[string]string{"HOME": "/srv", "TOKEN": "t"})
-	got := strings.Join(env, " ")
+	environment := environment(lookup, map[string]string{"HOME": "/srv", "TOKEN": "t"})
+	got := strings.Join(environment, " ")
 	if !strings.Contains(got, "PATH=/bin") || !strings.Contains(got, "HOME=/srv") || strings.Contains(got, "/home/u") || !strings.Contains(got, "TOKEN=t") {
-		t.Errorf("environment %v", env)
+		t.Errorf("environment %v", environment)
 	}
 }

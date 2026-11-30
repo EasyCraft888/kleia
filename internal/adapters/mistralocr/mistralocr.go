@@ -72,34 +72,34 @@ type Options struct {
 }
 
 // Module is the module "mistral_ocr": it reads PDFs and images.
-func Module(o Options) docrouter.Module {
-	if o.HTTP == nil {
-		o.HTTP = http.DefaultClient
+func Module(options Options) docrouter.Module {
+	if options.HTTP == nil {
+		options.HTTP = http.DefaultClient
 	}
-	o.HTTP = noRedirect(o.HTTP)
-	if o.Now == nil {
-		o.Now = time.Now
+	options.HTTP = noRedirect(options.HTTP)
+	if options.Now == nil {
+		options.Now = time.Now
 	}
-	if o.MaxBytes <= 0 {
-		o.MaxBytes = DefaultMaxBytes
+	if options.MaxBytes <= 0 {
+		options.MaxBytes = DefaultMaxBytes
 	}
-	if o.MaxPages <= 0 {
-		o.MaxPages = DefaultMaxPages
+	if options.MaxPages <= 0 {
+		options.MaxPages = DefaultMaxPages
 	}
-	if o.Timeout <= 0 {
-		o.Timeout = DefaultTimeout
+	if options.Timeout <= 0 {
+		options.Timeout = DefaultTimeout
 	}
-	r := &reader{opts: o}
-	return docrouter.Module{ID: ModuleID, Supports: supports, Extract: r.extract}
+	reader := &reader{options: options}
+	return docrouter.Module{ID: ModuleID, Supports: supports, Extract: reader.extract}
 }
 
-func supports(t ports.DocumentType) bool {
-	return t == ports.DocumentPDF || t == ports.DocumentImage
+func supports(documentType ports.DocumentType) bool {
+	return documentType == ports.DocumentPDF || documentType == ports.DocumentImage
 }
 
 // reader is the module with its options normalised.
 type reader struct {
-	opts Options
+	options Options
 }
 
 // call is one read: the provider, the model and the key.
@@ -109,29 +109,29 @@ type call struct {
 	key      string
 }
 
-func (r *reader) extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
-	c, err := r.resolve(ctx)
+func (reader *reader) extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
+	call, err := reader.resolve(ctx)
 	if err != nil {
 		return ports.ExtractedText{}, err
 	}
-	if int64(len(data)) > r.opts.MaxBytes {
-		return ports.ExtractedText{}, tooLarge(r.opts.MaxBytes>>20, "mib",
-			fmt.Errorf("mistralocr: %d bytes, more than %d", len(data), r.opts.MaxBytes))
+	if int64(len(data)) > reader.options.MaxBytes {
+		return ports.ExtractedText{}, tooLarge(reader.options.MaxBytes>>20, "mib",
+			fmt.Errorf("mistralocr: %d bytes, more than %d", len(data), reader.options.MaxBytes))
 	}
-	doc, err := document(data, mediaType)
+	source, err := document(data, mediaType)
 	if err != nil {
 		return ports.ExtractedText{}, err
 	}
-	pages, err := r.send(ctx, c, doc)
+	pages, err := reader.send(ctx, call, source)
 	if err != nil {
 		return ports.ExtractedText{}, err
 	}
-	r.record(ctx, c)
-	if len(pages) > r.opts.MaxPages {
-		err := tooLarge(int64(r.opts.MaxPages), "pages",
-			fmt.Errorf("mistralocr: %d pages, more than %d", len(pages), r.opts.MaxPages))
+	reader.record(ctx, call)
+	if len(pages) > reader.options.MaxPages {
+		err := tooLarge(int64(reader.options.MaxPages), "pages",
+			fmt.Errorf("mistralocr: %d pages, more than %d", len(pages), reader.options.MaxPages))
 		// The document has left the machine: its refusal is logged.
-		warn(c.provider.ID, http.StatusOK, err)
+		warn(call.provider.ID, http.StatusOK, err)
 		return ports.ExtractedText{}, err
 	}
 	text := ports.ExtractedText{Pages: pages, Text: strings.Join(pages, "\n\n")}
@@ -145,49 +145,49 @@ func (r *reader) extract(ctx context.Context, data []byte, mediaType string) (po
 // sent: no choice is not configured; an unknown provider, one that is not
 // OpenAI-compatible or has no address, or a missing key are the settings
 // codes of the provider.
-func (r *reader) resolve(ctx context.Context) (call, error) {
-	var cfg Config
-	if r.opts.Config != nil {
-		cfg = r.opts.Config()
+func (reader *reader) resolve(ctx context.Context) (call, error) {
+	var config Config
+	if reader.options.Config != nil {
+		config = reader.options.Config()
 	}
-	if !cfg.Chosen() {
+	if !config.Chosen() {
 		return call{}, fmt.Errorf("mistralocr: no provider chosen: %w", ports.ErrModuleNotConfigured)
 	}
-	id := cfg.Provider
+	id := config.Provider
 	var (
-		p  ports.ProviderConfig
-		ok bool
+		provider ports.ProviderConfig
+		ok       bool
 	)
-	if r.opts.Provider != nil {
-		p, ok = r.opts.Provider(id)
+	if reader.options.Provider != nil {
+		provider, ok = reader.options.Provider(id)
 	}
 	if !ok {
 		return call{}, errcode.Wrap(errcode.SettingsUnknownProvider,
 			fmt.Errorf("mistralocr: no provider %q in the settings", id), "id", id)
 	}
-	if p.Kind != "openai" || strings.TrimSpace(p.BaseURL) == "" {
-		return call{}, unsupported(id, fmt.Errorf("mistralocr: provider of kind %q at %q", p.Kind, p.BaseURL))
+	if provider.Kind != "openai" || strings.TrimSpace(provider.BaseURL) == "" {
+		return call{}, unsupported(id, fmt.Errorf("mistralocr: provider of kind %q at %q", provider.Kind, provider.BaseURL))
 	}
-	key, err := r.key(ctx, p)
+	key, err := reader.key(ctx, provider)
 	if err != nil {
 		return call{}, err
 	}
-	model := cfg.Model
+	model := config.Model
 	if model == "" {
 		model = DefaultModel
 	}
-	return call{provider: p, model: model, key: key}, nil
+	return call{provider: provider, model: model, key: key}, nil
 }
 
 // key is the provider's key: Mistral takes no request without one.
-func (r *reader) key(ctx context.Context, p ports.ProviderConfig) (string, error) {
+func (reader *reader) key(ctx context.Context, provider ports.ProviderConfig) (string, error) {
 	missing := func(cause error) error {
-		return errcode.Wrap(errcode.SettingsProviderKeyMissing, fmt.Errorf("mistralocr: key: %w", cause), "id", p.ID)
+		return errcode.Wrap(errcode.SettingsProviderKeyMissing, fmt.Errorf("mistralocr: key: %w", cause), "id", provider.ID)
 	}
-	if p.APIKey == "" || r.opts.Secrets == nil {
+	if provider.APIKey == "" || reader.options.Secrets == nil {
 		return "", missing(errors.New("no key reference or no keychain"))
 	}
-	key, err := r.opts.Secrets.Get(ctx, p.APIKey)
+	key, err := reader.options.Secrets.Get(ctx, provider.APIKey)
 	if err != nil {
 		return "", missing(err)
 	}
@@ -215,15 +215,15 @@ func document(data []byte, mediaType string) (ocrDocument, error) {
 
 // record is the use of a successful call: remote, without tokens, at an
 // unknown cost. A ledger that fails costs the user nothing but the line.
-func (r *reader) record(ctx context.Context, c call) {
-	if r.opts.Ledger == nil {
+func (reader *reader) record(ctx context.Context, call call) {
+	if reader.options.Ledger == nil {
 		return
 	}
-	err := r.opts.Ledger.RecordUsage(ctx, ports.UsageRecord{
-		At: r.opts.Now(), Provider: c.provider.ID, Model: c.model,
+	err := reader.options.Ledger.RecordUsage(ctx, ports.UsageRecord{
+		At: reader.options.Now(), Provider: call.provider.ID, Model: call.model,
 	})
 	if err != nil {
-		slog.Warn("document analysis: usage not recorded", "module", ModuleID, "provider", c.provider.ID, "err", err)
+		slog.Warn("document analysis: usage not recorded", "module", ModuleID, "provider", call.provider.ID, "err", err)
 	}
 }
 
@@ -241,11 +241,11 @@ func unsupported(id string, cause error) error {
 // warn logs a failed call: the module, the provider, the status, the code
 // and the error; never the document, its text, nor the key.
 func warn(id string, status int, err error) {
-	attrs := []any{"capability", string(ports.CapabilityDocumentAnalysis), "module", ModuleID, "provider", id, "status", status}
+	attributes := []any{"capability", string(ports.CapabilityDocumentAnalysis), "module", ModuleID, "provider", id, "status", status}
 	if coded, ok := errcode.As(err); ok {
-		attrs = append(attrs, "code", string(coded.Code), "err", coded.Cause())
+		attributes = append(attributes, "code", string(coded.Code), "err", coded.Cause())
 	} else {
-		attrs = append(attrs, "err", err)
+		attributes = append(attributes, "err", err)
 	}
-	slog.Warn("document analysis: Mistral OCR failed", attrs...)
+	slog.Warn("document analysis: Mistral OCR failed", attributes...)
 }

@@ -57,28 +57,28 @@ type Deps struct {
 // Store is the notes folder. Its mutex keeps two calls from interleaving
 // their read and write.
 type Store struct {
-	dir    string
-	now    func() time.Time
-	random io.Reader
-	mu     sync.Mutex
+	directory string
+	now       func() time.Time
+	random    io.Reader
+	mu        sync.Mutex
 }
 
 var _ ports.NoteStore = (*Store)(nil)
 
 // New creates the store of a notes folder.
-func New(d Deps) *Store {
-	s := &Store{dir: d.Dir, now: d.Now, random: d.Random}
-	if s.now == nil {
-		s.now = time.Now
+func New(dependencies Deps) *Store {
+	store := &Store{directory: dependencies.Dir, now: dependencies.Now, random: dependencies.Random}
+	if store.now == nil {
+		store.now = time.Now
 	}
-	if s.random == nil {
-		s.random = rand.Reader
+	if store.random == nil {
+		store.random = rand.Reader
 	}
-	return s
+	return store
 }
 
 // Create implements ports.NoteStore.
-func (s *Store) Create(ctx context.Context, title, body string, project ports.ProjectID) (ports.Note, error) {
+func (store *Store) Create(ctx context.Context, title, body string, project ports.ProjectID) (ports.Note, error) {
 	title, err := cleanTitle(title)
 	if err != nil {
 		return ports.Note{}, err
@@ -86,38 +86,38 @@ func (s *Store) Create(ctx context.Context, title, body string, project ports.Pr
 	if err := ctx.Err(); err != nil {
 		return ports.Note{}, fmt.Errorf("create note: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	files, names, err := s.scan()
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	files, names, err := store.scan()
 	if err != nil {
 		return ports.Note{}, err
 	}
-	id, err := s.newID(files)
+	id, err := store.newID(files)
 	if err != nil {
 		return ports.Note{}, err
 	}
-	now := s.now().Truncate(time.Second)
-	f := &file{
+	now := store.now().Truncate(time.Second)
+	file := &file{
 		name: freeName(slug(title), names),
 		note: ports.Note{ID: id, Title: title, Body: body, Created: now, Updated: now, Project: project},
 	}
-	if err := s.save(f); err != nil {
+	if err := store.save(file); err != nil {
 		return ports.Note{}, err
 	}
-	return f.note, nil
+	return file.note, nil
 }
 
 // Get implements ports.NoteStore.
-func (s *Store) Get(ctx context.Context, id string) (ports.Note, error) {
-	f, err := s.find(ctx, id)
+func (store *Store) Get(ctx context.Context, id string) (ports.Note, error) {
+	file, err := store.find(ctx, id)
 	if err != nil {
 		return ports.Note{}, err
 	}
-	return f.note, nil
+	return file.note, nil
 }
 
 // Update implements ports.NoteStore.
-func (s *Store) Update(ctx context.Context, id string, change ports.NoteUpdate) (ports.Note, error) {
+func (store *Store) Update(ctx context.Context, id string, change ports.NoteUpdate) (ports.Note, error) {
 	if change.Title == nil && change.Body == nil && change.Append == nil && change.Project == nil {
 		return ports.Note{}, fmt.Errorf("%w: nothing to change", ports.ErrNoteInvalid)
 	}
@@ -137,60 +137,60 @@ func (s *Store) Update(ctx context.Context, id string, change ports.NoteUpdate) 
 	if err := ctx.Err(); err != nil {
 		return ports.Note{}, fmt.Errorf("update note: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	f, err := s.lookup(id)
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	file, err := store.lookup(id)
 	if err != nil {
 		return ports.Note{}, err
 	}
-	if change.Within != nil && !change.Within.Admits(f.note.Project) {
+	if change.Within != nil && !change.Within.Admits(file.note.Project) {
 		return ports.Note{}, fmt.Errorf("%w %s", ports.ErrNoteNotFound, id)
 	}
-	if change.IfUpdated != nil && !f.note.Updated.Equal(*change.IfUpdated) {
+	if change.IfUpdated != nil && !file.note.Updated.Equal(*change.IfUpdated) {
 		return ports.Note{}, fmt.Errorf("%w: note %s", ports.ErrNoteConflict, id)
 	}
 	if change.Title != nil {
-		f.note.Title = title
+		file.note.Title = title
 	}
 	if change.Body != nil {
-		f.note.Body = *change.Body
+		file.note.Body = *change.Body
 	}
 	if change.Append != nil {
-		f.note.Body = appendParagraph(f.note.Body, *change.Append)
+		file.note.Body = appendParagraph(file.note.Body, *change.Append)
 	}
 	if change.Project != nil {
-		f.note.Project = *change.Project
+		file.note.Project = *change.Project
 	}
-	f.note.Updated = later(s.now().Truncate(time.Second), f.note.Updated)
-	if err := s.save(f); err != nil {
+	file.note.Updated = later(store.now().Truncate(time.Second), file.note.Updated)
+	if err := store.save(file); err != nil {
 		return ports.Note{}, err
 	}
-	return f.note, nil
+	return file.note, nil
 }
 
 // List implements ports.NoteStore.
-func (s *Store) List(ctx context.Context, filter ports.ProjectFilter) ([]ports.Note, error) {
-	files, err := s.read(ctx)
+func (store *Store) List(ctx context.Context, filter ports.ProjectFilter) ([]ports.Note, error) {
+	files, err := store.read(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ports.Note, 0, len(files))
-	for _, f := range files {
-		if filter.Admits(f.note.Project) {
-			out = append(out, f.note)
+	for _, file := range files {
+		if filter.Admits(file.note.Project) {
+			out = append(out, file.note)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Updated.After(out[j].Updated) })
+	sort.SliceStable(out, func(left, right int) bool { return out[left].Updated.After(out[right].Updated) })
 	return out, nil
 }
 
 // Search implements ports.NoteStore.
-func (s *Store) Search(ctx context.Context, query string, filter ports.ProjectFilter) ([]ports.NoteHit, error) {
+func (store *Store) Search(ctx context.Context, query string, filter ports.ProjectFilter) ([]ports.NoteHit, error) {
 	needle := []rune(lower(strings.TrimSpace(query)))
 	if len(needle) == 0 {
 		return nil, fmt.Errorf("%w: the query is empty", ports.ErrNoteInvalid)
 	}
-	files, err := s.read(ctx)
+	files, err := store.read(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -199,80 +199,80 @@ func (s *Store) Search(ctx context.Context, query string, filter ports.ProjectFi
 		title bool
 	}
 	var found []scored
-	for _, f := range files {
-		if !filter.Admits(f.note.Project) {
+	for _, file := range files {
+		if !filter.Admits(file.note.Project) {
 			continue
 		}
-		inTitle := index([]rune(lower(f.note.Title)), needle) >= 0
-		snip, inBody := snippet(f.note.Body, needle)
+		inTitle := index([]rune(lower(file.note.Title)), needle) >= 0
+		snippet, inBody := snippet(file.note.Body, needle)
 		if inTitle || inBody {
-			found = append(found, scored{hit: ports.NoteHit{Note: f.note, Snippet: snip}, title: inTitle})
+			found = append(found, scored{hit: ports.NoteHit{Note: file.note, Snippet: snippet}, title: inTitle})
 		}
 	}
-	sort.SliceStable(found, func(i, j int) bool {
-		if found[i].title != found[j].title {
-			return found[i].title
+	sort.SliceStable(found, func(left, right int) bool {
+		if found[left].title != found[right].title {
+			return found[left].title
 		}
-		return found[i].hit.Note.Updated.After(found[j].hit.Note.Updated)
+		return found[left].hit.Note.Updated.After(found[right].hit.Note.Updated)
 	})
 	out := make([]ports.NoteHit, 0, len(found))
-	for _, f := range found {
-		out = append(out, f.hit)
+	for _, match := range found {
+		out = append(out, match.hit)
 	}
 	return out, nil
 }
 
 // Delete implements ports.NoteStore: the note's file is removed.
-func (s *Store) Delete(ctx context.Context, id string, within ports.ProjectFilter) (ports.Note, error) {
+func (store *Store) Delete(ctx context.Context, id string, within ports.ProjectFilter) (ports.Note, error) {
 	if err := ctx.Err(); err != nil {
 		return ports.Note{}, fmt.Errorf("delete note: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	f, err := s.lookup(id)
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	file, err := store.lookup(id)
 	if err != nil {
 		return ports.Note{}, err
 	}
-	if !within.Admits(f.note.Project) {
+	if !within.Admits(file.note.Project) {
 		return ports.Note{}, fmt.Errorf("%w %s", ports.ErrNoteNotFound, id)
 	}
-	if err := os.Remove(filepath.Join(s.dir, f.name)); err != nil {
-		return ports.Note{}, fmt.Errorf("cannot delete the note %s: %w", f.name, err)
+	if err := os.Remove(filepath.Join(store.directory, file.name)); err != nil {
+		return ports.Note{}, fmt.Errorf("cannot delete the note %s: %w", file.name, err)
 	}
-	return f.note, nil
+	return file.note, nil
 }
 
 // find rereads the folder and returns the note of an id.
-func (s *Store) find(ctx context.Context, id string) (*file, error) {
+func (store *Store) find(ctx context.Context, id string) (*file, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("read note: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.lookup(id)
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return store.lookup(id)
 }
 
-func (s *Store) lookup(id string) (*file, error) {
-	files, _, err := s.scan()
+func (store *Store) lookup(id string) (*file, error) {
+	files, _, err := store.scan()
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range files {
-		if f.note.ID == id {
-			return f, nil
+	for _, file := range files {
+		if file.note.ID == id {
+			return file, nil
 		}
 	}
 	return nil, fmt.Errorf("%w %s", ports.ErrNoteNotFound, id)
 }
 
 // read rereads every note of the folder.
-func (s *Store) read(ctx context.Context) ([]*file, error) {
+func (store *Store) read(ctx context.Context) ([]*file, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("read notes: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	files, _, err := s.scan()
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	files, _, err := store.scan()
 	return files, err
 }
 
@@ -281,12 +281,12 @@ func (s *Store) read(ctx context.Context) ([]*file, error) {
 // the case). A missing folder holds no note. Hidden files are not notes. Two
 // files with the same id: the first keeps it, the other gets the id derived
 // from its file name.
-func (s *Store) scan() ([]*file, map[string]bool, error) {
-	entries, err := os.ReadDir(s.dir)
+func (store *Store) scan() ([]*file, map[string]bool, error) {
+	entries, err := os.ReadDir(store.directory)
 	if errors.Is(err, fs.ErrNotExist) {
 		// Windows reports a file in place of the folder as missing.
-		if _, statErr := os.Stat(s.dir); statErr == nil {
-			return nil, nil, fmt.Errorf("cannot read the notes folder: %s is not a folder", s.dir)
+		if _, statErr := os.Stat(store.directory); statErr == nil {
+			return nil, nil, fmt.Errorf("cannot read the notes folder: %s is not a folder", store.directory)
 		}
 		return nil, map[string]bool{}, nil
 	}
@@ -296,31 +296,31 @@ func (s *Store) scan() ([]*file, map[string]bool, error) {
 	names := make(map[string]bool, len(entries))
 	seen := map[string]bool{}
 	var files []*file
-	for _, e := range entries {
-		names[strings.ToLower(e.Name())] = true
-		if !isNote(e) {
+	for _, entry := range entries {
+		names[strings.ToLower(entry.Name())] = true
+		if !isNote(entry) {
 			continue
 		}
-		f, err := s.load(e.Name())
+		file, err := store.load(entry.Name())
 		if err != nil {
 			return nil, nil, err
 		}
-		for k := 1; seen[f.note.ID]; k++ {
-			f.note.ID = derivedID(fmt.Sprintf("%s#%d", f.name, k))
+		for suffix := 1; seen[file.note.ID]; suffix++ {
+			file.note.ID = derivedID(fmt.Sprintf("%s#%d", file.name, suffix))
 		}
-		seen[f.note.ID] = true
-		files = append(files, f)
+		seen[file.note.ID] = true
+		files = append(files, file)
 	}
 	return files, names, nil
 }
 
-func isNote(e fs.DirEntry) bool {
-	name := e.Name()
-	return e.Type().IsRegular() && !strings.HasPrefix(name, ".") && strings.EqualFold(filepath.Ext(name), ".md")
+func isNote(entry fs.DirEntry) bool {
+	name := entry.Name()
+	return entry.Type().IsRegular() && !strings.HasPrefix(name, ".") && strings.EqualFold(filepath.Ext(name), ".md")
 }
 
-func (s *Store) load(name string) (*file, error) {
-	path := filepath.Join(s.dir, name)
+func (store *Store) load(name string) (*file, error) {
+	path := filepath.Join(store.directory, name)
 	data, err := os.ReadFile(path) //nolint:gosec // G304: a name listed from the notes folder, never one from the agent
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the note %s: %w", name, err)
@@ -333,21 +333,21 @@ func (s *Store) load(name string) (*file, error) {
 }
 
 // save writes a note file atomically, keeping the mode of an existing file.
-func (s *Store) save(f *file) error {
-	path := filepath.Join(s.dir, f.name)
-	perm := fs.FileMode(0o600)
+func (store *Store) save(file *file) error {
+	path := filepath.Join(store.directory, file.name)
+	mode := fs.FileMode(0o600)
 	if info, err := os.Stat(path); err == nil {
-		perm = info.Mode().Perm()
+		mode = info.Mode().Perm()
 	}
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+	if err := os.MkdirAll(store.directory, 0o700); err != nil {
 		return fmt.Errorf("cannot create the notes folder: %w", err)
 	}
-	data, err := f.render()
+	data, err := file.render()
 	if err != nil {
 		return err
 	}
-	if err := writeAtomic(path, data, perm); err != nil {
-		return fmt.Errorf("cannot write the note %s: %w", f.name, err)
+	if err := writeAtomic(path, data, mode); err != nil {
+		return fmt.Errorf("cannot write the note %s: %w", file.name, err)
 	}
 	return nil
 }
@@ -355,17 +355,17 @@ func (s *Store) save(f *file) error {
 var idEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 // newID draws an id no note of the folder has: "n" and 8 base32 characters.
-func (s *Store) newID(files []*file) (string, error) {
+func (store *Store) newID(files []*file) (string, error) {
 	taken := make(map[string]bool, len(files))
-	for _, f := range files {
-		taken[f.note.ID] = true
+	for _, file := range files {
+		taken[file.note.ID] = true
 	}
-	buf := make([]byte, 5)
+	buffer := make([]byte, 5)
 	for {
-		if _, err := io.ReadFull(s.random, buf); err != nil {
+		if _, err := io.ReadFull(store.random, buffer); err != nil {
 			return "", fmt.Errorf("cannot draw a note id: %w", err)
 		}
-		if id := "n" + strings.ToLower(idEncoding.EncodeToString(buf)); !taken[id] {
+		if id := "n" + strings.ToLower(idEncoding.EncodeToString(buffer)); !taken[id] {
 			return id, nil
 		}
 	}
@@ -383,15 +383,15 @@ func later(now, previous time.Time) time.Time {
 }
 
 // cleanTitle trims a title and refuses an empty one or one on several lines.
-func cleanTitle(s string) (string, error) {
-	if strings.ContainsAny(s, "\r\n") {
+func cleanTitle(title string) (string, error) {
+	if strings.ContainsAny(title, "\r\n") {
 		return "", fmt.Errorf("%w: the title must be one line", ports.ErrNoteInvalid)
 	}
-	s = strings.TrimSpace(s)
-	if s == "" {
+	title = strings.TrimSpace(title)
+	if title == "" {
 		return "", fmt.Errorf("%w: the title is empty", ports.ErrNoteInvalid)
 	}
-	return s, nil
+	return title, nil
 }
 
 // appendParagraph adds a paragraph at the end of a body, after a blank line.

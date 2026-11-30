@@ -42,13 +42,13 @@ type ocrAnswer struct {
 
 // send posts the document and returns the Markdown of its pages, in
 // order. A failure is logged once, never a cancellation.
-func (r *reader) send(ctx context.Context, c call, doc ocrDocument) ([]string, error) {
-	pages, status, err := r.post(ctx, c, doc)
+func (reader *reader) send(ctx context.Context, call call, source ocrDocument) ([]string, error) {
+	pages, status, err := reader.post(ctx, call, source)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("mistralocr: %w", ctx.Err())
 		}
-		warn(c.provider.ID, status, err)
+		warn(call.provider.ID, status, err)
 		return nil, err
 	}
 	return pages, nil
@@ -56,45 +56,45 @@ func (r *reader) send(ctx context.Context, c call, doc ocrDocument) ([]string, e
 
 // post is the request; status is the provider's HTTP status, zero when
 // none came.
-func (r *reader) post(ctx context.Context, c call, doc ocrDocument) ([]string, int, error) {
-	id := c.provider.ID
-	body, err := json.Marshal(ocrRequest{Model: c.model, Document: doc})
+func (reader *reader) post(ctx context.Context, call call, source ocrDocument) ([]string, int, error) {
+	id := call.provider.ID
+	body, err := json.Marshal(ocrRequest{Model: call.model, Document: source})
 	if err != nil {
 		return nil, 0, fmt.Errorf("mistralocr: request: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, r.opts.Timeout)
+	ctx, cancel := context.WithTimeout(ctx, reader.options.Timeout)
 	defer cancel()
-	url := strings.TrimRight(c.provider.BaseURL, "/") + "/ocr"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	url := strings.TrimRight(call.provider.BaseURL, "/") + "/ocr"
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return nil, 0, unsupported(id, fmt.Errorf("mistralocr: address: %w", err))
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.key)
-	resp, err := r.opts.HTTP.Do(req)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("Authorization", "Bearer "+call.key)
+	response, err := reader.options.HTTP.Do(request)
 	if err != nil {
 		// A dial failure or the timeout: the provider did not answer.
 		return nil, 0, unreachable(id, fmt.Errorf("mistralocr: %w", err))
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if err := statusError(id, resp.StatusCode); err != nil {
-		return nil, resp.StatusCode, err
+	defer func() { _ = response.Body.Close() }()
+	if err := statusError(id, response.StatusCode); err != nil {
+		return nil, response.StatusCode, err
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxAnswer))
 	if err != nil {
-		return nil, resp.StatusCode, unreachable(id, fmt.Errorf("mistralocr: answer: %w", err))
+		return nil, response.StatusCode, unreachable(id, fmt.Errorf("mistralocr: answer: %w", err))
 	}
-	var a ocrAnswer
-	if err := json.Unmarshal(data, &a); err != nil {
-		return nil, resp.StatusCode, unreachable(id, fmt.Errorf("mistralocr: answer not JSON: %w", err))
+	var answer ocrAnswer
+	if err := json.Unmarshal(data, &answer); err != nil {
+		return nil, response.StatusCode, unreachable(id, fmt.Errorf("mistralocr: answer not JSON: %w", err))
 	}
-	sort.SliceStable(a.Pages, func(i, j int) bool { return a.Pages[i].Index < a.Pages[j].Index })
-	pages := make([]string, len(a.Pages))
-	for i, p := range a.Pages {
-		pages[i] = p.Markdown
+	sort.SliceStable(answer.Pages, func(left, right int) bool { return answer.Pages[left].Index < answer.Pages[right].Index })
+	pages := make([]string, len(answer.Pages))
+	for i, page := range answer.Pages {
+		pages[i] = page.Markdown
 	}
-	return pages, resp.StatusCode, nil
+	return pages, response.StatusCode, nil
 }
 
 // statusError maps a failed status to the error of the call (ADR 0057). A
@@ -124,7 +124,7 @@ func unreachable(id string, cause error) error {
 // noRedirect returns a shallow copy of client that follows no redirect: the
 // document and the key never go to another address than the provider's.
 func noRedirect(client *http.Client) *http.Client {
-	c := *client
-	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &c
+	copied := *client
+	copied.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &copied
 }

@@ -18,13 +18,13 @@ import (
 // Clock gives the time and the restart delays; tests replace it.
 type Clock interface {
 	Now() time.Time
-	After(d time.Duration) <-chan time.Time
+	After(delay time.Duration) <-chan time.Time
 }
 
 type systemClock struct{}
 
-func (systemClock) Now() time.Time                         { return time.Now() }
-func (systemClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
+func (systemClock) Now() time.Time                             { return time.Now() }
+func (systemClock) After(delay time.Duration) <-chan time.Time { return time.After(delay) }
 
 // Deps are the Manager's dependencies.
 type Deps struct {
@@ -47,16 +47,16 @@ type Deps struct {
 	Changed       func() // the status of a server changed; nil: nothing
 }
 
-func (d *Deps) changed() {
-	if d.Changed != nil {
-		d.Changed()
+func (dependencies *Deps) changed() {
+	if dependencies.Changed != nil {
+		dependencies.Changed()
 	}
 }
 
 // Manager runs the MCP servers of the settings. Each one is supervised on
 // its own: a server that fails does not touch the others.
 type Manager struct {
-	deps Deps
+	dependencies Deps
 
 	apply   sync.Mutex // serialises Start, Apply and Stop
 	ctx     context.Context
@@ -68,85 +68,85 @@ type Manager struct {
 }
 
 // New creates the Manager; nothing runs before Start.
-func New(d Deps) *Manager {
-	if d.Dial == nil {
-		d.Dial = Dial
+func New(dependencies Deps) *Manager {
+	if dependencies.Dial == nil {
+		dependencies.Dial = Dial
 	}
-	if d.Clock == nil {
-		d.Clock = systemClock{}
+	if dependencies.Clock == nil {
+		dependencies.Clock = systemClock{}
 	}
-	return &Manager{deps: d, servers: map[string]*supervisor{}, signing: map[string]*signing{}}
+	return &Manager{dependencies: dependencies, servers: map[string]*supervisor{}, signing: map[string]*signing{}}
 }
 
 // Start starts the enabled servers. The servers run until Stop or the end
 // of ctx.
-func (m *Manager) Start(ctx context.Context, servers []ports.MCPServerConfig) {
-	m.apply.Lock()
-	m.ctx, m.cancel = context.WithCancel(ctx)
-	m.apply.Unlock()
-	m.Apply(servers)
+func (manager *Manager) Start(ctx context.Context, servers []ports.MCPServerConfig) {
+	manager.apply.Lock()
+	manager.ctx, manager.cancel = context.WithCancel(ctx)
+	manager.apply.Unlock()
+	manager.Apply(servers)
 }
 
 // Apply applies the servers of new settings at once: a new or changed
 // server is (re)started, a disabled or removed one is stopped, the others
 // are left running.
-func (m *Manager) Apply(servers []ports.MCPServerConfig) {
-	m.apply.Lock()
-	defer m.apply.Unlock()
-	if m.ctx == nil {
+func (manager *Manager) Apply(servers []ports.MCPServerConfig) {
+	manager.apply.Lock()
+	defer manager.apply.Unlock()
+	if manager.ctx == nil {
 		return
 	}
 	wanted := map[string]bool{}
 	order := make([]string, 0, len(servers))
-	for _, cfg := range servers {
-		wanted[cfg.ID] = true
-		order = append(order, cfg.ID)
-		m.mu.Lock()
-		cur := m.servers[cfg.ID]
-		m.mu.Unlock()
-		if cur != nil && reflect.DeepEqual(cur.cfg, cfg) {
+	for _, config := range servers {
+		wanted[config.ID] = true
+		order = append(order, config.ID)
+		manager.mu.Lock()
+		current := manager.servers[config.ID]
+		manager.mu.Unlock()
+		if current != nil && reflect.DeepEqual(current.config, config) {
 			continue
 		}
-		if cur != nil {
-			cur.stop()
+		if current != nil {
+			current.stop()
 		}
-		next := newSupervisor(cfg.Clone(), &m.deps)
-		m.mu.Lock()
-		m.servers[cfg.ID] = next
-		m.mu.Unlock()
-		if cfg.Enabled {
-			next.start(m.ctx)
+		next := newSupervisor(config.Clone(), &manager.dependencies)
+		manager.mu.Lock()
+		manager.servers[config.ID] = next
+		manager.mu.Unlock()
+		if config.Enabled {
+			next.start(manager.ctx)
 		}
 	}
-	m.mu.Lock()
+	manager.mu.Lock()
 	var gone []*supervisor
-	for id, s := range m.servers {
+	for id, supervisor := range manager.servers {
 		if !wanted[id] {
-			gone = append(gone, s)
-			delete(m.servers, id)
+			gone = append(gone, supervisor)
+			delete(manager.servers, id)
 		}
 	}
-	m.order = order
-	m.mu.Unlock()
-	for _, s := range gone {
-		s.stop()
+	manager.order = order
+	manager.mu.Unlock()
+	for _, supervisor := range gone {
+		supervisor.stop()
 	}
-	m.deps.changed()
+	manager.dependencies.changed()
 }
 
 // Servers returns the status of every server, in the order of the settings.
-func (m *Manager) Servers() []Status {
-	m.mu.Lock()
-	sups := make([]*supervisor, 0, len(m.order))
-	for _, id := range m.order {
-		if s := m.servers[id]; s != nil {
-			sups = append(sups, s)
+func (manager *Manager) Servers() []Status {
+	manager.mu.Lock()
+	supervisors := make([]*supervisor, 0, len(manager.order))
+	for _, id := range manager.order {
+		if supervisor := manager.servers[id]; supervisor != nil {
+			supervisors = append(supervisors, supervisor)
 		}
 	}
-	m.mu.Unlock()
-	out := make([]Status, 0, len(sups))
-	for _, s := range sups {
-		out = append(out, s.snapshot())
+	manager.mu.Unlock()
+	out := make([]Status, 0, len(supervisors))
+	for _, supervisor := range supervisors {
+		out = append(out, supervisor.snapshot())
 	}
 	return out
 }
@@ -156,34 +156,34 @@ func (m *Manager) Servers() []Status {
 // restarts with it. A sign-in already in progress for the server is
 // cancelled. The error is coded: mcp.sign_in_denied, mcp.sign_in_timeout,
 // mcp.sign_in_cancelled, mcp.oauth_unsupported or mcp.sign_in_failed.
-func (m *Manager) SignIn(ctx context.Context, id string) error {
-	cfg, ok := m.config(id)
+func (manager *Manager) SignIn(ctx context.Context, id string) error {
+	config, ok := manager.config(id)
 	if !ok {
 		return fmt.Errorf("mcp: %w", errcode.New(errcode.MCPUnknownServer, "id", id))
 	}
-	if !cfg.OAuth() {
+	if !config.OAuth() {
 		return fmt.Errorf("mcp: %w", errcode.New(errcode.MCPInvalidServer, "field", "auth"))
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	mine := &signing{cancel: cancel}
-	m.mu.Lock()
-	if prev := m.signing[id]; prev != nil {
-		prev.cancel()
+	manager.mu.Lock()
+	if previous := manager.signing[id]; previous != nil {
+		previous.cancel()
 	}
-	m.signing[id] = mine
-	m.mu.Unlock()
+	manager.signing[id] = mine
+	manager.mu.Unlock()
 	defer func() {
 		cancel()
-		m.mu.Lock()
-		if m.signing[id] == mine {
-			delete(m.signing, id)
+		manager.mu.Lock()
+		if manager.signing[id] == mine {
+			delete(manager.signing, id)
 		}
-		m.mu.Unlock()
+		manager.mu.Unlock()
 	}()
-	if err := m.deps.signIn(ctx, cfg); err != nil {
+	if err := manager.dependencies.signIn(ctx, config); err != nil {
 		return signInError(id, err)
 	}
-	m.restart(id)
+	manager.restart(id)
 	return nil
 }
 
@@ -191,72 +191,72 @@ func (m *Manager) SignIn(ctx context.Context, id string) error {
 type signing struct{ cancel context.CancelFunc }
 
 // CancelSignIn cancels the sign-in in progress for the server, if any.
-func (m *Manager) CancelSignIn(id string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if s := m.signing[id]; s != nil {
-		s.cancel()
+func (manager *Manager) CancelSignIn(id string) {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if signing := manager.signing[id]; signing != nil {
+		signing.cancel()
 	}
 }
 
 // SignOut removes the OAuth session of the server from the keychain and
 // restarts it: it then waits for a sign-in.
-func (m *Manager) SignOut(ctx context.Context, id string) error {
-	if m.deps.Secrets == nil {
+func (manager *Manager) SignOut(ctx context.Context, id string) error {
+	if manager.dependencies.Secrets == nil {
 		return errors.New("mcp: no keychain")
 	}
-	if err := deleteSession(ctx, m.deps.Secrets, id); err != nil {
+	if err := deleteSession(ctx, manager.dependencies.Secrets, id); err != nil {
 		return err
 	}
-	m.restart(id)
+	manager.restart(id)
 	return nil
 }
 
-func (m *Manager) config(id string) (ports.MCPServerConfig, bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	s := m.servers[id]
-	if s == nil {
+func (manager *Manager) config(id string) (ports.MCPServerConfig, bool) {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	supervisor := manager.servers[id]
+	if supervisor == nil {
 		return ports.MCPServerConfig{}, false
 	}
-	return s.cfg.Clone(), true
+	return supervisor.config.Clone(), true
 }
 
 // restart starts the server again with the same settings, if it runs.
-func (m *Manager) restart(id string) {
-	m.apply.Lock()
-	defer m.apply.Unlock()
-	m.mu.Lock()
-	cur := m.servers[id]
-	m.mu.Unlock()
-	if cur == nil || m.ctx == nil {
+func (manager *Manager) restart(id string) {
+	manager.apply.Lock()
+	defer manager.apply.Unlock()
+	manager.mu.Lock()
+	current := manager.servers[id]
+	manager.mu.Unlock()
+	if current == nil || manager.ctx == nil {
 		return
 	}
-	cur.stop()
-	next := newSupervisor(cur.cfg.Clone(), &m.deps)
-	m.mu.Lock()
-	m.servers[id] = next
-	m.mu.Unlock()
-	if next.cfg.Enabled {
-		next.start(m.ctx)
+	current.stop()
+	next := newSupervisor(current.config.Clone(), &manager.dependencies)
+	manager.mu.Lock()
+	manager.servers[id] = next
+	manager.mu.Unlock()
+	if next.config.Enabled {
+		next.start(manager.ctx)
 	}
-	m.deps.changed()
+	manager.dependencies.changed()
 }
 
 // Stop stops every server and removes their tools.
-func (m *Manager) Stop() {
-	m.apply.Lock()
-	defer m.apply.Unlock()
-	if m.cancel != nil {
-		m.cancel()
+func (manager *Manager) Stop() {
+	manager.apply.Lock()
+	defer manager.apply.Unlock()
+	if manager.cancel != nil {
+		manager.cancel()
 	}
-	m.mu.Lock()
-	sups := make([]*supervisor, 0, len(m.servers))
-	for _, s := range m.servers {
-		sups = append(sups, s)
+	manager.mu.Lock()
+	supervisors := make([]*supervisor, 0, len(manager.servers))
+	for _, supervisor := range manager.servers {
+		supervisors = append(supervisors, supervisor)
 	}
-	m.mu.Unlock()
-	for _, s := range sups {
-		s.stop()
+	manager.mu.Unlock()
+	for _, supervisor := range supervisors {
+		supervisor.stop()
 	}
 }

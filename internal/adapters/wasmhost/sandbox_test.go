@@ -11,9 +11,9 @@ import (
 )
 
 func TestCallExportedFunction(t *testing.T) {
-	inst := instantiate(t, addWasm(), 0)
+	instance := instantiate(t, addWasm(), 0)
 
-	got, err := inst.Call(context.Background(), "add", []uint64{2, 3})
+	got, err := instance.Call(context.Background(), "add", []uint64{2, 3})
 	if err != nil {
 		t.Fatalf("call: %v", err)
 	}
@@ -31,9 +31,9 @@ func TestInstantiateRejectsSockAccept(t *testing.T) {
 }
 
 func TestCallAbortLeavesInstanceUsable(t *testing.T) {
-	inst := instantiate(t, loopAndPingWasm(), 0)
+	instance := instantiate(t, loopAndPingWasm(), 0)
 
-	got, err := inst.Call(context.Background(), "ping", nil)
+	got, err := instance.Call(context.Background(), "ping", nil)
 	if err != nil {
 		t.Fatalf("ping before abort: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestCallAbortLeavesInstanceUsable(t *testing.T) {
 	cancelCtx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, callErr := inst.Call(cancelCtx, "loop", nil)
+		_, callErr := instance.Call(cancelCtx, "loop", nil)
 		done <- callErr
 	}()
 	time.Sleep(20 * time.Millisecond)
@@ -55,12 +55,12 @@ func TestCallAbortLeavesInstanceUsable(t *testing.T) {
 	defer stop()
 	done = make(chan error, 1)
 	go func() {
-		_, callErr := inst.Call(deadlineCtx, "loop", nil)
+		_, callErr := instance.Call(deadlineCtx, "loop", nil)
 		done <- callErr
 	}()
 	assertAborted(t, done, deadlineCtx)
 
-	got, err = inst.Call(context.Background(), "ping", nil)
+	got, err = instance.Call(context.Background(), "ping", nil)
 	if err != nil {
 		t.Fatalf("ping after abort: %v", err)
 	}
@@ -71,22 +71,22 @@ func TestCallAbortLeavesInstanceUsable(t *testing.T) {
 
 func TestCallMemoryGrowPastLimit(t *testing.T) {
 	const onePage = 64 * 1024
-	inst := instantiate(t, growWasm(), onePage)
+	instance := instantiate(t, growWasm(), onePage)
 
-	_, err := inst.Call(context.Background(), "grow", nil)
+	_, err := instance.Call(context.Background(), "grow", nil)
 	if !errors.Is(err, ports.ErrWasmMemoryLimit) {
 		t.Fatalf("grow error = %v, want ErrWasmMemoryLimit", err)
 	}
 
-	_, err = inst.Call(context.Background(), "grow", nil)
+	_, err = instance.Call(context.Background(), "grow", nil)
 	if !errors.Is(err, ports.ErrWasmMemoryLimit) {
 		t.Fatalf("second grow error = %v, want the instance to stay open", err)
 	}
 }
 
 func TestCompileRejectsInvalidWasm(t *testing.T) {
-	var sb ports.WasmSandbox = wasmhost.New()
-	_, err := sb.Compile(context.Background(), []byte("not wasm"), 0)
+	var sandbox ports.WasmSandbox = wasmhost.New()
+	_, err := sandbox.Compile(context.Background(), []byte("not wasm"), 0)
 	if err == nil {
 		t.Fatal("compile of invalid wasm succeeded")
 	}
@@ -94,14 +94,14 @@ func TestCompileRejectsInvalidWasm(t *testing.T) {
 
 func assertUnresolvedImport(t *testing.T, wasm []byte) {
 	t.Helper()
-	var sb ports.WasmSandbox = wasmhost.New()
-	mod, err := sb.Compile(context.Background(), wasm, 0)
+	var sandbox ports.WasmSandbox = wasmhost.New()
+	module, err := sandbox.Compile(context.Background(), wasm, 0)
 	if err != nil {
 		t.Fatalf("compile: %v", err)
 	}
-	t.Cleanup(func() { _ = mod.Close(context.Background()) })
+	t.Cleanup(func() { _ = module.Close(context.Background()) })
 
-	_, err = mod.Instantiate(context.Background())
+	_, err = module.Instantiate(context.Background())
 	if !errors.Is(err, ports.ErrWasmUnresolvedImport) {
 		t.Fatalf("instantiate error = %v, want ErrWasmUnresolvedImport", err)
 	}
@@ -121,23 +121,23 @@ func assertAborted(t *testing.T, done <-chan error, ctx context.Context) {
 
 func instantiate(t *testing.T, wasm []byte, limit uint64) ports.WasmInstance {
 	t.Helper()
-	var sb ports.WasmSandbox = wasmhost.New()
-	mod, err := sb.Compile(context.Background(), wasm, limit)
+	var sandbox ports.WasmSandbox = wasmhost.New()
+	module, err := sandbox.Compile(context.Background(), wasm, limit)
 	if err != nil {
 		t.Fatalf("compile: %v", err)
 	}
-	t.Cleanup(func() { _ = mod.Close(context.Background()) })
-	inst, err := mod.Instantiate(context.Background())
+	t.Cleanup(func() { _ = module.Close(context.Background()) })
+	instance, err := module.Instantiate(context.Background())
 	if err != nil {
 		t.Fatalf("instantiate: %v", err)
 	}
-	t.Cleanup(func() { _ = inst.Close(context.Background()) })
-	return inst
+	t.Cleanup(func() { _ = instance.Close(context.Background()) })
+	return instance
 }
 
 func addWasm() []byte {
 	return module(
-		typeSection(funcType([]byte{i64, i64}, []byte{i64})),
+		typeSection(functionType([]byte{i64, i64}, []byte{i64})),
 		functionSection(0),
 		exportSection(export("add", 0)),
 		codeSection(body([]byte{0x20, 0x00, 0x20, 0x01, 0x7c})),
@@ -147,13 +147,13 @@ func addWasm() []byte {
 func loopAndPingWasm() []byte {
 	return module(
 		typeSection(
-			funcType(nil, nil),
-			funcType(nil, []byte{i64}),
+			functionType(nil, nil),
+			functionType(nil, []byte{i64}),
 		),
 		functionSection(0, 1),
 		exportSection(export("loop", 0), export("ping", 1)),
 		codeSection(
-			body(loop(br(0))),
+			body(loop(branch(0))),
 			body(i64Const(7)),
 		),
 	)
@@ -161,14 +161,14 @@ func loopAndPingWasm() []byte {
 
 func importWasm(field string) []byte {
 	return module(
-		typeSection(funcType(nil, nil)),
-		importSection(importFunc("wasi_snapshot_preview1", field, 0)),
+		typeSection(functionType(nil, nil)),
+		importSection(importFunction("wasi_snapshot_preview1", field, 0)),
 	)
 }
 
 func growWasm() []byte {
 	return module(
-		typeSection(funcType(nil, []byte{i32})),
+		typeSection(functionType(nil, []byte{i32})),
 		functionSection(0),
 		memorySection(1),
 		exportSection(export("grow", 0)),
@@ -191,58 +191,58 @@ func module(sections ...[]byte) []byte {
 
 func section(id byte, payload []byte) []byte {
 	out := []byte{id}
-	out = append(out, uleb(uint32(len(payload)))...)
+	out = append(out, unsignedLEB128(uint32(len(payload)))...)
 	return append(out, payload...)
 }
 
-func vec(items ...[]byte) []byte {
-	out := uleb(uint32(len(items)))
+func vector(items ...[]byte) []byte {
+	out := unsignedLEB128(uint32(len(items)))
 	for _, item := range items {
 		out = append(out, item...)
 	}
 	return out
 }
 
-func typeSection(types ...[]byte) []byte { return section(1, vec(types...)) }
+func typeSection(types ...[]byte) []byte { return section(1, vector(types...)) }
 
-func funcType(params, results []byte) []byte {
+func functionType(parameters, results []byte) []byte {
 	out := []byte{0x60}
-	out = append(out, uleb(uint32(len(params)))...)
-	out = append(out, params...)
-	out = append(out, uleb(uint32(len(results)))...)
+	out = append(out, unsignedLEB128(uint32(len(parameters)))...)
+	out = append(out, parameters...)
+	out = append(out, unsignedLEB128(uint32(len(results)))...)
 	return append(out, results...)
 }
 
-func importSection(imports ...[]byte) []byte { return section(2, vec(imports...)) }
+func importSection(imports ...[]byte) []byte { return section(2, vector(imports...)) }
 
-func importFunc(moduleName, name string, typeIdx uint32) []byte {
+func importFunction(moduleName, name string, typeIndex uint32) []byte {
 	out := nameBytes(moduleName)
 	out = append(out, nameBytes(name)...)
 	out = append(out, 0x00)
-	return append(out, uleb(typeIdx)...)
+	return append(out, unsignedLEB128(typeIndex)...)
 }
 
-func functionSection(typeIdx ...uint32) []byte {
-	items := make([][]byte, len(typeIdx))
-	for i, idx := range typeIdx {
-		items[i] = uleb(idx)
+func functionSection(typeIndexes ...uint32) []byte {
+	items := make([][]byte, len(typeIndexes))
+	for i, index := range typeIndexes {
+		items[i] = unsignedLEB128(index)
 	}
-	return section(3, vec(items...))
+	return section(3, vector(items...))
 }
 
 func memorySection(minPages uint32) []byte {
-	return section(5, append([]byte{0x01, 0x00}, uleb(minPages)...))
+	return section(5, append([]byte{0x01, 0x00}, unsignedLEB128(minPages)...))
 }
 
-func exportSection(exports ...[]byte) []byte { return section(7, vec(exports...)) }
+func exportSection(exports ...[]byte) []byte { return section(7, vector(exports...)) }
 
-func export(name string, funcIdx uint32) []byte {
+func export(name string, functionIndex uint32) []byte {
 	out := nameBytes(name)
 	out = append(out, 0x00)
-	return append(out, uleb(funcIdx)...)
+	return append(out, unsignedLEB128(functionIndex)...)
 }
 
-func codeSection(bodies ...[]byte) []byte { return section(10, vec(bodies...)) }
+func codeSection(bodies ...[]byte) []byte { return section(10, vector(bodies...)) }
 
 func body(parts ...[]byte) []byte {
 	payload := []byte{0x00}
@@ -250,37 +250,37 @@ func body(parts ...[]byte) []byte {
 		payload = append(payload, part...)
 	}
 	payload = append(payload, 0x0b)
-	return append(uleb(uint32(len(payload))), payload...)
+	return append(unsignedLEB128(uint32(len(payload))), payload...)
 }
 
 func nameBytes(name string) []byte {
-	return append(uleb(uint32(len(name))), []byte(name)...)
+	return append(unsignedLEB128(uint32(len(name))), []byte(name)...)
 }
 
-func uleb(v uint32) []byte {
+func unsignedLEB128(value uint32) []byte {
 	var out []byte
 	for {
-		b := byte(v & 0x7f)
-		v >>= 7
-		if v != 0 {
-			b |= 0x80
+		group := byte(value & 0x7f)
+		value >>= 7
+		if value != 0 {
+			group |= 0x80
 		}
-		out = append(out, b)
-		if v == 0 {
+		out = append(out, group)
+		if value == 0 {
 			return out
 		}
 	}
 }
 
-func i32Const(v byte) []byte { return []byte{0x41, v} }
+func i32Const(value byte) []byte { return []byte{0x41, value} }
 
-func i64Const(v byte) []byte { return []byte{0x42, v} }
+func i64Const(value byte) []byte { return []byte{0x42, value} }
 
 func loop(inner []byte) []byte {
 	out := append([]byte{0x03, 0x40}, inner...)
 	return append(out, 0x0b)
 }
 
-func br(label byte) []byte { return []byte{0x0c, label} }
+func branch(label byte) []byte { return []byte{0x0c, label} }
 
 var memoryGrow = []byte{0x40, 0x00}

@@ -35,88 +35,88 @@ type Runner struct{}
 func New() *Runner { return &Runner{} }
 
 // Run implements ports.ProcessRunner.
-func (Runner) Run(ctx context.Context, req ports.ProcessRequest) (ports.ProcessResult, error) {
-	if !filepath.IsAbs(req.Path) {
-		return ports.ProcessResult{}, fmt.Errorf("execrun: %q is not an absolute path: %w", req.Path, ports.ErrProcessStart)
+func (Runner) Run(ctx context.Context, request ports.ProcessRequest) (ports.ProcessResult, error) {
+	if !filepath.IsAbs(request.Path) {
+		return ports.ProcessResult{}, fmt.Errorf("execrun: %q is not an absolute path: %w", request.Path, ports.ErrProcessStart)
 	}
 	if err := ctx.Err(); err != nil {
 		return ports.ProcessResult{}, fmt.Errorf("execrun: %w", err)
 	}
-	limit := req.MaxOutput
+	limit := request.MaxOutput
 	if limit <= 0 {
 		limit = ports.DefaultMaxOutput
 	}
-	env := req.Env
-	if env == nil {
-		env = []string{} // nil would hand the program Kleia's own environment
+	environment := request.Env
+	if environment == nil {
+		environment = []string{} // nil would hand the program Kleia's own environment
 	}
-	cmd := procsup.Command(req.Path, req.Args, env, "")
-	cmd.Dir = req.Dir
+	command := procsup.Command(request.Path, request.Args, environment, "")
+	command.Dir = request.Dir
 	stdout, stderr := &capped{max: limit}, &capped{max: limit}
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	cmd.Stdin = bytes.NewReader(req.Stdin)
-	cmd.WaitDelay = waitDelay
-	if err := cmd.Start(); err != nil {
+	command.Stdout, command.Stderr = stdout, stderr
+	command.Stdin = bytes.NewReader(request.Stdin)
+	command.WaitDelay = waitDelay
+	if err := command.Start(); err != nil {
 		return ports.ProcessResult{}, fmt.Errorf("execrun: %w: %w", ports.ErrProcessStart, err)
 	}
-	release, err := procsup.Attach(cmd)
+	release, err := procsup.Attach(command)
 	if err != nil {
-		procsup.Kill(cmd)
-		_ = cmd.Wait()
+		procsup.Kill(command)
+		_ = command.Wait()
 		return ports.ProcessResult{}, fmt.Errorf("execrun: %w: %w", ports.ErrProcessStart, err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() { done <- command.Wait() }()
 	var waitErr error
 	select {
 	case waitErr = <-done:
 	case <-ctx.Done():
-		procsup.Kill(cmd)
+		procsup.Kill(command)
 		release()
 		<-done //nolint:errcheck // killed: its status says nothing
 		return ports.ProcessResult{}, fmt.Errorf("execrun: %w", ctx.Err())
 	}
-	procsup.Kill(cmd) // what the program left running goes with it
+	procsup.Kill(command) // what the program left running goes with it
 	release()
-	res := ports.ProcessResult{
-		Stdout: stdout.buf.Bytes(), Stderr: stderr.buf.Bytes(),
+	result := ports.ProcessResult{
+		Stdout: stdout.buffer.Bytes(), Stderr: stderr.buffer.Bytes(),
 		Truncated: stdout.cut || stderr.cut,
 	}
 	var exit *exec.ExitError
 	switch {
 	case waitErr == nil:
 	case errors.As(waitErr, &exit):
-		res.ExitCode = exit.ExitCode()
-		if res.ExitCode < 0 {
-			res.ExitCode = 1 // killed by a signal
+		result.ExitCode = exit.ExitCode()
+		if result.ExitCode < 0 {
+			result.ExitCode = 1 // killed by a signal
 		}
 	case errors.Is(waitErr, exec.ErrWaitDelay):
 		// The program exited; a child it left held the outputs open.
 	default:
 		return ports.ProcessResult{}, fmt.Errorf("execrun: %w", waitErr)
 	}
-	return res, nil
+	return result, nil
 }
 
 // capped keeps the first max bytes written to it and drops the rest.
 type capped struct {
-	max int
-	buf bytes.Buffer
-	cut bool
+	max    int
+	buffer bytes.Buffer
+	cut    bool
 }
 
-func (c *capped) Write(p []byte) (int, error) {
-	if room := c.max - c.buf.Len(); room > 0 {
-		if len(p) > room {
-			c.buf.Write(p[:room])
-			c.cut = true
+func (capped *capped) Write(data []byte) (int, error) {
+	if room := capped.max - capped.buffer.Len(); room > 0 {
+		if len(data) > room {
+			capped.buffer.Write(data[:room])
+			capped.cut = true
 		} else {
-			c.buf.Write(p)
+			capped.buffer.Write(data)
 		}
-	} else if len(p) > 0 {
-		c.cut = true
+	} else if len(data) > 0 {
+		capped.cut = true
 	}
-	return len(p), nil
+	return len(data), nil
 }
 
 // Locator is ports.BinaryLocator. It looks in the folders of PATH, then in
@@ -124,40 +124,40 @@ func (c *capped) Write(p []byte) (int, error) {
 // application started from the Dock or the Start menu often gets a PATH
 // without them.
 type Locator struct {
-	dirs  func() []string
-	mu    sync.Mutex
-	found map[string]string
+	directories func() []string
+	mu          sync.Mutex
+	found       map[string]string
 }
 
 // NewLocator looks in these folders, in this order; nil: SearchDirs.
-func NewLocator(dirs func() []string) *Locator {
-	if dirs == nil {
-		dirs = SearchDirs
+func NewLocator(directories func() []string) *Locator {
+	if directories == nil {
+		directories = SearchDirs
 	}
-	return &Locator{dirs: dirs, found: map[string]string{}}
+	return &Locator{directories: directories, found: map[string]string{}}
 }
 
 // Locate implements ports.BinaryLocator. A program found is remembered for
 // the life of the Locator; a missing one is looked for again next time, so
 // installing it needs no restart.
-func (l *Locator) Locate(name string) (string, error) {
+func (locator *Locator) Locate(name string) (string, error) {
 	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
 		return "", fmt.Errorf("execrun: %q: %w", name, ports.ErrBinaryMissing)
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if p, ok := l.found[name]; ok {
-		return p, nil
+	locator.mu.Lock()
+	defer locator.mu.Unlock()
+	if path, ok := locator.found[name]; ok {
+		return path, nil
 	}
-	for _, dir := range l.dirs() {
-		if !filepath.IsAbs(dir) {
+	for _, directory := range locator.directories() {
+		if !filepath.IsAbs(directory) {
 			continue // a relative PATH entry would follow the working directory
 		}
 		for _, file := range candidates(name) {
-			p := filepath.Join(dir, file)
-			if executable(p) {
-				l.found[name] = p
-				return p, nil
+			path := filepath.Join(directory, file)
+			if executable(path) {
+				locator.found[name] = path
+				return path, nil
 			}
 		}
 	}
@@ -174,8 +174,8 @@ func candidates(name string) []string {
 	return []string{name + ".exe"}
 }
 
-func executable(p string) bool {
-	info, err := os.Stat(p)
+func executable(path string) bool {
+	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
@@ -185,23 +185,23 @@ func executable(p string) bool {
 // SearchDirs are the folders of PATH, then the usual install folders of
 // the system's package managers.
 func SearchDirs() []string {
-	dirs := filepath.SplitList(os.Getenv("PATH"))
+	directories := filepath.SplitList(os.Getenv("PATH"))
 	home, _ := os.UserHomeDir()
 	switch runtime.GOOS {
 	case "darwin":
-		dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin")
+		directories = append(directories, "/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin")
 	case "linux":
-		dirs = append(dirs, "/usr/local/bin", "/usr/bin", "/home/linuxbrew/.linuxbrew/bin", "/snap/bin")
+		directories = append(directories, "/usr/local/bin", "/usr/bin", "/home/linuxbrew/.linuxbrew/bin", "/snap/bin")
 	case "windows":
 		if local := os.Getenv("LOCALAPPDATA"); local != "" {
-			dirs = append(dirs, filepath.Join(local, "Microsoft", "WinGet", "Links"))
+			directories = append(directories, filepath.Join(local, "Microsoft", "WinGet", "Links"))
 		}
 		if home != "" {
-			dirs = append(dirs, filepath.Join(home, "scoop", "shims"))
+			directories = append(directories, filepath.Join(home, "scoop", "shims"))
 		}
 	}
 	if home != "" && runtime.GOOS != "windows" {
-		dirs = append(dirs, filepath.Join(home, ".local", "bin"))
+		directories = append(directories, filepath.Join(home, ".local", "bin"))
 	}
-	return dirs
+	return directories
 }

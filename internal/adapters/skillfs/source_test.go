@@ -10,59 +10,59 @@ import (
 
 func writeZip(t *testing.T, entries map[string]string) string {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), "skill.zip")
-	f, err := os.Create(p)
+	path := filepath.Join(t.TempDir(), "skill.zip")
+	file, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := zip.NewWriter(f)
+	archive := zip.NewWriter(file)
 	for name, content := range entries {
-		e, err := w.Create(name)
+		entry, err := archive.Create(name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.Write([]byte(content)); err != nil {
+		if _, err := entry.Write([]byte(content)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := w.Close(); err != nil {
+	if err := archive.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Close(); err != nil {
+	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return p
+	return path
 }
 
 func TestReadSourceArchiveWithTopFolder(t *testing.T) {
-	p := writeZip(t, map[string]string{
+	path := writeZip(t, map[string]string{
 		"weekly/SKILL.md":        "---\nname: weekly\ndescription: d\n---\nx\n",
 		"weekly/refs/a.md":       "a",
 		"__MACOSX/weekly/._a.md": "junk",
 		"weekly/.DS_Store":       "junk",
 	})
-	files, err := ReadSource(p)
+	files, err := ReadSource(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var paths []string
-	for _, f := range files {
-		paths = append(paths, f.Path)
+	for _, file := range files {
+		paths = append(paths, file.Path)
 	}
 	if got := strings.Join(sorted(paths), ","); got != "SKILL.md,refs/a.md" {
 		t.Fatal(got)
 	}
 }
 
-func sorted(s []string) []string {
-	for i := range s {
-		for j := i + 1; j < len(s); j++ {
-			if s[j] < s[i] {
-				s[i], s[j] = s[j], s[i]
+func sorted(names []string) []string {
+	for i := range names {
+		for other := i + 1; other < len(names); other++ {
+			if names[other] < names[i] {
+				names[i], names[other] = names[other], names[i]
 			}
 		}
 	}
-	return s
+	return names
 }
 
 func TestReadSourceRefusals(t *testing.T) {
@@ -80,11 +80,11 @@ func TestReadSourceRefusals(t *testing.T) {
 	if got := codeOf(second(ReadSource(big))); !strings.Contains(got, "limit=file") {
 		t.Fatal(got)
 	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("x"), 0o600); err != nil {
+	directory := t.TempDir()
+	if err := os.WriteFile(filepath.Join(directory, "SKILL.md"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if files, err := ReadSource(dir); err != nil || len(files) != 1 || SourceName(dir) != filepath.Base(dir) {
+	if files, err := ReadSource(directory); err != nil || len(files) != 1 || SourceName(directory) != filepath.Base(directory) {
 		t.Fatalf("%v %v", files, err)
 	}
 }

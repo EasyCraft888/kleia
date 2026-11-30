@@ -10,13 +10,13 @@ func ToolName(server, tool string) (string, bool) {
 	if tool == "" {
 		return "", false
 	}
-	var b strings.Builder
-	for _, r := range strings.ToLower(tool) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' {
-			b.WriteRune(r)
+	var builder strings.Builder
+	for _, character := range strings.ToLower(tool) {
+		if (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9') || character == '_' {
+			builder.WriteRune(character)
 		} else {
-			b.WriteByte('_')
+			builder.WriteByte('_')
 		}
 	}
-	return server + "." + b.String(), true
+	return server + "." + builder.String(), true
 }

@@ -5,5 +5,5 @@ package procsup
 // Supervise exposes the supervisor loop to the tests.
 var (
 	Supervise            = supervise
-	WithoutSupervisorEnv = withoutSupervisorEnv
+	WithoutSupervisorEnv = withoutSupervisorVariables
 )

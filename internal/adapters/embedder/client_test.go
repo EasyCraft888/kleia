@@ -20,33 +20,33 @@ import (
 // (not unit, in reverse order of their index), or the status it is told.
 type openAIServer struct {
 	*httptest.Server
-	mu      sync.Mutex
-	status  int
-	dims    int
-	short   bool
-	batches [][]string
-	auth    []string
+	mu         sync.Mutex
+	status     int
+	dimensions int
+	short      bool
+	batches    [][]string
+	auth       []string
 }
 
 func newOpenAI() *openAIServer {
-	s := &openAIServer{dims: 4}
-	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
+	server := &openAIServer{dimensions: 4}
+	server.Server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, incoming *http.Request) {
+		var request struct {
 			Model string   `json:"model"`
 			Input []string `json:"input"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		s.mu.Lock()
-		s.batches = append(s.batches, req.Input)
-		s.auth = append(s.auth, r.Header.Get("Authorization"))
-		status, dims, short := s.status, s.dims, s.short
-		s.mu.Unlock()
-		if r.URL.Path != "/v1/embeddings" {
-			http.NotFound(w, r)
+		_ = json.NewDecoder(incoming.Body).Decode(&request)
+		server.mu.Lock()
+		server.batches = append(server.batches, request.Input)
+		server.auth = append(server.auth, incoming.Header.Get("Authorization"))
+		status, dimensions, short := server.status, server.dimensions, server.short
+		server.mu.Unlock()
+		if incoming.URL.Path != "/v1/embeddings" {
+			http.NotFound(writer, incoming)
 			return
 		}
 		if status != 0 {
-			http.Error(w, `{"error":{"message":"nope"}}`, status)
+			http.Error(writer, `{"error":{"message":"nope"}}`, status)
 			return
 		}
 		type item struct {
@@ -54,89 +54,89 @@ func newOpenAI() *openAIServer {
 			Embedding []float32 `json:"embedding"`
 		}
 		var data []item
-		for i := len(req.Input) - 1; i >= 0; i-- {
-			v := make([]float32, dims)
-			v[0] = float32(i + 1)
-			data = append(data, item{Index: i, Embedding: v})
+		for i := len(request.Input) - 1; i >= 0; i-- {
+			vector := make([]float32, dimensions)
+			vector[0] = float32(i + 1)
+			data = append(data, item{Index: i, Embedding: vector})
 		}
 		if short {
 			data = data[1:]
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+		_ = json.NewEncoder(writer).Encode(map[string]any{"data": data})
 	}))
-	return s
+	return server
 }
 
-func target(s *openAIServer) embedder.Target {
-	return embedder.Target{BaseURL: s.URL + "/v1/", APIKey: "k", Model: "m", Dimensions: 4}
+func target(server *openAIServer) embedder.Target {
+	return embedder.Target{BaseURL: server.URL + "/v1/", APIKey: "k", Model: "m", Dimensions: 4}
 }
 
 func TestClientBatchesOrdersAndNormalises(t *testing.T) {
-	s := newOpenAI()
-	defer s.Close()
-	c := &embedder.Client{Batch: 2}
-	vectors, err := c.Embed(context.Background(), target(s), []string{"a", "b", "c", "d", "e"})
+	server := newOpenAI()
+	defer server.Close()
+	client := &embedder.Client{Batch: 2}
+	vectors, err := client.Embed(context.Background(), target(server), []string{"a", "b", "c", "d", "e"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.batches) != 3 || len(s.batches[2]) != 1 || s.auth[0] != "Bearer k" {
-		t.Fatalf("batches %v, auth %v", s.batches, s.auth)
+	if len(server.batches) != 3 || len(server.batches[2]) != 1 || server.auth[0] != "Bearer k" {
+		t.Fatalf("batches %v, auth %v", server.batches, server.auth)
 	}
 	if len(vectors) != 5 {
 		t.Fatalf("%d vectors", len(vectors))
 	}
-	for _, v := range vectors {
-		if math.Abs(float64(v[0])-1) > 1e-6 {
-			t.Fatalf("not a unit vector: %v", v)
+	for _, vector := range vectors {
+		if math.Abs(float64(vector[0])-1) > 1e-6 {
+			t.Fatalf("not a unit vector: %v", vector)
 		}
 	}
-	if v, err := (&embedder.Client{}).Embed(context.Background(), target(s), nil); err != nil || len(v) != 0 {
-		t.Fatalf("empty: %v %v", v, err)
+	if vectors, err := (&embedder.Client{}).Embed(context.Background(), target(server), nil); err != nil || len(vectors) != 0 {
+		t.Fatalf("empty: %v %v", vectors, err)
 	}
 }
 
 func TestClientMapsFailures(t *testing.T) {
-	s := newOpenAI()
-	defer s.Close()
-	c := &embedder.Client{}
+	server := newOpenAI()
+	defer server.Close()
+	client := &embedder.Client{}
 	for status, want := range map[int]error{
 		http.StatusUnauthorized: ports.ErrEmbeddingUnauthorized, http.StatusForbidden: ports.ErrEmbeddingUnauthorized,
 		http.StatusTooManyRequests: ports.ErrEmbeddingRateLimited, http.StatusInternalServerError: ports.ErrEmbeddingUnavailable,
 	} {
-		s.status = status
-		if _, err := c.Embed(context.Background(), target(s), []string{"a"}); !errors.Is(err, want) {
+		server.status = status
+		if _, err := client.Embed(context.Background(), target(server), []string{"a"}); !errors.Is(err, want) {
 			t.Errorf("%d: %v", status, err)
 		}
 	}
-	s.status = 0
-	s.short = true
-	if _, err := c.Embed(context.Background(), target(s), []string{"a", "b"}); !errors.Is(err, ports.ErrEmbeddingMismatch) {
+	server.status = 0
+	server.short = true
+	if _, err := client.Embed(context.Background(), target(server), []string{"a", "b"}); !errors.Is(err, ports.ErrEmbeddingMismatch) {
 		t.Errorf("missing vector: %v", err)
 	}
-	s.short = false
-	s.dims = 3
-	if _, err := c.Embed(context.Background(), target(s), []string{"a"}); !errors.Is(err, ports.ErrEmbeddingMismatch) {
+	server.short = false
+	server.dimensions = 3
+	if _, err := client.Embed(context.Background(), target(server), []string{"a"}); !errors.Is(err, ports.ErrEmbeddingMismatch) {
 		t.Errorf("other dimensions: %v", err)
 	}
-	bad := embedder.Target{BaseURL: s.URL + "/other", Dimensions: 4}
-	if _, err := c.Embed(context.Background(), bad, []string{"a"}); !errors.Is(err, ports.ErrEmbeddingUnavailable) {
+	bad := embedder.Target{BaseURL: server.URL + "/other", Dimensions: 4}
+	if _, err := client.Embed(context.Background(), bad, []string{"a"}); !errors.Is(err, ports.ErrEmbeddingUnavailable) {
 		t.Errorf("404: %v", err)
 	}
-	garbage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{")) }))
+	garbage := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { _, _ = writer.Write([]byte("{")) }))
 	defer garbage.Close()
-	if _, err := c.Embed(context.Background(), embedder.Target{BaseURL: garbage.URL}, []string{"a"}); !errors.Is(err, ports.ErrEmbeddingUnavailable) {
+	if _, err := client.Embed(context.Background(), embedder.Target{BaseURL: garbage.URL}, []string{"a"}); !errors.Is(err, ports.ErrEmbeddingUnavailable) {
 		t.Errorf("garbage: %v", err)
 	}
 	garbage.Close()
-	if _, err := c.Embed(context.Background(), embedder.Target{BaseURL: garbage.URL}, []string{"a"}); !errors.Is(err, ports.ErrEmbeddingUnavailable) {
+	if _, err := client.Embed(context.Background(), embedder.Target{BaseURL: garbage.URL}, []string{"a"}); !errors.Is(err, ports.ErrEmbeddingUnavailable) {
 		t.Errorf("no server: %v", err)
 	}
-	if _, err := c.Embed(context.Background(), embedder.Target{BaseURL: "::"}, []string{"a"}); !errors.Is(err, ports.ErrEmbeddingUnavailable) {
+	if _, err := client.Embed(context.Background(), embedder.Target{BaseURL: "::"}, []string{"a"}); !errors.Is(err, ports.ErrEmbeddingUnavailable) {
 		t.Errorf("bad URL: %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := c.Embed(ctx, target(s), []string{"a"}); !errors.Is(err, context.Canceled) {
+	if _, err := client.Embed(ctx, target(server), []string{"a"}); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: %v", err)
 	}
 }

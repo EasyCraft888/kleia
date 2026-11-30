@@ -47,8 +47,8 @@ const (
 	maxAnswer = 64 << 20
 	// maxFailure bounds what is read of a failed answer.
 	maxFailure = 64 << 10
-	// mib is one MiB.
-	mib = 1 << 20
+	// mebibyte is one MiB.
+	mebibyte = 1 << 20
 )
 
 // Config is the docling endpoint (ADR 0057), read at each call.
@@ -84,50 +84,50 @@ type Options struct {
 var errRedirect = errors.New("docling: redirect refused")
 
 // Module is the module "docling" (or Options.ID) over these options.
-func Module(o Options) docrouter.Module {
-	c := &converter{opts: o, id: o.ID, maxBytes: o.MaxBytes, timeout: o.Timeout}
-	if c.id == "" {
-		c.id = ID
+func Module(options Options) docrouter.Module {
+	converter := &converter{options: options, id: options.ID, maxBytes: options.MaxBytes, timeout: options.Timeout}
+	if converter.id == "" {
+		converter.id = ID
 	}
-	if c.maxBytes <= 0 {
-		c.maxBytes = DefaultMaxBytes
+	if converter.maxBytes <= 0 {
+		converter.maxBytes = DefaultMaxBytes
 	}
-	if c.timeout <= 0 {
-		c.timeout = DefaultTimeout
+	if converter.timeout <= 0 {
+		converter.timeout = DefaultTimeout
 	}
 	client := http.DefaultClient
-	if o.HTTP != nil {
-		client = o.HTTP
+	if options.HTTP != nil {
+		client = options.HTTP
 	}
 	refusing := *client
 	refusing.CheckRedirect = func(*http.Request, []*http.Request) error { return errRedirect }
-	c.client = &refusing
-	return docrouter.Module{ID: c.id, Supports: Supports, Extract: c.extract}
+	converter.client = &refusing
+	return docrouter.Module{ID: converter.id, Supports: Supports, Extract: converter.extract}
 }
 
 // Extractor is docling-serve at url, with no key, as a
 // ports.TextExtractor: the Documents upstream of the toolkit gateway
-// (ADR 0084), its failures named o.ID (ports.KleiaToolkit there).
-// o.Config is ignored.
-func Extractor(url string, o Options) ports.TextExtractor {
-	o.Config = func() Config { return Config{URL: url} }
-	return extractorFunc(Module(o).Extract)
+// (ADR 0084), its failures named options.ID (ports.KleiaToolkit there).
+// options.Config is ignored.
+func Extractor(url string, options Options) ports.TextExtractor {
+	options.Config = func() Config { return Config{URL: url} }
+	return extractorFunc(Module(options).Extract)
 }
 
 type extractorFunc func(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error)
 
-func (f extractorFunc) Extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
-	return f(ctx, data, mediaType)
+func (extract extractorFunc) Extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
+	return extract(ctx, data, mediaType)
 }
 
 // Supports tells the document types docling-serve reads: PDF, images and
 // Office documents.
-func Supports(t ports.DocumentType) bool {
-	return t == ports.DocumentPDF || t == ports.DocumentImage || t == ports.DocumentOffice
+func Supports(documentType ports.DocumentType) bool {
+	return documentType == ports.DocumentPDF || documentType == ports.DocumentImage || documentType == ports.DocumentOffice
 }
 
 type converter struct {
-	opts     Options
+	options  Options
 	id       string
 	client   *http.Client
 	maxBytes int64
@@ -142,135 +142,135 @@ type answer struct {
 	Status string `json:"status"`
 }
 
-func (c *converter) extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
-	var cfg Config
-	if c.opts.Config != nil {
-		cfg = c.opts.Config()
+func (converter *converter) extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
+	var config Config
+	if converter.options.Config != nil {
+		config = converter.options.Config()
 	}
-	if strings.TrimSpace(cfg.URL) == "" {
+	if strings.TrimSpace(config.URL) == "" {
 		return ports.ExtractedText{}, fmt.Errorf("docling: no address: %w", ports.ErrModuleNotConfigured)
 	}
-	text, status, err := c.convert(ctx, cfg, data, mediaType)
+	text, status, err := converter.convert(ctx, config, data, mediaType)
 	switch {
 	case err == nil, errors.Is(err, ports.ErrDocumentNoText):
 		return text, err
 	case ctx.Err() != nil:
 		return ports.ExtractedText{}, fmt.Errorf("docling: %w", ctx.Err())
 	}
-	warn(c.id, status, err)
+	warn(converter.id, status, err)
 	return ports.ExtractedText{}, err
 }
 
 // convert checks the call, sends the document and reads the answer.
 // status is docling-serve's HTTP status, zero when none came.
-func (c *converter) convert(ctx context.Context, cfg Config, data []byte, mediaType string) (ports.ExtractedText, int, error) {
-	endpoint, err := endpointOf(cfg.URL)
+func (converter *converter) convert(ctx context.Context, config Config, data []byte, mediaType string) (ports.ExtractedText, int, error) {
+	endpoint, err := endpointOf(config.URL)
 	if err != nil {
 		return ports.ExtractedText{}, 0, err
 	}
-	if int64(len(data)) > c.maxBytes {
-		return ports.ExtractedText{}, 0, c.tooLarge(fmt.Errorf("docling: %d bytes: %w", len(data), ports.ErrDocumentUnreadable))
+	if int64(len(data)) > converter.maxBytes {
+		return ports.ExtractedText{}, 0, converter.tooLarge(fmt.Errorf("docling: %d bytes: %w", len(data), ports.ErrDocumentUnreadable))
 	}
-	key, err := c.key(ctx, cfg.APIKey)
+	key, err := converter.key(ctx, config.APIKey)
 	if err != nil {
 		return ports.ExtractedText{}, 0, err
 	}
 	body, contentType, size := form(data, fileName(mediaType))
-	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	callCtx, cancel := context.WithTimeout(ctx, converter.timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(callCtx, http.MethodPost, endpoint, body)
+	request, err := http.NewRequestWithContext(callCtx, http.MethodPost, endpoint, body)
 	if err != nil {
 		return ports.ExtractedText{}, 0, errcode.Wrap(errcode.SettingsInvalidURL, fmt.Errorf("docling: request: %w", err))
 	}
-	req.ContentLength = size
-	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("Accept", "application/json")
+	request.ContentLength = size
+	request.Header.Set("Content-Type", contentType)
+	request.Header.Set("Accept", "application/json")
 	if key != "" {
-		req.Header.Set("X-Api-Key", key)
+		request.Header.Set("X-Api-Key", key)
 	}
-	resp, err := c.client.Do(req)
+	response, err := converter.client.Do(request)
 	if err != nil {
-		return ports.ExtractedText{}, 0, unreachable(c.id, fmt.Errorf("docling: %w", err))
+		return ports.ExtractedText{}, 0, unreachable(converter.id, fmt.Errorf("docling: %w", err))
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode/100 != 2 {
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode/100 != 2 {
 		// The body of a failure says nothing the status does not: a bounded
 		// part is drained, and the status mapped.
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxFailure))
-		return ports.ExtractedText{}, resp.StatusCode, c.statusError(resp.StatusCode)
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, maxFailure))
+		return ports.ExtractedText{}, response.StatusCode, converter.statusError(response.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	raw, err := io.ReadAll(io.LimitReader(response.Body, maxAnswer))
 	if err != nil {
-		return ports.ExtractedText{}, resp.StatusCode, unreachable(c.id, fmt.Errorf("docling: answer: %w", err))
+		return ports.ExtractedText{}, response.StatusCode, unreachable(converter.id, fmt.Errorf("docling: answer: %w", err))
 	}
-	text, err := read(c.id, raw)
-	return text, resp.StatusCode, err
+	text, err := read(converter.id, raw)
+	return text, response.StatusCode, err
 }
 
 // read is the text of a successful answer.
 func read(id string, raw []byte) (ports.ExtractedText, error) {
-	var a answer
-	if err := json.Unmarshal(raw, &a); err != nil {
+	var answer answer
+	if err := json.Unmarshal(raw, &answer); err != nil {
 		return ports.ExtractedText{}, unreachable(id, fmt.Errorf("docling: answer not JSON: %w", err))
 	}
-	if a.Status != "success" {
-		return ports.ExtractedText{}, fmt.Errorf("docling: conversion %q: %w", a.Status, ports.ErrDocumentUnreadable)
+	if answer.Status != "success" {
+		return ports.ExtractedText{}, fmt.Errorf("docling: conversion %q: %w", answer.Status, ports.ErrDocumentUnreadable)
 	}
-	if a.Document.MarkdownContent == nil || strings.TrimSpace(*a.Document.MarkdownContent) == "" {
+	if answer.Document.MarkdownContent == nil || strings.TrimSpace(*answer.Document.MarkdownContent) == "" {
 		return ports.ExtractedText{}, fmt.Errorf("docling: no Markdown: %w", ports.ErrDocumentNoText)
 	}
-	return ports.ExtractedText{Text: *a.Document.MarkdownContent}, nil
+	return ports.ExtractedText{Text: *answer.Document.MarkdownContent}, nil
 }
 
 // endpointOf is the conversion endpoint under an address; an address that
 // is not an http(s) URL is settings.invalid_url.
 func endpointOf(raw string) (string, error) {
 	base := strings.TrimRight(strings.TrimSpace(raw), "/")
-	u, err := url.Parse(base)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+	parsed, err := url.Parse(base)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return "", fmt.Errorf("docling: endpoint address: %w", errcode.New(errcode.SettingsInvalidURL))
 	}
 	return base + convertPath, nil
 }
 
 // key is the API key; "" when the endpoint has none.
-func (c *converter) key(ctx context.Context, ref ports.SecretRef) (string, error) {
+func (converter *converter) key(ctx context.Context, ref ports.SecretRef) (string, error) {
 	if ref == "" {
 		return "", nil
 	}
-	if c.opts.Secrets == nil {
-		return "", keyMissing(c.id, errors.New("docling: no keychain"))
+	if converter.options.Secrets == nil {
+		return "", keyMissing(converter.id, errors.New("docling: no keychain"))
 	}
-	key, err := c.opts.Secrets.Get(ctx, ref)
+	key, err := converter.options.Secrets.Get(ctx, ref)
 	if err != nil {
-		return "", keyMissing(c.id, fmt.Errorf("docling: key: %w", err))
+		return "", keyMissing(converter.id, fmt.Errorf("docling: key: %w", err))
 	}
 	return key, nil
 }
 
 // statusError maps a failed status to the error of the call (ADR 0057).
-func (c *converter) statusError(status int) error {
+func (converter *converter) statusError(status int) error {
 	cause := fmt.Errorf("docling: status %d", status)
 	switch status {
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return errcode.Wrap(errcode.SettingsProviderUnauthorized, cause, "id", c.id)
+		return errcode.Wrap(errcode.SettingsProviderUnauthorized, cause, "id", converter.id)
 	case http.StatusNotFound, http.StatusMethodNotAllowed:
 		// An older docling-serve, with only /v1alpha.
 		return errcode.Wrap(errcode.SettingsProviderUnsupported, cause,
-			"id", c.id, "capability", string(ports.CapabilityDocumentAnalysis))
+			"id", converter.id, "capability", string(ports.CapabilityDocumentAnalysis))
 	case http.StatusRequestEntityTooLarge:
-		return c.tooLarge(fmt.Errorf("%w: %w", cause, ports.ErrDocumentUnreadable))
+		return converter.tooLarge(fmt.Errorf("%w: %w", cause, ports.ErrDocumentUnreadable))
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
 		return fmt.Errorf("%w: %w", cause, ports.ErrDocumentUnreadable)
 	}
-	return unreachable(c.id, cause)
+	return unreachable(converter.id, cause)
 }
 
 // tooLarge is document_analysis.too_large at the configured limit, in
 // whole MiB rounded up (never 0).
-func (c *converter) tooLarge(cause error) error {
+func (converter *converter) tooLarge(cause error) error {
 	return errcode.Wrap(errcode.DocumentAnalysisTooLarge, cause,
-		"limit", strconv.FormatInt((c.maxBytes+mib-1)/mib, 10), "unit", "mib")
+		"limit", strconv.FormatInt((converter.maxBytes+mebibyte-1)/mebibyte, 10), "unit", "mib")
 }
 
 func unreachable(id string, cause error) error {
@@ -286,19 +286,19 @@ func keyMissing(id string, cause error) error {
 // body reads it between the form's head and tail.
 func form(data []byte, name string) (io.Reader, string, int64) {
 	var head, tail bytes.Buffer
-	w := multipart.NewWriter(&head)
+	form := multipart.NewWriter(&head)
 	// Writes to a bytes.Buffer do not fail.
-	_ = w.WriteField("to_formats", "md")
-	_ = w.WriteField("do_ocr", "true")
+	_ = form.WriteField("to_formats", "md")
+	_ = form.WriteField("do_ocr", "true")
 	// The images as placeholders: no base64 image in the Markdown.
-	_ = w.WriteField("image_export_mode", "placeholder")
-	_, _ = w.CreateFormFile("files", name)
+	_ = form.WriteField("image_export_mode", "placeholder")
+	_, _ = form.CreateFormFile("files", name)
 	prefix := bytes.Clone(head.Bytes())
 	head.Reset()
-	_ = w.Close()
+	_ = form.Close()
 	tail.Write(head.Bytes())
 	size := int64(len(prefix) + len(data) + tail.Len())
-	return io.MultiReader(bytes.NewReader(prefix), bytes.NewReader(data), &tail), w.FormDataContentType(), size
+	return io.MultiReader(bytes.NewReader(prefix), bytes.NewReader(data), &tail), form.FormDataContentType(), size
 }
 
 // extensions name a document from its media type: docling-serve reads
@@ -323,8 +323,8 @@ var extensions = map[string]string{
 // extension of its media type ("document" alone for a type not known).
 func fileName(mediaType string) string {
 	base, _, _ := strings.Cut(mediaType, ";")
-	if ext, ok := extensions[strings.ToLower(strings.TrimSpace(base))]; ok {
-		return "document." + ext
+	if extension, ok := extensions[strings.ToLower(strings.TrimSpace(base))]; ok {
+		return "document." + extension
 	}
 	return "document"
 }
@@ -332,12 +332,12 @@ func fileName(mediaType string) string {
 // warn logs a failed call of the module id: the capability, the module,
 // the status and the error; never the document, its text, nor the key.
 func warn(id string, status int, err error) {
-	attrs := []any{"capability", string(ports.CapabilityDocumentAnalysis), "module", id, "provider", id, "status", status}
+	attributes := []any{"capability", string(ports.CapabilityDocumentAnalysis), "module", id, "provider", id, "status", status}
 	if coded, ok := errcode.As(err); ok {
-		attrs = append(attrs, "code", string(coded.Code))
+		attributes = append(attributes, "code", string(coded.Code))
 		if coded.Cause() != nil {
 			err = coded.Cause()
 		}
 	}
-	slog.Warn("document analysis: docling failed", append(attrs, "err", err)...)
+	slog.Warn("document analysis: docling failed", append(attributes, "err", err)...)
 }

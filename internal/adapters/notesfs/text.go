@@ -15,23 +15,23 @@ const maxSlug = 60
 // accents dropped, the rest turned into single dashes; "note" when nothing
 // is left.
 func slug(title string) string {
-	var b strings.Builder
+	var builder strings.Builder
 	dash := false
-	for _, r := range norm.NFD.String(strings.ToLower(title)) {
+	for _, character := range norm.NFD.String(strings.ToLower(title)) {
 		switch {
-		case r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)):
-			if dash && b.Len() > 0 {
-				b.WriteByte('-')
+		case character < unicode.MaxASCII && (unicode.IsLetter(character) || unicode.IsDigit(character)):
+			if dash && builder.Len() > 0 {
+				builder.WriteByte('-')
 			}
-			b.WriteRune(r)
+			builder.WriteRune(character)
 			dash = false
-		case unicode.Is(unicode.Mn, r):
+		case unicode.Is(unicode.Mn, character):
 			// a combining accent: dropped with its letter kept
 		default:
 			dash = true
 		}
 	}
-	out := b.String()
+	out := builder.String()
 	if len(out) > maxSlug {
 		out = strings.TrimRight(out[:maxSlug], "-")
 	}
@@ -45,21 +45,21 @@ func slug(title string) string {
 // not hold yet (names in lowercase).
 func freeName(stem string, taken map[string]bool) string {
 	name := stem + ".md"
-	for k := 2; taken[name]; k++ {
-		name = stem + "-" + strconv.Itoa(k) + ".md"
+	for number := 2; taken[name]; number++ {
+		name = stem + "-" + strconv.Itoa(number) + ".md"
 	}
 	return name
 }
 
-// lower lowercases rune by rune, so that rune offsets stay those of s.
-func lower(s string) string {
-	return strings.Map(unicode.ToLower, s)
+// lower lowercases rune by rune, so that rune offsets stay those of text.
+func lower(text string) string {
+	return strings.Map(unicode.ToLower, text)
 }
 
-// index is the rune offset of needle in s, or -1.
-func index(s, needle []rune) int {
-	for i := 0; i+len(needle) <= len(s); i++ {
-		if string(s[i:i+len(needle)]) == string(needle) {
+// index is the rune offset of needle in runes, or -1.
+func index(runes, needle []rune) int {
+	for i := 0; i+len(needle) <= len(runes); i++ {
+		if string(runes[i:i+len(needle)]) == string(needle) {
 			return i
 		}
 	}
@@ -74,37 +74,37 @@ const around = 60
 // the body. The extract is cut between words, an ellipsis marks a cut.
 func snippet(body string, needle []rune) (string, bool) {
 	runes := []rune(body)
-	at := index([]rune(lower(body)), needle)
-	lo, hi := 0, min(len(runes), 2*around)
-	keepLo, keepHi := hi, 0 // the match, never cut
-	if at >= 0 {
-		lo, hi = max(0, at-around), min(len(runes), at+len(needle)+around)
-		keepLo, keepHi = at, at+len(needle)
+	match := index([]rune(lower(body)), needle)
+	low, high := 0, min(len(runes), 2*around)
+	keepLow, keepHigh := high, 0 // the match, never cut
+	if match >= 0 {
+		low, high = max(0, match-around), min(len(runes), match+len(needle)+around)
+		keepLow, keepHigh = match, match+len(needle)
 	}
-	if lo > 0 {
-		if i := firstSpace(runes[lo:keepLo]); i >= 0 {
-			lo += i + 1
+	if low > 0 {
+		if space := firstSpace(runes[low:keepLow]); space >= 0 {
+			low += space + 1
 		}
 	}
-	if hi < len(runes) {
-		from := max(lo, keepHi)
-		if i := lastSpace(runes[from:hi]); i >= 0 {
-			hi = from + i
+	if high < len(runes) {
+		from := max(low, keepHigh)
+		if space := lastSpace(runes[from:high]); space >= 0 {
+			high = from + space
 		}
 	}
-	s := strings.Join(strings.Fields(string(runes[lo:hi])), " ")
-	if lo > 0 {
-		s = "…" + s
+	extract := strings.Join(strings.Fields(string(runes[low:high])), " ")
+	if low > 0 {
+		extract = "…" + extract
 	}
-	if hi < len(runes) {
-		s += "…"
+	if high < len(runes) {
+		extract += "…"
 	}
-	return s, at >= 0
+	return extract, match >= 0
 }
 
 func firstSpace(runes []rune) int {
-	for i, r := range runes {
-		if unicode.IsSpace(r) {
+	for i, character := range runes {
+		if unicode.IsSpace(character) {
 			return i
 		}
 	}

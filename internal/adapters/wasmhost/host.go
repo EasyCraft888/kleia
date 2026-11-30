@@ -46,84 +46,84 @@ var (
 )
 
 // Compile implements ports.WasmHost.
-func (h *Host) Compile(ctx context.Context, wasm []byte, memoryLimitBytes uint64) (ports.WasmHostModule, error) {
+func (host *Host) Compile(ctx context.Context, wasm []byte, memoryLimitBytes uint64) (ports.WasmHostModule, error) {
 	if memoryLimitBytes == 0 {
 		memoryLimitBytes = defaultMemoryLimitBytes
 	}
-	cfg := wazero.NewRuntimeConfig().WithCloseOnContextDone(true)
-	rt := wazero.NewRuntimeWithConfig(ctx, cfg)
-	compiled, err := rt.CompileModule(ctx, wasm)
+	config := wazero.NewRuntimeConfig().WithCloseOnContextDone(true)
+	runtime := wazero.NewRuntimeWithConfig(ctx, config)
+	compiled, err := runtime.CompileModule(ctx, wasm)
 	if err != nil {
-		_ = rt.Close(ctx)
+		_ = runtime.Close(ctx)
 		return nil, fmt.Errorf("wasmhost: compile: %w", err)
 	}
-	return &hostModule{rt: rt, compiled: compiled, limit: memoryLimitBytes}, nil
+	return &hostModule{runtime: runtime, compiled: compiled, limit: memoryLimitBytes}, nil
 }
 
 type hostModule struct {
-	rt       wazero.Runtime
+	runtime  wazero.Runtime
 	compiled wazero.CompiledModule
 	limit    uint64
 }
 
 // Instantiate implements ports.WasmHostModule.
-func (m *hostModule) Instantiate(ctx context.Context, spec ports.WasmGuestSpec) (ports.WasmGuest, error) {
-	if m.compiled == nil {
+func (module *hostModule) Instantiate(ctx context.Context, spec ports.WasmGuestSpec) (ports.WasmGuest, error) {
+	if module.compiled == nil {
 		return nil, errModuleClosed
 	}
-	g := &guest{
-		rt:       m.rt,
-		compiled: m.compiled,
-		limit:    m.limit,
+	guest := &guest{
+		runtime:  module.runtime,
+		compiled: module.compiled,
+		limit:    module.limit,
 		pluginID: spec.PluginID,
 		call:     spec.MCP,
 	}
 	if accepted(spec.Capabilities, capabilityModules) {
-		if err := g.link(ctx); err != nil {
+		if err := guest.link(ctx); err != nil {
 			return nil, err
 		}
 	}
-	if err := g.open(ctx); err != nil {
+	if err := guest.open(ctx); err != nil {
 		return nil, err
 	}
-	if g.exceeded.Load() {
-		_ = g.Close(ctx)
+	if guest.exceeded.Load() {
+		_ = guest.Close(ctx)
 		return nil, ports.ErrWasmMemoryLimit
 	}
-	return g, nil
+	return guest, nil
 }
 
 // Close implements ports.WasmHostModule. It closes the runtime that owns the
 // compiled module and the kleia host module.
-func (m *hostModule) Close(ctx context.Context) error {
-	if m.rt == nil {
+func (module *hostModule) Close(ctx context.Context) error {
+	if module.runtime == nil {
 		return nil
 	}
-	rt := m.rt
-	m.rt = nil
-	m.compiled = nil
-	if err := rt.Close(ctx); err != nil {
+	runtime := module.runtime
+	module.runtime = nil
+	module.compiled = nil
+	if err := runtime.Close(ctx); err != nil {
 		return fmt.Errorf("wasmhost: close module: %w", err)
 	}
 	return nil
 }
 
 type guest struct {
-	rt       wazero.Runtime
+	runtime  wazero.Runtime
 	compiled wazero.CompiledModule
 	limit    uint64
 	pluginID string
 	call     func(context.Context, string, []byte) ([]byte, error)
-	mod      api.Module
+	module   api.Module
 	exceeded atomic.Bool
 	mu       sync.Mutex
 }
 
-func (g *guest) link(ctx context.Context) error {
-	_, err := g.rt.NewHostModuleBuilder(importModule).
+func (guest *guest) link(ctx context.Context) error {
+	_, err := guest.runtime.NewHostModuleBuilder(importModule).
 		NewFunctionBuilder().
 		WithGoModuleFunction(
-			api.GoModuleFunc(g.onImport),
+			api.GoModuleFunc(guest.onImport),
 			[]api.ValueType{api.ValueTypeI32, api.ValueTypeI32},
 			[]api.ValueType{api.ValueTypeI32, api.ValueTypeI32},
 		).
@@ -137,177 +137,177 @@ func (g *guest) link(ctx context.Context) error {
 
 // onImport is kleia.mcp. wazero has no error result on a host function:
 // a failure panics and the guest call returns that error.
-func (g *guest) onImport(ctx context.Context, mod api.Module, stack []uint64) {
+func (guest *guest) onImport(ctx context.Context, module api.Module, stack []uint64) {
 	if len(stack) < 2 {
 		panic(errStack)
 	}
-	ptr := api.DecodeU32(stack[0])
+	pointer := api.DecodeU32(stack[0])
 	length := api.DecodeU32(stack[1])
-	if ptr == 0 && length == 0 {
+	if pointer == 0 && length == 0 {
 		panic(errEmptyExchange)
 	}
 	if err := ctx.Err(); err != nil {
 		panic(err)
 	}
-	mem := mod.Memory()
-	if mem == nil {
+	memory := module.Memory()
+	if memory == nil {
 		panic(errNoMemory)
 	}
-	buf, ok := mem.Read(ptr, length)
+	buffer, ok := memory.Read(pointer, length)
 	if !ok {
 		panic(errMemoryBounds)
 	}
-	req := append([]byte(nil), buf...)
-	if g.call == nil {
+	request := append([]byte(nil), buffer...)
+	if guest.call == nil {
 		panic(errNoMCP)
 	}
-	resp, err := g.call(ctx, g.pluginID, req)
+	response, err := guest.call(ctx, guest.pluginID, request)
 	if err != nil {
 		panic(err)
 	}
-	if len(resp) == 0 {
+	if len(response) == 0 {
 		panic(errEmptyExchange)
 	}
-	if uint64(len(resp)) > math.MaxUint32 {
+	if uint64(len(response)) > math.MaxUint32 {
 		panic(errTooLarge)
 	}
-	alloc := mod.ExportedFunction(exportAlloc)
+	alloc := module.ExportedFunction(exportAlloc)
 	if alloc == nil {
 		panic(errMissingAlloc)
 	}
-	out, err := alloc.Call(ctx, uint64(len(resp)))
+	out, err := alloc.Call(ctx, uint64(len(response)))
 	if err != nil {
 		panic(err)
 	}
 	if len(out) != 1 {
 		panic(errMissingAlloc)
 	}
-	outPtr := api.DecodeU32(out[0])
-	if !mem.Write(outPtr, resp) {
+	outputPointer := api.DecodeU32(out[0])
+	if !memory.Write(outputPointer, response) {
 		panic(errMemoryBounds)
 	}
-	stack[0] = api.EncodeU32(outPtr)
+	stack[0] = api.EncodeU32(outputPointer)
 	// Length was rejected above when it does not fit in a Wasm i32.
-	stack[1] = api.EncodeU32(uint32(len(resp))) //nolint:gosec // bounded by math.MaxUint32
+	stack[1] = api.EncodeU32(uint32(len(response))) //nolint:gosec // bounded by math.MaxUint32
 }
 
 // Exchange implements ports.WasmGuest.
-func (g *guest) Exchange(ctx context.Context, request []byte) ([]byte, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
+func (guest *guest) Exchange(ctx context.Context, request []byte) ([]byte, error) {
+	guest.mu.Lock()
+	defer guest.mu.Unlock()
 	if len(request) == 0 {
 		return nil, errEmptyExchange
 	}
 	if uint64(len(request)) > math.MaxUint32 {
 		return nil, errTooLarge
 	}
-	allocRes, err := g.callExport(ctx, exportAlloc, uint64(len(request)))
+	allocated, err := guest.callExport(ctx, exportAlloc, uint64(len(request)))
 	if err != nil {
 		return nil, err
 	}
-	if len(allocRes) != 1 {
+	if len(allocated) != 1 {
 		return nil, errMissingAlloc
 	}
-	ptr := api.DecodeU32(allocRes[0])
-	if g.mod == nil || g.mod.Memory() == nil || !g.mod.Memory().Write(ptr, request) {
+	pointer := api.DecodeU32(allocated[0])
+	if guest.module == nil || guest.module.Memory() == nil || !guest.module.Memory().Write(pointer, request) {
 		return nil, errMemoryBounds
 	}
-	out, err := g.callExport(ctx, exportMCP, uint64(ptr), uint64(len(request)))
+	out, err := guest.callExport(ctx, exportMCP, uint64(pointer), uint64(len(request)))
 	if err != nil {
 		return nil, err
 	}
 	if len(out) != 2 {
 		return nil, errEmptyExchange
 	}
-	resPtr := api.DecodeU32(out[0])
-	resLen := api.DecodeU32(out[1])
-	if resPtr == 0 && resLen == 0 {
+	resultPointer := api.DecodeU32(out[0])
+	resultLength := api.DecodeU32(out[1])
+	if resultPointer == 0 && resultLength == 0 {
 		return nil, errEmptyExchange
 	}
-	if g.mod.Memory() == nil {
+	if guest.module.Memory() == nil {
 		return nil, errNoMemory
 	}
-	buf, ok := g.mod.Memory().Read(resPtr, resLen)
+	buffer, ok := guest.module.Memory().Read(resultPointer, resultLength)
 	if !ok {
 		return nil, errMemoryBounds
 	}
-	return append([]byte(nil), buf...), nil
+	return append([]byte(nil), buffer...), nil
 }
 
 // Close implements ports.WasmGuest.
-func (g *guest) Close(ctx context.Context) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.close(ctx)
+func (guest *guest) Close(ctx context.Context) error {
+	guest.mu.Lock()
+	defer guest.mu.Unlock()
+	return guest.close(ctx)
 }
 
-func (g *guest) close(ctx context.Context) error {
-	if g.mod == nil {
+func (guest *guest) close(ctx context.Context) error {
+	if guest.module == nil {
 		return nil
 	}
-	mod := g.mod
-	g.mod = nil
-	if err := mod.Close(ctx); err != nil {
+	module := guest.module
+	guest.module = nil
+	if err := module.Close(ctx); err != nil {
 		return fmt.Errorf("wasmhost: close instance: %w", err)
 	}
 	return nil
 }
 
-func (g *guest) callExport(ctx context.Context, export string, params ...uint64) ([]uint64, error) {
+func (guest *guest) callExport(ctx context.Context, export string, parameters ...uint64) ([]uint64, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("wasmhost: %w", err)
 	}
-	if g.mod == nil || g.mod.IsClosed() {
+	if guest.module == nil || guest.module.IsClosed() {
 		return nil, errInstanceClosed
 	}
-	g.exceeded.Store(false)
-	fn := g.mod.ExportedFunction(export)
-	if fn == nil {
+	guest.exceeded.Store(false)
+	function := guest.module.ExportedFunction(export)
+	if function == nil {
 		return nil, fmt.Errorf("wasmhost: unknown export %q", export)
 	}
-	results, err := fn.Call(ctx, params...)
-	if g.mod.IsClosed() {
+	results, err := function.Call(ctx, parameters...)
+	if guest.module.IsClosed() {
 		// wazero aborts a running guest by closing its module. Open another
 		// from the same compiled module so this guest stays callable.
 		// Guest memory from before the abort is not kept.
-		if reopenErr := g.open(context.WithoutCancel(ctx)); reopenErr != nil {
+		if reopenErr := guest.open(context.WithoutCancel(ctx)); reopenErr != nil {
 			return nil, fmt.Errorf("wasmhost: reopen: %w", reopenErr)
 		}
-		if cerr := ctx.Err(); cerr != nil {
-			return nil, fmt.Errorf("wasmhost: %w", cerr)
+		if closeErr := ctx.Err(); closeErr != nil {
+			return nil, fmt.Errorf("wasmhost: %w", closeErr)
 		}
 	}
-	if g.exceeded.Load() {
+	if guest.exceeded.Load() {
 		return nil, ports.ErrWasmMemoryLimit
 	}
 	if err != nil {
-		if cerr := ctx.Err(); cerr != nil {
-			return nil, fmt.Errorf("wasmhost: %w", cerr)
+		if closeErr := ctx.Err(); closeErr != nil {
+			return nil, fmt.Errorf("wasmhost: %w", closeErr)
 		}
 		return nil, fmt.Errorf("wasmhost: call %s: %w", export, err)
 	}
 	return results, nil
 }
 
-func (g *guest) open(ctx context.Context) error {
-	if g.compiled == nil {
+func (guest *guest) open(ctx context.Context) error {
+	if guest.compiled == nil {
 		return errModuleClosed
 	}
-	allocCtx := withMemoryLimit(ctx, g.limit, &g.exceeded)
-	mod, err := g.rt.InstantiateModule(allocCtx, g.compiled, wazero.NewModuleConfig())
+	allocCtx := withMemoryLimit(ctx, guest.limit, &guest.exceeded)
+	module, err := guest.runtime.InstantiateModule(allocCtx, guest.compiled, wazero.NewModuleConfig())
 	if err != nil {
 		if unresolvedImport(err) {
 			return ports.ErrWasmUnresolvedImport
 		}
 		return fmt.Errorf("wasmhost: instantiate: %w", err)
 	}
-	g.mod = mod
+	guest.module = module
 	return nil
 }
 
-func accepted(caps []string, name string) bool {
-	for _, c := range caps {
-		if c == name {
+func accepted(capabilities []string, name string) bool {
+	for _, capability := range capabilities {
+		if capability == name {
 			return true
 		}
 	}

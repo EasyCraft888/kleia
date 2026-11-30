@@ -25,38 +25,38 @@ import (
 // Store keeps the blobs under a folder. Writes and deletions are
 // serialised: removing an empty fan-out folder never races a Put into it.
 type Store struct {
-	dir string
-	mu  sync.Mutex
+	directory string
+	mu        sync.Mutex
 }
 
 var _ ports.AttachmentStore = (*Store)(nil)
 
-// New returns a store in dir (appdirs.Dirs.Attachments), created on the
+// New returns a store in directory (appdirs.Dirs.Attachments), created on the
 // first Put.
-func New(dir string) *Store { return &Store{dir: dir} }
+func New(directory string) *Store { return &Store{directory: directory} }
 
-func (s *Store) path(id string) (string, error) {
+func (store *Store) path(id string) (string, error) {
 	if !attachment.IsID(id) {
 		return "", fmt.Errorf("attachmentfs: invalid id %q: %w", id, ports.ErrAttachmentNotFound)
 	}
-	return filepath.Join(s.dir, id[:2], id), nil
+	return filepath.Join(store.directory, id[:2], id), nil
 }
 
 // Put implements ports.AttachmentStore. Bytes already stored are not
 // written again; their stored time is refreshed, so the startup sweep's
 // grace period counts from the latest Put.
-func (s *Store) Put(ctx context.Context, data []byte) (string, error) {
+func (store *Store) Put(ctx context.Context, data []byte) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", fmt.Errorf("attachmentfs: %w", err)
 	}
 	sum := sha256.Sum256(data)
 	id := hex.EncodeToString(sum[:])
-	path, err := s.path(id)
+	path, err := store.path(id)
 	if err != nil {
 		return "", err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	store.mu.Lock()
+	defer store.mu.Unlock()
 	if _, err := os.Stat(path); err == nil {
 		now := time.Now()
 		if err := os.Chtimes(path, now, now); err != nil {
@@ -71,11 +71,11 @@ func (s *Store) Put(ctx context.Context, data []byte) (string, error) {
 }
 
 // Get implements ports.AttachmentStore.
-func (s *Store) Get(ctx context.Context, id string) ([]byte, error) {
+func (store *Store) Get(ctx context.Context, id string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("attachmentfs: %w", err)
 	}
-	path, err := s.path(id)
+	path, err := store.path(id)
 	if err != nil {
 		return nil, err
 	}
@@ -91,11 +91,11 @@ func (s *Store) Get(ctx context.Context, id string) ([]byte, error) {
 
 // Has implements ports.AttachmentStore: one Stat, the bytes are not read.
 // A malformed id is not stored.
-func (s *Store) Has(ctx context.Context, id string) (bool, error) {
+func (store *Store) Has(ctx context.Context, id string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, fmt.Errorf("attachmentfs: %w", err)
 	}
-	path, err := s.path(id)
+	path, err := store.path(id)
 	if err != nil {
 		return false, nil //nolint:nilerr // a malformed id names no blob
 	}
@@ -110,16 +110,16 @@ func (s *Store) Has(ctx context.Context, id string) (bool, error) {
 }
 
 // Delete implements ports.AttachmentStore. A missing blob is not an error.
-func (s *Store) Delete(ctx context.Context, id string) error {
+func (store *Store) Delete(ctx context.Context, id string) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("attachmentfs: %w", err)
 	}
-	path, err := s.path(id)
+	path, err := store.path(id)
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	store.mu.Lock()
+	defer store.mu.Unlock()
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("attachmentfs: %w", err)
 	}
@@ -131,20 +131,20 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 // List implements ports.AttachmentStore; the stored time of a blob is the
 // modification time of its file. Temporary files and anything that is not a
 // blob are skipped; a store never written to is empty.
-func (s *Store) List(ctx context.Context) ([]ports.StoredBlob, error) {
+func (store *Store) List(ctx context.Context) ([]ports.StoredBlob, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("attachmentfs: %w", err)
 	}
 	var blobs []ports.StoredBlob
-	err := filepath.WalkDir(s.dir, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(store.directory, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			if path == s.dir && errors.Is(err, fs.ErrNotExist) {
+			if path == store.directory && errors.Is(err, fs.ErrNotExist) {
 				return fs.SkipAll
 			}
 			return err
 		}
-		if id := d.Name(); d.Type().IsRegular() && attachment.IsID(id) && filepath.Base(filepath.Dir(path)) == id[:2] {
-			info, err := d.Info()
+		if id := entry.Name(); entry.Type().IsRegular() && attachment.IsID(id) && filepath.Base(filepath.Dir(path)) == id[:2] {
+			info, err := entry.Info()
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil // deleted meanwhile
 			}
@@ -162,27 +162,27 @@ func (s *Store) List(ctx context.Context) ([]ports.StoredBlob, error) {
 }
 
 func writeAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	directory := filepath.Dir(path)
+	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return fmt.Errorf("attachmentfs: %w", err)
 	}
-	tmp, err := os.CreateTemp(dir, ".blob-*")
+	temporaryFile, err := os.CreateTemp(directory, ".blob-*")
 	if err != nil {
 		return fmt.Errorf("attachmentfs: %w", err)
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
+	defer func() { _ = os.Remove(temporaryFile.Name()) }()
+	if _, err := temporaryFile.Write(data); err != nil {
+		_ = temporaryFile.Close()
 		return fmt.Errorf("attachmentfs: %w", err)
 	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
+	if err := temporaryFile.Sync(); err != nil {
+		_ = temporaryFile.Close()
 		return fmt.Errorf("attachmentfs: %w", err)
 	}
-	if err := tmp.Close(); err != nil {
+	if err := temporaryFile.Close(); err != nil {
 		return fmt.Errorf("attachmentfs: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := os.Rename(temporaryFile.Name(), path); err != nil {
 		return fmt.Errorf("attachmentfs: %w", err)
 	}
 	return nil

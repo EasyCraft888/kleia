@@ -62,11 +62,11 @@ type Preset struct {
 }
 
 // ID is the preset's identifier.
-func (p Preset) ID() string { return p.Server.ID }
+func (preset Preset) ID() string { return preset.Server.ID }
 
-func npx(id, name, pkg string, inputs ...Input) Preset {
+func npx(id, name, npmPackage string, inputs ...Input) Preset {
 	return Preset{
-		Server:  ports.MCPServerConfig{ID: id, Name: name, Transport: ports.MCPStdio, Command: RuntimeNode, Args: []string{"-y", pkg}},
+		Server:  ports.MCPServerConfig{ID: id, Name: name, Transport: ports.MCPStdio, Command: RuntimeNode, Args: []string{"-y", npmPackage}},
 		Runtime: RuntimeNode, Inputs: inputs,
 	}
 }
@@ -85,33 +85,33 @@ func instance(id, name, path string, inputs ...Input) Preset {
 // oauthInstance is a server the user hosts that signs in with OAuth, Kleia
 // registering itself with it: the user types only its address.
 func oauthInstance(id, name, path string) Preset {
-	p := instance(id, name, path)
-	p.Server.Auth = ports.MCPAuthOAuth
-	return p
+	preset := instance(id, name, path)
+	preset.Server.Auth = ports.MCPAuthOAuth
+	return preset
 }
 
 // oauth is a remote server that signs in with OAuth, Kleia registering
 // itself with it.
 func oauth(id, name, url string) Preset {
-	p := remote(id, name, url)
-	p.Server.Auth = ports.MCPAuthOAuth
-	return p
+	preset := remote(id, name, url)
+	preset.Server.Auth = ports.MCPAuthOAuth
+	return preset
 }
 
 // ownClient is a remote server that signs in with OAuth but lets no client
 // register itself: the user types the ID and secret of their own app.
 func ownClient(id, name, url string) Preset {
-	p := oauth(id, name, url)
-	p.Inputs = []Input{{Kind: InputOAuthClient, Name: ClientID}, {Kind: InputOAuthClient, Name: ClientSecret, Secret: true}}
-	return p
+	preset := oauth(id, name, url)
+	preset.Inputs = []Input{{Kind: InputOAuthClient, Name: ClientID}, {Kind: InputOAuthClient, Name: ClientSecret, Secret: true}}
+	return preset
 }
 
 // kleiaClient is a remote server that signs in with OAuth but lets no
 // client register itself: Kleia signs in with its own app (ADR 0049).
 func kleiaClient(id, name, url string) Preset {
-	p := oauth(id, name, url)
-	p.KleiaClient = true
-	return p
+	preset := oauth(id, name, url)
+	preset.KleiaClient = true
+	return preset
 }
 
 // GitHubURL is the endpoint of GitHub's MCP server; Kleia's GitHub client
@@ -119,9 +119,11 @@ func kleiaClient(id, name, url string) Preset {
 const GitHubURL = "https://api.githubcopilot.com/mcp/"
 
 // OAuth tells whether the preset signs in with OAuth.
-func (p Preset) OAuth() bool { return p.Server.OAuth() }
+func (preset Preset) OAuth() bool { return preset.Server.OAuth() }
 
-func secretEnv(name string) Input { return Input{Kind: ports.MCPEnvKind, Name: name, Secret: true} }
+func secretVariable(name string) Input {
+	return Input{Kind: ports.MCPEnvKind, Name: name, Secret: true}
+}
 
 func bearer() Input {
 	return Input{Kind: ports.MCPHeaderKind, Name: "Authorization", Secret: true, Prefix: "Bearer "}
@@ -151,13 +153,13 @@ var presets = []Preset{
 	oauth("granola", "Granola", "https://mcp.granola.ai/mcp"),
 	oauth("attio", "Attio", "https://mcp.attio.com/mcp"),
 	oauth("close", "Close", "https://mcp.close.com/mcp"),
-	npx("hubspot", "HubSpot", "@hubspot/mcp-server@0.4.0", secretEnv("PRIVATE_APP_ACCESS_TOKEN")),
-	npx("slack", "Slack", "slack-mcp-server@1.3.0", secretEnv("SLACK_MCP_XOXP_TOKEN")),
+	npx("hubspot", "HubSpot", "@hubspot/mcp-server@0.4.0", secretVariable("PRIVATE_APP_ACCESS_TOKEN")),
+	npx("slack", "Slack", "slack-mcp-server@1.3.0", secretVariable("SLACK_MCP_XOXP_TOKEN")),
 	oauth("intercom", "Intercom", "https://mcp.intercom.com/mcp"),
 	oauth("airtable", "Airtable", "https://mcp.airtable.com/mcp"),
 	oauth("stripe", "Stripe", "https://mcp.stripe.com"),
 	oauth("paypal", "PayPal", "https://mcp.paypal.com/mcp"),
-	npx("notion_local", "Notion (local)", "@notionhq/notion-mcp-server@2.6.1", secretEnv("NOTION_TOKEN")),
+	npx("notion_local", "Notion (local)", "@notionhq/notion-mcp-server@2.6.1", secretVariable("NOTION_TOKEN")),
 	npx("playwright", "Playwright", "@playwright/mcp@0.0.86"),
 	{
 		Server: ports.MCPServerConfig{
@@ -170,24 +172,24 @@ var presets = []Preset{
 // All returns the presets, each a copy the caller may change.
 func All() []Preset {
 	out := make([]Preset, len(presets))
-	for i, p := range presets {
-		out[i] = p.clone()
+	for i, preset := range presets {
+		out[i] = preset.clone()
 	}
 	return out
 }
 
 // Find returns the preset of an id.
 func Find(id string) (Preset, bool) {
-	for _, p := range presets {
-		if p.ID() == id {
-			return p.clone(), true
+	for _, preset := range presets {
+		if preset.ID() == id {
+			return preset.clone(), true
 		}
 	}
 	return Preset{}, false
 }
 
-func (p Preset) clone() Preset {
-	p.Server = p.Server.Clone()
-	p.Inputs = append([]Input(nil), p.Inputs...)
-	return p
+func (preset Preset) clone() Preset {
+	preset.Server = preset.Server.Clone()
+	preset.Inputs = append([]Input(nil), preset.Inputs...)
+	return preset
 }

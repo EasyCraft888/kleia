@@ -32,14 +32,14 @@ const HandshakeTimeout = 30 * time.Second
 // Backoff is the delay before the restart that follows the attempt-th
 // consecutive failure (0: the first).
 func Backoff(attempt int) time.Duration {
-	d := MinBackoff
+	delay := MinBackoff
 	for range attempt {
-		d *= 2
-		if d >= MaxBackoff {
+		delay *= 2
+		if delay >= MaxBackoff {
 			return MaxBackoff
 		}
 	}
-	return d
+	return delay
 }
 
 // State is the state of a server.
@@ -75,65 +75,65 @@ type Status struct {
 
 // supervisor runs one server: start, tools, crash, restart.
 type supervisor struct {
-	cfg    ports.MCPServerConfig
-	deps   *Deps
-	cancel context.CancelFunc
-	done   chan struct{}
-	resync chan struct{}
+	config       ports.MCPServerConfig
+	dependencies *Deps
+	cancel       context.CancelFunc
+	done         chan struct{}
+	resync       chan struct{}
 
 	mu     sync.Mutex
 	status Status
 	owned  bool // the server's tools are in the registry (prefix checked)
 }
 
-func newSupervisor(cfg ports.MCPServerConfig, deps *Deps) *supervisor {
-	s := &supervisor{cfg: cfg, deps: deps, resync: make(chan struct{}, 1)}
-	s.status = Status{Config: cfg.Clone(), State: StateDisabled}
-	return s
+func newSupervisor(config ports.MCPServerConfig, dependencies *Deps) *supervisor {
+	supervisor := &supervisor{config: config, dependencies: dependencies, resync: make(chan struct{}, 1)}
+	supervisor.status = Status{Config: config.Clone(), State: StateDisabled}
+	return supervisor
 }
 
-func (s *supervisor) snapshot() Status {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st := s.status
-	st.Config = st.Config.Clone()
-	st.Tools = slices.Clone(st.Tools)
-	return st
+func (supervisor *supervisor) snapshot() Status {
+	supervisor.mu.Lock()
+	defer supervisor.mu.Unlock()
+	status := supervisor.status
+	status.Config = status.Config.Clone()
+	status.Tools = slices.Clone(status.Tools)
+	return status
 }
 
-func (s *supervisor) set(state State, err *errcode.Error, tools []Tool) {
-	s.mu.Lock()
-	s.status.State, s.status.Error, s.status.Tools = state, err, tools
-	s.mu.Unlock()
-	s.deps.changed()
+func (supervisor *supervisor) set(state State, err *errcode.Error, tools []Tool) {
+	supervisor.mu.Lock()
+	supervisor.status.State, supervisor.status.Error, supervisor.status.Tools = state, err, tools
+	supervisor.mu.Unlock()
+	supervisor.dependencies.changed()
 }
 
 // start runs the server until stop.
-func (s *supervisor) start(parent context.Context) {
+func (supervisor *supervisor) start(parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
-	s.cancel, s.done = cancel, make(chan struct{})
-	s.set(StateStarting, nil, nil)
+	supervisor.cancel, supervisor.done = cancel, make(chan struct{})
+	supervisor.set(StateStarting, nil, nil)
 	go func() {
-		defer close(s.done)
-		s.loop(ctx)
+		defer close(supervisor.done)
+		supervisor.loop(ctx)
 	}()
 }
 
 // stop ends the server and waits for its tools to be removed.
-func (s *supervisor) stop() {
-	if s.cancel == nil {
+func (supervisor *supervisor) stop() {
+	if supervisor.cancel == nil {
 		return
 	}
-	s.cancel()
-	<-s.done
-	s.cancel = nil
+	supervisor.cancel()
+	<-supervisor.done
+	supervisor.cancel = nil
 }
 
-func (s *supervisor) loop(ctx context.Context) {
+func (supervisor *supervisor) loop(ctx context.Context) {
 	attempt := 0
 	for {
-		up := s.deps.Clock.Now()
-		err := s.session(ctx)
+		started := supervisor.dependencies.Clock.Now()
+		err := supervisor.session(ctx)
 		if ctx.Err() != nil {
 			return
 		}
@@ -141,13 +141,13 @@ func (s *supervisor) loop(ctx context.Context) {
 			<-ctx.Done() // a sign-in restarts the server
 			return
 		}
-		if errors.Is(err, errCrashed) && s.deps.Clock.Now().Sub(up) >= MaxBackoff {
+		if errors.Is(err, errCrashed) && supervisor.dependencies.Clock.Now().Sub(started) >= MaxBackoff {
 			attempt = 0
 		}
 		select {
-		case <-s.deps.Clock.After(Backoff(attempt)):
+		case <-supervisor.dependencies.Clock.After(Backoff(attempt)):
 			attempt++
-			s.set(StateStarting, nil, nil)
+			supervisor.set(StateStarting, nil, nil)
 		case <-ctx.Done():
 			return
 		}
@@ -158,148 +158,148 @@ var errCrashed = errors.New("mcp: crashed")
 
 // session connects once and serves until the connection ends. Its status is
 // set on the way out: failed or crashed, tools removed.
-func (s *supervisor) session(ctx context.Context) error {
-	id := s.cfg.ID
-	cs, code, err := s.connect(ctx)
+func (supervisor *supervisor) session(ctx context.Context) error {
+	id := supervisor.config.ID
+	session, code, err := supervisor.connect(ctx)
 	if err != nil {
 		switch {
 		case ctx.Err() != nil:
 		case errors.Is(err, errSignInRequired):
-			s.set(StateSignInRequired, errcode.Wrap(errcode.MCPSignInRequired, err, "id", id), nil)
+			supervisor.set(StateSignInRequired, errcode.Wrap(errcode.MCPSignInRequired, err, "id", id), nil)
 		default:
 			slog.Warn("mcp server did not start", "server", id, "err", err)
-			s.set(StateFailed, errcode.Wrap(code, err, "id", id), nil)
+			supervisor.set(StateFailed, errcode.Wrap(code, err, "id", id), nil)
 		}
 		return err
 	}
 	closed := make(chan struct{})
 	go func() {
-		_ = cs.Wait()
+		_ = session.Wait()
 		close(closed)
 	}()
-	defer s.release()
-	if err := s.sync(ctx, cs); err != nil {
-		_ = cs.Close()
+	defer supervisor.release()
+	if err := supervisor.sync(ctx, session); err != nil {
+		_ = session.Close()
 		slog.Warn("mcp server tools unavailable", "server", id, "err", err)
 		coded, ok := errcode.As(err)
 		if !ok {
 			coded = errcode.Wrap(errcode.MCPHandshakeFailed, err, "id", id)
 		}
-		s.set(StateFailed, coded, nil)
+		supervisor.set(StateFailed, coded, nil)
 		return err
 	}
 	for {
 		select {
 		case <-ctx.Done():
-			_ = cs.Close()
+			_ = session.Close()
 			return fmt.Errorf("mcp: %s: %w", id, ctx.Err())
 		case <-closed:
-			s.release()
-			s.set(StateCrashed, errcode.New(errcode.MCPCrashed, "id", id), nil)
+			supervisor.release()
+			supervisor.set(StateCrashed, errcode.New(errcode.MCPCrashed, "id", id), nil)
 			return errCrashed
-		case <-s.resync:
-			if err := s.sync(ctx, cs); err != nil {
+		case <-supervisor.resync:
+			if err := supervisor.sync(ctx, session); err != nil {
 				slog.Warn("mcp server tool list failed", "server", id, "err", err)
 			}
 		}
 	}
 }
 
-func (s *supervisor) connect(ctx context.Context) (*mcp.ClientSession, errcode.Code, error) {
-	endpoint, err := endpointOf(ctx, s.cfg, s.deps.Secrets)
+func (supervisor *supervisor) connect(ctx context.Context) (*mcp.ClientSession, errcode.Code, error) {
+	endpoint, err := endpointOf(ctx, supervisor.config, supervisor.dependencies.Secrets)
 	if err != nil {
 		return nil, errcode.MCPStartFailed, err
 	}
-	if s.cfg.OAuth() {
-		if endpoint.OAuth, err = s.deps.sessionHandler(ctx, s.cfg.ID); err != nil {
-			return nil, errcode.MCPSignInRequired, fmt.Errorf("mcp: %s: %w", s.cfg.ID, err)
+	if supervisor.config.OAuth() {
+		if endpoint.OAuth, err = supervisor.dependencies.sessionHandler(ctx, supervisor.config.ID); err != nil {
+			return nil, errcode.MCPSignInRequired, fmt.Errorf("mcp: %s: %w", supervisor.config.ID, err)
 		}
 	}
-	transport, err := s.deps.Dial(ctx, endpoint)
+	transport, err := supervisor.dependencies.Dial(ctx, endpoint)
 	if err != nil {
-		return nil, errcode.MCPStartFailed, fmt.Errorf("mcp: %s: %w", s.cfg.ID, err)
+		return nil, errcode.MCPStartFailed, fmt.Errorf("mcp: %s: %w", supervisor.config.ID, err)
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "kleia", Version: "0"}, &mcp.ClientOptions{
 		ToolListChangedHandler: func(context.Context, *mcp.ToolListChangedRequest) {
 			select {
-			case s.resync <- struct{}{}:
+			case supervisor.resync <- struct{}{}:
 			default:
 			}
 		},
 	})
-	hctx, cancel := context.WithTimeout(ctx, HandshakeTimeout)
+	handshakeCtx, cancel := context.WithTimeout(ctx, HandshakeTimeout)
 	defer cancel()
-	cs, err := client.Connect(hctx, transport, nil)
+	session, err := client.Connect(handshakeCtx, transport, nil)
 	switch {
 	case errors.Is(err, errSignInRequired):
-		return nil, errcode.MCPSignInRequired, fmt.Errorf("mcp: %s: %w", s.cfg.ID, err)
+		return nil, errcode.MCPSignInRequired, fmt.Errorf("mcp: %s: %w", supervisor.config.ID, err)
 	case errors.Is(err, errStart):
-		return nil, errcode.MCPStartFailed, fmt.Errorf("mcp: %s: %w", s.cfg.ID, err)
+		return nil, errcode.MCPStartFailed, fmt.Errorf("mcp: %s: %w", supervisor.config.ID, err)
 	case err != nil:
-		return nil, errcode.MCPHandshakeFailed, fmt.Errorf("mcp: %s: %w", s.cfg.ID, err)
+		return nil, errcode.MCPHandshakeFailed, fmt.Errorf("mcp: %s: %w", supervisor.config.ID, err)
 	}
-	return cs, "", nil
+	return session, "", nil
 }
 
 // endpointOf reads the secret variables of a server from the keychain.
-func endpointOf(ctx context.Context, cfg ports.MCPServerConfig, secrets ports.Secrets) (Endpoint, error) {
-	e := Endpoint{Config: cfg, Env: map[string]string{}, Headers: map[string]string{}}
-	read := func(kind string, vars []ports.MCPVariable, into map[string]string) error {
-		for _, v := range vars {
-			value := v.Value
-			if v.Secret {
+func endpointOf(ctx context.Context, config ports.MCPServerConfig, secrets ports.Secrets) (Endpoint, error) {
+	endpoint := Endpoint{Config: config, Env: map[string]string{}, Headers: map[string]string{}}
+	read := func(kind string, variables []ports.MCPVariable, into map[string]string) error {
+		for _, variable := range variables {
+			value := variable.Value
+			if variable.Secret {
 				var err error
 				if secrets == nil {
 					return errors.New("mcp: no keychain")
 				}
-				if value, err = secrets.Get(ctx, ports.MCPSecretRef(cfg.ID, kind, v.Name)); err != nil {
-					return fmt.Errorf("mcp: secret %s %s: %w", kind, v.Name, err)
+				if value, err = secrets.Get(ctx, ports.MCPSecretRef(config.ID, kind, variable.Name)); err != nil {
+					return fmt.Errorf("mcp: secret %s %s: %w", kind, variable.Name, err)
 				}
 			}
-			into[v.Name] = value
+			into[variable.Name] = value
 		}
 		return nil
 	}
-	if err := read(ports.MCPEnvKind, cfg.Env, e.Env); err != nil {
-		return e, err
+	if err := read(ports.MCPEnvKind, config.Env, endpoint.Env); err != nil {
+		return endpoint, err
 	}
-	return e, read(ports.MCPHeaderKind, cfg.Headers, e.Headers)
+	return endpoint, read(ports.MCPHeaderKind, config.Headers, endpoint.Headers)
 }
 
 // sync lists the server's tools and replaces its tools in the registry. A
 // call in flight keeps the Command it started with.
-func (s *supervisor) sync(ctx context.Context, cs *mcp.ClientSession) error {
-	lctx, cancel := context.WithTimeout(ctx, HandshakeTimeout)
+func (supervisor *supervisor) sync(ctx context.Context, session *mcp.ClientSession) error {
+	listCtx, cancel := context.WithTimeout(ctx, HandshakeTimeout)
 	defer cancel()
 	var listed []*mcp.Tool
-	for t, err := range cs.Tools(lctx, nil) {
+	for tool, err := range session.Tools(listCtx, nil) {
 		if err != nil {
 			return fmt.Errorf("mcp: tools/list: %w", err)
 		}
-		listed = append(listed, t)
+		listed = append(listed, tool)
 	}
-	cmds, tools := s.commands(cs, listed)
-	id := s.cfg.ID
-	if !s.owned {
-		if foreign := s.foreign(); foreign != "" {
+	commands, tools := supervisor.commands(session, listed)
+	id := supervisor.config.ID
+	if !supervisor.owned {
+		if foreign := supervisor.foreign(); foreign != "" {
 			return fmt.Errorf("mcp: %s: %w", id, errcode.New(errcode.MCPNameCollision, "tool", foreign, "id", id))
 		}
 	}
-	s.deps.Registry.UnregisterPrefix(id)
-	s.owned = true
-	if err := s.deps.Registry.Register(cmds...); err != nil {
+	supervisor.dependencies.Registry.UnregisterPrefix(id)
+	supervisor.owned = true
+	if err := supervisor.dependencies.Registry.Register(commands...); err != nil {
 		return fmt.Errorf("mcp: %s: %w", id, err)
 	}
-	s.set(StateRunning, nil, tools)
+	supervisor.set(StateRunning, nil, tools)
 	return nil
 }
 
 // foreign returns a tool of the registry that uses the server's prefix
 // before the server registers anything: a module's (an MCP server named
 // "files"…). The server is then refused, and its prefix never removed.
-func (s *supervisor) foreign() string {
-	for _, name := range s.deps.Registry.Names() {
-		if strings.HasPrefix(name, s.cfg.ID+".") {
+func (supervisor *supervisor) foreign() string {
+	for _, name := range supervisor.dependencies.Registry.Names() {
+		if strings.HasPrefix(name, supervisor.config.ID+".") {
 			return name
 		}
 	}
@@ -307,54 +307,54 @@ func (s *supervisor) foreign() string {
 }
 
 // release removes the server's tools from the registry, if it owns them.
-func (s *supervisor) release() {
-	if s.owned {
-		s.deps.Registry.UnregisterPrefix(s.cfg.ID)
-		s.owned = false
+func (supervisor *supervisor) release() {
+	if supervisor.owned {
+		supervisor.dependencies.Registry.UnregisterPrefix(supervisor.config.ID)
+		supervisor.owned = false
 	}
 }
 
 // commands wraps the tools, in the order of their names. A tool the core
 // cannot take, or whose name is taken, is skipped with its code.
-func (s *supervisor) commands(cs *mcp.ClientSession, listed []*mcp.Tool) ([]*command.Command, []Tool) {
-	slices.SortFunc(listed, func(a, b *mcp.Tool) int { return strings.Compare(a.Name, b.Name) })
-	var cmds []*command.Command
+func (supervisor *supervisor) commands(session *mcp.ClientSession, listed []*mcp.Tool) ([]*command.Command, []Tool) {
+	slices.SortFunc(listed, func(left, right *mcp.Tool) int { return strings.Compare(left.Name, right.Name) })
+	var commands []*command.Command
 	tools := make([]Tool, 0, len(listed))
 	taken := map[string]bool{}
-	for _, t := range listed {
-		name, ok := ToolName(s.cfg.ID, t.Name)
-		tool := Tool{Server: t.Name, Name: name, Description: t.Description}
+	for _, listedTool := range listed {
+		name, ok := ToolName(supervisor.config.ID, listedTool.Name)
+		tool := Tool{Server: listedTool.Name, Name: name, Description: listedTool.Description}
 		switch {
 		case !ok:
 			tool.Error = errcode.New(errcode.MCPInvalidToolName)
 		case taken[name]:
-			tool.Error = errcode.New(errcode.MCPNameCollision, "tool", t.Name)
+			tool.Error = errcode.New(errcode.MCPNameCollision, "tool", listedTool.Name)
 		default:
-			cmd, err := s.wrap(cs, t, name)
+			toolCommand, err := supervisor.wrap(session, listedTool, name)
 			if err != nil {
-				tool.Error = errcode.Wrap(errcode.MCPInvalidSchema, err, "tool", t.Name)
+				tool.Error = errcode.Wrap(errcode.MCPInvalidSchema, err, "tool", listedTool.Name)
 				break
 			}
 			taken[name] = true
-			cmds = append(cmds, cmd)
+			commands = append(commands, toolCommand)
 		}
 		tools = append(tools, tool)
 	}
-	return cmds, tools
+	return commands, tools
 }
 
-func (s *supervisor) wrap(cs *mcp.ClientSession, t *mcp.Tool, name string) (*command.Command, error) {
-	schema, err := json.Marshal(t.InputSchema)
+func (supervisor *supervisor) wrap(session *mcp.ClientSession, tool *mcp.Tool, name string) (*command.Command, error) {
+	schema, err := json.Marshal(tool.InputSchema)
 	if err != nil {
-		return nil, fmt.Errorf("mcp: %s: schema: %w", t.Name, err)
+		return nil, fmt.Errorf("mcp: %s: schema: %w", tool.Name, err)
 	}
-	cmd, err := s.deps.Core.Wrap(&toolHandler{
-		session: cs,
-		tool:    t.Name,
-		spec:    command.Spec{Name: name, Description: t.Description, InputSchema: schema},
+	toolCommand, err := supervisor.dependencies.Core.Wrap(&toolHandler{
+		session: session,
+		tool:    tool.Name,
+		spec:    command.Spec{Name: name, Description: tool.Description, InputSchema: schema},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("mcp: %w", err)
 	}
-	return cmd, nil
+	return toolCommand, nil
 }

@@ -55,53 +55,53 @@ type Options struct {
 	LLM func(providerID, model string) (ports.LLM, error)
 	// Classify is the code of a provider failure that carries none
 	// (catalog.FailureCode); nil or an empty code: the provider unreachable.
-	Classify func(p ports.ProviderConfig, err error) errcode.Code
+	Classify func(provider ports.ProviderConfig, err error) errcode.Code
 	Ledger   ports.UsageLedger
 	// Price is the cost of a call (cost.Compute over the current settings).
-	Price func(providerID, model string, u ports.Usage) (float64, bool)
+	Price func(providerID, model string, usage ports.Usage) (float64, bool)
 	Now   func() time.Time
 	// Timeout bounds one call to the model; zero: DefaultTimeout.
 	Timeout time.Duration
 }
 
 // Module is the vision module "vision".
-func Module(o Options) docrouter.Module {
-	if o.Timeout <= 0 {
-		o.Timeout = DefaultTimeout
+func Module(options Options) docrouter.Module {
+	if options.Timeout <= 0 {
+		options.Timeout = DefaultTimeout
 	}
-	return docrouter.Module{ID: ID, Supports: o.supports, Extract: o.extract}
+	return docrouter.Module{ID: ID, Supports: options.supports, Extract: options.extract}
 }
 
 // supports reads the capabilities of the chosen model: an image when it
 // reads images, a PDF only when it reads PDFs natively, nothing else. With
 // no choice, or a model that cannot be had, it answers true for an image or
 // a PDF: the extraction reports why.
-func (o Options) supports(t ports.DocumentType) bool {
-	if t != ports.DocumentImage && t != ports.DocumentPDF {
+func (options Options) supports(documentType ports.DocumentType) bool {
+	if documentType != ports.DocumentImage && documentType != ports.DocumentPDF {
 		return false
 	}
-	choice := o.Config().CapabilityChoice
+	choice := options.Config().CapabilityChoice
 	if !choice.Chosen() {
 		return true
 	}
-	if _, ok := o.provider(choice.Provider); !ok {
+	if _, ok := options.provider(choice.Provider); !ok {
 		return true
 	}
-	llm, err := o.LLM(choice.Provider, choice.Model)
+	llm, err := options.LLM(choice.Provider, choice.Model)
 	if err != nil {
 		return true
 	}
-	return reads(llm.Capabilities(), t)
+	return reads(llm.Capabilities(), documentType)
 }
 
-func reads(c ports.Capabilities, t ports.DocumentType) bool {
-	return (t == ports.DocumentImage && c.Images) || (t == ports.DocumentPDF && c.PDF)
+func reads(capabilities ports.Capabilities, documentType ports.DocumentType) bool {
+	return (documentType == ports.DocumentImage && capabilities.Images) || (documentType == ports.DocumentPDF && capabilities.PDF)
 }
 
-func (o Options) provider(id string) (ports.ProviderConfig, bool) {
-	for _, p := range o.Settings().Providers {
-		if p.ID == id {
-			return p, true
+func (options Options) provider(id string) (ports.ProviderConfig, bool) {
+	for _, provider := range options.Settings().Providers {
+		if provider.ID == id {
+			return provider, true
 		}
 	}
 	return ports.ProviderConfig{}, false
@@ -110,13 +110,13 @@ func (o Options) provider(id string) (ports.ProviderConfig, bool) {
 // extract asks the chosen model for the transcription of the document. A
 // failure other than not configured or a cancellation is logged, without
 // the content or a key.
-func (o Options) extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
-	choice := o.Config().CapabilityChoice
-	text, err := o.read(ctx, choice, data, mediaType)
+func (options Options) extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
+	choice := options.Config().CapabilityChoice
+	text, err := options.read(ctx, choice, data, mediaType)
 	if err != nil && !errors.Is(err, ports.ErrModuleNotConfigured) && ctx.Err() == nil {
 		code := errcode.Internal
-		if c, ok := errcode.As(err); ok {
-			code = c.Code
+		if coded, ok := errcode.As(err); ok {
+			code = coded.Code
 		}
 		slog.Warn("document analysis: module failed",
 			"capability", capability, "module", ID, "provider", choice.Provider, "code", string(code))
@@ -124,35 +124,35 @@ func (o Options) extract(ctx context.Context, data []byte, mediaType string) (po
 	return text, err
 }
 
-func (o Options) read(ctx context.Context, choice ports.CapabilityChoice, data []byte, mediaType string) (ports.ExtractedText, error) {
-	t := docrouter.TypeOf(mediaType)
-	if !choice.Chosen() || (t != ports.DocumentImage && t != ports.DocumentPDF) {
+func (options Options) read(ctx context.Context, choice ports.CapabilityChoice, data []byte, mediaType string) (ports.ExtractedText, error) {
+	documentType := docrouter.TypeOf(mediaType)
+	if !choice.Chosen() || (documentType != ports.DocumentImage && documentType != ports.DocumentPDF) {
 		return ports.ExtractedText{}, fmt.Errorf("docvision: %w", ports.ErrModuleNotConfigured)
 	}
-	p, ok := o.provider(choice.Provider)
+	provider, ok := options.provider(choice.Provider)
 	if !ok {
 		return ports.ExtractedText{}, fmt.Errorf("docvision: %w", errcode.New(errcode.SettingsUnknownProvider, "id", choice.Provider))
 	}
-	llm, err := o.LLM(p.ID, choice.Model)
+	llm, err := options.LLM(provider.ID, choice.Model)
 	if err != nil {
-		return ports.ExtractedText{}, o.providerError(p, err)
+		return ports.ExtractedText{}, options.providerError(provider, err)
 	}
-	caps := llm.Capabilities()
-	if !reads(caps, t) {
-		return ports.ExtractedText{}, fmt.Errorf("docvision: %w", errcode.New(errcode.SettingsProviderUnsupported, "id", p.ID, "capability", capability))
+	capabilities := llm.Capabilities()
+	if !reads(capabilities, documentType) {
+		return ports.ExtractedText{}, fmt.Errorf("docvision: %w", errcode.New(errcode.SettingsProviderUnsupported, "id", provider.ID, "capability", capability))
 	}
-	part, err := documentPart(caps, t, data, mediaType)
+	part, err := documentPart(capabilities, documentType, data, mediaType)
 	if err != nil {
 		return ports.ExtractedText{}, err
 	}
-	answer, done, err := o.ask(ctx, llm, choice.Model, part)
+	answer, done, err := options.ask(ctx, llm, choice.Model, part)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ports.ExtractedText{}, fmt.Errorf("docvision: %w", ctx.Err())
 		}
-		return ports.ExtractedText{}, o.providerError(p, err)
+		return ports.ExtractedText{}, options.providerError(provider, err)
 	}
-	o.record(ctx, p, choice.Model, done.Usage)
+	options.record(ctx, provider, choice.Model, done.Usage)
 	if done.Reason == ports.StopMaxTokens {
 		// A transcription cut at the model's output limit is not the
 		// document's text.
@@ -165,19 +165,19 @@ func (o Options) read(ctx context.Context, choice ports.CapabilityChoice, data [
 // documentPart is the document as the model takes it, as it is, within
 // the model's limits for its type (zero: none): its size, and for a PDF its
 // pages.
-func documentPart(caps ports.Capabilities, t ports.DocumentType, data []byte, mediaType string) (ports.Part, error) {
-	limit := caps.MaxImageBytes
-	if t == ports.DocumentPDF {
-		limit = caps.MaxPDFBytes
+func documentPart(capabilities ports.Capabilities, documentType ports.DocumentType, data []byte, mediaType string) (ports.Part, error) {
+	limit := capabilities.MaxImageBytes
+	if documentType == ports.DocumentPDF {
+		limit = capabilities.MaxPDFBytes
 	}
 	if limit > 0 && int64(len(data)) > limit {
-		mib := strconv.FormatFloat(float64(limit)/(1<<20), 'f', -1, 64)
-		return nil, errcode.Wrap(errcode.DocumentAnalysisTooLarge, ports.ErrDocumentUnreadable, "limit", mib, "unit", "mib")
+		mebibytes := strconv.FormatFloat(float64(limit)/(1<<20), 'f', -1, 64)
+		return nil, errcode.Wrap(errcode.DocumentAnalysisTooLarge, ports.ErrDocumentUnreadable, "limit", mebibytes, "unit", "mib")
 	}
-	if t == ports.DocumentPDF {
-		if caps.MaxPDFPages > 0 && pageCount(data) > caps.MaxPDFPages {
+	if documentType == ports.DocumentPDF {
+		if capabilities.MaxPDFPages > 0 && pageCount(data) > capabilities.MaxPDFPages {
 			return nil, errcode.Wrap(errcode.DocumentAnalysisTooLarge, ports.ErrDocumentUnreadable,
-				"limit", strconv.Itoa(caps.MaxPDFPages), "unit", "pages")
+				"limit", strconv.Itoa(capabilities.MaxPDFPages), "unit", "pages")
 		}
 		return ports.DocumentPart{MediaType: mediaType, Data: data}, nil
 	}
@@ -201,8 +201,8 @@ var errNoAnswer = errors.New("docvision: the model's answer ended without its en
 
 // ask sends one user message, the document and the prompt, with no tool
 // and no system prompt, and joins the text of the answer.
-func (o Options) ask(ctx context.Context, llm ports.LLM, model string, part ports.Part) (string, ports.Done, error) {
-	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
+func (options Options) ask(ctx context.Context, llm ports.LLM, model string, part ports.Part) (string, ports.Done, error) {
+	ctx, cancel := context.WithTimeout(ctx, options.Timeout)
 	defer cancel()
 	events, err := llm.Complete(ctx, ports.Request{Model: model, Messages: []ports.Message{{
 		Role: ports.RoleUser, Origin: ports.OriginUser,
@@ -212,15 +212,15 @@ func (o Options) ask(ctx context.Context, llm ports.LLM, model string, part port
 		return "", ports.Done{}, fmt.Errorf("docvision: %w", err)
 	}
 	var text strings.Builder
-	for e := range events {
-		switch e := e.(type) {
+	for event := range events {
+		switch typed := event.(type) {
 		case ports.TextDelta:
-			text.WriteString(e.Text)
+			text.WriteString(typed.Text)
 		case ports.Failure:
-			return "", ports.Done{}, fmt.Errorf("docvision: %w", e.Err)
+			return "", ports.Done{}, fmt.Errorf("docvision: %w", typed.Err)
 		case ports.Done:
-			if e.Reason != ports.StopCancelled {
-				return text.String(), e, nil
+			if typed.Reason != ports.StopCancelled {
+				return text.String(), typed, nil
 			}
 		}
 	}
@@ -233,28 +233,28 @@ func (o Options) ask(ctx context.Context, llm ports.LLM, model string, part port
 // providerError keeps the code a failure of the provider carries, or
 // gives it the code Classify finds; anything else, a timeout included, is
 // the provider unreachable.
-func (o Options) providerError(p ports.ProviderConfig, err error) error {
+func (options Options) providerError(provider ports.ProviderConfig, err error) error {
 	if _, ok := errcode.As(err); ok {
 		return err
 	}
 	code := errcode.SettingsProviderUnreachable
-	if o.Classify != nil {
-		if c := o.Classify(p, err); c != "" {
-			code = c
+	if options.Classify != nil {
+		if classified := options.Classify(provider, err); classified != "" {
+			code = classified
 		}
 	}
-	return errcode.Wrap(code, err, "id", p.ID)
+	return errcode.Wrap(code, err, "id", provider.ID)
 }
 
 // record keeps the tokens and the cost of a call, outside any
 // conversation. A ledger that refuses it does not undo the text.
-func (o Options) record(ctx context.Context, p ports.ProviderConfig, model string, u ports.Usage) {
-	price, priced := o.Price(p.ID, model, u)
-	r := ports.UsageRecord{
-		At: o.Now(), Provider: p.ID, Model: model, Local: cost.IsLocal(p),
-		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: price, Priced: priced,
+func (options Options) record(ctx context.Context, provider ports.ProviderConfig, model string, usage ports.Usage) {
+	price, priced := options.Price(provider.ID, model, usage)
+	record := ports.UsageRecord{
+		At: options.Now(), Provider: provider.ID, Model: model, Local: cost.IsLocal(provider),
+		InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, Cost: price, Priced: priced,
 	}
-	if err := o.Ledger.RecordUsage(ctx, r); err != nil {
-		slog.Warn("document analysis: usage not recorded", "module", ID, "provider", p.ID, "err", err)
+	if err := options.Ledger.RecordUsage(ctx, record); err != nil {
+		slog.Warn("document analysis: usage not recorded", "module", ID, "provider", provider.ID, "err", err)
 	}
 }

@@ -21,48 +21,48 @@ func withMemoryLimit(ctx context.Context, limit uint64, exceeded *atomic.Bool) c
 }
 
 // Allocate implements experimental.MemoryAllocator.
-func (a *limitAllocator) Allocate(capBytes, maxBytes uint64) experimental.LinearMemory {
+func (allocator *limitAllocator) Allocate(capBytes, maxBytes uint64) experimental.LinearMemory {
 	_, _ = capBytes, maxBytes
-	return &cappedMemory{limit: a.limit, exceeded: a.exceeded, initial: true}
+	return &cappedMemory{limit: allocator.limit, exceeded: allocator.exceeded, initial: true}
 }
 
 // cappedMemory is the guest linear memory. The first Reallocate is the
 // module's minimum; a later one is memory.grow.
 type cappedMemory struct {
-	buf      []byte
+	buffer   []byte
 	limit    uint64
 	exceeded *atomic.Bool
 	initial  bool
 }
 
 // Reallocate implements experimental.LinearMemory.
-func (m *cappedMemory) Reallocate(size uint64) []byte {
-	if size > m.limit {
-		m.exceeded.Store(true)
+func (memory *cappedMemory) Reallocate(size uint64) []byte {
+	if size > memory.limit {
+		memory.exceeded.Store(true)
 		// The initial minimum has to exist or wazero panics while
 		// instantiating. Callers reject the instance when exceeded is set.
 		// A later grow past the ceiling fails and leaves the old memory.
-		if !m.initial {
+		if !memory.initial {
 			return nil
 		}
 	}
-	m.initial = false
+	memory.initial = false
 	if size > uint64(math.MaxInt) {
-		m.exceeded.Store(true)
+		memory.exceeded.Store(true)
 		return nil
 	}
-	n := int(size)
-	if cap(m.buf) >= n {
-		m.buf = m.buf[:n]
-		return m.buf
+	length := int(size)
+	if cap(memory.buffer) >= length {
+		memory.buffer = memory.buffer[:length]
+		return memory.buffer
 	}
-	next := make([]byte, n)
-	copy(next, m.buf)
-	m.buf = next
+	next := make([]byte, length)
+	copy(next, memory.buffer)
+	memory.buffer = next
 	return next
 }
 
 // Free implements experimental.LinearMemory.
-func (m *cappedMemory) Free() {
-	m.buf = nil
+func (memory *cappedMemory) Free() {
+	memory.buffer = nil
 }

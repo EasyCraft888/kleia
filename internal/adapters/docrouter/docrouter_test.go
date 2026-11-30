@@ -54,8 +54,8 @@ func TestNewRefusesABadTable(t *testing.T) {
 		"no id":          {nil, []docrouter.Module{{Extract: ok.Extract}}},
 		"no extraction":  {nil, []docrouter.Module{{ID: "c"}}},
 	}
-	for name, c := range cases {
-		if _, err := docrouter.New(c.table, c.modules...); err == nil {
+	for name, testCase := range cases {
+		if _, err := docrouter.New(testCase.table, testCase.modules...); err == nil {
 			t.Errorf("%s: New accepted the table", name)
 		}
 	}
@@ -64,33 +64,33 @@ func TestNewRefusesABadTable(t *testing.T) {
 // A book's text is its chapters: a book of empty chapters has none, the
 // next module is asked; the first with text in a chapter answers.
 func TestABookHasTextOnlyInAChapter(t *testing.T) {
-	var a, b int
-	r, err := docrouter.New(docrouter.Table{ports.DocumentEbook: {"a", "b"}},
-		module("a", ports.ExtractedText{Chapters: []ports.ExtractedChapter{{Title: "Empty", Text: " "}}}, nil, &a),
-		module("b", ports.ExtractedText{Chapters: []ports.ExtractedChapter{{Title: "One", Text: "Text."}}}, nil, &b))
+	var callsA, callsB int
+	router, err := docrouter.New(docrouter.Table{ports.DocumentEbook: {"a", "b"}},
+		module("a", ports.ExtractedText{Chapters: []ports.ExtractedChapter{{Title: "Empty", Text: " "}}}, nil, &callsA),
+		module("b", ports.ExtractedText{Chapters: []ports.ExtractedChapter{{Title: "One", Text: "Text."}}}, nil, &callsB))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := r.Extract(context.Background(), nil, ports.EPUBMediaType)
-	if err != nil || got.Module != "b" || len(got.Chapters) != 1 || a != 1 || b != 1 {
-		t.Fatalf("got %+v, %v (asked a=%d b=%d), want the chapter of b", got, err, a, b)
+	got, err := router.Extract(context.Background(), nil, ports.EPUBMediaType)
+	if err != nil || got.Module != "b" || len(got.Chapters) != 1 || callsA != 1 || callsB != 1 {
+		t.Fatalf("got %+v, %v (asked a=%d b=%d), want the chapter of b", got, err, callsA, callsB)
 	}
 }
 
 func TestEveryModuleFindingNoTextGivesTheLastTextlessResult(t *testing.T) {
-	var a, b int
-	r, err := docrouter.New(docrouter.Table{ports.DocumentPDF: {"a", "b"}},
-		module("a", ports.ExtractedText{}, ports.ErrDocumentNoText, &a),
-		module("b", ports.ExtractedText{Pages: []string{"", " "}}, nil, &b))
+	var callsA, callsB int
+	router, err := docrouter.New(docrouter.Table{ports.DocumentPDF: {"a", "b"}},
+		module("a", ports.ExtractedText{}, ports.ErrDocumentNoText, &callsA),
+		module("b", ports.ExtractedText{Pages: []string{"", " "}}, nil, &callsB))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := r.Extract(context.Background(), nil, "application/pdf")
+	got, err := router.Extract(context.Background(), nil, "application/pdf")
 	if err != nil {
 		t.Fatalf("Extract failed: %v", err)
 	}
-	if len(got.Pages) != 2 || got.Module != "b" || a != 1 || b != 1 {
-		t.Errorf("got %+v (asked a=%d b=%d), want the 2 empty pages of b", got, a, b)
+	if len(got.Pages) != 2 || got.Module != "b" || callsA != 1 || callsB != 1 {
+		t.Errorf("got %+v (asked a=%d b=%d), want the 2 empty pages of b", got, callsA, callsB)
 	}
 }
 
@@ -98,19 +98,19 @@ func TestEveryModuleFindingNoTextGivesTheLastTextlessResult(t *testing.T) {
 // counts the empty pages of a scan, then an OCR that finds no text, keep
 // the page count, and the page limit of the attachments still holds.
 func TestATextlessResultKeepsTheHighestPageCount(t *testing.T) {
-	var a, b int
-	r, err := docrouter.New(docrouter.Table{ports.DocumentPDF: {"reader", "ocr"}},
-		module("reader", ports.ExtractedText{Pages: make([]string, 4)}, nil, &a),
-		module("ocr", ports.ExtractedText{}, ports.ErrDocumentNoText, &b))
+	var callsA, callsB int
+	router, err := docrouter.New(docrouter.Table{ports.DocumentPDF: {"reader", "ocr"}},
+		module("reader", ports.ExtractedText{Pages: make([]string, 4)}, nil, &callsA),
+		module("ocr", ports.ExtractedText{}, ports.ErrDocumentNoText, &callsB))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := r.Extract(context.Background(), nil, "application/pdf")
-	if err != nil || len(got.Pages) != 4 || got.Module != "reader" || b != 1 {
-		t.Fatalf("Extract = %+v, %v (ocr asked %d), want the 4 empty pages of the reader", got, err, b)
+	got, err := router.Extract(context.Background(), nil, "application/pdf")
+	if err != nil || len(got.Pages) != 4 || got.Module != "reader" || callsB != 1 {
+		t.Fatalf("Extract = %+v, %v (ocr asked %d), want the 4 empty pages of the reader", got, err, callsB)
 	}
 	limits := func() ports.AttachmentLimits { return ports.AttachmentLimits{MaxPDFPages: 3} }
-	keeper := attachment.NewKeeper(nil, nil, limits, attachment.WithTextExtractor(r))
+	keeper := attachment.NewKeeper(nil, nil, limits, attachment.WithTextExtractor(router))
 	_, err = keeper.Register(context.Background(), attachment.File{Name: "scan.pdf", Data: []byte("%PDF-1.7\n")})
 	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.AttachmentTooManyPages || coded.Params["pages"] != "4" {
 		t.Errorf("Register failed with %v, want attachment.too_many_pages pages=4", err)
@@ -118,53 +118,53 @@ func TestATextlessResultKeepsTheHighestPageCount(t *testing.T) {
 }
 
 func TestEveryModuleNotConfiguredIsNotConfigured(t *testing.T) {
-	var a, b int
-	r, err := docrouter.New(docrouter.Table{ports.DocumentOffice: {"a", "b"}},
-		module("a", ports.ExtractedText{}, ports.ErrModuleNotConfigured, &a),
-		module("b", ports.ExtractedText{}, ports.ErrModuleNotConfigured, &b))
+	var callsA, callsB int
+	router, err := docrouter.New(docrouter.Table{ports.DocumentOffice: {"a", "b"}},
+		module("a", ports.ExtractedText{}, ports.ErrModuleNotConfigured, &callsA),
+		module("b", ports.ExtractedText{}, ports.ErrModuleNotConfigured, &callsB))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = r.Extract(context.Background(), nil, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+	_, err = router.Extract(context.Background(), nil, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 	coded, ok := errcode.As(err)
 	if !ok || coded.Code != errcode.DocumentAnalysisNotConfigured || coded.Params["type"] != "office" {
 		t.Fatalf("Extract failed with %v, want document_analysis.not_configured type=office", err)
 	}
-	if !errors.Is(err, ports.ErrModuleNotConfigured) || a != 1 || b != 1 {
-		t.Errorf("err %v (asked a=%d b=%d), want both modules tried and their failures kept", err, a, b)
+	if !errors.Is(err, ports.ErrModuleNotConfigured) || callsA != 1 || callsB != 1 {
+		t.Errorf("err %v (asked a=%d b=%d), want both modules tried and their failures kept", err, callsA, callsB)
 	}
 }
 
 func TestACancelledReadAsksNoFurtherModule(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	var b int
-	r, err := docrouter.New(docrouter.Table{ports.DocumentPDF: {"a", "b"}},
+	var callsB int
+	router, err := docrouter.New(docrouter.Table{ports.DocumentPDF: {"a", "b"}},
 		docrouter.Module{ID: "a", Extract: func(context.Context, []byte, string) (ports.ExtractedText, error) {
 			cancel()
 			return ports.ExtractedText{}, ports.ErrModuleNotConfigured
 		}},
-		module("b", ports.ExtractedText{Text: "text"}, nil, &b))
+		module("b", ports.ExtractedText{Text: "text"}, nil, &callsB))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Extract(ctx, nil, "application/pdf"); !errors.Is(err, context.Canceled) {
+	if _, err := router.Extract(ctx, nil, "application/pdf"); !errors.Is(err, context.Canceled) {
 		t.Errorf("Extract failed with %v, want context.Canceled", err)
 	}
-	if b != 0 {
-		t.Errorf("the module b was asked %d times after the cancellation", b)
+	if callsB != 0 {
+		t.Errorf("the module b was asked %d times after the cancellation", callsB)
 	}
 }
 
 func TestAModuleCancelledMidReadIsReturnedAsIs(t *testing.T) {
-	var a, b int
-	r, err := docrouter.New(docrouter.Table{ports.DocumentPDF: {"a", "b"}},
-		module("a", ports.ExtractedText{}, context.Canceled, &a),
-		module("b", ports.ExtractedText{Text: "text"}, nil, &b))
+	var callsA, callsB int
+	router, err := docrouter.New(docrouter.Table{ports.DocumentPDF: {"a", "b"}},
+		module("a", ports.ExtractedText{}, context.Canceled, &callsA),
+		module("b", ports.ExtractedText{Text: "text"}, nil, &callsB))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Extract(context.Background(), nil, "application/pdf"); !errors.Is(err, context.Canceled) || b != 0 {
-		t.Errorf("Extract failed with %v (b asked %d), want context.Canceled, b untried", err, b)
+	if _, err := router.Extract(context.Background(), nil, "application/pdf"); !errors.Is(err, context.Canceled) || callsB != 0 {
+		t.Errorf("Extract failed with %v (b asked %d), want context.Canceled, b untried", err, callsB)
 	}
 }
 
@@ -174,13 +174,13 @@ func TestAModuleCancelledMidReadIsReturnedAsIs(t *testing.T) {
 func TestFromSettingsWithNoTableReadsNothing(t *testing.T) {
 	var asked int
 	reader := module("reader", ports.ExtractedText{Text: "text"}, nil, &asked)
-	r, dropped, err := docrouter.FromSettings(ports.DocumentAnalysisSettings{}, reader)
+	router, dropped, err := docrouter.FromSettings(ports.DocumentAnalysisSettings{}, reader)
 	if err != nil || len(dropped) != 0 {
 		t.Fatalf("FromSettings = %v, dropped %v", err, dropped)
 	}
 	for mediaType, want := range map[string]string{"application/pdf": "pdf", "image/png": "image", "text/plain": "other"} {
-		_, err := r.Extract(context.Background(), nil, mediaType)
-		if c, ok := errcode.As(err); !ok || c.Code != errcode.DocumentAnalysisNotConfigured || c.Params["type"] != want {
+		_, err := router.Extract(context.Background(), nil, mediaType)
+		if coded, ok := errcode.As(err); !ok || coded.Code != errcode.DocumentAnalysisNotConfigured || coded.Params["type"] != want {
 			t.Errorf("%s read %v, want document_analysis.not_configured {type: %s}", mediaType, err, want)
 		}
 	}
@@ -197,27 +197,27 @@ func TestFromSettingsRunsARemoteModuleOnlyOnceConsented(t *testing.T) {
 	cloud := module("cloud", ports.ExtractedText{Text: "cloud text"}, nil, &remote)
 	cloud.Remote = true
 	reader := module("reader", ports.ExtractedText{Text: "local text"}, nil, &local)
-	s := ports.DocumentAnalysisSettings{Routes: map[ports.DocumentType][]string{
+	settings := ports.DocumentAnalysisSettings{Routes: map[ports.DocumentType][]string{
 		ports.DocumentPDF:   {"cloud", "reader"},
 		ports.DocumentImage: {"cloud"},
 	}}
-	r, _, err := docrouter.FromSettings(s, cloud, reader)
+	router, _, err := docrouter.FromSettings(settings, cloud, reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := r.Extract(context.Background(), nil, "application/pdf")
+	got, err := router.Extract(context.Background(), nil, "application/pdf")
 	if err != nil || got.Module != "reader" || remote != 0 {
 		t.Fatalf("Extract = %+v, %v (remote asked %d), want the local reader, the remote module untouched", got, err, remote)
 	}
-	_, err = r.Extract(context.Background(), nil, "image/png")
+	_, err = router.Extract(context.Background(), nil, "image/png")
 	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.DocumentAnalysisNotConfigured || remote != 0 {
 		t.Fatalf("Extract failed with %v (remote asked %d), want document_analysis.not_configured", err, remote)
 	}
-	s.ConsentedAt = map[string]time.Time{"cloud": time.Unix(1, 0)}
-	if r, _, err = docrouter.FromSettings(s, cloud, reader); err != nil {
+	settings.ConsentedAt = map[string]time.Time{"cloud": time.Unix(1, 0)}
+	if router, _, err = docrouter.FromSettings(settings, cloud, reader); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := r.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "cloud" || remote != 1 {
+	if got, err := router.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "cloud" || remote != 1 {
 		t.Errorf("Extract = %+v, %v (remote asked %d), want the consented remote module", got, err, remote)
 	}
 }
@@ -227,21 +227,21 @@ func TestFromSettingsRunsARemoteModuleOnlyOnceConsented(t *testing.T) {
 func TestFromSettingsDropsAnUnknownModule(t *testing.T) {
 	var asked int
 	reader := module("reader", ports.ExtractedText{Text: "text"}, nil, &asked)
-	s := ports.DocumentAnalysisSettings{Routes: map[ports.DocumentType][]string{
+	settings := ports.DocumentAnalysisSettings{Routes: map[ports.DocumentType][]string{
 		ports.DocumentPDF:    {"gone", "reader"},
 		ports.DocumentOffice: {"gone"},
 	}}
-	r, dropped, err := docrouter.FromSettings(s, reader)
+	router, dropped, err := docrouter.FromSettings(settings, reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(dropped, []string{"pdf/gone", "office/gone"}) {
 		t.Errorf("dropped %v", dropped)
 	}
-	if got, err := r.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "reader" {
+	if got, err := router.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "reader" {
 		t.Errorf("Extract = %+v, %v, want the next module", got, err)
 	}
-	_, err = r.Extract(context.Background(), nil, "application/vnd.oasis.opendocument.text")
+	_, err = router.Extract(context.Background(), nil, "application/vnd.oasis.opendocument.text")
 	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.DocumentAnalysisNotConfigured {
 		t.Errorf("Extract failed with %v, want document_analysis.not_configured", err)
 	}

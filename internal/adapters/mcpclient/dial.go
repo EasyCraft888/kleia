@@ -26,7 +26,7 @@ type Endpoint struct {
 
 // Dialer opens the transport of a server. An error, or an error of the
 // transport's Connect, means the server could not be started.
-type Dialer func(ctx context.Context, e Endpoint) (mcp.Transport, error)
+type Dialer func(ctx context.Context, endpoint Endpoint) (mcp.Transport, error)
 
 // errStart marks a failure to start the server (program not found…), as
 // opposed to a failure of the MCP handshake.
@@ -42,50 +42,50 @@ var inherited = []string{
 }
 
 // Dial is the default Dialer: a subprocess over stdio, or Streamable HTTP.
-func Dial(_ context.Context, e Endpoint) (mcp.Transport, error) {
-	switch e.Config.Transport {
+func Dial(_ context.Context, endpoint Endpoint) (mcp.Transport, error) {
+	switch endpoint.Config.Transport {
 	case ports.MCPStdio:
 		// G204: the program is the one the user declared in the settings (ADR
 		// 0013). noctx: the process lives as long as its session, whose Close
 		// ends it gracefully (stdin closed, then SIGTERM, then kill); a
 		// context would kill it at once.
-		cmd := exec.Command(e.Config.Command, e.Config.Args...) //nolint:gosec,noctx // see above
-		cmd.Env = environment(os.LookupEnv, e.Env)
-		return startTransport{&mcp.CommandTransport{Command: cmd}}, nil
+		command := exec.Command(endpoint.Config.Command, endpoint.Config.Args...) //nolint:gosec,noctx // see above
+		command.Env = environment(os.LookupEnv, endpoint.Env)
+		return startTransport{&mcp.CommandTransport{Command: command}}, nil
 	case ports.MCPHTTP:
-		client := &http.Client{Transport: headerTransport{base: http.DefaultTransport, headers: e.Headers}}
-		return startTransport{&mcp.StreamableClientTransport{Endpoint: e.Config.URL, HTTPClient: client, OAuthHandler: e.OAuth}}, nil
+		client := &http.Client{Transport: headerTransport{base: http.DefaultTransport, headers: endpoint.Headers}}
+		return startTransport{&mcp.StreamableClientTransport{Endpoint: endpoint.Config.URL, HTTPClient: client, OAuthHandler: endpoint.OAuth}}, nil
 	default:
-		return nil, fmt.Errorf("mcp: unknown transport %q", e.Config.Transport)
+		return nil, fmt.Errorf("mcp: unknown transport %q", endpoint.Config.Transport)
 	}
 }
 
 func environment(lookup func(string) (string, bool), own map[string]string) []string {
-	var env []string
+	var environment []string
 	for _, name := range inherited {
 		if _, set := own[name]; set {
 			continue
 		}
-		if v, ok := lookup(name); ok {
-			env = append(env, name+"="+v)
+		if value, ok := lookup(name); ok {
+			environment = append(environment, name+"="+value)
 		}
 	}
-	for name, v := range own {
-		env = append(env, name+"="+v)
+	for name, value := range own {
+		environment = append(environment, name+"="+value)
 	}
-	return env
+	return environment
 }
 
 // startTransport marks the failures of the transport's Connect (the
 // process does not start) as start failures.
 type startTransport struct{ mcp.Transport }
 
-func (t startTransport) Connect(ctx context.Context) (mcp.Connection, error) {
-	conn, err := t.Transport.Connect(ctx)
+func (transport startTransport) Connect(ctx context.Context) (mcp.Connection, error) {
+	connection, err := transport.Transport.Connect(ctx)
 	if err != nil {
 		return nil, errors.Join(errStart, err)
 	}
-	return conn, nil
+	return connection, nil
 }
 
 // headerTransport adds the server's headers to every request.
@@ -94,12 +94,12 @@ type headerTransport struct {
 	headers map[string]string
 }
 
-func (t headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if len(t.headers) > 0 {
-		req = req.Clone(req.Context())
-		for k, v := range t.headers {
-			req.Header.Set(k, v)
+func (transport headerTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if len(transport.headers) > 0 {
+		request = request.Clone(request.Context())
+		for key, value := range transport.headers {
+			request.Header.Set(key, value)
 		}
 	}
-	return t.base.RoundTrip(req) //nolint:wrapcheck // a RoundTripper returns the base's errors as they are
+	return transport.base.RoundTrip(request) //nolint:wrapcheck // a RoundTripper returns the base's errors as they are
 }

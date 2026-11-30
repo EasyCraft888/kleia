@@ -51,23 +51,23 @@ var _ ports.TextExtractor = (*Router)(nil)
 // module not given is a failure.
 func New(table Table, modules ...Module) (*Router, error) {
 	byID := make(map[string]Module, len(modules))
-	for _, m := range modules {
-		if m.ID == "" || m.Extract == nil {
-			return nil, fmt.Errorf("docrouter: module %q has no id or no extraction", m.ID)
+	for _, module := range modules {
+		if module.ID == "" || module.Extract == nil {
+			return nil, fmt.Errorf("docrouter: module %q has no id or no extraction", module.ID)
 		}
-		if _, dup := byID[m.ID]; dup {
-			return nil, fmt.Errorf("docrouter: two modules have the id %q", m.ID)
+		if _, duplicate := byID[module.ID]; duplicate {
+			return nil, fmt.Errorf("docrouter: two modules have the id %q", module.ID)
 		}
-		byID[m.ID] = m
+		byID[module.ID] = module
 	}
 	routes := make(map[ports.DocumentType][]Module, len(table))
-	for t, ids := range table {
+	for documentType, ids := range table {
 		for _, id := range ids {
-			m, ok := byID[id]
+			module, ok := byID[id]
 			if !ok {
-				return nil, fmt.Errorf("docrouter: the table sends %s documents to %q, an unknown module", t, id)
+				return nil, fmt.Errorf("docrouter: the table sends %s documents to %q, an unknown module", documentType, id)
 			}
-			routes[t] = append(routes[t], m)
+			routes[documentType] = append(routes[documentType], module)
 		}
 	}
 	return &Router{routes: routes}, nil
@@ -103,30 +103,30 @@ func TypeOf(mediaType string) ports.DocumentType {
 // result with the most pages is returned (the last of them on a tie): a
 // scanned PDF keeps its page count; when none ran, the type is document_analysis.not_configured
 // {type}. A cancellation stops the walk.
-func (r *Router) Extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
-	t := TypeOf(mediaType)
+func (router *Router) Extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
+	documentType := TypeOf(mediaType)
 	var (
 		textless *ports.ExtractedText
 		skipped  []error
 	)
-	for _, m := range r.routes[t] {
+	for _, module := range router.routes[documentType] {
 		if err := ctx.Err(); err != nil {
 			return ports.ExtractedText{}, fmt.Errorf("docrouter: %w", err)
 		}
-		if m.Supports != nil && !m.Supports(t) {
+		if module.Supports != nil && !module.Supports(documentType) {
 			continue
 		}
-		text, err := m.Extract(ctx, data, mediaType)
-		text.Module = m.ID
+		text, err := module.Extract(ctx, data, mediaType)
+		text.Module = module.ID
 		switch {
 		case errors.Is(err, ports.ErrModuleNotConfigured):
-			skipped = append(skipped, fmt.Errorf("module %s: %w", m.ID, err))
+			skipped = append(skipped, fmt.Errorf("module %s: %w", module.ID, err))
 		case errors.Is(err, ports.ErrDocumentNoText), err == nil && !hasText(text):
 			if textless == nil || len(text.Pages) >= len(textless.Pages) {
 				textless = &text
 			}
 		case err != nil:
-			return ports.ExtractedText{}, fmt.Errorf("docrouter: module %s: %w", m.ID, err)
+			return ports.ExtractedText{}, fmt.Errorf("docrouter: module %s: %w", module.ID, err)
 		default:
 			return text, nil
 		}
@@ -134,20 +134,20 @@ func (r *Router) Extract(ctx context.Context, data []byte, mediaType string) (po
 	if textless != nil {
 		return *textless, nil
 	}
-	return ports.ExtractedText{}, errcode.Wrap(errcode.DocumentAnalysisNotConfigured, errors.Join(skipped...), "type", string(t))
+	return ports.ExtractedText{}, errcode.Wrap(errcode.DocumentAnalysisNotConfigured, errors.Join(skipped...), "type", string(documentType))
 }
 
-func hasText(t ports.ExtractedText) bool {
-	if strings.TrimSpace(t.Text) != "" {
+func hasText(text ports.ExtractedText) bool {
+	if strings.TrimSpace(text.Text) != "" {
 		return true
 	}
-	for _, page := range t.Pages {
+	for _, page := range text.Pages {
 		if strings.TrimSpace(page) != "" {
 			return true
 		}
 	}
-	for _, c := range t.Chapters {
-		if strings.TrimSpace(c.Text) != "" {
+	for _, chapter := range text.Chapters {
+		if strings.TrimSpace(chapter.Text) != "" {
 			return true
 		}
 	}
@@ -165,24 +165,24 @@ func hasText(t ports.ExtractedText) bool {
 // The dropped ids are returned, as "type/id", for the caller to log.
 //
 // A remote module the user never consented to (no date for its id in
-// s.ConsentedAt) is kept in its routes but reads nothing: it answers
+// settings.ConsentedAt) is kept in its routes but reads nothing: it answers
 // ports.ErrModuleNotConfigured, so the next module is tried and nothing
 // leaves the computer. The remote modules do not check the consent
 // themselves: this is the gate.
-func FromSettings(s ports.DocumentAnalysisSettings, modules ...Module) (*Router, []string, error) {
+func FromSettings(settings ports.DocumentAnalysisSettings, modules ...Module) (*Router, []string, error) {
 	known := make(map[string]bool, len(modules))
 	gated := make([]Module, 0, len(modules))
-	for _, m := range modules {
-		if _, consented := s.ConsentedAt[m.ID]; m.Remote && !consented {
-			m.Extract = withoutConsent
+	for _, module := range modules {
+		if _, consented := settings.ConsentedAt[module.ID]; module.Remote && !consented {
+			module.Extract = withoutConsent
 		}
-		known[m.ID] = true
-		gated = append(gated, m)
+		known[module.ID] = true
+		gated = append(gated, module)
 	}
-	table := Table(s.Table())
+	table := Table(settings.Table())
 	var dropped []string
-	for _, t := range ports.DocumentTypes() {
-		ids, ok := table[t]
+	for _, documentType := range ports.DocumentTypes() {
+		ids, ok := table[documentType]
 		if !ok {
 			continue
 		}
@@ -191,13 +191,13 @@ func FromSettings(s ports.DocumentAnalysisSettings, modules ...Module) (*Router,
 			if known[id] {
 				kept = append(kept, id)
 			} else {
-				dropped = append(dropped, string(t)+"/"+id)
+				dropped = append(dropped, string(documentType)+"/"+id)
 			}
 		}
-		table[t] = kept
+		table[documentType] = kept
 	}
-	r, err := New(table, gated...)
-	return r, dropped, err
+	router, err := New(table, gated...)
+	return router, dropped, err
 }
 
 // withoutConsent is the extraction of a remote module the user never

@@ -33,7 +33,7 @@ var ollamaTexts = []string{
 
 // ollamaEmbedder is the embedder Kleia builds for the Ollama provider,
 // recording or replaying the cassette name.
-func ollamaEmbedder(t *testing.T, name, model string, dims int) *embedder.Provider {
+func ollamaEmbedder(t *testing.T, name, model string, dimensions int) *embedder.Provider {
 	t.Helper()
 	path := filepath.Join("testdata", "recorded", name+".cassette")
 	if !cassette.Recording() {
@@ -41,32 +41,32 @@ func ollamaEmbedder(t *testing.T, name, model string, dims int) *embedder.Provid
 			t.Skipf("cassette %s missing: record with %s=1", path, cassette.RecordEnv)
 		}
 	}
-	p, err := embedder.NewProvider(embedder.ProviderOptions{
+	provider, err := embedder.NewProvider(embedder.ProviderOptions{
 		Provider: ports.ProviderConfig{ID: "ollama", Kind: "openai", BaseURL: openai.OllamaURL, Local: true},
-		Model:    model, Dimensions: dims,
+		Model:    model, Dimensions: dimensions,
 		Client: &embedder.Client{HTTP: &http.Client{Transport: &cassette.Transport{Path: path}}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p
+	return provider
 }
 
 func TestRecordedOllamaEmbeddings(t *testing.T) {
-	p := ollamaEmbedder(t, "ollama_embeddings", ollamaModel, 768)
-	if got := p.Model(); got.ID != "ollama/"+ollamaModel {
+	provider := ollamaEmbedder(t, "ollama_embeddings", ollamaModel, 768)
+	if got := provider.Model(); got.ID != "ollama/"+ollamaModel {
 		t.Errorf("model %q", got.ID)
 	}
-	vectors, err := p.Embed(context.Background(), ports.EmbedDocument, ollamaTexts)
+	vectors, err := provider.Embed(context.Background(), ports.EmbedDocument, ollamaTexts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(vectors) != 3 || len(vectors[0]) != 768 {
 		t.Fatalf("%d vectors of %d values", len(vectors), len(vectors[0]))
 	}
-	for _, v := range vectors {
-		if n := cosine(v, v); math.Abs(n-1) > 1e-3 {
-			t.Errorf("norm² %f", n)
+	for _, vector := range vectors {
+		if similarity := cosine(vector, vector); math.Abs(similarity-1) > 1e-3 {
+			t.Errorf("norm² %f", similarity)
 		}
 	}
 	same, other := cosine(vectors[0], vectors[1]), cosine(vectors[0], vectors[2])
@@ -80,15 +80,15 @@ func TestRecordedOllamaWrongDimensions(t *testing.T) {
 	if cassette.Recording() {
 		t.Skip("replays ollama_embeddings")
 	}
-	p := ollamaEmbedder(t, "ollama_embeddings", ollamaModel, 1024)
-	if _, err := p.Embed(context.Background(), ports.EmbedDocument, ollamaTexts); !errors.Is(err, ports.ErrEmbeddingMismatch) {
+	provider := ollamaEmbedder(t, "ollama_embeddings", ollamaModel, 1024)
+	if _, err := provider.Embed(context.Background(), ports.EmbedDocument, ollamaTexts); !errors.Is(err, ports.ErrEmbeddingMismatch) {
 		t.Fatalf("1024 dimensions for a 768 model: %v", err)
 	}
 }
 
 func TestRecordedOllamaUnknownModel(t *testing.T) {
-	p := ollamaEmbedder(t, "ollama_unknown_model", "no-such-embedding-model", 768)
-	if _, err := p.Embed(context.Background(), ports.EmbedDocument, ollamaTexts[:1]); !errors.Is(err, ports.ErrEmbeddingUnavailable) {
+	provider := ollamaEmbedder(t, "ollama_unknown_model", "no-such-embedding-model", 768)
+	if _, err := provider.Embed(context.Background(), ports.EmbedDocument, ollamaTexts[:1]); !errors.Is(err, ports.ErrEmbeddingUnavailable) {
 		t.Fatalf("unknown model: %v", err)
 	}
 }

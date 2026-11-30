@@ -48,16 +48,16 @@ type encryption struct {
 // ports.ErrDocumentEncrypted. Data that is not a zip is
 // ports.ErrDocumentUnreadable.
 func Protected(data []byte) error {
-	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return fmt.Errorf("pandoc: not an EPUB: %w", ports.ErrDocumentUnreadable)
 	}
-	for _, f := range r.File {
-		switch f.Name {
+	for _, entry := range archive.File {
+		switch entry.Name {
 		case rightsEntry:
 			return fmt.Errorf("pandoc: rights manifest: %w", ports.ErrDocumentEncrypted)
 		case encryptionEntry:
-			encrypted, err := encryptsContent(f)
+			encrypted, err := encryptsContent(entry)
 			if err != nil {
 				return err
 			}
@@ -71,19 +71,19 @@ func Protected(data []byte) error {
 
 // encryptsContent tells whether an encryption manifest encrypts a file
 // other than a font.
-func encryptsContent(f *zip.File) (bool, error) {
-	rc, err := f.Open()
+func encryptsContent(entry *zip.File) (bool, error) {
+	reader, err := entry.Open()
 	if err != nil {
 		return false, fmt.Errorf("pandoc: encryption manifest: %w", ports.ErrDocumentUnreadable)
 	}
-	defer func() { _ = rc.Close() }()
-	var m encryption
-	if err := xml.NewDecoder(io.LimitReader(rc, maxManifest)).Decode(&m); err != nil {
+	defer func() { _ = reader.Close() }()
+	var manifest encryption
+	if err := xml.NewDecoder(io.LimitReader(reader, maxManifest)).Decode(&manifest); err != nil {
 		return false, fmt.Errorf("pandoc: encryption manifest: %w", ports.ErrDocumentUnreadable)
 	}
-	for _, d := range m.Data {
-		font := fonts[strings.ToLower(path.Ext(d.Reference.URI))]
-		if !obfuscations[d.Method.Algorithm] && !font {
+	for _, encrypted := range manifest.Data {
+		font := fonts[strings.ToLower(path.Ext(encrypted.Reference.URI))]
+		if !obfuscations[encrypted.Method.Algorithm] && !font {
 			return true, nil
 		}
 	}

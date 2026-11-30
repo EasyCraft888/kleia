@@ -11,16 +11,16 @@ import (
 )
 
 func TestHostRejectsKleiaImportWithoutModules(t *testing.T) {
-	mod := compileHost(t, kleiaGuest())
-	_, err := mod.Instantiate(context.Background(), ports.WasmGuestSpec{PluginID: "weather"})
+	hostModule := compileHost(t, kleiaGuest())
+	_, err := hostModule.Instantiate(context.Background(), ports.WasmGuestSpec{PluginID: "weather"})
 	if !errors.Is(err, ports.ErrWasmUnresolvedImport) {
 		t.Fatalf("instantiate error = %v, want ErrWasmUnresolvedImport", err)
 	}
 }
 
 func TestHostLinksKleiaWhenModulesIsAccepted(t *testing.T) {
-	mod := compileHost(t, kleiaGuest())
-	g, err := mod.Instantiate(context.Background(), ports.WasmGuestSpec{
+	hostModule := compileHost(t, kleiaGuest())
+	guest, err := hostModule.Instantiate(context.Background(), ports.WasmGuestSpec{
 		PluginID:     "weather",
 		Capabilities: []string{"modules"},
 		MCP: func(context.Context, string, []byte) ([]byte, error) {
@@ -30,12 +30,12 @@ func TestHostLinksKleiaWhenModulesIsAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("instantiate: %v", err)
 	}
-	t.Cleanup(func() { _ = g.Close(context.Background()) })
+	t.Cleanup(func() { _ = guest.Close(context.Background()) })
 }
 
 func TestHostStillRejectsWASIWhenModulesIsAccepted(t *testing.T) {
-	mod := compileHost(t, importWasm("path_open"))
-	_, err := mod.Instantiate(context.Background(), ports.WasmGuestSpec{
+	hostModule := compileHost(t, importWasm("path_open"))
+	_, err := hostModule.Instantiate(context.Background(), ports.WasmGuestSpec{
 		PluginID:     "weather",
 		Capabilities: []string{"modules"},
 	})
@@ -45,51 +45,51 @@ func TestHostStillRejectsWASIWhenModulesIsAccepted(t *testing.T) {
 }
 
 func TestExchangeRejectsZeroResult(t *testing.T) {
-	g := instantiateHost(t, zeroGuest(), nil)
-	_, err := g.Exchange(context.Background(), []byte(`{"ping":1}`))
+	guest := instantiateHost(t, zeroGuest(), nil)
+	_, err := guest.Exchange(context.Background(), []byte(`{"ping":1}`))
 	if err == nil {
 		t.Fatal("exchange of a zero result succeeded")
 	}
 }
 
 func TestExchangeCancelReopensTheGuest(t *testing.T) {
-	g := instantiateHost(t, loopingGuest(), nil)
-	req := []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
-	assertExchangeAborted(t, g, req)
-	assertExchangeAborted(t, g, req)
+	guest := instantiateHost(t, loopingGuest(), nil)
+	request := []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
+	assertExchangeAborted(t, guest, request)
+	assertExchangeAborted(t, guest, request)
 }
 
 func compileHost(t *testing.T, wasm []byte) ports.WasmHostModule {
 	t.Helper()
-	mod, err := wasmhost.NewHost().Compile(context.Background(), wasm, 0)
+	hostModule, err := wasmhost.NewHost().Compile(context.Background(), wasm, 0)
 	if err != nil {
 		t.Fatalf("compile: %v", err)
 	}
-	t.Cleanup(func() { _ = mod.Close(context.Background()) })
-	return mod
+	t.Cleanup(func() { _ = hostModule.Close(context.Background()) })
+	return hostModule
 }
 
-func instantiateHost(t *testing.T, wasm []byte, caps []string) ports.WasmGuest {
+func instantiateHost(t *testing.T, wasm []byte, capabilities []string) ports.WasmGuest {
 	t.Helper()
-	mod := compileHost(t, wasm)
-	g, err := mod.Instantiate(context.Background(), ports.WasmGuestSpec{
+	hostModule := compileHost(t, wasm)
+	guest, err := hostModule.Instantiate(context.Background(), ports.WasmGuestSpec{
 		PluginID:     "weather",
-		Capabilities: caps,
+		Capabilities: capabilities,
 	})
 	if err != nil {
 		t.Fatalf("instantiate: %v", err)
 	}
-	t.Cleanup(func() { _ = g.Close(context.Background()) })
-	return g
+	t.Cleanup(func() { _ = guest.Close(context.Background()) })
+	return guest
 }
 
-func assertExchangeAborted(t *testing.T, g ports.WasmGuest, req []byte) {
+func assertExchangeAborted(t *testing.T, guest ports.WasmGuest, request []byte) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := g.Exchange(ctx, req)
+		_, err := guest.Exchange(ctx, request)
 		done <- err
 	}()
 	time.Sleep(20 * time.Millisecond)
@@ -106,20 +106,20 @@ func assertExchangeAborted(t *testing.T, g ports.WasmGuest, req []byte) {
 
 func kleiaGuest() []byte {
 	return module(
-		typeSection(funcType([]byte{i32, i32}, []byte{i32, i32})),
-		importSection(importFunc("kleia", "mcp", 0)),
+		typeSection(functionType([]byte{i32, i32}, []byte{i32, i32})),
+		importSection(importFunction("kleia", "mcp", 0)),
 	)
 }
 
 func zeroGuest() []byte {
 	return module(
 		typeSection(
-			funcType([]byte{i32}, []byte{i32}),
-			funcType([]byte{i32, i32}, []byte{i32, i32}),
+			functionType([]byte{i32}, []byte{i32}),
+			functionType([]byte{i32, i32}, []byte{i32, i32}),
 		),
 		functionSection(0, 1),
 		memorySection(1),
-		exportSection(export("alloc", 0), export("mcp", 1), exportMem("memory", 0)),
+		exportSection(export("alloc", 0), export("mcp", 1), exportMemory("memory", 0)),
 		codeSection(body(i32Const(8)), body(i32Const(0), i32Const(0))),
 	)
 }
@@ -127,18 +127,18 @@ func zeroGuest() []byte {
 func loopingGuest() []byte {
 	return module(
 		typeSection(
-			funcType([]byte{i32}, []byte{i32}),
-			funcType([]byte{i32, i32}, []byte{i32, i32}),
+			functionType([]byte{i32}, []byte{i32}),
+			functionType([]byte{i32, i32}, []byte{i32, i32}),
 		),
 		functionSection(0, 1),
 		memorySection(1),
-		exportSection(export("alloc", 0), export("mcp", 1), exportMem("memory", 0)),
-		codeSection(body(i32Const(8)), body(append(loop(br(0)), 0x00))),
+		exportSection(export("alloc", 0), export("mcp", 1), exportMemory("memory", 0)),
+		codeSection(body(i32Const(8)), body(append(loop(branch(0)), 0x00))),
 	)
 }
 
-func exportMem(name string, idx uint32) []byte {
+func exportMemory(name string, index uint32) []byte {
 	out := nameBytes(name)
 	out = append(out, 0x02)
-	return append(out, uleb(idx)...)
+	return append(out, unsignedLEB128(index)...)
 }

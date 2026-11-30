@@ -18,65 +18,65 @@ var pinned = regexp.MustCompile(`^(@[a-z0-9-]+/)?[a-z0-9.-]+(@|==)\d+(\.\d+)+$`)
 
 func TestEveryPresetIsAValidServer(t *testing.T) {
 	seen := map[string]bool{}
-	for _, p := range mcpcatalog.All() {
-		t.Run(p.ID(), func(t *testing.T) {
-			if seen[p.ID()] {
+	for _, preset := range mcpcatalog.All() {
+		t.Run(preset.ID(), func(t *testing.T) {
+			if seen[preset.ID()] {
 				t.Fatal("duplicate id")
 			}
-			seen[p.ID()] = true
-			c := p.Server.Clone()
-			c.Enabled = true
+			seen[preset.ID()] = true
+			config := preset.Server.Clone()
+			config.Enabled = true
 			typed := 0
-			for _, in := range p.Inputs {
-				v := ports.MCPVariable{Name: in.Name, Secret: in.Secret}
-				switch in.Kind {
+			for _, input := range preset.Inputs {
+				variable := ports.MCPVariable{Name: input.Name, Secret: input.Secret}
+				switch input.Kind {
 				case ports.MCPEnvKind:
-					c.Env = append(c.Env, v)
+					config.Env = append(config.Env, variable)
 				case ports.MCPHeaderKind:
-					c.Headers = append(c.Headers, v)
+					config.Headers = append(config.Headers, variable)
 				case mcpcatalog.InputURL:
 					typed++
-					if !strings.HasPrefix(in.Suffix, "/") || in.Secret {
-						t.Errorf("address input %+v", in)
+					if !strings.HasPrefix(input.Suffix, "/") || input.Secret {
+						t.Errorf("address input %+v", input)
 					}
-					c.URL = "https://acme.example" + in.Suffix
+					config.URL = "https://acme.example" + input.Suffix
 				case mcpcatalog.InputOAuthClient:
-					if in.Name == mcpcatalog.ClientID {
-						c.OAuthClientID = "user-app"
+					if input.Name == mcpcatalog.ClientID {
+						config.OAuthClientID = "user-app"
 					}
 				default:
-					t.Fatalf("input %s: kind %q", in.Name, in.Kind)
+					t.Fatalf("input %s: kind %q", input.Name, input.Kind)
 				}
 			}
-			if c.Remote() && (p.Server.URL == "") != (typed == 1) {
-				t.Errorf("a remote preset has a fixed address or one typed address: %+v", p)
+			if config.Remote() && (preset.Server.URL == "") != (typed == 1) {
+				t.Errorf("a remote preset has a fixed address or one typed address: %+v", preset)
 			}
-			if field := c.Invalid(); field != "" {
-				t.Fatalf("invalid %s: %+v", field, c)
+			if field := config.Invalid(); field != "" {
+				t.Fatalf("invalid %s: %+v", field, config)
 			}
-			if c.Name == "" {
+			if config.Name == "" {
 				t.Error("a preset has a brand name")
 			}
-			if c.Remote() != (p.Runtime == "") {
-				t.Errorf("runtime %q for transport %s", p.Runtime, c.Transport)
+			if config.Remote() != (preset.Runtime == "") {
+				t.Errorf("runtime %q for transport %s", preset.Runtime, config.Transport)
 			}
-			if p.OAuth() {
-				if (p.Server.URL != "" && !strings.HasPrefix(p.Server.URL, "https://")) || len(c.Headers) > 0 {
-					t.Errorf("an OAuth preset is https, or typed, without header: %+v", c)
+			if preset.OAuth() {
+				if (preset.Server.URL != "" && !strings.HasPrefix(preset.Server.URL, "https://")) || len(config.Headers) > 0 {
+					t.Errorf("an OAuth preset is https, or typed, without header: %+v", config)
 				}
-				for _, in := range p.Inputs {
-					if in.Kind != mcpcatalog.InputOAuthClient && in.Kind != mcpcatalog.InputURL {
-						t.Errorf("an OAuth preset asks for %s", in.Name)
+				for _, input := range preset.Inputs {
+					if input.Kind != mcpcatalog.InputOAuthClient && input.Kind != mcpcatalog.InputURL {
+						t.Errorf("an OAuth preset asks for %s", input.Name)
 					}
 				}
 			}
-			if c.Transport == ports.MCPStdio {
-				if c.Command != p.Runtime {
-					t.Errorf("command %q, runtime %q", c.Command, p.Runtime)
+			if config.Transport == ports.MCPStdio {
+				if config.Command != preset.Runtime {
+					t.Errorf("command %q, runtime %q", config.Command, preset.Runtime)
 				}
-				pkg := c.Args[len(c.Args)-1]
-				if !pinned.MatchString(pkg) || strings.Contains(pkg, "latest") {
-					t.Errorf("package %q is not pinned to a version", pkg)
+				npmPackage := config.Args[len(config.Args)-1]
+				if !pinned.MatchString(npmPackage) || strings.Contains(npmPackage, "latest") {
+					t.Errorf("package %q is not pinned to a version", npmPackage)
 				}
 			}
 		})
@@ -84,12 +84,12 @@ func TestEveryPresetIsAValidServer(t *testing.T) {
 }
 
 func TestFindReturnsACopy(t *testing.T) {
-	p, ok := mcpcatalog.Find("notion_local")
+	preset, ok := mcpcatalog.Find("notion_local")
 	if !ok {
 		t.Fatal("notion is in the catalog")
 	}
-	p.Server.Args[0] = "changed"
-	p.Inputs[0].Name = "changed"
+	preset.Server.Args[0] = "changed"
+	preset.Inputs[0].Name = "changed"
 	again, _ := mcpcatalog.Find("notion_local")
 	if again.Server.Args[0] == "changed" || again.Inputs[0].Name == "changed" {
 		t.Error("the catalog was changed through a copy")
@@ -102,9 +102,9 @@ func TestFindReturnsACopy(t *testing.T) {
 // Every preset has its description and the label of each input in every
 // locale of the frontend: the catalog holds no human text.
 func TestEveryPresetIsTranslated(t *testing.T) {
-	dir := filepath.Join("..", "..", "..", "frontend", "src", "shared", "i18n", "locales")
+	directory := filepath.Join("..", "..", "..", "frontend", "src", "shared", "i18n", "locales")
 	for _, locale := range []string{"en", "fr"} {
-		data, err := os.ReadFile(filepath.Join(dir, locale+".json"))
+		data, err := os.ReadFile(filepath.Join(directory, locale+".json"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -124,14 +124,14 @@ func TestEveryPresetIsTranslated(t *testing.T) {
 			t.Fatalf("%s.json: %v", locale, err)
 		}
 		texts := tree.Settings.MCP.Catalog.Presets
-		for _, p := range mcpcatalog.All() {
-			text, ok := texts[p.ID()]
+		for _, preset := range mcpcatalog.All() {
+			text, ok := texts[preset.ID()]
 			if !ok || text.Description == "" {
-				t.Errorf("%s.json: no settings.mcp.catalog.presets.%s.description", locale, p.ID())
+				t.Errorf("%s.json: no settings.mcp.catalog.presets.%s.description", locale, preset.ID())
 			}
-			for _, in := range p.Inputs {
-				if text.Input[in.Name] == "" {
-					t.Errorf("%s.json: no settings.mcp.catalog.presets.%s.input.%s", locale, p.ID(), in.Name)
+			for _, input := range preset.Inputs {
+				if text.Input[input.Name] == "" {
+					t.Errorf("%s.json: no settings.mcp.catalog.presets.%s.input.%s", locale, preset.ID(), input.Name)
 				}
 			}
 		}

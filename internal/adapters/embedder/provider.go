@@ -38,59 +38,59 @@ type ProviderOptions struct {
 // (OpenAI, OpenRouter, LM Studio, Ollama). The indexed content leaves the
 // machine when the provider is remote.
 type Provider struct {
-	opts ProviderOptions
+	options ProviderOptions
 }
 
 var _ ports.Embedder = (*Provider)(nil)
 
 // NewProvider checks the options and returns the embedder.
-func NewProvider(opts ProviderOptions) (*Provider, error) {
-	if opts.Provider.Kind != "openai" || opts.Provider.BaseURL == "" {
-		return nil, fmt.Errorf("%w: %s (%s)", ErrUnsupportedProvider, opts.Provider.ID, opts.Provider.Kind)
+func NewProvider(options ProviderOptions) (*Provider, error) {
+	if options.Provider.Kind != "openai" || options.Provider.BaseURL == "" {
+		return nil, fmt.Errorf("%w: %s (%s)", ErrUnsupportedProvider, options.Provider.ID, options.Provider.Kind)
 	}
-	if opts.Model == "" || opts.Dimensions < 0 || (opts.Dimensions == 0 && !opts.Unsized) {
-		return nil, fmt.Errorf("embedder: provider %s: a model and its dimensions are required", opts.Provider.ID)
+	if options.Model == "" || options.Dimensions < 0 || (options.Dimensions == 0 && !options.Unsized) {
+		return nil, fmt.Errorf("embedder: provider %s: a model and its dimensions are required", options.Provider.ID)
 	}
-	if opts.Provider.APIKey != "" && opts.Secrets == nil {
+	if options.Provider.APIKey != "" && options.Secrets == nil {
 		return nil, errors.New("embedder: no keychain for the provider's key")
 	}
-	if opts.Client == nil {
-		opts.Client = &Client{}
+	if options.Client == nil {
+		options.Client = &Client{}
 	}
-	return &Provider{opts: opts}, nil
+	return &Provider{options: options}, nil
 }
 
 // Model names the provider's model, prefixed by the provider: the same
 // model name on two providers is two models for the index.
-func (p *Provider) Model() ports.EmbeddingModel {
-	return ports.EmbeddingModel{ID: p.opts.Provider.ID + "/" + p.opts.Model, Dimensions: p.opts.Dimensions}
+func (provider *Provider) Model() ports.EmbeddingModel {
+	return ports.EmbeddingModel{ID: provider.options.Provider.ID + "/" + provider.options.Model, Dimensions: provider.options.Dimensions}
 }
 
 // Embed sends texts to the provider. A failure writes one line to the
 // application log (LogFailure).
-func (p *Provider) Embed(ctx context.Context, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
+func (provider *Provider) Embed(ctx context.Context, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
 	if len(texts) == 0 {
 		return nil, nil
 	}
-	vectors, err := p.embed(ctx, purpose, texts)
+	vectors, err := provider.embed(ctx, purpose, texts)
 	if err != nil {
-		LogFailure(p.opts.Provider.ID, err)
+		LogFailure(provider.options.Provider.ID, err)
 	}
 	return vectors, err
 }
 
-func (p *Provider) embed(ctx context.Context, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
-	key, err := providerKey(ctx, p.opts.Provider, p.opts.Secrets)
+func (provider *Provider) embed(ctx context.Context, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
+	key, err := providerKey(ctx, provider.options.Provider, provider.options.Secrets)
 	if err != nil {
 		return nil, err
 	}
-	pre := p.opts.DocumentPrefix
+	prefix := provider.options.DocumentPrefix
 	if purpose == ports.EmbedQuery {
-		pre = p.opts.QueryPrefix
+		prefix = provider.options.QueryPrefix
 	}
-	return p.opts.Client.Embed(ctx, Target{
-		BaseURL: p.opts.Provider.BaseURL, APIKey: key, Model: p.opts.Model, Dimensions: p.opts.Dimensions,
-	}, withPrefix(texts, pre))
+	return provider.options.Client.Embed(ctx, Target{
+		BaseURL: provider.options.Provider.BaseURL, APIKey: key, Model: provider.options.Model, Dimensions: provider.options.Dimensions,
+	}, withPrefix(texts, prefix))
 }
 
 // LogFailure writes the failure of a provider of the embedding capability
@@ -108,13 +108,13 @@ func LogFailure(provider string, err error) {
 	slog.Warn("provider call failed", "capability", string(ports.CapabilityEmbedding), "provider", provider, "code", string(code))
 }
 
-func withPrefix(texts []string, p string) []string {
-	if p == "" {
+func withPrefix(texts []string, prefix string) []string {
+	if prefix == "" {
 		return texts
 	}
 	out := make([]string, len(texts))
-	for i, t := range texts {
-		out[i] = p + t
+	for i, text := range texts {
+		out[i] = prefix + text
 	}
 	return out
 }

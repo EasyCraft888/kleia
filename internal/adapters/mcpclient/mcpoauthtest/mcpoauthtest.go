@@ -31,8 +31,8 @@ type Server struct {
 	// URL is the MCP endpoint; Issuer the authorization server.
 	URL, Issuer string
 
-	srv *httptest.Server
-	mu  sync.Mutex
+	httpServer *httptest.Server
+	mu         sync.Mutex
 	// NoRegistration: the authorization server allows no dynamic client
 	// registration (Slack, Asana…).
 	NoRegistration bool
@@ -53,7 +53,7 @@ type Server struct {
 	codes   map[string]grant
 	access  map[string]bool
 	refresh map[string]bool
-	n       int
+	issued  int
 }
 
 type grant struct {
@@ -62,166 +62,166 @@ type grant struct {
 
 // New starts the fake; it stops with the test.
 func New(cleanup func(func())) *Server {
-	s := &Server{
+	server := &Server{
 		MCP:     mcp.NewServer(&mcp.Implementation{Name: "oauth-fake", Version: "1"}, nil),
 		Clients: map[string]string{}, codes: map[string]grant{}, access: map[string]bool{}, refresh: map[string]bool{},
 	}
-	mux := http.NewServeMux()
-	s.srv = httptest.NewServer(mux)
-	cleanup(s.srv.Close)
-	s.URL, s.Issuer = s.srv.URL+"/mcp", s.srv.URL
-	mux.HandleFunc("/.well-known/oauth-protected-resource/mcp", s.resource)
-	mux.HandleFunc("/.well-known/oauth-authorization-server", s.metadata)
-	mux.HandleFunc("/register", s.register)
-	mux.HandleFunc("/authorize", s.authorize)
-	mux.HandleFunc("/token", s.token)
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s.MCP }, nil)
-	mux.Handle("/mcp", auth.RequireBearerToken(s.verify, &auth.RequireBearerTokenOptions{
-		ResourceMetadataURL: s.srv.URL + "/.well-known/oauth-protected-resource/mcp",
+	router := http.NewServeMux()
+	server.httpServer = httptest.NewServer(router)
+	cleanup(server.httpServer.Close)
+	server.URL, server.Issuer = server.httpServer.URL+"/mcp", server.httpServer.URL
+	router.HandleFunc("/.well-known/oauth-protected-resource/mcp", server.resource)
+	router.HandleFunc("/.well-known/oauth-authorization-server", server.metadata)
+	router.HandleFunc("/register", server.register)
+	router.HandleFunc("/authorize", server.authorize)
+	router.HandleFunc("/token", server.token)
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server.MCP }, nil)
+	router.Handle("/mcp", auth.RequireBearerToken(server.verify, &auth.RequireBearerTokenOptions{
+		ResourceMetadataURL: server.httpServer.URL + "/.well-known/oauth-protected-resource/mcp",
 	})(handler))
-	return s
+	return server
 }
 
 // Lock locks the fields.
-func (s *Server) Lock() { s.mu.Lock() }
+func (server *Server) Lock() { server.mu.Lock() }
 
 // Unlock unlocks the fields.
-func (s *Server) Unlock() { s.mu.Unlock() }
+func (server *Server) Unlock() { server.mu.Unlock() }
 
 // Preregister declares a client of the user's, with its secret.
-func (s *Server) Preregister(id string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.Clients[id] = "*"
+func (server *Server) Preregister(id string) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	server.Clients[id] = "*"
 }
 
 // RevokeAll revokes every access and refresh token: the next request is
 // refused and the refresh fails with invalid_grant.
-func (s *Server) RevokeAll() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.access, s.refresh = map[string]bool{}, map[string]bool{}
+func (server *Server) RevokeAll() {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	server.access, server.refresh = map[string]bool{}, map[string]bool{}
 }
 
 // ExpireAccess revokes the access tokens only: the next request refreshes.
-func (s *Server) ExpireAccess() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.access = map[string]bool{}
+func (server *Server) ExpireAccess() {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	server.access = map[string]bool{}
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+func writeJSON(writer http.ResponseWriter, status int, value any) {
+	writer.Header().Set("Content-Type", "application/json")
+	writer.WriteHeader(status)
+	_ = json.NewEncoder(writer).Encode(value)
 }
 
-func (s *Server) resource(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"resource": s.URL, "authorization_servers": []string{s.Issuer}})
+func (server *Server) resource(writer http.ResponseWriter, _ *http.Request) {
+	writeJSON(writer, http.StatusOK, map[string]any{"resource": server.URL, "authorization_servers": []string{server.Issuer}})
 }
 
-func (s *Server) metadata(w http.ResponseWriter, _ *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	m := map[string]any{
-		"issuer": s.Issuer, "authorization_endpoint": s.Issuer + "/authorize", "token_endpoint": s.Issuer + "/token",
+func (server *Server) metadata(writer http.ResponseWriter, _ *http.Request) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	metadata := map[string]any{
+		"issuer": server.Issuer, "authorization_endpoint": server.Issuer + "/authorize", "token_endpoint": server.Issuer + "/token",
 		"response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none", "client_secret_post"},
 	}
-	if !s.NoRegistration {
-		m["registration_endpoint"] = s.Issuer + "/register"
+	if !server.NoRegistration {
+		metadata["registration_endpoint"] = server.Issuer + "/register"
 	}
-	writeJSON(w, http.StatusOK, m)
+	writeJSON(writer, http.StatusOK, metadata)
 }
 
-func (s *Server) register(w http.ResponseWriter, r *http.Request) {
-	var meta struct {
+func (server *Server) register(writer http.ResponseWriter, request *http.Request) {
+	var metadata struct {
 		RedirectURIs []string `json:"redirect_uris"`
 	}
-	if json.NewDecoder(r.Body).Decode(&meta) != nil || len(meta.RedirectURIs) != 1 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_client_metadata"})
+	if json.NewDecoder(request.Body).Decode(&metadata) != nil || len(metadata.RedirectURIs) != 1 {
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "invalid_client_metadata"})
 		return
 	}
-	s.mu.Lock()
-	s.n++
-	s.Registrations++
-	id := "dcr-" + strconv.Itoa(s.n)
-	s.Clients[id] = meta.RedirectURIs[0]
-	s.mu.Unlock()
-	writeJSON(w, http.StatusCreated, map[string]any{"client_id": id, "redirect_uris": meta.RedirectURIs, "token_endpoint_auth_method": "none"})
+	server.mu.Lock()
+	server.issued++
+	server.Registrations++
+	id := "dcr-" + strconv.Itoa(server.issued)
+	server.Clients[id] = metadata.RedirectURIs[0]
+	server.mu.Unlock()
+	writeJSON(writer, http.StatusCreated, map[string]any{"client_id": id, "redirect_uris": metadata.RedirectURIs, "token_endpoint_auth_method": "none"})
 }
 
-func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	redirect := q.Get("redirect_uri")
-	s.mu.Lock()
-	want, ok := s.Clients[q.Get("client_id")]
-	if !ok || (want != "*" && want != redirect) || q.Get("code_challenge_method") != "S256" || q.Get("resource") != s.URL {
-		s.mu.Unlock()
-		http.Error(w, "bad authorization request", http.StatusBadRequest)
+func (server *Server) authorize(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	redirect := query.Get("redirect_uri")
+	server.mu.Lock()
+	want, ok := server.Clients[query.Get("client_id")]
+	if !ok || (want != "*" && want != redirect) || query.Get("code_challenge_method") != "S256" || query.Get("resource") != server.URL {
+		server.mu.Unlock()
+		http.Error(writer, "bad authorization request", http.StatusBadRequest)
 		return
 	}
-	s.n++
-	code := "code-" + strconv.Itoa(s.n)
-	s.codes[code] = grant{client: q.Get("client_id"), redirect: redirect, challenge: q.Get("code_challenge")}
-	s.mu.Unlock()
-	back := url.Values{"state": {q.Get("state")}}
-	if q.Get("deny") != "" {
+	server.issued++
+	code := "code-" + strconv.Itoa(server.issued)
+	server.codes[code] = grant{client: query.Get("client_id"), redirect: redirect, challenge: query.Get("code_challenge")}
+	server.mu.Unlock()
+	back := url.Values{"state": {query.Get("state")}}
+	if query.Get("deny") != "" {
 		back.Set("error", "access_denied")
 	} else {
 		back.Set("code", code)
 	}
-	http.Redirect(w, r, redirect+"?"+back.Encode(), http.StatusFound) //nolint:gosec // G710: a test double, its redirect URI checked above
+	http.Redirect(writer, request, redirect+"?"+back.Encode(), http.StatusFound) //nolint:gosec // G710: a test double, its redirect URI checked above
 }
 
-func (s *Server) token(w http.ResponseWriter, r *http.Request) {
-	if r.ParseForm() != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+func (server *Server) token(writer http.ResponseWriter, request *http.Request) {
+	if request.ParseForm() != nil {
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.LastClientSecret = r.PostForm.Get("client_secret")
-	switch r.PostForm.Get("grant_type") {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	server.LastClientSecret = request.PostForm.Get("client_secret")
+	switch request.PostForm.Get("grant_type") {
 	case "authorization_code":
-		g, ok := s.codes[r.PostForm.Get("code")]
-		delete(s.codes, r.PostForm.Get("code"))
-		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
-		if !ok || g.redirect != r.PostForm.Get("redirect_uri") || base64.RawURLEncoding.EncodeToString(sum[:]) != g.challenge {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
+		grant, ok := server.codes[request.PostForm.Get("code")]
+		delete(server.codes, request.PostForm.Get("code"))
+		sum := sha256.Sum256([]byte(request.PostForm.Get("code_verifier")))
+		if !ok || grant.redirect != request.PostForm.Get("redirect_uri") || base64.RawURLEncoding.EncodeToString(sum[:]) != grant.challenge {
+			writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
 			return
 		}
 	case "refresh_token":
-		rt := r.PostForm.Get("refresh_token")
-		if !s.refresh[rt] {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
+		refreshToken := request.PostForm.Get("refresh_token")
+		if !server.refresh[refreshToken] {
+			writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
 			return
 		}
-		delete(s.refresh, rt) // rotation
-		s.Refreshes++
+		delete(server.refresh, refreshToken) // rotation
+		server.Refreshes++
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported_grant_type"})
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "unsupported_grant_type"})
 		return
 	}
-	s.n++
-	at, rt := "at-"+strconv.Itoa(s.n), "rt-"+strconv.Itoa(s.n)
-	s.access[at], s.refresh[rt] = true, true
-	life := s.ExpiresIn
+	server.issued++
+	accessToken, refreshToken := "at-"+strconv.Itoa(server.issued), "rt-"+strconv.Itoa(server.issued)
+	server.access[accessToken], server.refresh[refreshToken] = true, true
+	life := server.ExpiresIn
 	if life == 0 {
 		life = time.Hour
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"access_token": at, "refresh_token": rt, "token_type": "Bearer", "expires_in": int(life.Seconds()),
+	writeJSON(writer, http.StatusOK, map[string]any{
+		"access_token": accessToken, "refresh_token": refreshToken, "token_type": "Bearer", "expires_in": int(life.Seconds()),
 	})
 }
 
-func (s *Server) verify(_ context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.access[token] {
+func (server *Server) verify(_ context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if !server.access[token] {
 		return nil, fmt.Errorf("%w: unknown token", auth.ErrInvalidToken)
 	}
-	s.Calls++
+	server.Calls++
 	return &auth.TokenInfo{Expiration: time.Now().Add(time.Hour)}, nil
 }
 
@@ -238,33 +238,33 @@ type Browser struct {
 }
 
 // Open is the Deps.Open of the MCP client.
-func (b *Browser) Open(page string) error {
-	b.mu.Lock()
-	b.Opened = append(b.Opened, page)
-	deny, ignore := b.Deny, b.Ignore
-	b.mu.Unlock()
+func (browser *Browser) Open(page string) error {
+	browser.mu.Lock()
+	browser.Opened = append(browser.Opened, page)
+	deny, ignore := browser.Deny, browser.Ignore
+	browser.mu.Unlock()
 	if ignore {
 		return nil
 	}
 	if deny {
 		page += "&deny=1"
 	}
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, page, nil)
+	request, err := http.NewRequestWithContext(context.Background(), http.MethodGet, page, nil)
 	if err != nil {
 		return fmt.Errorf("browser: %w", err)
 	}
 	go func() {
-		resp, err := http.DefaultClient.Do(req) // follows the redirection to the loopback
+		response, err := http.DefaultClient.Do(request) // follows the redirection to the loopback
 		if err == nil {
-			_ = resp.Body.Close()
+			_ = response.Body.Close()
 		}
 	}()
 	return nil
 }
 
 // Pages is the number of consent pages opened.
-func (b *Browser) Pages() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return len(b.Opened)
+func (browser *Browser) Pages() int {
+	browser.mu.Lock()
+	defer browser.mu.Unlock()
+	return len(browser.Opened)
 }
