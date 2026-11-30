@@ -42,43 +42,43 @@ func exemptFromRevision(method string) bool {
 // capability call checks the gateway's revision first (ensureRevision),
 // and an answer telling the gateway does not know the method forgets the
 // pass.
-func (p *pooled) unaryRevision(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+func (entry *pooled) unaryRevision(ctx context.Context, method string, request, reply any, connection *grpc.ClientConn, invoker grpc.UnaryInvoker, options ...grpc.CallOption) error {
 	if exemptFromRevision(method) {
-		return invoker(ctx, method, req, reply, cc, opts...)
+		return invoker(ctx, method, request, reply, connection, options...)
 	}
-	if err := p.ensureRevision(ctx, cc); err != nil {
+	if err := entry.ensureRevision(ctx, connection); err != nil {
 		return err
 	}
-	err := invoker(ctx, method, req, reply, cc, opts...)
-	p.forget(err)
+	err := invoker(ctx, method, request, reply, connection, options...)
+	entry.forget(err)
 	return err
 }
 
 // streamRevision is unaryRevision for the streaming calls: the answers the
 // stream receives may forget the pass too.
-func (p *pooled) streamRevision(ctx context.Context, desc *grpc.StreamDesc, cc *grpc.ClientConn, method string, streamer grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+func (entry *pooled) streamRevision(ctx context.Context, description *grpc.StreamDesc, connection *grpc.ClientConn, method string, streamer grpc.Streamer, options ...grpc.CallOption) (grpc.ClientStream, error) {
 	if exemptFromRevision(method) {
-		return streamer(ctx, desc, cc, method, opts...)
+		return streamer(ctx, description, connection, method, options...)
 	}
-	if err := p.ensureRevision(ctx, cc); err != nil {
+	if err := entry.ensureRevision(ctx, connection); err != nil {
 		return nil, err
 	}
-	s, err := streamer(ctx, desc, cc, method, opts...)
+	stream, err := streamer(ctx, description, connection, method, options...)
 	if err != nil {
-		p.forget(err)
+		entry.forget(err)
 		return nil, err //nolint:wrapcheck // a gRPC status, decoded by the caller (wire.FromStatus)
 	}
-	return &revisedStream{ClientStream: s, p: p}, nil
+	return &revisedStream{ClientStream: stream, entry: entry}, nil
 }
 
 type revisedStream struct {
 	grpc.ClientStream
-	p *pooled
+	entry *pooled
 }
 
-func (s *revisedStream) RecvMsg(m any) error {
-	err := s.ClientStream.RecvMsg(m)
-	s.p.forget(err)
+func (stream *revisedStream) RecvMsg(message any) error {
+	err := stream.ClientStream.RecvMsg(message)
+	stream.entry.forget(err)
 	return err //nolint:wrapcheck // a gRPC status, decoded by the caller (wire.FromStatus)
 }
 
@@ -95,8 +95,8 @@ const revisionPassed = 1
 // pass is kept for the connection, unless it was reset meanwhile; any
 // other failure of Info is neither kept nor blocking: the call itself
 // tells.
-func (p *pooled) ensureRevision(ctx context.Context, conn *grpc.ClientConn) error {
-	state := p.revision.Load()
+func (entry *pooled) ensureRevision(ctx context.Context, conn *grpc.ClientConn) error {
+	state := entry.revision.Load()
 	if state&revisionPassed != 0 {
 		return nil
 	}
@@ -107,7 +107,7 @@ func (p *pooled) ensureRevision(ctx context.Context, conn *grpc.ClientConn) erro
 		return wire.ToStatus(outdated).Err() //nolint:wrapcheck // a gRPC status, decoded by the caller (wire.FromStatus)
 	}
 	if err == nil {
-		p.revision.CompareAndSwap(state, state|revisionPassed)
+		entry.revision.CompareAndSwap(state, state|revisionPassed)
 	}
 	return nil
 }
@@ -116,13 +116,13 @@ func (p *pooled) ensureRevision(ctx context.Context, conn *grpc.ClientConn) erro
 // method called (wire.UnknownMethod), and starts a new generation: the
 // next call asks Info again, as a gateway replaced by an older one would
 // answer, and a pass asked before is not kept.
-func (p *pooled) forget(err error) {
+func (entry *pooled) forget(err error) {
 	if err == nil || !wire.UnknownMethod(err) {
 		return
 	}
 	for {
-		state := p.revision.Load()
-		if p.revision.CompareAndSwap(state, (state&^revisionPassed)+2) {
+		state := entry.revision.Load()
+		if entry.revision.CompareAndSwap(state, (state&^revisionPassed)+2) {
 			return
 		}
 	}
@@ -147,14 +147,14 @@ func outdatedError(found uint32) error {
 		"required", strconv.FormatUint(uint64(RequiredAPIRevision), 10), "found", strconv.FormatUint(uint64(found), 10)))
 }
 
-// CheckRevision tells whether the gateway at t serves the API revision this
+// CheckRevision tells whether the gateway at toolkit serves the API revision this
 // client needs (Client.Info, no key), within a few seconds: its version,
 // and settings.toolkit_outdated {id, required, found} when it is older;
 // any other failure of Info as Info returns it.
-func (c *Client) CheckRevision(ctx context.Context, t ports.ToolkitSettings) (string, error) {
+func (client *Client) CheckRevision(ctx context.Context, toolkit ports.ToolkitSettings) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
 	defer cancel()
-	info, err := c.Info(ctx, t)
+	info, err := client.Info(ctx, toolkit)
 	if outdated := outdatedBy(info, err); outdated != nil {
 		return info.Version, outdated
 	}

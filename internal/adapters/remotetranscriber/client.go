@@ -52,27 +52,27 @@ type apiError struct {
 // httpSender is the sender of the OpenAI audio API: each piece posted to
 // <BaseURL>/audio/transcriptions with the model and the provider's key.
 type httpSender struct {
-	opts      Options
+	options   Options
 	maxUpload int64
 }
 
 // Send uploads the pieces one after another and merges the answers. The
 // key is read first; the first request that fails ends the call, logged
 // once (never a cancel).
-func (t *httpSender) Send(ctx context.Context, pieces []Piece, req ports.TranscribeRequest, report func(int)) (ports.Transcript, error) {
-	key, err := t.key(ctx)
+func (sender *httpSender) Send(ctx context.Context, pieces []Piece, request ports.TranscribeRequest, report func(int)) (ports.Transcript, error) {
+	key, err := sender.key(ctx)
 	if err != nil {
-		warn(t.opts.Provider.ID, 0, err)
+		warn(sender.options.Provider.ID, 0, err)
 		return ports.Transcript{}, err
 	}
-	lang := strings.ToLower(strings.TrimSpace(req.Language))
+	language := strings.ToLower(strings.TrimSpace(request.Language))
 	format := formatVerbose
-	var tr ports.Transcript
-	for i, p := range pieces {
-		a, status, err := t.upload(ctx, key, p, lang, format)
+	var transcript ports.Transcript
+	for i, piece := range pieces {
+		reply, status, err := sender.upload(ctx, key, piece, language, format)
 		if errors.Is(err, errFormatRefused) && i == 0 {
 			format = formatJSON // once per call: the same provider, the same model
-			a, status, err = t.upload(ctx, key, p, lang, format)
+			reply, status, err = sender.upload(ctx, key, piece, language, format)
 		}
 		if errors.Is(err, errFormatRefused) {
 			err = fmt.Errorf("%w: %w", ports.ErrTranscriberUnavailable, err)
@@ -81,141 +81,141 @@ func (t *httpSender) Send(ctx context.Context, pieces []Piece, req ports.Transcr
 			if ctx.Err() != nil {
 				return ports.Transcript{}, fmt.Errorf("remotetranscriber: %w", ctx.Err())
 			}
-			warn(t.opts.Provider.ID, status, err)
+			warn(sender.options.Provider.ID, status, err)
 			return ports.Transcript{}, err
 		}
-		merge(&tr, a, p, format == formatJSON)
+		merge(&transcript, reply, piece, format == formatJSON)
 		report(100 * (i + 1) / len(pieces))
 	}
-	if tr.Language == "" {
-		tr.Language = lang
+	if transcript.Language == "" {
+		transcript.Language = language
 	}
-	return tr, nil
+	return transcript, nil
 }
 
 // key is the provider's key; "" when it has none to send.
-func (t *httpSender) key(ctx context.Context) (string, error) {
-	ref := t.opts.Provider.APIKey
+func (sender *httpSender) key(ctx context.Context) (string, error) {
+	ref := sender.options.Provider.APIKey
 	if ref == "" {
 		return "", nil
 	}
-	if t.opts.Secrets == nil {
-		return "", keyMissing(t.opts.Provider.ID, errors.New("remotetranscriber: no keychain"))
+	if sender.options.Secrets == nil {
+		return "", keyMissing(sender.options.Provider.ID, errors.New("remotetranscriber: no keychain"))
 	}
-	key, err := t.opts.Secrets.Get(ctx, ref)
+	key, err := sender.options.Secrets.Get(ctx, ref)
 	if err != nil {
-		return "", keyMissing(t.opts.Provider.ID, err)
+		return "", keyMissing(sender.options.Provider.ID, err)
 	}
 	return key, nil
 }
 
 // merge adds an answer to the transcript, its times moved by the offset of
 // its piece. A json answer is one segment, timed by its piece.
-func merge(tr *ports.Transcript, a answer, p Piece, plain bool) {
+func merge(transcript *ports.Transcript, reply answer, piece Piece, plain bool) {
 	reported := time.Duration(0)
-	if a.Duration != nil {
-		reported = seconds(*a.Duration)
+	if reply.Duration != nil {
+		reported = seconds(*reply.Duration)
 	}
-	length := p.Duration
+	length := piece.Duration
 	if length == 0 {
 		length = reported
 	}
-	tr.Duration += length
-	if tr.Language == "" {
-		tr.Language = languageCode(a.Language)
+	transcript.Duration += length
+	if transcript.Language == "" {
+		transcript.Language = languageCode(reply.Language)
 	}
-	if plain || (len(a.Segments) == 0 && strings.TrimSpace(a.Text) != "") {
-		if strings.TrimSpace(a.Text) != "" {
-			tr.Segments = append(tr.Segments, ports.TranscriptSegment{Start: p.Offset, End: p.Offset + length, Text: a.Text})
+	if plain || (len(reply.Segments) == 0 && strings.TrimSpace(reply.Text) != "") {
+		if strings.TrimSpace(reply.Text) != "" {
+			transcript.Segments = append(transcript.Segments, ports.TranscriptSegment{Start: piece.Offset, End: piece.Offset + length, Text: reply.Text})
 		}
 		return
 	}
-	for _, s := range a.Segments {
-		tr.Segments = append(tr.Segments, ports.TranscriptSegment{
-			Start: p.Offset + seconds(s.Start), End: p.Offset + seconds(s.End), Text: s.Text,
+	for _, segment := range reply.Segments {
+		transcript.Segments = append(transcript.Segments, ports.TranscriptSegment{
+			Start: piece.Offset + seconds(segment.Start), End: piece.Offset + seconds(segment.End), Text: segment.Text,
 		})
 	}
 }
 
-func seconds(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
+func seconds(value float64) time.Duration { return time.Duration(value * float64(time.Second)) }
 
 // upload sends one piece and reads its answer. status is the provider's
 // HTTP status, zero when none came.
-func (t *httpSender) upload(ctx context.Context, key string, p Piece, lang, format string) (answer, int, error) {
-	body, contentType, err := form(t.opts.Model, format, lang, p)
+func (sender *httpSender) upload(ctx context.Context, key string, piece Piece, language, format string) (answer, int, error) {
+	body, contentType, err := form(sender.options.Model, format, language, piece)
 	if err != nil {
 		return answer{}, 0, fmt.Errorf("remotetranscriber: form: %w: %w", ports.ErrTranscriberUnavailable, err)
 	}
-	url := strings.TrimRight(t.opts.Provider.BaseURL, "/") + "/audio/transcriptions"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	url := strings.TrimRight(sender.options.Provider.BaseURL, "/") + "/audio/transcriptions"
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return answer{}, 0, unsupported(t.opts.Provider.ID, fmt.Errorf("remotetranscriber: address: %w: %w", ports.ErrTranscriberUnavailable, err))
+		return answer{}, 0, unsupported(sender.options.Provider.ID, fmt.Errorf("remotetranscriber: address: %w: %w", ports.ErrTranscriberUnavailable, err))
 	}
-	req.Header.Set("Content-Type", contentType)
+	request.Header.Set("Content-Type", contentType)
 	if key != "" {
-		req.Header.Set("Authorization", "Bearer "+key)
+		request.Header.Set("Authorization", "Bearer "+key)
 	}
-	resp, err := t.opts.HTTP.Do(req)
+	response, err := sender.options.HTTP.Do(request)
 	if err != nil {
 		if ctx.Err() != nil {
 			return answer{}, 0, fmt.Errorf("remotetranscriber: %w", ctx.Err())
 		}
 		return answer{}, 0, errcode.Wrap(errcode.SettingsProviderUnreachable,
-			fmt.Errorf("remotetranscriber: %w: %w", ports.ErrTranscriberUnavailable, err), "id", t.opts.Provider.ID)
+			fmt.Errorf("remotetranscriber: %w: %w", ports.ErrTranscriberUnavailable, err), "id", sender.options.Provider.ID)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	defer func() { _ = response.Body.Close() }()
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxAnswer))
 	if err != nil {
 		if ctx.Err() != nil {
-			return answer{}, resp.StatusCode, fmt.Errorf("remotetranscriber: %w", ctx.Err())
+			return answer{}, response.StatusCode, fmt.Errorf("remotetranscriber: %w", ctx.Err())
 		}
-		return answer{}, resp.StatusCode, fmt.Errorf("remotetranscriber: answer: %w: %w", ports.ErrTranscriberUnavailable, err)
+		return answer{}, response.StatusCode, fmt.Errorf("remotetranscriber: answer: %w: %w", ports.ErrTranscriberUnavailable, err)
 	}
-	if resp.StatusCode/100 != 2 {
-		return answer{}, resp.StatusCode, t.statusError(resp.StatusCode, data)
+	if response.StatusCode/100 != 2 {
+		return answer{}, response.StatusCode, sender.statusError(response.StatusCode, data)
 	}
-	var a answer
-	if err := json.Unmarshal(data, &a); err != nil {
-		return answer{}, resp.StatusCode, fmt.Errorf("remotetranscriber: answer not JSON: %w: %w", ports.ErrTranscriberUnavailable, err)
+	var reply answer
+	if err := json.Unmarshal(data, &reply); err != nil {
+		return answer{}, response.StatusCode, fmt.Errorf("remotetranscriber: answer not JSON: %w: %w", ports.ErrTranscriberUnavailable, err)
 	}
-	return a, resp.StatusCode, nil
+	return reply, response.StatusCode, nil
 }
 
 // form is the multipart body of a request.
-func form(model, format, lang string, p Piece) ([]byte, string, error) {
-	var b bytes.Buffer
-	w := multipart.NewWriter(&b)
+func form(model, format, language string, piece Piece) ([]byte, string, error) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
 	fields := [][2]string{{"model", model}, {"response_format", format}}
-	if lang != "" {
-		fields = append(fields, [2]string{"language", lang})
+	if language != "" {
+		fields = append(fields, [2]string{"language", language})
 	}
-	for _, f := range fields {
-		if err := w.WriteField(f[0], f[1]); err != nil {
-			return nil, "", fmt.Errorf("%s: %w", f[0], err)
+	for _, field := range fields {
+		if err := writer.WriteField(field[0], field[1]); err != nil {
+			return nil, "", fmt.Errorf("%s: %w", field[0], err)
 		}
 	}
-	file, err := w.CreateFormFile("file", "audio."+p.Format)
+	file, err := writer.CreateFormFile("file", "audio."+piece.Format)
 	if err != nil {
 		return nil, "", fmt.Errorf("file: %w", err)
 	}
-	if _, err := file.Write(p.Data); err != nil {
+	if _, err := file.Write(piece.Data); err != nil {
 		return nil, "", fmt.Errorf("file: %w", err)
 	}
-	if err := w.Close(); err != nil {
+	if err := writer.Close(); err != nil {
 		return nil, "", fmt.Errorf("close: %w", err)
 	}
-	return b.Bytes(), w.FormDataContentType(), nil
+	return body.Bytes(), writer.FormDataContentType(), nil
 }
 
 // statusError maps a failed status to the error of the call. Every one
 // keeps a sentinel of the port; the settings codes and the upload limit
 // say what the user can do.
-func (t *httpSender) statusError(status int, body []byte) error {
-	var e apiError
-	_ = json.Unmarshal(body, &e) // a body that is not an error object has no param and no code
-	param, code := e.Error.Param, e.Error.Code
-	cause := fmt.Errorf("remotetranscriber: status %d (param %q, code %q): %w", status, param, code, ports.ErrTranscriberUnavailable)
-	id := t.opts.Provider.ID
+func (sender *httpSender) statusError(status int, body []byte) error {
+	var failure apiError
+	_ = json.Unmarshal(body, &failure) // a body that is not an error object has no parameter and no code
+	parameter, code := failure.Error.Param, failure.Error.Code
+	cause := fmt.Errorf("remotetranscriber: status %d (param %q, code %q): %w", status, parameter, code, ports.ErrTranscriberUnavailable)
+	id := sender.options.Provider.ID
 	switch {
 	case status == http.StatusUnauthorized, status == http.StatusForbidden:
 		return errcode.Wrap(errcode.SettingsProviderUnauthorized, cause, "id", id)
@@ -225,11 +225,11 @@ func (t *httpSender) statusError(status int, body []byte) error {
 		return unsupported(id, cause)
 	case status == http.StatusRequestEntityTooLarge:
 		// The provider's own limit is lower than the configured one.
-		return errcode.Wrap(errcode.TranscriptionFileTooLarge, cause, "limit", limitMiB(t.maxUpload), "source", "provider")
-	case status == http.StatusBadRequest && param == "response_format":
+		return errcode.Wrap(errcode.TranscriptionFileTooLarge, cause, "limit", limitMiB(sender.maxUpload), "source", "provider")
+	case status == http.StatusBadRequest && parameter == "response_format":
 		return fmt.Errorf("remotetranscriber: status %d: %w", status, errFormatRefused)
-	case status == http.StatusBadRequest && (param == "language" || code == "unsupported_language"):
-		return fmt.Errorf("remotetranscriber: status %d (param %q, code %q): %w", status, param, code, ports.ErrLanguageUnsupported)
+	case status == http.StatusBadRequest && (parameter == "language" || code == "unsupported_language"):
+		return fmt.Errorf("remotetranscriber: status %d (param %q, code %q): %w", status, parameter, code, ports.ErrLanguageUnsupported)
 	}
 	return cause
 }
@@ -237,12 +237,12 @@ func (t *httpSender) statusError(status int, body []byte) error {
 // warn logs a failed call: the provider, the status, the error; never the
 // recording, its text, nor the key.
 func warn(id string, status int, err error) {
-	attrs := []any{"capability", string(ports.CapabilityTranscription), "provider", id, "status", status}
+	attributes := []any{"capability", string(ports.CapabilityTranscription), "provider", id, "status", status}
 	if coded, ok := errcode.As(err); ok && coded.Cause() != nil {
 		// A coded error's text is its code alone: its cause says why.
-		attrs = append(attrs, "code", string(coded.Code), "err", coded.Cause())
+		attributes = append(attributes, "code", string(coded.Code), "err", coded.Cause())
 	} else {
-		attrs = append(attrs, "err", err)
+		attributes = append(attributes, "err", err)
 	}
-	slog.Warn("transcription: remote provider failed", attrs...)
+	slog.Warn("transcription: remote provider failed", attributes...)
 }

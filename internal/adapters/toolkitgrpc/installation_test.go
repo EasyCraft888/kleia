@@ -69,15 +69,15 @@ func TestInstallationIDReplacesAnInvalidFile(t *testing.T) {
 }
 
 func TestInstallationIDFailsWhenItCannotBeWritten(t *testing.T) {
-	dir := t.TempDir()
-	blocker := filepath.Join(dir, "data")
+	directory := t.TempDir()
+	blocker := filepath.Join(directory, "data")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if id, err := toolkitgrpc.InstallationID(filepath.Join(blocker, "installation-id")); err == nil {
 		t.Errorf("written under a file: %q", id)
 	}
-	if _, err := toolkitgrpc.InstallationID(dir); err == nil {
+	if _, err := toolkitgrpc.InstallationID(directory); err == nil {
 		t.Error("a folder read as the id file")
 	}
 }

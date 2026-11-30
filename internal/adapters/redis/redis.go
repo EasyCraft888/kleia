@@ -32,13 +32,13 @@ import (
 const maxEvents = 64
 
 // Jobs is the gateway's JobStore.
-type Jobs struct{ c goredis.UniversalClient }
+type Jobs struct{ client goredis.UniversalClient }
 
 // Events is the gateway's JobEvents, one stream per job.
-type Events struct{ c goredis.UniversalClient }
+type Events struct{ client goredis.UniversalClient }
 
 // Uploads is the gateway's Uploads, one hash per session.
-type Uploads struct{ c goredis.UniversalClient }
+type Uploads struct{ client goredis.UniversalClient }
 
 var (
 	_ gateway.JobStore  = (*Jobs)(nil)
@@ -46,28 +46,28 @@ var (
 	_ gateway.Uploads   = (*Uploads)(nil)
 )
 
-// NewJobs is the job store over c.
-func NewJobs(c goredis.UniversalClient) *Jobs { return &Jobs{c: c} }
+// NewJobs is the job store over client.
+func NewJobs(client goredis.UniversalClient) *Jobs { return &Jobs{client: client} }
 
-// NewEvents is the job events over c.
-func NewEvents(c goredis.UniversalClient) *Events { return &Events{c: c} }
+// NewEvents is the job events over client.
+func NewEvents(client goredis.UniversalClient) *Events { return &Events{client: client} }
 
-// NewUploads is the upload sessions over c.
-func NewUploads(c goredis.UniversalClient) *Uploads { return &Uploads{c: c} }
+// NewUploads is the upload sessions over client.
+func NewUploads(client goredis.UniversalClient) *Uploads { return &Uploads{client: client} }
 
 // Open connects to the Redis of rawURL (redis:// or rediss://) and checks
 // that it answers.
 func Open(ctx context.Context, rawURL string) (goredis.UniversalClient, error) {
-	opts, err := goredis.ParseURL(rawURL)
+	options, err := goredis.ParseURL(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("redis: address: %w", err)
 	}
-	c := goredis.NewClient(opts)
-	if err := c.Ping(ctx).Err(); err != nil {
-		_ = c.Close()
+	client := goredis.NewClient(options)
+	if err := client.Ping(ctx).Err(); err != nil {
+		_ = client.Close()
 		return nil, fmt.Errorf("redis: ping: %w", err)
 	}
-	return c, nil
+	return client, nil
 }
 
 func jobKey(owner gateway.Identity, id string) string { return "job:" + string(owner) + ":" + id }
@@ -100,8 +100,8 @@ type jobRecord struct {
 }
 
 // Get returns the job, or gateway.ErrJobNotFound.
-func (s *Jobs) Get(ctx context.Context, owner gateway.Identity, id string) (gateway.Job, error) {
-	raw, err := s.c.Get(ctx, jobKey(owner, id)).Bytes()
+func (store *Jobs) Get(ctx context.Context, owner gateway.Identity, id string) (gateway.Job, error) {
+	raw, err := store.client.Get(ctx, jobKey(owner, id)).Bytes()
 	if errors.Is(err, goredis.Nil) {
 		return gateway.Job{}, gateway.ErrJobNotFound
 	}
@@ -112,37 +112,37 @@ func (s *Jobs) Get(ctx context.Context, owner gateway.Identity, id string) (gate
 }
 
 func decodeJob(raw []byte) (gateway.Job, error) {
-	var r jobRecord
-	if err := json.Unmarshal(raw, &r); err != nil {
+	var record jobRecord
+	if err := json.Unmarshal(raw, &record); err != nil {
 		return gateway.Job{}, fmt.Errorf("redis: job record: %w", err)
 	}
 	return gateway.Job{
-		ID: r.ID, Owner: gateway.Identity(r.Owner), Upstream: r.Upstream, UploadID: r.UploadID, MediaType: r.MediaType,
-		State: gateway.JobState(r.State), QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
-		Error: r.Error, Result: r.Result, Transcript: r.Transcript,
-		Language: r.Language, MaxDuration: time.Duration(r.MaxDurNs),
+		ID: record.ID, Owner: gateway.Identity(record.Owner), Upstream: record.Upstream, UploadID: record.UploadID, MediaType: record.MediaType,
+		State: gateway.JobState(record.State), QueuedAt: record.QueuedAt, StartedAt: record.StartedAt, FinishedAt: record.FinishedAt,
+		Error: record.Error, Result: record.Result, Transcript: record.Transcript,
+		Language: record.Language, MaxDuration: time.Duration(record.MaxDurNs),
 	}, nil
 }
 
 // Put writes the job, which expires after ttl.
-func (s *Jobs) Put(ctx context.Context, j gateway.Job, ttl time.Duration) error {
+func (store *Jobs) Put(ctx context.Context, job gateway.Job, ttl time.Duration) error {
 	raw, err := json.Marshal(jobRecord{
-		ID: j.ID, Owner: string(j.Owner), Upstream: j.Upstream, UploadID: j.UploadID, MediaType: j.MediaType,
-		State: string(j.State), QueuedAt: j.QueuedAt, StartedAt: j.StartedAt, FinishedAt: j.FinishedAt,
-		Error: j.Error, Result: j.Result, Transcript: j.Transcript,
-		Language: j.Language, MaxDurNs: int64(j.MaxDuration),
+		ID: job.ID, Owner: string(job.Owner), Upstream: job.Upstream, UploadID: job.UploadID, MediaType: job.MediaType,
+		State: string(job.State), QueuedAt: job.QueuedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt,
+		Error: job.Error, Result: job.Result, Transcript: job.Transcript,
+		Language: job.Language, MaxDurNs: int64(job.MaxDuration),
 	})
 	if err != nil {
 		return fmt.Errorf("redis: job record: %w", err)
 	}
-	key := jobKey(j.Owner, j.ID)
-	_, err = s.c.TxPipelined(ctx, func(p goredis.Pipeliner) error {
-		p.Set(ctx, key, raw, ttl)
-		if j.State == gateway.JobQueued || j.State == gateway.JobRunning {
-			p.SAdd(ctx, unfinishedKey, key)
-			p.PExpire(ctx, unfinishedKey, ttl) // as long as its newest unfinished record
+	key := jobKey(job.Owner, job.ID)
+	_, err = store.client.TxPipelined(ctx, func(pipeline goredis.Pipeliner) error {
+		pipeline.Set(ctx, key, raw, ttl)
+		if job.State == gateway.JobQueued || job.State == gateway.JobRunning {
+			pipeline.SAdd(ctx, unfinishedKey, key)
+			pipeline.PExpire(ctx, unfinishedKey, ttl) // as long as its newest unfinished record
 		} else {
-			p.SRem(ctx, unfinishedKey, key)
+			pipeline.SRem(ctx, unfinishedKey, key)
 		}
 		return nil
 	})
@@ -153,11 +153,11 @@ func (s *Jobs) Put(ctx context.Context, j gateway.Job, ttl time.Duration) error 
 }
 
 // Delete removes the job.
-func (s *Jobs) Delete(ctx context.Context, owner gateway.Identity, id string) error {
+func (store *Jobs) Delete(ctx context.Context, owner gateway.Identity, id string) error {
 	key := jobKey(owner, id)
-	_, err := s.c.TxPipelined(ctx, func(p goredis.Pipeliner) error {
-		p.Del(ctx, key)
-		p.SRem(ctx, unfinishedKey, key)
+	_, err := store.client.TxPipelined(ctx, func(pipeline goredis.Pipeliner) error {
+		pipeline.Del(ctx, key)
+		pipeline.SRem(ctx, unfinishedKey, key)
 		return nil
 	})
 	if err != nil {
@@ -169,27 +169,27 @@ func (s *Jobs) Delete(ctx context.Context, owner gateway.Identity, id string) er
 // Unfinished returns every queued or running job: the records the index
 // of unfinished jobs names, never the finished ones and their results. A
 // key whose record expired is dropped from the index.
-func (s *Jobs) Unfinished(ctx context.Context) ([]gateway.Job, error) {
-	keys, err := s.c.SMembers(ctx, unfinishedKey).Result()
+func (store *Jobs) Unfinished(ctx context.Context) ([]gateway.Job, error) {
+	keys, err := store.client.SMembers(ctx, unfinishedKey).Result()
 	if err != nil {
 		return nil, fmt.Errorf("redis: unfinished jobs: %w", err)
 	}
 	var out []gateway.Job
 	for _, key := range keys {
-		raw, err := s.c.Get(ctx, key).Bytes()
+		raw, err := store.client.Get(ctx, key).Bytes()
 		if errors.Is(err, goredis.Nil) {
-			s.c.SRem(ctx, unfinishedKey, key) // expired: best effort
+			store.client.SRem(ctx, unfinishedKey, key) // expired: best effort
 			continue
 		}
 		if err != nil {
 			return nil, fmt.Errorf("redis: job: %w", err)
 		}
-		j, err := decodeJob(raw)
+		job, err := decodeJob(raw)
 		if err != nil {
 			return nil, err
 		}
-		if j.State == gateway.JobQueued || j.State == gateway.JobRunning {
-			out = append(out, j)
+		if job.State == gateway.JobQueued || job.State == gateway.JobRunning {
+			out = append(out, job)
 		}
 	}
 	return out, nil
@@ -197,12 +197,12 @@ func (s *Jobs) Unfinished(ctx context.Context) ([]gateway.Job, error) {
 
 // Append adds a state change to the job's stream, capped at maxEvents, and
 // sets its TTL.
-func (s *Events) Append(ctx context.Context, owner gateway.Identity, jobID string, state gateway.JobState, ttl time.Duration) (string, error) {
+func (store *Events) Append(ctx context.Context, owner gateway.Identity, jobID string, state gateway.JobState, ttl time.Duration) (string, error) {
 	key := eventsKey(owner, jobID)
 	var add *goredis.StringCmd
-	_, err := s.c.TxPipelined(ctx, func(p goredis.Pipeliner) error {
-		add = p.XAdd(ctx, &goredis.XAddArgs{Stream: key, MaxLen: maxEvents, Values: []any{"state", string(state)}})
-		p.PExpire(ctx, key, ttl)
+	_, err := store.client.TxPipelined(ctx, func(pipeline goredis.Pipeliner) error {
+		add = pipeline.XAdd(ctx, &goredis.XAddArgs{Stream: key, MaxLen: maxEvents, Values: []any{"state", string(state)}})
+		pipeline.PExpire(ctx, key, ttl)
 		return nil
 	})
 	if err != nil {
@@ -215,38 +215,38 @@ func (s *Events) Append(ctx context.Context, owner gateway.Identity, jobID strin
 var cursor = regexp.MustCompile(`^\d{1,20}-\d{1,20}$`)
 
 // Read returns the changes after the cursor after.
-func (s *Events) Read(ctx context.Context, owner gateway.Identity, jobID, after string) ([]gateway.JobEvent, error) {
+func (store *Events) Read(ctx context.Context, owner gateway.Identity, jobID, after string) ([]gateway.JobEvent, error) {
 	start := "-"
 	if cursor.MatchString(after) {
 		start = "(" + after
 	}
-	msgs, err := s.c.XRange(ctx, eventsKey(owner, jobID), start, "+").Result()
+	messages, err := store.client.XRange(ctx, eventsKey(owner, jobID), start, "+").Result()
 	if err != nil {
 		return nil, fmt.Errorf("redis: read the events: %w", err)
 	}
-	out := make([]gateway.JobEvent, 0, len(msgs))
-	for _, m := range msgs {
-		state, _ := m.Values["state"].(string)
-		out = append(out, gateway.JobEvent{Cursor: m.ID, State: gateway.JobState(state)})
+	out := make([]gateway.JobEvent, 0, len(messages))
+	for _, message := range messages {
+		state, _ := message.Values["state"].(string)
+		out = append(out, gateway.JobEvent{Cursor: message.ID, State: gateway.JobState(state)})
 	}
 	return out, nil
 }
 
 // Delete removes the job's stream.
-func (s *Events) Delete(ctx context.Context, owner gateway.Identity, jobID string) error {
-	if err := s.c.Del(ctx, eventsKey(owner, jobID)).Err(); err != nil {
+func (store *Events) Delete(ctx context.Context, owner gateway.Identity, jobID string) error {
+	if err := store.client.Del(ctx, eventsKey(owner, jobID)).Err(); err != nil {
 		return fmt.Errorf("redis: delete the events: %w", err)
 	}
 	return nil
 }
 
 // Begin records a new upload session, which expires after ttl.
-func (s *Uploads) Begin(ctx context.Context, u gateway.Upload, ttl time.Duration) error {
-	key := uploadKey(u.ID)
-	_, err := s.c.TxPipelined(ctx, func(p goredis.Pipeliner) error {
-		p.HSet(ctx, key, "owner", string(u.Owner), "purpose", string(u.Purpose), "size", u.Size,
-			"sha256", hex.EncodeToString(u.SHA256), "offset", u.Offset, "state", string(u.State))
-		p.PExpire(ctx, key, ttl)
+func (store *Uploads) Begin(ctx context.Context, upload gateway.Upload, ttl time.Duration) error {
+	key := uploadKey(upload.ID)
+	_, err := store.client.TxPipelined(ctx, func(pipeline goredis.Pipeliner) error {
+		pipeline.HSet(ctx, key, "owner", string(upload.Owner), "purpose", string(upload.Purpose), "size", upload.Size,
+			"sha256", hex.EncodeToString(upload.SHA256), "offset", upload.Offset, "state", string(upload.State))
+		pipeline.PExpire(ctx, key, ttl)
 		return nil
 	})
 	if err != nil {
@@ -256,23 +256,23 @@ func (s *Uploads) Begin(ctx context.Context, u gateway.Upload, ttl time.Duration
 }
 
 // Get returns the session, or gateway.ErrUploadNotFound.
-func (s *Uploads) Get(ctx context.Context, id string) (gateway.Upload, error) {
-	m, err := s.c.HGetAll(ctx, uploadKey(id)).Result()
+func (store *Uploads) Get(ctx context.Context, id string) (gateway.Upload, error) {
+	fields, err := store.client.HGetAll(ctx, uploadKey(id)).Result()
 	if err != nil {
 		return gateway.Upload{}, fmt.Errorf("redis: upload: %w", err)
 	}
-	if len(m) == 0 {
+	if len(fields) == 0 {
 		return gateway.Upload{}, gateway.ErrUploadNotFound
 	}
-	size, err1 := strconv.ParseInt(m["size"], 10, 64)
-	offset, err2 := strconv.ParseInt(m["offset"], 10, 64)
-	sum, err3 := hex.DecodeString(m["sha256"])
+	size, err1 := strconv.ParseInt(fields["size"], 10, 64)
+	offset, err2 := strconv.ParseInt(fields["offset"], 10, 64)
+	sum, err3 := hex.DecodeString(fields["sha256"])
 	if err := errors.Join(err1, err2, err3); err != nil {
 		return gateway.Upload{}, fmt.Errorf("redis: upload record: %w", err)
 	}
 	return gateway.Upload{
-		ID: id, Owner: gateway.Identity(m["owner"]), Purpose: gateway.UploadPurpose(m["purpose"]), Size: size, SHA256: sum, Offset: offset,
-		State: gateway.UploadState(m["state"]),
+		ID: id, Owner: gateway.Identity(fields["owner"]), Purpose: gateway.UploadPurpose(fields["purpose"]), Size: size, SHA256: sum, Offset: offset,
+		State: gateway.UploadState(fields["state"]),
 	}, nil
 }
 
@@ -284,30 +284,30 @@ redis.call('HSET', KEYS[1], ARGV[2], ARGV[3])
 if tonumber(ARGV[1]) > 0 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
 return 1`)
 
-func (s *Uploads) update(ctx context.Context, id string, ttl time.Duration, field string, value any) error {
-	n, err := update.Run(ctx, s.c, []string{uploadKey(id)}, ttl.Milliseconds(), field, value).Int()
+func (store *Uploads) update(ctx context.Context, id string, ttl time.Duration, field string, value any) error {
+	updated, err := update.Run(ctx, store.client, []string{uploadKey(id)}, ttl.Milliseconds(), field, value).Int()
 	if err != nil {
 		return fmt.Errorf("redis: update the upload: %w", err)
 	}
-	if n == 0 {
+	if updated == 0 {
 		return gateway.ErrUploadNotFound
 	}
 	return nil
 }
 
 // Confirm records the confirmed offset and renews the TTL.
-func (s *Uploads) Confirm(ctx context.Context, id string, offset int64, ttl time.Duration) error {
-	return s.update(ctx, id, ttl, "offset", offset)
+func (store *Uploads) Confirm(ctx context.Context, id string, offset int64, ttl time.Duration) error {
+	return store.update(ctx, id, ttl, "offset", offset)
 }
 
 // MarkVerified records that the upload is complete and matched.
-func (s *Uploads) MarkVerified(ctx context.Context, id string) error {
-	return s.update(ctx, id, 0, "state", string(gateway.UploadVerified))
+func (store *Uploads) MarkVerified(ctx context.Context, id string) error {
+	return store.update(ctx, id, 0, "state", string(gateway.UploadVerified))
 }
 
 // Delete removes the session.
-func (s *Uploads) Delete(ctx context.Context, id string) error {
-	if err := s.c.Del(ctx, uploadKey(id)).Err(); err != nil {
+func (store *Uploads) Delete(ctx context.Context, id string) error {
+	if err := store.client.Del(ctx, uploadKey(id)).Err(); err != nil {
 		return fmt.Errorf("redis: delete the upload: %w", err)
 	}
 	return nil

@@ -20,7 +20,7 @@ import (
 	"github.com/easycraft/kleia/pkg/toolkitpb"
 )
 
-const inst = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+const installationID = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b"
 
 // recordingIndex records what the gateway asks of it.
 type recordingIndex struct {
@@ -31,59 +31,61 @@ type recordingIndex struct {
 	fail       error
 }
 
-func (r *recordingIndex) record(call string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.calls = append(r.calls, call)
-	return r.fail
+func (recording *recordingIndex) record(call string) error {
+	recording.mu.Lock()
+	defer recording.mu.Unlock()
+	recording.calls = append(recording.calls, call)
+	return recording.fail
 }
 
-func (r *recordingIndex) SetModel(context.Context, ports.EmbeddingModel) (bool, error) {
-	return true, r.record("set model")
+func (recording *recordingIndex) SetModel(context.Context, ports.EmbeddingModel) (bool, error) {
+	return true, recording.record("set model")
 }
 
-func (r *recordingIndex) Model(context.Context) (ports.EmbeddingModel, error) {
-	return ports.EmbeddingModel{ID: "m", Dimensions: 4}, r.record("model")
+func (recording *recordingIndex) Model(context.Context) (ports.EmbeddingModel, error) {
+	return ports.EmbeddingModel{ID: "m", Dimensions: 4}, recording.record("model")
 }
 
-func (r *recordingIndex) Upsert(_ context.Context, _ ports.KnowledgeSource, chunks []ports.KnowledgeChunk) error {
-	r.mu.Lock()
-	r.chunks = chunks
-	r.mu.Unlock()
-	return r.record("upsert")
+func (recording *recordingIndex) Upsert(_ context.Context, _ ports.KnowledgeSource, chunks []ports.KnowledgeChunk) error {
+	recording.mu.Lock()
+	recording.chunks = chunks
+	recording.mu.Unlock()
+	return recording.record("upsert")
 }
 
-func (r *recordingIndex) Search(context.Context, ports.KnowledgeQuery) ([]ports.KnowledgeHit, error) {
-	return []ports.KnowledgeHit{{Text: "hit"}}, r.record("search")
+func (recording *recordingIndex) Search(context.Context, ports.KnowledgeQuery) ([]ports.KnowledgeHit, error) {
+	return []ports.KnowledgeHit{{Text: "hit"}}, recording.record("search")
 }
 
-func (r *recordingIndex) Forget(context.Context, ports.KnowledgeRef) error { return r.record("forget") }
-
-func (r *recordingIndex) Sources(context.Context) ([]ports.KnowledgeSource, error) {
-	return []ports.KnowledgeSource{{Chunks: 2}}, r.record("sources")
+func (recording *recordingIndex) Forget(context.Context, ports.KnowledgeRef) error {
+	return recording.record("forget")
 }
 
-func (r *recordingIndex) Check(context.Context) error { return r.record("check") }
-
-func (r *recordingIndex) recorded() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]string(nil), r.calls...)
+func (recording *recordingIndex) Sources(context.Context) ([]ports.KnowledgeSource, error) {
+	return []ports.KnowledgeSource{{Chunks: 2}}, recording.record("sources")
 }
 
-func indexClient(t *testing.T, x *recordingIndex) toolkitpb.IndexClient {
+func (recording *recordingIndex) Check(context.Context) error { return recording.record("check") }
+
+func (recording *recordingIndex) recorded() []string {
+	recording.mu.Lock()
+	defer recording.mu.Unlock()
+	return append([]string(nil), recording.calls...)
+}
+
+func indexClient(t *testing.T, recording *recordingIndex) toolkitpb.IndexClient {
 	t.Helper()
-	up := gateway.Upstreams{Index: func(c string) (gateway.Index, error) {
-		x.collection = c
-		return x, nil
+	upstreams := gateway.Upstreams{Index: func(caller string) (gateway.Index, error) {
+		recording.collection = caller
+		return recording, nil
 	}}
-	return toolkitpb.NewIndexClient(serve(t, up, gateway.SingleKey("")))
+	return toolkitpb.NewIndexClient(serve(t, upstreams, gateway.SingleKey("")))
 }
 
 func installed(id ...string) context.Context {
 	ctx := context.Background()
-	for _, v := range id {
-		ctx = metadata.AppendToOutgoingContext(ctx, "kleia-installation", v)
+	for _, character := range id {
+		ctx = metadata.AppendToOutgoingContext(ctx, "kleia-installation", character)
 	}
 	return ctx
 }
@@ -91,52 +93,52 @@ func installed(id ...string) context.Context {
 func rejected(t *testing.T, what string, err error) {
 	t.Helper()
 	got := wire.FromStatus(context.Background(), ports.CapabilityVectorStore, err)
-	if c, ok := errcode.As(got); status.Code(err) != codes.InvalidArgument || !ok || c.Code != errcode.KnowledgeStoreRejected {
+	if coded, ok := errcode.As(got); status.Code(err) != codes.InvalidArgument || !ok || coded.Code != errcode.KnowledgeStoreRejected {
 		t.Errorf("%s: %v", what, err)
 	}
 }
 
 func TestEveryIndexCallReachesTheCallersIndex(t *testing.T) {
-	x := &recordingIndex{}
-	c := indexClient(t, x)
-	ctx := installed(inst)
-	if r, err := c.SetModel(ctx, &toolkitpb.IndexSetModelRequest{Model: &toolkitpb.EmbeddingModel{Id: "m", Dimensions: 4}}); err != nil || !r.GetRebuild() {
-		t.Errorf("set model: %v, %v", r, err)
+	recording := &recordingIndex{}
+	client := indexClient(t, recording)
+	ctx := installed(installationID)
+	if response, err := client.SetModel(ctx, &toolkitpb.IndexSetModelRequest{Model: &toolkitpb.EmbeddingModel{Id: "m", Dimensions: 4}}); err != nil || !response.GetRebuild() {
+		t.Errorf("set model: %v, %v", response, err)
 	}
-	if r, err := c.Model(ctx, &toolkitpb.IndexModelRequest{}); err != nil || r.GetModel().GetId() != "m" {
-		t.Errorf("model: %v, %v", r, err)
+	if response, err := client.Model(ctx, &toolkitpb.IndexModelRequest{}); err != nil || response.GetModel().GetId() != "m" {
+		t.Errorf("model: %v, %v", response, err)
 	}
-	if r, err := c.Search(ctx, &toolkitpb.IndexSearchRequest{Query: &toolkitpb.KnowledgeQuery{Text: "x"}}); err != nil || len(r.GetHits()) != 1 {
-		t.Errorf("search: %v, %v", r, err)
+	if response, err := client.Search(ctx, &toolkitpb.IndexSearchRequest{Query: &toolkitpb.KnowledgeQuery{Text: "x"}}); err != nil || len(response.GetHits()) != 1 {
+		t.Errorf("search: %v, %v", response, err)
 	}
-	if _, err := c.Forget(ctx, &toolkitpb.IndexForgetRequest{Ref: &toolkitpb.KnowledgeRef{Kind: "file", Ref: "/a"}}); err != nil {
+	if _, err := client.Forget(ctx, &toolkitpb.IndexForgetRequest{Ref: &toolkitpb.KnowledgeRef{Kind: "file", Ref: "/a"}}); err != nil {
 		t.Errorf("forget: %v", err)
 	}
-	if r, err := c.Sources(ctx, &toolkitpb.IndexSourcesRequest{}); err != nil || r.GetSources()[0].GetChunks() != 2 {
-		t.Errorf("sources: %v, %v", r, err)
+	if response, err := client.Sources(ctx, &toolkitpb.IndexSourcesRequest{}); err != nil || response.GetSources()[0].GetChunks() != 2 {
+		t.Errorf("sources: %v, %v", response, err)
 	}
-	if _, err := c.Check(ctx, &toolkitpb.IndexCheckRequest{}); err != nil {
+	if _, err := client.Check(ctx, &toolkitpb.IndexCheckRequest{}); err != nil {
 		t.Errorf("check: %v", err)
 	}
-	if x.collection != "kleia-"+inst {
-		t.Errorf("collection %q", x.collection)
+	if recording.collection != "kleia-"+installationID {
+		t.Errorf("collection %q", recording.collection)
 	}
-	if got := x.recorded(); len(got) != 6 {
+	if got := recording.recorded(); len(got) != 6 {
 		t.Errorf("calls %v", got)
 	}
 }
 
 func TestAnIndexFailureTravelsAsTheStores(t *testing.T) {
-	x := &recordingIndex{fail: errors.Join(errors.New("qdrant said no"), ports.ErrKnowledgeModelMismatch)}
-	c := indexClient(t, x)
-	ctx := installed(inst)
+	recording := &recordingIndex{fail: errors.Join(errors.New("qdrant said no"), ports.ErrKnowledgeModelMismatch)}
+	client := indexClient(t, recording)
+	ctx := installed(installationID)
 	for name, call := range map[string]func() error{
-		"set model": func() error { _, err := c.SetModel(ctx, &toolkitpb.IndexSetModelRequest{}); return err },
-		"model":     func() error { _, err := c.Model(ctx, &toolkitpb.IndexModelRequest{}); return err },
-		"search":    func() error { _, err := c.Search(ctx, &toolkitpb.IndexSearchRequest{}); return err },
-		"forget":    func() error { _, err := c.Forget(ctx, &toolkitpb.IndexForgetRequest{}); return err },
-		"sources":   func() error { _, err := c.Sources(ctx, &toolkitpb.IndexSourcesRequest{}); return err },
-		"check":     func() error { _, err := c.Check(ctx, &toolkitpb.IndexCheckRequest{}); return err },
+		"set model": func() error { _, err := client.SetModel(ctx, &toolkitpb.IndexSetModelRequest{}); return err },
+		"model":     func() error { _, err := client.Model(ctx, &toolkitpb.IndexModelRequest{}); return err },
+		"search":    func() error { _, err := client.Search(ctx, &toolkitpb.IndexSearchRequest{}); return err },
+		"forget":    func() error { _, err := client.Forget(ctx, &toolkitpb.IndexForgetRequest{}); return err },
+		"sources":   func() error { _, err := client.Sources(ctx, &toolkitpb.IndexSourcesRequest{}); return err },
+		"check":     func() error { _, err := client.Check(ctx, &toolkitpb.IndexCheckRequest{}); return err },
 	} {
 		err := call()
 		if !errors.Is(wire.FromStatus(context.Background(), ports.CapabilityVectorStore, err), ports.ErrKnowledgeModelMismatch) || status.Code(err) != codes.FailedPrecondition {
@@ -146,34 +148,34 @@ func TestAnIndexFailureTravelsAsTheStores(t *testing.T) {
 }
 
 func TestAnIndexCallNeedsOneCanonicalInstallation(t *testing.T) {
-	x := &recordingIndex{}
-	c := indexClient(t, x)
+	recording := &recordingIndex{}
+	client := indexClient(t, recording)
 	for name, ctx := range map[string]context.Context{
 		"none":          installed(),
-		"two":           installed(inst, inst),
+		"two":           installed(installationID, installationID),
 		"not canonical": installed("NOT-A-UUID"),
 	} {
-		_, err := c.Sources(ctx, &toolkitpb.IndexSourcesRequest{})
+		_, err := client.Sources(ctx, &toolkitpb.IndexSourcesRequest{})
 		rejected(t, name, err)
-		stream, err := c.Upsert(ctx)
+		stream, err := client.Upsert(ctx)
 		if err == nil {
 			_, err = stream.CloseAndRecv()
 		}
 		rejected(t, name+" upsert", err)
 	}
-	if got := x.recorded(); len(got) != 0 {
+	if got := recording.recorded(); len(got) != 0 {
 		t.Errorf("the index was called: %v", got)
 	}
 }
 
 func TestNoIndexUpstreamIsUnimplemented(t *testing.T) {
-	c := toolkitpb.NewIndexClient(serve(t, gateway.Upstreams{}, gateway.SingleKey("")))
-	_, err := c.Check(installed(inst), &toolkitpb.IndexCheckRequest{})
+	client := toolkitpb.NewIndexClient(serve(t, gateway.Upstreams{}, gateway.SingleKey("")))
+	_, err := client.Check(installed(installationID), &toolkitpb.IndexCheckRequest{})
 	got := wire.FromStatus(context.Background(), ports.CapabilityVectorStore, err)
-	if co, ok := errcode.As(got); status.Code(err) != codes.Unimplemented || !ok || co.Code != errcode.KnowledgeStoreNotHosted {
+	if coded, ok := errcode.As(got); status.Code(err) != codes.Unimplemented || !ok || coded.Code != errcode.KnowledgeStoreNotHosted {
 		t.Errorf("%v", err)
 	}
-	stream, err := c.Upsert(installed(inst))
+	stream, err := client.Upsert(installed(installationID))
 	if err == nil {
 		_, err = stream.CloseAndRecv()
 	}
@@ -189,17 +191,17 @@ func source() *toolkitpb.IndexUpsertRequest {
 }
 
 func batch(texts ...string) *toolkitpb.IndexUpsertRequest {
-	b := &toolkitpb.ChunkBatch{}
-	for _, t := range texts {
-		b.Chunks = append(b.Chunks, &toolkitpb.KnowledgeChunk{Text: t, Vector: []float32{1}})
+	batch := &toolkitpb.ChunkBatch{}
+	for _, text := range texts {
+		batch.Chunks = append(batch.Chunks, &toolkitpb.KnowledgeChunk{Text: text, Vector: []float32{1}})
 	}
-	return &toolkitpb.IndexUpsertRequest{Part: &toolkitpb.IndexUpsertRequest_Chunks{Chunks: b}}
+	return &toolkitpb.IndexUpsertRequest{Part: &toolkitpb.IndexUpsertRequest_Chunks{Chunks: batch}}
 }
 
 func TestAnUpsertStreamIsWrittenOnceAtItsEnd(t *testing.T) {
-	x := &recordingIndex{}
-	c := indexClient(t, x)
-	stream, err := c.Upsert(installed(inst))
+	recording := &recordingIndex{}
+	client := indexClient(t, recording)
+	stream, err := client.Upsert(installed(installationID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,14 +213,14 @@ func TestAnUpsertStreamIsWrittenOnceAtItsEnd(t *testing.T) {
 	if _, err := stream.CloseAndRecv(); err != nil {
 		t.Fatal(err)
 	}
-	if got := x.recorded(); len(got) != 1 || len(x.chunks) != 3 || x.chunks[2].Text != "c" {
-		t.Errorf("calls %v, chunks %+v", got, x.chunks)
+	if got := recording.recorded(); len(got) != 1 || len(recording.chunks) != 3 || recording.chunks[2].Text != "c" {
+		t.Errorf("calls %v, chunks %+v", got, recording.chunks)
 	}
 }
 
 func TestAnUpsertStreamOutOfOrderIsRefused(t *testing.T) {
-	x := &recordingIndex{}
-	c := indexClient(t, x)
+	recording := &recordingIndex{}
+	client := indexClient(t, recording)
 	for name, parts := range map[string][]*toolkitpb.IndexUpsertRequest{
 		"no source":       {batch("a")},
 		"two sources":     {source(), source()},
@@ -226,28 +228,28 @@ func TestAnUpsertStreamOutOfOrderIsRefused(t *testing.T) {
 		"nothing at all":  {},
 		"chunks then src": {batch("a"), source()},
 	} {
-		stream, err := c.Upsert(installed(inst))
+		stream, err := client.Upsert(installed(installationID))
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, p := range parts {
-			if err := stream.Send(p); err != nil {
+		for _, part := range parts {
+			if err := stream.Send(part); err != nil {
 				break
 			}
 		}
 		_, err = stream.CloseAndRecv()
 		rejected(t, name, err)
 	}
-	if got := x.recorded(); len(got) != 0 {
+	if got := recording.recorded(); len(got) != 0 {
 		t.Errorf("written: %v", got)
 	}
 }
 
 func TestABrokenUpsertStreamWritesNothing(t *testing.T) {
-	x := &recordingIndex{}
-	c := indexClient(t, x)
-	ctx, cancel := context.WithCancel(installed(inst))
-	stream, err := c.Upsert(ctx)
+	recording := &recordingIndex{}
+	client := indexClient(t, recording)
+	ctx, cancel := context.WithCancel(installed(installationID))
+	stream, err := client.Upsert(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,10 +264,10 @@ func TestABrokenUpsertStreamWritesNothing(t *testing.T) {
 		t.Errorf("cancelled: %v", err)
 	}
 	// A later call proves the server is done with the stream.
-	if _, err := c.Check(installed(inst), &toolkitpb.IndexCheckRequest{}); err != nil {
+	if _, err := client.Check(installed(installationID), &toolkitpb.IndexCheckRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, call := range x.recorded() {
+	for _, call := range recording.recorded() {
 		if call == "upsert" {
 			t.Error("a broken stream was written")
 		}
@@ -273,16 +275,16 @@ func TestABrokenUpsertStreamWritesNothing(t *testing.T) {
 }
 
 func TestIndexCallsAreLoggedWithoutInstallationNorCollection(t *testing.T) {
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-	x := &recordingIndex{}
-	c := indexClient(t, x)
-	if _, err := c.Search(installed(inst), &toolkitpb.IndexSearchRequest{Query: &toolkitpb.KnowledgeQuery{Text: "confidential budget"}}); err != nil {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	recording := &recordingIndex{}
+	client := indexClient(t, recording)
+	if _, err := client.Search(installed(installationID), &toolkitpb.IndexSearchRequest{Query: &toolkitpb.KnowledgeQuery{Text: "confidential budget"}}); err != nil {
 		t.Fatal(err)
 	}
-	stream, err := c.Upsert(installed(inst))
+	stream, err := client.Upsert(installed(installationID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,11 +293,11 @@ func TestIndexCallsAreLoggedWithoutInstallationNorCollection(t *testing.T) {
 	if _, err := stream.CloseAndRecv(); err != nil {
 		t.Fatal(err)
 	}
-	out := buf.String()
+	out := logs.String()
 	if !strings.Contains(out, `"method":"/kleia.toolkit.v1.Index/Search"`) || !strings.Contains(out, `"identity":"default"`) {
 		t.Errorf("log %s", out)
 	}
-	for _, leak := range []string{inst, "kleia-", "confidential", "secret", "/a"} {
+	for _, leak := range []string{installationID, "kleia-", "confidential", "secret", "/a"} {
 		if strings.Contains(out, leak) {
 			t.Errorf("the log holds %q: %s", leak, out)
 		}

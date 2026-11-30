@@ -50,23 +50,23 @@ type JobOptions struct {
 	DocumentCap time.Duration
 }
 
-func (o JobOptions) withDefaults() JobOptions {
-	if o.ChunkBytes <= 0 {
-		o.ChunkBytes = defaultChunkBytes
+func (options JobOptions) withDefaults() JobOptions {
+	if options.ChunkBytes <= 0 {
+		options.ChunkBytes = defaultChunkBytes
 	}
-	if o.Silence <= 0 {
-		o.Silence = defaultSilence
+	if options.Silence <= 0 {
+		options.Silence = defaultSilence
 	}
-	if o.Backoff <= 0 {
-		o.Backoff = defaultBackoff
+	if options.Backoff <= 0 {
+		options.Backoff = defaultBackoff
 	}
-	if o.MaxBackoff <= 0 {
-		o.MaxBackoff = defaultMaxBackoff
+	if options.MaxBackoff <= 0 {
+		options.MaxBackoff = defaultMaxBackoff
 	}
-	if o.DocumentCap <= 0 {
-		o.DocumentCap = defaultDocumentCap
+	if options.DocumentCap <= 0 {
+		options.DocumentCap = defaultDocumentCap
 	}
-	return o
+	return options
 }
 
 // jobSpec is one capability's job: the file uploaded, the call that
@@ -92,34 +92,34 @@ type jobSpec struct {
 // is cancelled, or spec.cap reached (settings.provider_timeout {id,
 // capability}), the job is
 // cancelled on the gateway.
-func (c *Client) runJob(ctx context.Context, t ports.ToolkitSettings, spec jobSpec) (*toolkitpb.WatchResponse, error) {
+func (client *Client) runJob(ctx context.Context, toolkit ports.ToolkitSettings, spec jobSpec) (*toolkitpb.WatchResponse, error) {
 	capCtx, cancel := context.WithTimeout(ctx, spec.cap)
 	defer cancel()
-	r := &jobRun{c: c, t: t, spec: spec, o: c.opts.Jobs.withDefaults(), sum: sha256.Sum256(spec.data)}
-	r.heard()
-	res, err := r.run(capCtx)
+	job := &jobRun{client: client, toolkit: toolkit, spec: spec, options: client.options.Jobs.withDefaults(), sum: sha256.Sum256(spec.data)}
+	job.heard()
+	response, err := job.run(capCtx)
 	if err == nil {
-		r.after(ctx, func(ctx context.Context, conn *grpc.ClientConn) error {
-			_, err := toolkitpb.NewJobsClient(conn).Ack(ctx, &toolkitpb.AckRequest{JobId: r.jobID})
+		job.after(ctx, func(ctx context.Context, conn *grpc.ClientConn) error {
+			_, err := toolkitpb.NewJobsClient(conn).Ack(ctx, &toolkitpb.AckRequest{JobId: job.jobID})
 			return err //nolint:wrapcheck // best effort, dropped
 		})
-		return res, nil
+		return response, nil
 	}
 	// gRPC may end a call on its own deadline timer just before capCtx's
 	// fires: the cap is reached once its deadline has passed.
 	deadline, _ := capCtx.Deadline()
 	capped := capCtx.Err() != nil || !time.Now().Before(deadline)
-	if capped && r.jobID != "" {
-		r.after(ctx, func(ctx context.Context, conn *grpc.ClientConn) error {
-			_, err := toolkitpb.NewJobsClient(conn).Cancel(ctx, &toolkitpb.CancelRequest{JobId: r.jobID})
+	if capped && job.jobID != "" {
+		job.after(ctx, func(ctx context.Context, conn *grpc.ClientConn) error {
+			_, err := toolkitpb.NewJobsClient(conn).Cancel(ctx, &toolkitpb.CancelRequest{JobId: job.jobID})
 			return err //nolint:wrapcheck // best effort, dropped
 		})
 	}
-	if r.pending != "" {
+	if job.pending != "" {
 		// Given up before its job was submitted: the upload goes now, out
 		// of the gateway's disk budget.
-		r.after(ctx, func(ctx context.Context, conn *grpc.ClientConn) error {
-			_, err := toolkitpb.NewUploadsClient(conn).Abort(ctx, &toolkitpb.AbortRequest{UploadId: r.pending})
+		job.after(ctx, func(ctx context.Context, conn *grpc.ClientConn) error {
+			_, err := toolkitpb.NewUploadsClient(conn).Abort(ctx, &toolkitpb.AbortRequest{UploadId: job.pending})
 			return err //nolint:wrapcheck // best effort, dropped
 		})
 	}
@@ -135,11 +135,11 @@ func (c *Client) runJob(ctx context.Context, t ports.ToolkitSettings, spec jobSp
 
 // jobRun is one run of the job flow.
 type jobRun struct {
-	c    *Client
-	t    ports.ToolkitSettings
-	spec jobSpec
-	o    JobOptions
-	sum  [sha256.Size]byte
+	client  *Client
+	toolkit ports.ToolkitSettings
+	spec    jobSpec
+	options JobOptions
+	sum     [sha256.Size]byte
 
 	uploadID, jobID string
 	// pending is the upload begun and not yet submitted; "" when none.
@@ -148,20 +148,20 @@ type jobRun struct {
 	lastHeard atomic.Int64
 }
 
-func (r *jobRun) heard() { r.lastHeard.Store(time.Now().UnixNano()) }
+func (job *jobRun) heard() { job.lastHeard.Store(time.Now().UnixNano()) }
 
 // run uploads, submits and watches, resubmitting as the gateway asks.
-func (r *jobRun) run(ctx context.Context) (*toolkitpb.WatchResponse, error) {
+func (job *jobRun) run(ctx context.Context) (*toolkitpb.WatchResponse, error) {
 	for attempt := 0; ; attempt++ {
-		res, err := r.attempt(ctx)
+		response, err := job.attempt(ctx)
 		if err == nil {
-			return res, nil
+			return response, nil
 		}
 		switch {
 		case attempt >= maxResubmits || ctx.Err() != nil:
 			return nil, err
 		case errors.Is(err, gateway.ErrUploadNotFound), errors.Is(err, gateway.ErrUploadChecksum):
-			r.uploadID = "" // sent again, under a new job
+			job.uploadID = "" // sent again, under a new job
 		case errors.Is(err, gateway.ErrJobLost), errors.Is(err, gateway.ErrJobNotFound):
 		default:
 			return nil, err
@@ -171,132 +171,132 @@ func (r *jobRun) run(ctx context.Context) (*toolkitpb.WatchResponse, error) {
 
 // attempt uploads the file when no upload holds it, then submits and
 // watches the job.
-func (r *jobRun) attempt(ctx context.Context) (*toolkitpb.WatchResponse, error) {
-	if r.uploadID == "" {
-		id, err := r.upload(ctx)
+func (job *jobRun) attempt(ctx context.Context) (*toolkitpb.WatchResponse, error) {
+	if job.uploadID == "" {
+		id, err := job.upload(ctx)
 		if err != nil {
 			return nil, err
 		}
-		job, err := uuid.NewV7()
+		generated, err := uuid.NewV7()
 		if err != nil {
 			return nil, fmt.Errorf("toolkit: job id: %w", err)
 		}
-		r.uploadID, r.jobID = id, job.String()
+		job.uploadID, job.jobID = id, generated.String()
 	}
-	if err := r.submit(ctx); err != nil {
+	if err := job.submit(ctx); err != nil {
 		return nil, err
 	}
-	r.heard()
-	return r.watch(ctx)
+	job.heard()
+	return job.watch(ctx)
 }
 
 // submit submits the job over the upload, keyed.
-func (r *jobRun) submit(ctx context.Context) error {
-	callCtx, conn, release, err := r.c.call(ctx, r.t)
+func (job *jobRun) submit(ctx context.Context) error {
+	callCtx, conn, release, err := job.client.call(ctx, job.toolkit)
 	if err != nil {
-		return r.unprepared(ctx, err)
+		return job.unprepared(ctx, err)
 	}
 	defer release()
-	if err := r.spec.submit(callCtx, conn, r.jobID, r.uploadID); err != nil {
-		return r.failed(ctx, err)
+	if err := job.spec.submit(callCtx, conn, job.jobID, job.uploadID); err != nil {
+		return job.failed(ctx, err)
 	}
-	r.pending = ""
+	job.pending = ""
 	return nil
 }
 
 // failed is a call's error, made under ctx, as the flow returns it.
-func (r *jobRun) failed(ctx context.Context, err error) error {
-	return fmt.Errorf("toolkit: %w", wire.FromStatus(ctx, r.spec.capability, err))
+func (job *jobRun) failed(ctx context.Context, err error) error {
+	return fmt.Errorf("toolkit: %w", wire.FromStatus(ctx, job.spec.capability, err))
 }
 
 // unprepared is the failure of call: the key's resolver's coded error as
 // it is; a connection that cannot be built, the toolkit unreachable.
-func (r *jobRun) unprepared(ctx context.Context, err error) error {
+func (job *jobRun) unprepared(ctx context.Context, err error) error {
 	if _, coded := errcode.As(err); coded {
 		return fmt.Errorf("toolkit: %w", err)
 	}
-	return r.failed(ctx, status.Error(codes.Unavailable, err.Error()))
+	return job.failed(ctx, status.Error(codes.Unavailable, err.Error()))
 }
 
 // transient tells a transport failure the flow recovers from: the
 // gateway unreachable for a moment.
 func transient(err error) bool { return status.Code(err) == codes.Unavailable }
 
-// pause waits before retry n, unless the gateway has been silent for
+// pause waits before retry attempt, unless the gateway has been silent for
 // longer than Silence: then the toolkit is unreachable.
-func (r *jobRun) pause(ctx context.Context, n int, cause error) error {
-	if time.Since(time.Unix(0, r.lastHeard.Load())) > r.o.Silence {
-		return r.failed(ctx, status.Error(codes.Unavailable, "no answer from the gateway: "+status.Code(cause).String()))
+func (job *jobRun) pause(ctx context.Context, attempt int, cause error) error {
+	if time.Since(time.Unix(0, job.lastHeard.Load())) > job.options.Silence {
+		return job.failed(ctx, status.Error(codes.Unavailable, "no answer from the gateway: "+status.Code(cause).String()))
 	}
-	d := r.o.Backoff << min(n, 16)
-	if d > r.o.MaxBackoff || d <= 0 {
-		d = r.o.MaxBackoff
+	delay := job.options.Backoff << min(attempt, 16)
+	if delay > job.options.MaxBackoff || delay <= 0 {
+		delay = job.options.MaxBackoff
 	}
 	select {
 	case <-ctx.Done():
 		return fmt.Errorf("toolkit: %w", ctx.Err())
-	case <-time.After(d):
+	case <-time.After(delay):
 		return nil
 	}
 }
 
 // upload sends the file in chunks and returns its upload id. After a
 // transport failure it asks the confirmed offset and resumes from there.
-func (r *jobRun) upload(ctx context.Context) (string, error) {
-	ctx, conn, release, err := r.c.call(ctx, r.t)
+func (job *jobRun) upload(ctx context.Context) (string, error) {
+	ctx, conn, release, err := job.client.call(ctx, job.toolkit)
 	if err != nil {
-		return "", r.unprepared(ctx, err)
+		return "", job.unprepared(ctx, err)
 	}
 	defer release()
 	uploads := toolkitpb.NewUploadsClient(conn)
-	begun, err := uploads.Begin(ctx, &toolkitpb.BeginRequest{Size: uint64(len(r.spec.data)), Sha256: r.sum[:], Purpose: r.spec.purpose})
+	begun, err := uploads.Begin(ctx, &toolkitpb.BeginRequest{Size: uint64(len(job.spec.data)), Sha256: job.sum[:], Purpose: job.spec.purpose})
 	if err != nil {
-		return "", r.failed(ctx, err)
+		return "", job.failed(ctx, err)
 	}
-	r.heard()
-	id, size := begun.GetUploadId(), uint64(len(r.spec.data))
-	r.pending = id
+	job.heard()
+	id, size := begun.GetUploadId(), uint64(len(job.spec.data))
+	job.pending = id
 	var offset uint64
 	for retries := 0; offset < size; {
-		end := min(offset+uint64(r.o.ChunkBytes), size) //nolint:gosec // a positive chunk size
-		resp, err := uploads.Append(ctx, &toolkitpb.AppendRequest{UploadId: id, Offset: offset, Chunk: r.spec.data[offset:end]})
+		end := min(offset+uint64(job.options.ChunkBytes), size) //nolint:gosec // a positive chunk size
+		response, err := uploads.Append(ctx, &toolkitpb.AppendRequest{UploadId: id, Offset: offset, Chunk: job.spec.data[offset:end]})
 		if err == nil {
-			r.heard()
-			offset, retries = resp.GetOffset(), 0
+			job.heard()
+			offset, retries = response.GetOffset(), 0
 			continue
 		}
-		if !transient(err) && !errors.Is(wire.FromStatus(ctx, r.spec.capability, err), gateway.ErrUploadOffset) {
-			return "", r.failed(ctx, err)
+		if !transient(err) && !errors.Is(wire.FromStatus(ctx, job.spec.capability, err), gateway.ErrUploadOffset) {
+			return "", job.failed(ctx, err)
 		}
 		if transient(err) {
-			if err := r.pause(ctx, retries, err); err != nil {
+			if err := job.pause(ctx, retries, err); err != nil {
 				return "", err
 			}
 			retries++
 		}
-		st, err := uploads.Status(ctx, &toolkitpb.StatusRequest{UploadId: id})
+		uploadStatus, err := uploads.Status(ctx, &toolkitpb.StatusRequest{UploadId: id})
 		if err != nil {
 			if !transient(err) {
-				return "", r.failed(ctx, err)
+				return "", job.failed(ctx, err)
 			}
 			continue // asked again after the next pause
 		}
-		r.heard()
-		offset = st.GetOffset()
+		job.heard()
+		offset = uploadStatus.GetOffset()
 	}
 	return id, nil
 }
 
 // watch follows the job until its outcome, reconnecting from the last
 // cursor after a transport failure.
-func (r *jobRun) watch(ctx context.Context) (*toolkitpb.WatchResponse, error) {
+func (job *jobRun) watch(ctx context.Context) (*toolkitpb.WatchResponse, error) {
 	cursor := ""
 	for retries := 0; ; retries++ {
-		res, err, again := r.watchOnce(ctx, &cursor)
+		response, err, again := job.watchOnce(ctx, &cursor)
 		if !again {
-			return res, err
+			return response, err
 		}
-		if err := r.pause(ctx, retries, err); err != nil {
+		if err := job.pause(ctx, retries, err); err != nil {
 			return nil, err
 		}
 	}
@@ -307,55 +307,55 @@ var errSilence = errors.New("toolkit: the gateway fell silent")
 
 // watchOnce reads one Watch stream. again tells a transport failure the
 // watch recovers from by reconnecting.
-func (r *jobRun) watchOnce(ctx context.Context, cursor *string) (res *toolkitpb.WatchResponse, err error, again bool) { //nolint:revive // the error is not the last result here: again says what to do with it
-	ctx, conn, release, err := r.c.call(ctx, r.t)
+func (job *jobRun) watchOnce(ctx context.Context, cursor *string) (response *toolkitpb.WatchResponse, err error, again bool) { //nolint:revive // the error is not the last result here: again says what to do with it
+	ctx, conn, release, err := job.client.call(ctx, job.toolkit)
 	if err != nil {
-		return nil, r.unprepared(ctx, err), false
+		return nil, job.unprepared(ctx, err), false
 	}
 	defer release()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var silent atomic.Bool
-	timer := time.AfterFunc(r.o.Silence, func() {
+	timer := time.AfterFunc(job.options.Silence, func() {
 		silent.Store(true)
 		cancel()
 	})
 	defer timer.Stop()
-	stream, err := toolkitpb.NewJobsClient(conn).Watch(ctx, &toolkitpb.WatchRequest{JobId: r.jobID, After: *cursor})
+	stream, err := toolkitpb.NewJobsClient(conn).Watch(ctx, &toolkitpb.WatchRequest{JobId: job.jobID, After: *cursor})
 	for err == nil {
-		var msg *toolkitpb.WatchResponse
-		if msg, err = stream.Recv(); err != nil {
+		var received *toolkitpb.WatchResponse
+		if received, err = stream.Recv(); err != nil {
 			break
 		}
-		r.heard()
-		timer.Reset(r.o.Silence)
-		if msg.GetCursor() != "" {
-			*cursor = msg.GetCursor()
+		job.heard()
+		timer.Reset(job.options.Silence)
+		if received.GetCursor() != "" {
+			*cursor = received.GetCursor()
 		}
-		switch ev := msg.GetEvent().(type) {
+		switch event := received.GetEvent().(type) {
 		case *toolkitpb.WatchResponse_Progress:
 		case *toolkitpb.WatchResponse_Error:
-			return nil, fmt.Errorf("toolkit: job: %w", wire.FromStatus(ctx, r.spec.capability, status.ErrorProto(ev.Error))), false
+			return nil, fmt.Errorf("toolkit: job: %w", wire.FromStatus(ctx, job.spec.capability, status.ErrorProto(event.Error))), false
 		default:
-			return msg, nil, false
+			return received, nil, false
 		}
 	}
 	switch {
 	case silent.Load():
-		return nil, r.failed(ctx, status.Error(codes.Unavailable, errSilence.Error())), false
+		return nil, job.failed(ctx, status.Error(codes.Unavailable, errSilence.Error())), false
 	case errors.Is(err, io.EOF), transient(err):
 		// The stream ended before the outcome: the gateway went away.
 		return nil, status.Error(codes.Unavailable, "watch interrupted"), true //nolint:wrapcheck // read by watch, never returned
 	}
-	return nil, r.failed(ctx, err), false
+	return nil, job.failed(ctx, err), false
 }
 
 // after makes a best-effort call about the job once the flow is over, on
 // a fresh context: the caller's may be cancelled already.
-func (r *jobRun) after(ctx context.Context, call func(context.Context, *grpc.ClientConn) error) {
+func (job *jobRun) after(ctx context.Context, call func(context.Context, *grpc.ClientConn) error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cancelTimeout)
 	defer cancel()
-	ctx, conn, release, err := r.c.call(ctx, r.t)
+	ctx, conn, release, err := job.client.call(ctx, job.toolkit)
 	if err != nil {
 		return
 	}

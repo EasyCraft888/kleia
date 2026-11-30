@@ -20,8 +20,8 @@ const hello = `{"text": "Hello", "language": "english", "duration": 1, "segments
 
 func TestSelectAnEmptyChoiceIsNotConfigured(t *testing.T) {
 	got, err := remotetranscriber.Select(ports.Settings{}, remotetranscriber.Options{})
-	c, ok := errcode.As(err)
-	if got != nil || !ok || c.Code != errcode.TranscriptionNotConfigured || !errors.Is(err, ports.ErrTranscriberUnavailable) {
+	coded, ok := errcode.As(err)
+	if got != nil || !ok || coded.Code != errcode.TranscriptionNotConfigured || !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Fatalf("%v %v", got, err)
 	}
 }
@@ -31,35 +31,35 @@ func TestSelectRefusesWhatItCannotBuild(t *testing.T) {
 		{ID: "claude", Kind: "anthropic", BaseURL: "https://claude.invalid/v1"},
 		{ID: "openai", Kind: "openai", BaseURL: "https://openai.invalid/v1"},
 	}
-	for name, c := range map[string]struct {
-		choice ports.CapabilityChoice
-		code   errcode.Code
-		params map[string]string
+	for name, testCase := range map[string]struct {
+		choice     ports.CapabilityChoice
+		code       errcode.Code
+		parameters map[string]string
 	}{
 		"unknown":     {ports.CapabilityChoice{Provider: "gone"}, errcode.SettingsUnknownProvider, map[string]string{"id": "gone"}},
 		"not openai":  {ports.CapabilityChoice{Provider: "claude"}, errcode.SettingsProviderUnsupported, map[string]string{"id": "claude", "capability": "transcription"}},
 		"tiny upload": {ports.CapabilityChoice{Provider: "openai"}, "", nil},
 	} {
-		o := remotetranscriber.Options{}
+		options := remotetranscriber.Options{}
 		if name == "tiny upload" {
-			o.MaxUploadBytes = 1000
+			options.MaxUploadBytes = 1000
 		}
-		s := ports.Settings{Providers: providers, Transcription: ports.TranscriptionSettings{CapabilityChoice: c.choice}}
-		got, err := remotetranscriber.Select(s, o)
+		settings := ports.Settings{Providers: providers, Transcription: ports.TranscriptionSettings{CapabilityChoice: testCase.choice}}
+		got, err := remotetranscriber.Select(settings, options)
 		if got != nil || err == nil {
 			t.Errorf("%s: built %v", name, got)
 			continue
 		}
-		if c.code == "" {
+		if testCase.code == "" {
 			continue
 		}
 		coded, ok := errcode.As(err)
-		if !ok || coded.Code != c.code || len(coded.Params) != len(c.params) {
+		if !ok || coded.Code != testCase.code || len(coded.Params) != len(testCase.parameters) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		for k, v := range c.params {
-			if coded.Params[k] != v {
+		for key, value := range testCase.parameters {
+			if coded.Params[key] != value {
 				t.Errorf("%s: %v", name, coded.Params)
 			}
 		}
@@ -72,10 +72,10 @@ func TestFollowingSwitchesWithoutMovingATranscriptionInFlight(t *testing.T) {
 	block := make(chan struct{})
 	started := make(chan struct{}, 1)
 	first := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	slow := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		started <- struct{}{}
 		<-block
-		first.ServeHTTP(w, r)
+		first.ServeHTTP(writer, request)
 	}))
 	t.Cleanup(slow.Close)
 	second := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
@@ -88,18 +88,18 @@ func TestFollowingSwitchesWithoutMovingATranscriptionInFlight(t *testing.T) {
 		},
 		Transcription: ports.TranscriptionSettings{CapabilityChoice: ports.CapabilityChoice{Provider: "box", Model: "whisper-1"}},
 	}
-	f := remotetranscriber.NewFollowing(remotetranscriber.Options{})
-	if err := f.Apply(settings); err != nil {
+	following := remotetranscriber.NewFollowing(remotetranscriber.Options{})
+	if err := following.Apply(settings); err != nil {
 		t.Fatal(err)
 	}
 	type result struct {
-		tr  ports.Transcript
-		err error
+		transcript ports.Transcript
+		err        error
 	}
 	inFlight := make(chan result)
 	go func() {
-		tr, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
-		inFlight <- result{tr, err}
+		transcript, err := following.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
+		inFlight <- result{transcript, err}
 	}()
 	select {
 	case <-started:
@@ -107,14 +107,14 @@ func TestFollowingSwitchesWithoutMovingATranscriptionInFlight(t *testing.T) {
 		t.Fatal("the first transcription never started")
 	}
 	settings.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: "openai", Model: "whisper-1"}
-	if err := f.Apply(settings); err != nil {
+	if err := following.Apply(settings); err != nil {
 		t.Fatal(err)
 	}
 	close(block)
-	if r := <-inFlight; r.err != nil || r.tr.Provider != "box" || len(second.files) != 0 {
-		t.Fatalf("in flight: %+v %v, %d uploads", r.tr, r.err, len(second.files))
+	if outcome := <-inFlight; outcome.err != nil || outcome.transcript.Provider != "box" || len(second.files) != 0 {
+		t.Fatalf("in flight: %+v %v, %d uploads", outcome.transcript, outcome.err, len(second.files))
 	}
-	next, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
+	next, err := following.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
 	if err != nil || next.Provider != "openai" || len(second.files) != 1 || len(first.files) != 1 {
 		t.Fatalf("next: %+v %v, %d and %d uploads", next, err, len(first.files), len(second.files))
 	}
@@ -124,48 +124,48 @@ func TestFollowingSwitchesWithoutMovingATranscriptionInFlight(t *testing.T) {
 // until one that builds is applied: nothing goes to the earlier choice,
 // and no choice at all is transcription.not_configured.
 func TestFollowingRefusesAChoiceItCannotBuild(t *testing.T) {
-	s := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
-	srv := httptest.NewServer(s)
-	t.Cleanup(srv.Close)
-	f := remotetranscriber.NewFollowing(remotetranscriber.Options{})
-	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); !errors.Is(err, ports.ErrTranscriberUnavailable) {
+	api := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
+	httpServer := httptest.NewServer(api)
+	t.Cleanup(httpServer.Close)
+	following := remotetranscriber.NewFollowing(remotetranscriber.Options{})
+	if _, err := following.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Errorf("before Apply: %v", err)
 	}
 	gone := ports.Settings{Transcription: ports.TranscriptionSettings{CapabilityChoice: ports.CapabilityChoice{Provider: "gone"}}}
-	if err := f.Apply(gone); err == nil {
+	if err := following.Apply(gone); err == nil {
 		t.Fatal("an unknown provider was applied")
 	}
-	_, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
-	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsUnknownProvider {
+	_, err := following.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsUnknownProvider {
 		t.Errorf("%v", err)
 	}
-	if err := f.Apply(ports.Settings{}); err == nil {
+	if err := following.Apply(ports.Settings{}); err == nil {
 		t.Fatal("no choice was applied")
 	}
-	_, err = f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
-	if c, ok := errcode.As(err); !ok || c.Code != errcode.TranscriptionNotConfigured {
+	_, err = following.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil)
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.TranscriptionNotConfigured {
 		t.Errorf("no choice: %v", err)
 	}
 	chosen := ports.Settings{
-		Providers:     []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: srv.URL + "/v1", Trusted: true}},
+		Providers:     []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: httpServer.URL + "/v1", Trusted: true}},
 		Transcription: ports.TranscriptionSettings{CapabilityChoice: ports.CapabilityChoice{Provider: "openai"}},
 	}
-	if err := f.Apply(chosen); err != nil {
+	if err := following.Apply(chosen); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); err != nil || len(s.files) != 1 {
+	if _, err := following.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); err != nil || len(api.files) != 1 {
 		t.Errorf("a choice that builds: %v", err)
 	}
 }
 
 // The upload limit of the settings reaches the provider's transcriber.
 func TestFollowingAppliesTheUploadLimitOfTheSettings(t *testing.T) {
-	s := &server{}
-	srv := httptest.NewServer(s)
-	t.Cleanup(srv.Close)
-	f := remotetranscriber.NewFollowing(remotetranscriber.Options{})
-	err := f.Apply(ports.Settings{
-		Providers: []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: srv.URL + "/v1"}},
+	api := &server{}
+	httpServer := httptest.NewServer(api)
+	t.Cleanup(httpServer.Close)
+	following := remotetranscriber.NewFollowing(remotetranscriber.Options{})
+	err := following.Apply(ports.Settings{
+		Providers: []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: httpServer.URL + "/v1"}},
 		Transcription: ports.TranscriptionSettings{
 			CapabilityChoice: ports.CapabilityChoice{Provider: "openai", Model: "whisper-1"}, MaxUploadMiB: 1,
 		},
@@ -174,9 +174,9 @@ func TestFollowingAppliesTheUploadLimitOfTheSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	big := append(bytes.Clone(mp3), make([]byte, 2<<20)...)
-	_, err = f.Transcribe(context.Background(), ports.TranscribeRequest{Data: big}, nil)
-	if c, ok := errcode.As(err); !ok || c.Code != errcode.TranscriptionFileTooLarge || c.Params["limit"] != "1" || len(s.files) != 0 {
-		t.Errorf("%v, %d uploads", err, len(s.files))
+	_, err = following.Transcribe(context.Background(), ports.TranscribeRequest{Data: big}, nil)
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.TranscriptionFileTooLarge || coded.Params["limit"] != "1" || len(api.files) != 0 {
+		t.Errorf("%v, %d uploads", err, len(api.files))
 	}
 }
 
@@ -184,20 +184,20 @@ func TestFollowingAppliesTheUploadLimitOfTheSettings(t *testing.T) {
 // sound alone: the picture never leaves the computer.
 func TestAVideoContainerIsDecodedToSoundWithASystemFFmpeg(t *testing.T) {
 	webm := append([]byte("\x1a\x45\xdf\xa3\x01\x00\x00\x00\x42\x82\x84webm"), make([]byte, 2048)...)
-	s := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
-	tr := newTranscriber(t, s, &ffmpeg{seconds: 2}, remotetranscriber.Options{})
-	got, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: webm}, nil)
+	api := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
+	transcriber := newTranscriber(t, api, &ffmpeg{seconds: 2}, remotetranscriber.Options{})
+	got, err := transcriber.Transcribe(context.Background(), ports.TranscribeRequest{Data: webm}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.files) != 1 || bytes.Equal(s.files[0], webm) || !bytes.HasPrefix(s.files[0], []byte("RIFF")) ||
+	if len(api.files) != 1 || bytes.Equal(api.files[0], webm) || !bytes.HasPrefix(api.files[0], []byte("RIFF")) ||
 		got.Decoder != remotetranscriber.Decoder || got.Provider != "openai" {
-		t.Errorf("upload %q…, %+v", s.files[0][:min(4, len(s.files[0]))], got)
+		t.Errorf("upload %q…, %+v", api.files[0][:min(4, len(api.files[0]))], got)
 	}
 	// Without it, the WebM goes as it is.
-	s = &server{answers: []func(http.ResponseWriter){status(200, hello)}}
-	tr = newTranscriber(t, s, nil, remotetranscriber.Options{})
-	if _, err := tr.Transcribe(context.Background(), ports.TranscribeRequest{Data: webm}, nil); err != nil || !bytes.Equal(s.files[0], webm) {
+	api = &server{answers: []func(http.ResponseWriter){status(200, hello)}}
+	transcriber = newTranscriber(t, api, nil, remotetranscriber.Options{})
+	if _, err := transcriber.Transcribe(context.Background(), ports.TranscribeRequest{Data: webm}, nil); err != nil || !bytes.Equal(api.files[0], webm) {
 		t.Errorf("without ffmpeg: %v", err)
 	}
 }
@@ -206,38 +206,38 @@ func TestAVideoContainerIsDecodedToSoundWithASystemFFmpeg(t *testing.T) {
 // hand-written choice has none, and a provider moved since the consent is
 // another address.
 func TestCheckRequiresAConsentForTheAddress(t *testing.T) {
-	at := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	consentTime := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	choice := ports.CapabilityChoice{Provider: "box", Model: "whisper-1"}
-	for name, c := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		baseURL, consentedTo string
 		consentedAt          time.Time
 		trusted              bool
 		refused              bool
 	}{
 		"hand-written, remote":        {"https://box.invalid/v1", "", time.Time{}, false, true},
-		"moved from localhost":        {"https://box.invalid/v1", "http://localhost:8000/v1", at, false, true},
-		"consented to this address":   {"https://box.invalid/v1", "https://box.invalid/v1", at, false, false},
+		"moved from localhost":        {"https://box.invalid/v1", "http://localhost:8000/v1", consentTime, false, true},
+		"consented to this address":   {"https://box.invalid/v1", "https://box.invalid/v1", consentTime, false, false},
 		"on this computer":            {"http://localhost:8000/v1", "", time.Time{}, false, false},
 		"trusted, on the network":     {"http://192.168.1.20:8000/v1", "", time.Time{}, true, false},
 		"address but no consent date": {"https://box.invalid/v1", "https://box.invalid/v1", time.Time{}, false, true},
 	} {
-		s := ports.Settings{
-			Providers: []ports.ProviderConfig{{ID: "box", Kind: "openai", BaseURL: c.baseURL, Trusted: c.trusted}},
+		settings := ports.Settings{
+			Providers: []ports.ProviderConfig{{ID: "box", Kind: "openai", BaseURL: testCase.baseURL, Trusted: testCase.trusted}},
 			Transcription: ports.TranscriptionSettings{
-				CapabilityChoice: choice, ConsentedAt: c.consentedAt, ConsentedTo: c.consentedTo,
+				CapabilityChoice: choice, ConsentedAt: testCase.consentedAt, ConsentedTo: testCase.consentedTo,
 			},
 		}
-		err := remotetranscriber.Check(s)
+		err := remotetranscriber.Check(settings)
 		coded, ok := errcode.As(err)
 		switch {
-		case c.refused && (!ok || coded.Code != errcode.SettingsConsentRequired || coded.Params["id"] != "box" ||
+		case testCase.refused && (!ok || coded.Code != errcode.SettingsConsentRequired || coded.Params["id"] != "box" ||
 			!errors.Is(err, ports.ErrTranscriberUnavailable)):
 			t.Errorf("%s: %v", name, err)
-		case !c.refused && err != nil:
+		case !testCase.refused && err != nil:
 			t.Errorf("%s: refused: %v", name, err)
 		}
-		f := remotetranscriber.NewFollowing(remotetranscriber.Options{})
-		if applyErr := f.Apply(s); (applyErr != nil) != c.refused {
+		following := remotetranscriber.NewFollowing(remotetranscriber.Options{})
+		if applyErr := following.Apply(settings); (applyErr != nil) != testCase.refused {
 			t.Errorf("%s: Apply: %v", name, applyErr)
 		}
 	}
@@ -246,10 +246,10 @@ func TestCheckRequiresAConsentForTheAddress(t *testing.T) {
 // Refresh reads the settings once the previous switch is done: the
 // transcriber ends on the last ones read.
 func TestFollowingRefreshEndsOnTheLastSettings(t *testing.T) {
-	s := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
-	srv := httptest.NewServer(s)
-	t.Cleanup(srv.Close)
-	f := remotetranscriber.NewFollowing(remotetranscriber.Options{})
+	api := &server{answers: []func(http.ResponseWriter){status(200, hello)}}
+	httpServer := httptest.NewServer(api)
+	t.Cleanup(httpServer.Close)
+	following := remotetranscriber.NewFollowing(remotetranscriber.Options{})
 	var mu sync.Mutex
 	current := ports.Settings{Transcription: ports.TranscriptionSettings{CapabilityChoice: ports.CapabilityChoice{Provider: "gone"}}}
 	read := func() ports.Settings {
@@ -262,20 +262,20 @@ func TestFollowingRefreshEndsOnTheLastSettings(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_ = f.Refresh(read)
+			_ = following.Refresh(read)
 		}()
 	}
 	mu.Lock()
 	current = ports.Settings{
-		Providers:     []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: srv.URL + "/v1", Trusted: true}},
+		Providers:     []ports.ProviderConfig{{ID: "openai", Kind: "openai", BaseURL: httpServer.URL + "/v1", Trusted: true}},
 		Transcription: ports.TranscriptionSettings{CapabilityChoice: ports.CapabilityChoice{Provider: "openai"}},
 	}
 	mu.Unlock()
 	wg.Wait()
-	if err := f.Refresh(read); err != nil {
+	if err := following.Refresh(read); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); err != nil || len(s.files) != 1 {
+	if _, err := following.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); err != nil || len(api.files) != 1 {
 		t.Errorf("%v", err)
 	}
 }
@@ -283,21 +283,21 @@ func TestFollowingRefreshEndsOnTheLastSettings(t *testing.T) {
 // toolkitSender is the Kleia toolkit's sender: it keeps what it was
 // given and answers hello.
 type toolkitSender struct {
-	at     []ports.ToolkitSettings
-	models []string
-	pieces [][]remotetranscriber.Piece
-	fail   error
+	toolkits []ports.ToolkitSettings
+	models   []string
+	pieces   [][]remotetranscriber.Piece
+	fail     error
 }
 
-func (s *toolkitSender) build(t ports.ToolkitSettings, model string) remotetranscriber.Sender {
-	s.at, s.models = append(s.at, t), append(s.models, model)
-	return s
+func (fake *toolkitSender) build(toolkit ports.ToolkitSettings, model string) remotetranscriber.Sender {
+	fake.toolkits, fake.models = append(fake.toolkits, toolkit), append(fake.models, model)
+	return fake
 }
 
-func (s *toolkitSender) Send(_ context.Context, pieces []remotetranscriber.Piece, _ ports.TranscribeRequest, progress func(int)) (ports.Transcript, error) {
-	s.pieces = append(s.pieces, pieces)
-	if s.fail != nil {
-		return ports.Transcript{}, s.fail
+func (fake *toolkitSender) Send(_ context.Context, pieces []remotetranscriber.Piece, _ ports.TranscribeRequest, progress func(int)) (ports.Transcript, error) {
+	fake.pieces = append(fake.pieces, pieces)
+	if fake.fail != nil {
+		return ports.Transcript{}, fake.fail
 	}
 	progress(100)
 	return ports.Transcript{Language: "en", Duration: time.Second,
@@ -311,8 +311,8 @@ func (s *toolkitSender) Send(_ context.Context, pieces []remotetranscriber.Piece
 // FLAC, in one piece.
 func TestFollowingTranscribesOnTheToolkit(t *testing.T) {
 	sender := &toolkitSender{}
-	ff := &ffmpeg{seconds: 900}
-	f := remotetranscriber.NewFollowing(remotetranscriber.Options{Locator: ff, Runner: ff, Toolkit: sender.build})
+	decoder := &ffmpeg{seconds: 900}
+	following := remotetranscriber.NewFollowing(remotetranscriber.Options{Locator: decoder, Runner: decoder, Toolkit: sender.build})
 	settings := ports.Settings{
 		Toolkit: ports.ToolkitSettings{URL: "http://127.0.0.1:8765"},
 		Transcription: ports.TranscriptionSettings{
@@ -322,38 +322,38 @@ func TestFollowingTranscribesOnTheToolkit(t *testing.T) {
 	if err := remotetranscriber.Check(settings); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Apply(settings); err != nil {
+	if err := following.Apply(settings); err != nil {
 		t.Fatal(err)
 	}
-	if len(sender.models) != 1 || sender.models[0] != "" || sender.at[0].URL != "http://127.0.0.1:8765" {
-		t.Fatalf("built for %v %v", sender.at, sender.models)
+	if len(sender.models) != 1 || sender.models[0] != "" || sender.toolkits[0].URL != "http://127.0.0.1:8765" {
+		t.Fatalf("built for %v %v", sender.toolkits, sender.models)
 	}
 	big := append(bytes.Clone(mp3), make([]byte, 2<<20)...)
-	got, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: big}, nil)
+	got, err := following.Transcribe(context.Background(), ports.TranscribeRequest{Data: big}, nil)
 	if err != nil || got.Provider != ports.KleiaToolkit || got.Decoder != "" || len(sender.pieces) != 1 ||
 		len(sender.pieces[0]) != 1 || !bytes.Equal(sender.pieces[0][0].Data, big) || sender.pieces[0][0].Format != "mp3" {
 		t.Fatalf("%+v %v, %d sends", got, err, len(sender.pieces))
 	}
 	// A WebM goes as its sound alone, fifteen minutes of FLAC in one piece.
 	webm := append([]byte("\x1a\x45\xdf\xa3\x01\x00\x00\x00\x42\x82\x84webm"), make([]byte, 2048)...)
-	got, err = f.Transcribe(context.Background(), ports.TranscribeRequest{Data: webm}, nil)
+	got, err = following.Transcribe(context.Background(), ports.TranscribeRequest{Data: webm}, nil)
 	if err != nil || len(sender.pieces) != 2 || len(sender.pieces[1]) != 1 {
 		t.Fatalf("%v, %d sends", err, len(sender.pieces))
 	}
-	p := sender.pieces[1][0]
-	if !bytes.HasPrefix(p.Data, []byte("fLaC")) || p.Format != "flac" || p.Duration != 15*time.Minute ||
+	piece := sender.pieces[1][0]
+	if !bytes.HasPrefix(piece.Data, []byte("fLaC")) || piece.Format != "flac" || piece.Duration != 15*time.Minute ||
 		got.Decoder != remotetranscriber.Decoder || got.Duration != 15*time.Minute {
-		t.Errorf("piece %s %s, transcript %+v", p.Format, p.Duration, got)
+		t.Errorf("piece %s %s, transcript %+v", piece.Format, piece.Duration, got)
 	}
 	// A failure of the sender is logged once, with its code.
 	logs := captureLog(t)
 	sender.fail = errcode.Wrap(errcode.SettingsProviderUnreachable, ports.ErrTranscriberUnavailable, "id", ports.KleiaToolkit)
-	if _, err := f.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); !errors.Is(err, ports.ErrTranscriberUnavailable) {
+	if _, err := following.Transcribe(context.Background(), ports.TranscribeRequest{Data: mp3}, nil); !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Errorf("failure: %v", err)
 	}
-	if n := strings.Count(logs.String(), "transcription: remote provider failed"); n != 1 ||
+	if count := strings.Count(logs.String(), "transcription: remote provider failed"); count != 1 ||
 		!strings.Contains(logs.String(), "code=settings.provider_unreachable") {
-		t.Errorf("logged %d times: %s", n, logs)
+		t.Errorf("logged %d times: %s", count, logs)
 	}
 }
 
@@ -362,7 +362,7 @@ func TestSelectTheToolkitWithoutAClientIsUnsupported(t *testing.T) {
 	_, err := remotetranscriber.Select(ports.Settings{Transcription: ports.TranscriptionSettings{
 		CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit},
 	}}, remotetranscriber.Options{})
-	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsProviderUnsupported || c.Params["capability"] != "transcription" {
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsProviderUnsupported || coded.Params["capability"] != "transcription" {
 		t.Errorf("%v", err)
 	}
 }
@@ -371,9 +371,9 @@ func TestSelectTheToolkitWithoutAClientIsUnsupported(t *testing.T) {
 // address (E45-7: one given for "<URL>/v1" before is asked again), unless
 // it is trusted.
 func TestCheckTheToolkitOffLoopback(t *testing.T) {
-	at := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	consentTime := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	choice := ports.CapabilityChoice{Provider: ports.KleiaToolkit}
-	for name, c := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		toolkit     ports.ToolkitSettings
 		consentedTo string
 		refused     bool
@@ -385,15 +385,15 @@ func TestCheckTheToolkitOffLoopback(t *testing.T) {
 		"remote, other place": {ports.ToolkitSettings{URL: "http://192.168.1.30:8765"}, "http://192.168.1.20:8765", true},
 		"remote, trusted":     {ports.ToolkitSettings{URL: "http://192.168.1.20:8765", Trusted: true}, "", false},
 	} {
-		s := ports.Settings{Toolkit: c.toolkit, Transcription: ports.TranscriptionSettings{
-			CapabilityChoice: choice, ConsentedAt: at, ConsentedTo: c.consentedTo,
+		settings := ports.Settings{Toolkit: testCase.toolkit, Transcription: ports.TranscriptionSettings{
+			CapabilityChoice: choice, ConsentedAt: consentTime, ConsentedTo: testCase.consentedTo,
 		}}
-		err := remotetranscriber.Check(s)
+		err := remotetranscriber.Check(settings)
 		coded, ok := errcode.As(err)
 		switch {
-		case c.refused && (!ok || coded.Code != errcode.SettingsConsentRequired || coded.Params["id"] != ports.KleiaToolkit):
+		case testCase.refused && (!ok || coded.Code != errcode.SettingsConsentRequired || coded.Params["id"] != ports.KleiaToolkit):
 			t.Errorf("%s: %v", name, err)
-		case !c.refused && err != nil:
+		case !testCase.refused && err != nil:
 			t.Errorf("%s: refused: %v", name, err)
 		}
 	}

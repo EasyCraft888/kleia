@@ -21,8 +21,8 @@ type resetDuringInfo struct {
 	during func()
 }
 
-func (r resetDuringInfo) Info(context.Context, *toolkitpb.InfoRequest) (*toolkitpb.InfoResponse, error) {
-	r.during()
+func (fake resetDuringInfo) Info(context.Context, *toolkitpb.InfoRequest) (*toolkitpb.InfoResponse, error) {
+	fake.during()
 	return &toolkitpb.InfoResponse{ApiRevision: RequiredAPIRevision}, nil
 }
 
@@ -30,13 +30,13 @@ func (r resetDuringInfo) Info(context.Context, *toolkitpb.InfoRequest) (*toolkit
 // a passing revision after during.
 func infoServer(t *testing.T, during func()) *grpc.ClientConn {
 	t.Helper()
-	srv := grpc.NewServer()
-	toolkitpb.RegisterToolkitServer(srv, resetDuringInfo{during: during})
-	lis := bufconn.Listen(1 << 20)
-	go func() { _ = srv.Serve(lis) }()
-	t.Cleanup(srv.Stop)
+	grpcServer := grpc.NewServer()
+	toolkitpb.RegisterToolkitServer(grpcServer, resetDuringInfo{during: during})
+	listener := bufconn.Listen(1 << 20)
+	go func() { _ = grpcServer.Serve(listener) }()
+	t.Cleanup(grpcServer.Stop)
 	conn, err := grpc.NewClient("passthrough:///gateway", grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }))
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,31 +45,31 @@ func infoServer(t *testing.T, during func()) *grpc.ClientConn {
 }
 
 func TestPassAskedBeforeAResetIsNotKept(t *testing.T) {
-	p := &pooled{}
-	conn := infoServer(t, func() { p.forget(status.Error(codes.Unimplemented, "unknown service")) })
-	if err := p.ensureRevision(context.Background(), conn); err != nil {
+	entry := &pooled{}
+	conn := infoServer(t, func() { entry.forget(status.Error(codes.Unimplemented, "unknown service")) })
+	if err := entry.ensureRevision(context.Background(), conn); err != nil {
 		t.Fatal(err)
 	}
-	if p.revision.Load()&revisionPassed != 0 {
+	if entry.revision.Load()&revisionPassed != 0 {
 		t.Error("a pass asked before a reset was kept")
 	}
-	p.forget(nil)
-	if err := p.ensureRevision(context.Background(), conn); err != nil {
+	entry.forget(nil)
+	if err := entry.ensureRevision(context.Background(), conn); err != nil {
 		t.Fatal(err)
 	}
 	// The second Info resets again while in flight: still not kept.
-	if p.revision.Load()&revisionPassed != 0 {
+	if entry.revision.Load()&revisionPassed != 0 {
 		t.Error("kept")
 	}
 }
 
 func TestPassIsKeptWithoutAReset(t *testing.T) {
-	p := &pooled{}
+	entry := &pooled{}
 	conn := infoServer(t, func() {})
-	if err := p.ensureRevision(context.Background(), conn); err != nil {
+	if err := entry.ensureRevision(context.Background(), conn); err != nil {
 		t.Fatal(err)
 	}
-	if p.revision.Load()&revisionPassed == 0 {
+	if entry.revision.Load()&revisionPassed == 0 {
 		t.Error("a pass was not kept")
 	}
 }

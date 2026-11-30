@@ -27,48 +27,48 @@ const URL = "http://qdrant.invalid:6334"
 
 // Server is a gRPC server on an in-memory listener.
 type Server struct {
-	lis *bufconn.Listener
-	srv *grpc.Server
+	listener   *bufconn.Listener
+	grpcServer *grpc.Server
 }
 
-// Listen starts a server whose services register adds, with opts.
-func Listen(register func(*grpc.Server), opts ...grpc.ServerOption) *Server {
-	s := &Server{lis: bufconn.Listen(1 << 20), srv: grpc.NewServer(opts...)}
-	register(s.srv)
-	go func() { _ = s.srv.Serve(s.lis) }()
-	return s
+// Listen starts a server whose services register adds, with options.
+func Listen(register func(*grpc.Server), options ...grpc.ServerOption) *Server {
+	server := &Server{listener: bufconn.Listen(1 << 20), grpcServer: grpc.NewServer(options...)}
+	register(server.grpcServer)
+	go func() { _ = server.grpcServer.Serve(server.listener) }()
+	return server
 }
 
 // DialOptions are the options that make a client reach the server,
 // whatever the address it is given.
-func (s *Server) DialOptions() []grpc.DialOption {
+func (server *Server) DialOptions() []grpc.DialOption {
 	return []grpc.DialOption{grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
-		return s.lis.DialContext(ctx)
+		return server.listener.DialContext(ctx)
 	})}
 }
 
 // Close stops the server: its connections close and a new one fails, as on
 // a server that is down.
-func (s *Server) Close() error {
-	s.srv.Stop()
+func (server *Server) Close() error {
+	server.grpcServer.Stop()
 	return nil
 }
 
 // Handler answers one call: method is its full name
-// ("/qdrant.Points/Query"), req its request. A nil answer with no error is
+// ("/qdrant.Points/Query"), request its request. A nil answer with no error is
 // the method's empty response.
-type Handler func(ctx context.Context, method string, req proto.Message) (proto.Message, error)
+type Handler func(ctx context.Context, method string, request proto.Message) (proto.Message, error)
 
 // Stub starts a server whose every call of Qdrant's Qdrant, Collections
-// and Points services is answered by h.
-func Stub(h Handler) *Server {
-	return Listen(func(s *grpc.Server) {
-		pb.RegisterQdrantServer(s, pb.UnimplementedQdrantServer{})
-		pb.RegisterCollectionsServer(s, pb.UnimplementedCollectionsServer{})
-		pb.RegisterPointsServer(s, pb.UnimplementedPointsServer{})
-	}, grpc.UnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
-		in, _ := req.(proto.Message)
-		out, err := h(ctx, info.FullMethod, in)
+// and Points services is answered by handler.
+func Stub(handler Handler) *Server {
+	return Listen(func(grpcServer *grpc.Server) {
+		pb.RegisterQdrantServer(grpcServer, pb.UnimplementedQdrantServer{})
+		pb.RegisterCollectionsServer(grpcServer, pb.UnimplementedCollectionsServer{})
+		pb.RegisterPointsServer(grpcServer, pb.UnimplementedPointsServer{})
+	}, grpc.UnaryInterceptor(func(ctx context.Context, request any, info *grpc.UnaryServerInfo, _ grpc.UnaryHandler) (any, error) {
+		message, _ := request.(proto.Message)
+		out, err := handler(ctx, info.FullMethod, message)
 		if err != nil || out != nil {
 			return out, err
 		}
@@ -82,30 +82,30 @@ func Empty(method string) (proto.Message, error) {
 	if !ok {
 		return nil, status.Errorf(codes.Unimplemented, "qdranttest: method %q", method)
 	}
-	d, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(service))
+	descriptor, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(service))
 	if err != nil {
 		return nil, status.Errorf(codes.Unimplemented, "qdranttest: service %q: %v", service, err)
 	}
-	sd, ok := d.(protoreflect.ServiceDescriptor)
+	serviceDescriptor, ok := descriptor.(protoreflect.ServiceDescriptor)
 	if !ok {
 		return nil, status.Errorf(codes.Unimplemented, "qdranttest: %q is no service", service)
 	}
-	md := sd.Methods().ByName(protoreflect.Name(name))
-	if md == nil {
+	methodDescriptor := serviceDescriptor.Methods().ByName(protoreflect.Name(name))
+	if methodDescriptor == nil {
 		return nil, status.Errorf(codes.Unimplemented, "qdranttest: method %q", method)
 	}
-	t, err := protoregistry.GlobalTypes.FindMessageByName(md.Output().FullName())
+	messageType, err := protoregistry.GlobalTypes.FindMessageByName(methodDescriptor.Output().FullName())
 	if err != nil {
 		return nil, fmt.Errorf("qdranttest: response of %q: %w", method, err)
 	}
-	return t.New().Interface(), nil
+	return messageType.New().Interface(), nil
 }
 
 // APIKey is the api-key metadata of an incoming call, "" when it has none.
 func APIKey(ctx context.Context) string {
-	md, _ := metadata.FromIncomingContext(ctx)
-	if v := md.Get("api-key"); len(v) > 0 {
-		return v[0]
+	incoming, _ := metadata.FromIncomingContext(ctx)
+	if keys := incoming.Get("api-key"); len(keys) > 0 {
+		return keys[0]
 	}
 	return ""
 }

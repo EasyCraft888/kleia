@@ -12,7 +12,7 @@ import (
 
 // The chunk length is min(10 min, (limit − 64 KiB) / 32 000 B/s).
 func TestChunkLength(t *testing.T) {
-	for _, c := range []struct {
+	for _, testCase := range []struct {
 		limit int64
 		want  time.Duration
 	}{
@@ -23,8 +23,8 @@ func TestChunkLength(t *testing.T) {
 		{wavReserve, 0},
 		{1000, 0},
 	} {
-		if got := chunkLength(c.limit); got != c.want {
-			t.Errorf("chunkLength(%d) = %s, want %s", c.limit, got, c.want)
+		if got := chunkLength(testCase.limit); got != testCase.want {
+			t.Errorf("chunkLength(%d) = %s, want %s", testCase.limit, got, testCase.want)
 		}
 	}
 }
@@ -49,12 +49,12 @@ func TestChunksCoverTheSoundWithoutOverlap(t *testing.T) {
 	for i, want := range []struct{ offset, duration time.Duration }{
 		{0, 10 * time.Second}, {10 * time.Second, 10 * time.Second}, {20 * time.Second, 5 * time.Second},
 	} {
-		p := got[i]
-		if p.Offset != want.offset || p.Duration != want.duration || p.Format != "wav" {
-			t.Errorf("chunk %d: %+v", i, p)
+		piece := got[i]
+		if piece.Offset != want.offset || piece.Duration != want.duration || piece.Format != "wav" {
+			t.Errorf("chunk %d: %+v", i, piece)
 		}
-		back, err := wavPCM(p.Data)
-		if err != nil || len(back) != int(p.Duration/time.Second)*32000 {
+		back, err := wavPCM(piece.Data)
+		if err != nil || len(back) != int(piece.Duration/time.Second)*32000 {
 			t.Errorf("chunk %d: %d bytes %v", i, len(back), err)
 		}
 	}
@@ -67,7 +67,7 @@ func TestWAVPCMRefusesOtherFormats(t *testing.T) {
 	noData := append([]byte(nil), good[:36]...)
 	unknownSize := append([]byte(nil), good...)
 	unknownSize[40], unknownSize[41], unknownSize[42], unknownSize[43] = 0, 0, 0, 0
-	for name, c := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		data []byte
 		ok   bool
 		size int
@@ -79,8 +79,8 @@ func TestWAVPCMRefusesOtherFormats(t *testing.T) {
 		"not riff":     {[]byte("OggS0000000000000000"), false, 0},
 		"short":        {[]byte("RIFF"), false, 0},
 	} {
-		pcm, err := wavPCM(c.data)
-		if c.ok != (err == nil) || len(pcm) != c.size {
+		pcm, err := wavPCM(testCase.data)
+		if testCase.ok != (err == nil) || len(pcm) != testCase.size {
 			t.Errorf("%s: %d bytes, %v", name, len(pcm), err)
 		}
 		if err != nil && !errors.Is(err, ports.ErrAudioUnreadable) {
@@ -109,27 +109,27 @@ func TestSniffNamesTheFormat(t *testing.T) {
 }
 
 func TestDecodeArgsAreFixedWithTheOutputLast(t *testing.T) {
-	args := decodeArgs("/tmp/in", "/tmp/out.wav", 15*time.Minute, codecWAV)
-	if args[len(args)-1] != "/tmp/out.wav" {
-		t.Errorf("output not last: %v", args)
+	arguments := decodeArguments("/tmp/in", "/tmp/out.wav", 15*time.Minute, codecWAV)
+	if arguments[len(arguments)-1] != "/tmp/out.wav" {
+		t.Errorf("output not last: %v", arguments)
 	}
 	found := false
-	for i, a := range args {
-		if a == "-t" && args[i+1] == "901" {
+	for i, argument := range arguments {
+		if argument == "-t" && arguments[i+1] == "901" {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("no -t 901: %v", args)
+		t.Errorf("no -t 901: %v", arguments)
 	}
-	for _, a := range decodeArgs("/tmp/in", "/tmp/out.wav", 0, codecWAV) {
-		if a == "-t" {
+	for _, argument := range decodeArguments("/tmp/in", "/tmp/out.wav", 0, codecWAV) {
+		if argument == "-t" {
 			t.Errorf("a cap without a limit")
 		}
 	}
 	// FLAC for the toolkit: the same sound, another codec and container.
-	wav := strings.Join(decodeArgs("/tmp/in", "/tmp/out", 0, codecWAV), " ")
-	flac := strings.Join(decodeArgs("/tmp/in", "/tmp/out", 0, codecFLAC), " ")
+	wav := strings.Join(decodeArguments("/tmp/in", "/tmp/out", 0, codecWAV), " ")
+	flac := strings.Join(decodeArguments("/tmp/in", "/tmp/out", 0, codecFLAC), " ")
 	for _, want := range []string{"-vn -map 0:a:0 -ac 1 -ar 16000 -sample_fmt s16"} {
 		if !strings.Contains(wav, want) || !strings.Contains(flac, want) {
 			t.Errorf("both keep %q: %s / %s", want, wav, flac)
@@ -143,25 +143,25 @@ func TestDecodeArgsAreFixedWithTheOutputLast(t *testing.T) {
 // flacHead is the start of a FLAC file: its STREAMINFO with rate,
 // channels and samples.
 func flacHead(rate, channels, samples uint64) []byte {
-	b := make([]byte, 8+34)
-	copy(b, "fLaC")
-	b[4], b[7] = 0x80, 34 // last block, STREAMINFO, 34 bytes
-	v := rate<<44 | (channels-1)<<41 | 15<<36 | samples
-	binary.BigEndian.PutUint64(b[18:], v)
-	return b
+	flac := make([]byte, 8+34)
+	copy(flac, "fLaC")
+	flac[4], flac[7] = 0x80, 34 // last block, STREAMINFO, 34 bytes
+	streamInfo := rate<<44 | (channels-1)<<41 | 15<<36 | samples
+	binary.BigEndian.PutUint64(flac[18:], streamInfo)
+	return flac
 }
 
 func TestFLACDurationReadsTheStreamInfo(t *testing.T) {
-	if d, err := flacDuration(flacHead(16000, 1, 16000*90)); err != nil || d != 90*time.Second {
-		t.Errorf("90 s: %s %v", d, err)
+	if duration, err := flacDuration(flacHead(16000, 1, 16000*90)); err != nil || duration != 90*time.Second {
+		t.Errorf("90 s: %s %v", duration, err)
 	}
-	for name, b := range map[string][]byte{
+	for name, data := range map[string][]byte{
 		"stereo":   flacHead(16000, 2, 16000),
 		"44.1 kHz": flacHead(44100, 1, 44100),
 		"short":    []byte("fLaC"),
 		"not flac": append([]byte("OggS"), make([]byte, 64)...),
 	} {
-		if _, err := flacDuration(b); !errors.Is(err, ports.ErrAudioUnreadable) {
+		if _, err := flacDuration(data); !errors.Is(err, ports.ErrAudioUnreadable) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

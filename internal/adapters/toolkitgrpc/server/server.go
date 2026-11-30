@@ -47,8 +47,8 @@ var exempt = []string{
 
 // Exempt tells whether method is reached without a key.
 func Exempt(method string) bool {
-	for _, e := range exempt {
-		if method == e || (strings.HasSuffix(e, "/") && strings.HasPrefix(method, e)) {
+	for _, exemption := range exempt {
+		if method == exemption || (strings.HasSuffix(exemption, "/") && strings.HasPrefix(method, exemption)) {
 			return true
 		}
 	}
@@ -57,34 +57,34 @@ func Exempt(method string) bool {
 
 // New returns the gateway's gRPC server: every service is registered here.
 // extra are added to its options (the tests record the calls with them).
-func New(g *gateway.Gateway, ids gateway.Identities, extra ...grpc.ServerOption) *grpc.Server {
-	opts := append([]grpc.ServerOption{
+func New(toolkitGateway *gateway.Gateway, ids gateway.Identities, extra ...grpc.ServerOption) *grpc.Server {
+	options := append([]grpc.ServerOption{
 		grpc.MaxSendMsgSize(MaxSendMsgSize),
 		grpc.MaxRecvMsgSize(MaxRecvMsgSize),
 		grpc.ChainUnaryInterceptor(unary(ids)),
 		grpc.ChainStreamInterceptor(stream(ids)),
 	}, extra...)
-	s := grpc.NewServer(opts...)
-	toolkitpb.RegisterToolkitServer(s, toolkitService{g: g})
-	toolkitpb.RegisterEmbeddingsServer(s, embeddingsService{g: g})
-	toolkitpb.RegisterIndexServer(s, indexService{g: g})
-	toolkitpb.RegisterUploadsServer(s, uploadsService{g: g})
-	toolkitpb.RegisterJobsServer(s, jobsService{g: g})
-	toolkitpb.RegisterDocumentsServer(s, documentsService{g: g})
-	toolkitpb.RegisterTranscriptionServer(s, transcriptionService{g: g})
-	hs := health.NewServer()
-	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
-	healthpb.RegisterHealthServer(s, hs)
-	reflection.Register(s)
-	return s
+	grpcServer := grpc.NewServer(options...)
+	toolkitpb.RegisterToolkitServer(grpcServer, toolkitService{gateway: toolkitGateway})
+	toolkitpb.RegisterEmbeddingsServer(grpcServer, embeddingsService{gateway: toolkitGateway})
+	toolkitpb.RegisterIndexServer(grpcServer, indexService{gateway: toolkitGateway})
+	toolkitpb.RegisterUploadsServer(grpcServer, uploadsService{gateway: toolkitGateway})
+	toolkitpb.RegisterJobsServer(grpcServer, jobsService{gateway: toolkitGateway})
+	toolkitpb.RegisterDocumentsServer(grpcServer, documentsService{gateway: toolkitGateway})
+	toolkitpb.RegisterTranscriptionServer(grpcServer, transcriptionService{gateway: toolkitGateway})
+	healthServer := health.NewServer()
+	healthServer.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+	healthpb.RegisterHealthServer(grpcServer, healthServer)
+	reflection.Register(grpcServer)
+	return grpcServer
 }
 
 // PresentedKey is the key of an "authorization: Bearer <key>" metadata, ""
 // when there is none or it is not a bearer.
 func PresentedKey(ctx context.Context) string {
-	md, _ := metadata.FromIncomingContext(ctx)
-	for _, v := range md.Get("authorization") {
-		scheme, key, ok := strings.Cut(strings.TrimSpace(v), " ")
+	incoming, _ := metadata.FromIncomingContext(ctx)
+	for _, header := range incoming.Get("authorization") {
+		scheme, key, ok := strings.Cut(strings.TrimSpace(header), " ")
 		if ok && strings.EqualFold(scheme, "bearer") {
 			return strings.TrimSpace(key)
 		}
@@ -106,25 +106,25 @@ func authenticate(ctx context.Context, ids gateway.Identities, method string) (c
 
 // unary authenticates a call, runs it and logs it.
 func unary(ids gateway.Identities) grpc.UnaryServerInterceptor {
-	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+	return func(ctx context.Context, request any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
 		start := time.Now()
 		ctx, err := authenticate(ctx, ids, info.FullMethod)
-		var resp any
+		var response any
 		if err == nil {
-			resp, err = next(ctx, req)
+			response, err = next(ctx, request)
 		}
 		logCall(ctx, info.FullMethod, start, err)
-		return resp, err
+		return response, err
 	}
 }
 
 // stream authenticates a stream, runs it and logs it.
 func stream(ids gateway.Identities) grpc.StreamServerInterceptor {
-	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, next grpc.StreamHandler) error {
+	return func(service any, stream grpc.ServerStream, info *grpc.StreamServerInfo, next grpc.StreamHandler) error {
 		start := time.Now()
-		ctx, err := authenticate(ss.Context(), ids, info.FullMethod)
+		ctx, err := authenticate(stream.Context(), ids, info.FullMethod)
 		if err == nil {
-			err = next(srv, identified{ServerStream: ss, ctx: ctx})
+			err = next(service, identified{ServerStream: stream, ctx: ctx})
 		}
 		logCall(ctx, info.FullMethod, start, err)
 		return err
@@ -137,7 +137,7 @@ type identified struct {
 	ctx context.Context
 }
 
-func (s identified) Context() context.Context { return s.ctx }
+func (stream identified) Context() context.Context { return stream.ctx }
 
 // logCall writes one line per call: the method, the gRPC code, the
 // duration and the identity, never a text nor a key.
@@ -155,11 +155,11 @@ func failure(err error) error {
 // toolkitService is kleia.toolkit.v1.Toolkit.
 type toolkitService struct {
 	toolkitpb.UnimplementedToolkitServer
-	g *gateway.Gateway
+	gateway *gateway.Gateway
 }
 
-func (s toolkitService) Info(context.Context, *toolkitpb.InfoRequest) (*toolkitpb.InfoResponse, error) {
-	i := s.g.Info()
+func (service toolkitService) Info(context.Context, *toolkitpb.InfoRequest) (*toolkitpb.InfoResponse, error) {
+	i := service.gateway.Info()
 	return &toolkitpb.InfoResponse{
 		ServerVersion: i.Version, ApiRevision: i.APIRevision, Capabilities: wire.CapabilitiesToProto(i.Capabilities),
 	}, nil
@@ -174,24 +174,24 @@ func (toolkitService) CheckKey(context.Context, *toolkitpb.CheckKeyRequest) (*to
 // embeddingsService is kleia.toolkit.v1.Embeddings.
 type embeddingsService struct {
 	toolkitpb.UnimplementedEmbeddingsServer
-	g *gateway.Gateway
+	gateway *gateway.Gateway
 }
 
-func (s embeddingsService) Embed(ctx context.Context, req *toolkitpb.EmbedRequest) (*toolkitpb.EmbedResponse, error) {
-	vectors, err := s.g.Embed(ctx, req.GetModel(), wire.PurposeFromProto(req.GetPurpose()), req.GetTexts())
+func (service embeddingsService) Embed(ctx context.Context, request *toolkitpb.EmbedRequest) (*toolkitpb.EmbedResponse, error) {
+	vectors, err := service.gateway.Embed(ctx, request.GetModel(), wire.PurposeFromProto(request.GetPurpose()), request.GetTexts())
 	if err != nil {
 		return nil, failure(err)
 	}
 	return &toolkitpb.EmbedResponse{Vectors: wire.VectorsToProto(vectors)}, nil
 }
 
-func (s embeddingsService) Model(ctx context.Context, _ *toolkitpb.ModelRequest) (*toolkitpb.ModelResponse, error) {
-	m, err := s.g.EmbeddingModel(ctx)
+func (service embeddingsService) Model(ctx context.Context, _ *toolkitpb.ModelRequest) (*toolkitpb.ModelResponse, error) {
+	model, err := service.gateway.EmbeddingModel(ctx)
 	if err != nil {
 		return nil, failure(err)
 	}
-	if m.Dimensions > maxDimensions {
-		return nil, failure(fmt.Errorf("server: %d dimensions: %w", m.Dimensions, ports.ErrEmbeddingMismatch))
+	if model.Dimensions > maxDimensions {
+		return nil, failure(fmt.Errorf("server: %d dimensions: %w", model.Dimensions, ports.ErrEmbeddingMismatch))
 	}
-	return &toolkitpb.ModelResponse{Id: m.ID, Dimensions: int32(m.Dimensions)}, nil //nolint:gosec // bounded above
+	return &toolkitpb.ModelResponse{Id: model.ID, Dimensions: int32(model.Dimensions)}, nil //nolint:gosec // bounded above
 }

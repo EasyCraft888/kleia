@@ -28,26 +28,26 @@ type transcribing struct {
 	*scripted
 	toolkitpb.UnimplementedTranscriptionServer
 
-	mu      sync.Mutex
-	purpose toolkitpb.UploadPurpose
-	sub     *toolkitpb.TranscriptionSubmitRequest
-	refuse  error
+	mu        sync.Mutex
+	purpose   toolkitpb.UploadPurpose
+	submitted *toolkitpb.TranscriptionSubmitRequest
+	refuse    error
 }
 
-func (s *transcribing) Begin(ctx context.Context, r *toolkitpb.BeginRequest) (*toolkitpb.BeginResponse, error) {
-	s.mu.Lock()
-	s.purpose = r.GetPurpose()
-	s.mu.Unlock()
-	return s.scripted.Begin(ctx, r)
+func (script *transcribing) Begin(ctx context.Context, request *toolkitpb.BeginRequest) (*toolkitpb.BeginResponse, error) {
+	script.mu.Lock()
+	script.purpose = request.GetPurpose()
+	script.mu.Unlock()
+	return script.scripted.Begin(ctx, request)
 }
 
-func (s *transcribing) Submit(_ context.Context, r *toolkitpb.TranscriptionSubmitRequest) (*toolkitpb.TranscriptionSubmitResponse, error) {
-	s.called("Submit")
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.sub = r
-	if s.refuse != nil {
-		return nil, s.refuse
+func (script *transcribing) Submit(_ context.Context, request *toolkitpb.TranscriptionSubmitRequest) (*toolkitpb.TranscriptionSubmitResponse, error) {
+	script.called("Submit")
+	script.mu.Lock()
+	defer script.mu.Unlock()
+	script.submitted = request
+	if script.refuse != nil {
+		return nil, script.refuse
 	}
 	return &toolkitpb.TranscriptionSubmitResponse{}, nil
 }
@@ -59,85 +59,85 @@ func transcriptOutcome(stream toolkitpb.Jobs_WatchServer) error {
 	}}})
 }
 
-// sender is the transcription sender of a client reaching s.
-func sender(t *testing.T, s *transcribing) remotetranscriber.Sender {
+// sender is the transcription sender of a client reaching script.
+func sender(t *testing.T, script *transcribing) remotetranscriber.Sender {
 	t.Helper()
-	lis := bufconn.Listen(1 << 20)
-	srv := grpc.NewServer()
-	toolkitpb.RegisterToolkitServer(srv, s)
-	toolkitpb.RegisterUploadsServer(srv, s)
-	toolkitpb.RegisterTranscriptionServer(srv, s)
-	toolkitpb.RegisterJobsServer(srv, s)
-	go func() { _ = srv.Serve(lis) }()
-	t.Cleanup(srv.Stop)
-	c := toolkitgrpc.New(toolkitgrpc.Options{Jobs: fast, Dialer: func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }})
-	t.Cleanup(func() { _ = c.Close() })
-	return c.TranscriptionSender(ports.ToolkitSettings{}, "Systran/faster-whisper-small")
+	listener := bufconn.Listen(1 << 20)
+	grpcServer := grpc.NewServer()
+	toolkitpb.RegisterToolkitServer(grpcServer, script)
+	toolkitpb.RegisterUploadsServer(grpcServer, script)
+	toolkitpb.RegisterTranscriptionServer(grpcServer, script)
+	toolkitpb.RegisterJobsServer(grpcServer, script)
+	go func() { _ = grpcServer.Serve(listener) }()
+	t.Cleanup(grpcServer.Stop)
+	client := toolkitgrpc.New(toolkitgrpc.Options{Jobs: fast, Dialer: func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }})
+	t.Cleanup(func() { _ = client.Close() })
+	return client.TranscriptionSender(ports.ToolkitSettings{}, "Systran/faster-whisper-small")
 }
 
 var flacPiece = []remotetranscriber.Piece{{Data: []byte("fLaC sound"), Format: "flac", Duration: 6 * time.Second}}
 
 func TestARecordingIsTranscribedThroughAJob(t *testing.T) {
-	s := &transcribing{scripted: &scripted{}}
-	s.watch = func(_ *toolkitpb.WatchRequest, stream toolkitpb.Jobs_WatchServer) error {
+	script := &transcribing{scripted: &scripted{}}
+	script.watch = func(_ *toolkitpb.WatchRequest, stream toolkitpb.Jobs_WatchServer) error {
 		return transcriptOutcome(stream)
 	}
 	var progress []int
-	tr, err := sender(t, s).Send(context.Background(), flacPiece,
-		ports.TranscribeRequest{Language: " FR ", MaxDuration: time.Hour}, func(p int) { progress = append(progress, p) })
-	if err != nil || tr.Text() != "Bonjour" || tr.Duration != 6*time.Second || tr.Provider != "" {
-		t.Fatalf("%+v, %v", tr, err)
+	transcript, err := sender(t, script).Send(context.Background(), flacPiece,
+		ports.TranscribeRequest{Language: " FR ", MaxDuration: time.Hour}, func(percent int) { progress = append(progress, percent) })
+	if err != nil || transcript.Text() != "Bonjour" || transcript.Duration != 6*time.Second || transcript.Provider != "" {
+		t.Fatalf("%+v, %v", transcript, err)
 	}
-	if s.purpose != toolkitpb.UploadPurpose_UPLOAD_PURPOSE_AUDIO {
-		t.Errorf("purpose %s", s.purpose)
+	if script.purpose != toolkitpb.UploadPurpose_UPLOAD_PURPOSE_AUDIO {
+		t.Errorf("purpose %s", script.purpose)
 	}
-	if s.sub.GetLanguage() != "fr" || s.sub.GetModel() != "Systran/faster-whisper-small" || s.sub.GetMaxDuration().AsDuration() != time.Hour {
-		t.Errorf("submitted %+v", s.sub)
+	if script.submitted.GetLanguage() != "fr" || script.submitted.GetModel() != "Systran/faster-whisper-small" || script.submitted.GetMaxDuration().AsDuration() != time.Hour {
+		t.Errorf("submitted %+v", script.submitted)
 	}
 	if len(progress) != 2 || progress[0] != 0 || progress[1] != 100 {
 		t.Errorf("progress %v", progress)
 	}
-	if s.count("Ack") != 1 {
-		t.Errorf("calls %v", s.calls)
+	if script.count("Ack") != 1 {
+		t.Errorf("calls %v", script.calls)
 	}
 }
 
 func TestTheSenderTakesOnePiece(t *testing.T) {
-	s := &transcribing{scripted: &scripted{}}
+	script := &transcribing{scripted: &scripted{}}
 	two := append(append([]remotetranscriber.Piece(nil), flacPiece...), flacPiece...)
-	if _, err := sender(t, s).Send(context.Background(), two, ports.TranscribeRequest{}, nil); !errors.Is(err, ports.ErrTranscriberUnavailable) {
+	if _, err := sender(t, script).Send(context.Background(), two, ports.TranscribeRequest{}, nil); !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Errorf("two pieces: %v", err)
 	}
-	if s.count("Begin") != 0 {
+	if script.count("Begin") != 0 {
 		t.Error("two pieces were uploaded")
 	}
 }
 
 func TestTheTranscriptionCapIsTwiceTheDuration(t *testing.T) {
-	s := &transcribing{scripted: &scripted{}}
-	s.watch = func(_ *toolkitpb.WatchRequest, stream toolkitpb.Jobs_WatchServer) error {
+	script := &transcribing{scripted: &scripted{}}
+	script.watch = func(_ *toolkitpb.WatchRequest, stream toolkitpb.Jobs_WatchServer) error {
 		<-stream.Context().Done()
 		return nil
 	}
 	start := time.Now()
-	_, err := sender(t, s).Send(context.Background(), flacPiece, ports.TranscribeRequest{MaxDuration: 50 * time.Millisecond}, nil)
-	c, ok := errcode.As(err)
-	if !ok || c.Code != errcode.SettingsProviderTimeout || c.Params["capability"] != "transcription" || c.Params["id"] != ports.KleiaToolkit {
+	_, err := sender(t, script).Send(context.Background(), flacPiece, ports.TranscribeRequest{MaxDuration: 50 * time.Millisecond}, nil)
+	coded, ok := errcode.As(err)
+	if !ok || coded.Code != errcode.SettingsProviderTimeout || coded.Params["capability"] != "transcription" || coded.Params["id"] != ports.KleiaToolkit {
 		t.Fatalf("past the cap: %v", err)
 	}
 	if !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Errorf("the timeout is not the transcriber's: %v", err)
 	}
-	if d := time.Since(start); d > 5*time.Second {
-		t.Errorf("waited %s", d)
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("waited %s", elapsed)
 	}
-	if s.count("Cancel") != 1 {
-		t.Errorf("calls %v", s.calls)
+	if script.count("Cancel") != 1 {
+		t.Errorf("calls %v", script.calls)
 	}
 }
 
 func TestTranscriptionFailures(t *testing.T) {
-	for name, c := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		outcome error
 		refuse  error
 		check   func(error) bool
@@ -152,42 +152,42 @@ func TestTranscriptionFailures(t *testing.T) {
 		"a model the gateway does not serve is unsupported": {
 			refuse: wire.ToStatus(errcode.New(errcode.SettingsProviderUnsupported, "id", ports.KleiaToolkit, "capability", "transcription")).Err(),
 			check: func(err error) bool {
-				c, ok := errcode.As(err)
-				return ok && c.Code == errcode.SettingsProviderUnsupported && errors.Is(err, ports.ErrTranscriberUnavailable)
+				coded, ok := errcode.As(err)
+				return ok && coded.Code == errcode.SettingsProviderUnsupported && errors.Is(err, ports.ErrTranscriberUnavailable)
 			},
 		},
 		"a gateway out of reach is unreachable": {
 			refuse: status.Error(codes.Unavailable, "down"),
 			check: func(err error) bool {
-				c, ok := errcode.As(err)
-				return ok && c.Code == errcode.SettingsProviderUnreachable && c.Params["id"] == ports.KleiaToolkit &&
+				coded, ok := errcode.As(err)
+				return ok && coded.Code == errcode.SettingsProviderUnreachable && coded.Params["id"] == ports.KleiaToolkit &&
 					errors.Is(err, ports.ErrTranscriberUnavailable)
 			},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := &transcribing{scripted: &scripted{}, refuse: c.refuse}
-			s.watch = func(_ *toolkitpb.WatchRequest, stream toolkitpb.Jobs_WatchServer) error {
-				if c.outcome != nil {
-					st, _ := status.FromError(c.outcome)
-					return stream.Send(&toolkitpb.WatchResponse{Cursor: "1", Event: &toolkitpb.WatchResponse_Error{Error: st.Proto()}})
+			script := &transcribing{scripted: &scripted{}, refuse: testCase.refuse}
+			script.watch = func(_ *toolkitpb.WatchRequest, stream toolkitpb.Jobs_WatchServer) error {
+				if testCase.outcome != nil {
+					grpcStatus, _ := status.FromError(testCase.outcome)
+					return stream.Send(&toolkitpb.WatchResponse{Cursor: "1", Event: &toolkitpb.WatchResponse_Error{Error: grpcStatus.Proto()}})
 				}
 				return stream.Send(&toolkitpb.WatchResponse{Cursor: "1", Event: &toolkitpb.WatchResponse_Document{Document: &toolkitpb.ExtractedText{}}})
 			}
-			if _, err := sender(t, s).Send(context.Background(), flacPiece, ports.TranscribeRequest{}, nil); !c.check(err) {
+			if _, err := sender(t, script).Send(context.Background(), flacPiece, ports.TranscribeRequest{}, nil); !testCase.check(err) {
 				t.Errorf("%v", err)
 			}
 		})
 	}
 	// An outcome that is no transcript.
-	s := &transcribing{scripted: &scripted{}}
-	if _, err := sender(t, s).Send(context.Background(), flacPiece, ports.TranscribeRequest{}, nil); !errors.Is(err, ports.ErrTranscriberUnavailable) {
+	script := &transcribing{scripted: &scripted{}}
+	if _, err := sender(t, script).Send(context.Background(), flacPiece, ports.TranscribeRequest{}, nil); !errors.Is(err, ports.ErrTranscriberUnavailable) {
 		t.Errorf("a document for a transcript: %v", err)
 	}
 	// A cancel stays a cancel.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := sender(t, s).Send(ctx, flacPiece, ports.TranscribeRequest{}, nil); !errors.Is(err, context.Canceled) {
+	if _, err := sender(t, script).Send(ctx, flacPiece, ports.TranscribeRequest{}, nil); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: %v", err)
 	}
 }

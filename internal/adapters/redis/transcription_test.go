@@ -10,12 +10,12 @@ import (
 )
 
 func TestATranscriptionJobAndAnAudioUploadAreReadBack(t *testing.T) {
-	_, c := server(t)
-	jobs, uploads := redis.NewJobs(c), redis.NewUploads(c)
-	tr := &ports.Transcript{Language: "fr", Duration: 6 * time.Second, Decoder: "x",
+	_, client := server(t)
+	jobs, uploads := redis.NewJobs(client), redis.NewUploads(client)
+	transcript := &ports.Transcript{Language: "fr", Duration: 6 * time.Second, Decoder: "x",
 		Segments: []ports.TranscriptSegment{{Start: time.Second, End: 2 * time.Second, Text: "Bonjour"}}}
 	job := gateway.Job{ID: "j", Owner: "default", Upstream: "speaches", UploadID: "u", Language: "fr",
-		MaxDuration: time.Hour, State: gateway.JobSucceeded, Transcript: tr}
+		MaxDuration: time.Hour, State: gateway.JobSucceeded, Transcript: transcript}
 	if err := jobs.Put(ctx, job, time.Minute); err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func TestATranscriptionJobAndAnAudioUploadAreReadBack(t *testing.T) {
 	if err := uploads.Begin(ctx, gateway.Upload{ID: "a", Owner: "default", Purpose: gateway.PurposeAudio, Size: 3}, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if u, err := uploads.Get(ctx, "a"); err != nil || u.Purpose != gateway.PurposeAudio {
-		t.Fatalf("upload %+v, %v", u, err)
+	if upload, err := uploads.Get(ctx, "a"); err != nil || upload.Purpose != gateway.PurposeAudio {
+		t.Fatalf("upload %+v, %v", upload, err)
 	}
 }

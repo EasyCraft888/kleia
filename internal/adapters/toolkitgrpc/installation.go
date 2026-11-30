@@ -40,29 +40,29 @@ func writeInstallation(path, id string) (err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("folder: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".kleia-*")
+	temporary, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".kleia-*")
 	if err != nil {
 		return fmt.Errorf("temporary file: %w", err)
 	}
 	defer func() {
 		if err != nil {
-			_ = tmp.Close()
-			_ = os.Remove(tmp.Name())
+			_ = temporary.Close()
+			_ = os.Remove(temporary.Name())
 		}
 	}()
-	if _, err = tmp.WriteString(id + "\n"); err != nil {
+	if _, err = temporary.WriteString(id + "\n"); err != nil {
 		return fmt.Errorf("write: %w", err)
 	}
-	if err = tmp.Chmod(0o600); err != nil {
+	if err = temporary.Chmod(0o600); err != nil {
 		return fmt.Errorf("mode: %w", err)
 	}
-	if err = tmp.Sync(); err != nil {
+	if err = temporary.Sync(); err != nil {
 		return fmt.Errorf("sync: %w", err)
 	}
-	if err = tmp.Close(); err != nil {
+	if err = temporary.Close(); err != nil {
 		return fmt.Errorf("close: %w", err)
 	}
-	if err = os.Rename(tmp.Name(), path); err != nil {
+	if err = os.Rename(temporary.Name(), path); err != nil {
 		return fmt.Errorf("rename: %w", err)
 	}
 	return nil

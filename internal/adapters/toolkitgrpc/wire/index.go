@@ -15,133 +15,133 @@ import (
 // nothing (ADR 0064).
 
 // TimeToProto converts a time; zero is nil.
-func TimeToProto(t time.Time) *timestamppb.Timestamp {
-	if t.IsZero() {
+func TimeToProto(instant time.Time) *timestamppb.Timestamp {
+	if instant.IsZero() {
 		return nil
 	}
-	return timestamppb.New(t)
+	return timestamppb.New(instant)
 }
 
 // TimeFromProto converts a time, in UTC; nil is zero.
-func TimeFromProto(t *timestamppb.Timestamp) time.Time {
-	if t == nil {
+func TimeFromProto(timestamp *timestamppb.Timestamp) time.Time {
+	if timestamp == nil {
 		return time.Time{}
 	}
-	return t.AsTime().UTC()
+	return timestamp.AsTime().UTC()
 }
 
 // ModelToProto converts an embedding model.
-func ModelToProto(m ports.EmbeddingModel) *toolkitpb.EmbeddingModel {
-	return &toolkitpb.EmbeddingModel{Id: m.ID, Dimensions: int32(m.Dimensions)} //nolint:gosec // a model's size fits
+func ModelToProto(model ports.EmbeddingModel) *toolkitpb.EmbeddingModel {
+	return &toolkitpb.EmbeddingModel{Id: model.ID, Dimensions: int32(model.Dimensions)} //nolint:gosec // a model's size fits
 }
 
 // ModelFromProto converts an embedding model; nil is the zero model.
-func ModelFromProto(m *toolkitpb.EmbeddingModel) ports.EmbeddingModel {
-	return ports.EmbeddingModel{ID: m.GetId(), Dimensions: int(m.GetDimensions())}
+func ModelFromProto(message *toolkitpb.EmbeddingModel) ports.EmbeddingModel {
+	return ports.EmbeddingModel{ID: message.GetId(), Dimensions: int(message.GetDimensions())}
 }
 
 // RefToProto converts a source's reference.
-func RefToProto(r ports.KnowledgeRef) *toolkitpb.KnowledgeRef {
-	return &toolkitpb.KnowledgeRef{Kind: r.Kind, Ref: r.Ref}
+func RefToProto(reference ports.KnowledgeRef) *toolkitpb.KnowledgeRef {
+	return &toolkitpb.KnowledgeRef{Kind: reference.Kind, Ref: reference.Ref}
 }
 
 // RefFromProto converts a source's reference.
-func RefFromProto(r *toolkitpb.KnowledgeRef) ports.KnowledgeRef {
-	return ports.KnowledgeRef{Kind: r.GetKind(), Ref: r.GetRef()}
+func RefFromProto(message *toolkitpb.KnowledgeRef) ports.KnowledgeRef {
+	return ports.KnowledgeRef{Kind: message.GetKind(), Ref: message.GetRef()}
 }
 
 // UpsertSourceToProto converts the source an Upsert writes: its reference
 // and fingerprint, the server sets the rest.
-func UpsertSourceToProto(s ports.KnowledgeSource) *toolkitpb.UpsertSource {
-	return &toolkitpb.UpsertSource{Ref: RefToProto(s.KnowledgeRef), Fingerprint: s.Fingerprint}
+func UpsertSourceToProto(source ports.KnowledgeSource) *toolkitpb.UpsertSource {
+	return &toolkitpb.UpsertSource{Ref: RefToProto(source.KnowledgeRef), Fingerprint: source.Fingerprint}
 }
 
 // UpsertSourceFromProto converts the source an Upsert writes.
-func UpsertSourceFromProto(s *toolkitpb.UpsertSource) ports.KnowledgeSource {
-	return ports.KnowledgeSource{KnowledgeRef: RefFromProto(s.GetRef()), Fingerprint: s.GetFingerprint()}
+func UpsertSourceFromProto(message *toolkitpb.UpsertSource) ports.KnowledgeSource {
+	return ports.KnowledgeSource{KnowledgeRef: RefFromProto(message.GetRef()), Fingerprint: message.GetFingerprint()}
 }
 
 // SourcesToProto converts the listed sources.
-func SourcesToProto(ss []ports.KnowledgeSource) []*toolkitpb.KnowledgeSource {
-	out := make([]*toolkitpb.KnowledgeSource, len(ss))
-	for i, s := range ss {
+func SourcesToProto(sources []ports.KnowledgeSource) []*toolkitpb.KnowledgeSource {
+	out := make([]*toolkitpb.KnowledgeSource, len(sources))
+	for i, source := range sources {
 		out[i] = &toolkitpb.KnowledgeSource{
-			Ref: RefToProto(s.KnowledgeRef), Fingerprint: s.Fingerprint,
-			Chunks: int32(s.Chunks), IndexedAt: TimeToProto(s.IndexedAt), //nolint:gosec // a chunk count fits
+			Ref: RefToProto(source.KnowledgeRef), Fingerprint: source.Fingerprint,
+			Chunks: int32(source.Chunks), IndexedAt: TimeToProto(source.IndexedAt), //nolint:gosec // a chunk count fits
 		}
 	}
 	return out
 }
 
 // SourcesFromProto converts the listed sources.
-func SourcesFromProto(ss []*toolkitpb.KnowledgeSource) []ports.KnowledgeSource {
-	out := make([]ports.KnowledgeSource, len(ss))
-	for i, s := range ss {
+func SourcesFromProto(messages []*toolkitpb.KnowledgeSource) []ports.KnowledgeSource {
+	out := make([]ports.KnowledgeSource, len(messages))
+	for i, source := range messages {
 		out[i] = ports.KnowledgeSource{
-			KnowledgeRef: RefFromProto(s.GetRef()), Fingerprint: s.GetFingerprint(),
-			Chunks: int(s.GetChunks()), IndexedAt: TimeFromProto(s.GetIndexedAt()),
+			KnowledgeRef: RefFromProto(source.GetRef()), Fingerprint: source.GetFingerprint(),
+			Chunks: int(source.GetChunks()), IndexedAt: TimeFromProto(source.GetIndexedAt()),
 		}
 	}
 	return out
 }
 
 // MetaToProto converts a chunk's metadata.
-func MetaToProto(m ports.KnowledgeMeta) *toolkitpb.KnowledgeMeta {
+func MetaToProto(metadata ports.KnowledgeMeta) *toolkitpb.KnowledgeMeta {
 	return &toolkitpb.KnowledgeMeta{
-		Account: m.Account, Folders: m.Folders, Sender: m.Sender, SenderDomain: m.SenderDomain,
-		Date: TimeToProto(m.Date), Page: int32(m.Page), Chapter: m.Chapter, Project: m.Project, //nolint:gosec // a page number fits
+		Account: metadata.Account, Folders: metadata.Folders, Sender: metadata.Sender, SenderDomain: metadata.SenderDomain,
+		Date: TimeToProto(metadata.Date), Page: int32(metadata.Page), Chapter: metadata.Chapter, Project: metadata.Project, //nolint:gosec // a page number fits
 	}
 }
 
 // MetaFromProto converts a chunk's metadata.
-func MetaFromProto(m *toolkitpb.KnowledgeMeta) ports.KnowledgeMeta {
+func MetaFromProto(message *toolkitpb.KnowledgeMeta) ports.KnowledgeMeta {
 	return ports.KnowledgeMeta{
-		Account: m.GetAccount(), Folders: m.GetFolders(), Sender: m.GetSender(), SenderDomain: m.GetSenderDomain(),
-		Date: TimeFromProto(m.GetDate()), Page: int(m.GetPage()), Chapter: m.GetChapter(), Project: m.GetProject(),
+		Account: message.GetAccount(), Folders: message.GetFolders(), Sender: message.GetSender(), SenderDomain: message.GetSenderDomain(),
+		Date: TimeFromProto(message.GetDate()), Page: int(message.GetPage()), Chapter: message.GetChapter(), Project: message.GetProject(),
 	}
 }
 
 // ChunkToProto converts a chunk.
-func ChunkToProto(c ports.KnowledgeChunk) *toolkitpb.KnowledgeChunk {
-	return &toolkitpb.KnowledgeChunk{Text: c.Text, Vector: c.Vector, Meta: MetaToProto(c.Meta)}
+func ChunkToProto(chunk ports.KnowledgeChunk) *toolkitpb.KnowledgeChunk {
+	return &toolkitpb.KnowledgeChunk{Text: chunk.Text, Vector: chunk.Vector, Meta: MetaToProto(chunk.Meta)}
 }
 
 // ChunksFromProto converts chunks.
-func ChunksFromProto(cs []*toolkitpb.KnowledgeChunk) []ports.KnowledgeChunk {
-	out := make([]ports.KnowledgeChunk, len(cs))
-	for i, c := range cs {
-		out[i] = ports.KnowledgeChunk{Text: c.GetText(), Vector: c.GetVector(), Meta: MetaFromProto(c.GetMeta())}
+func ChunksFromProto(messages []*toolkitpb.KnowledgeChunk) []ports.KnowledgeChunk {
+	out := make([]ports.KnowledgeChunk, len(messages))
+	for i, chunk := range messages {
+		out[i] = ports.KnowledgeChunk{Text: chunk.GetText(), Vector: chunk.GetVector(), Meta: MetaFromProto(chunk.GetMeta())}
 	}
 	return out
 }
 
 // QueryToProto converts a search.
-func QueryToProto(q ports.KnowledgeQuery) *toolkitpb.KnowledgeQuery {
-	out := &toolkitpb.KnowledgeQuery{Text: q.Text, Vector: q.Vector, Limit: int32(q.Limit)} //nolint:gosec // a limit fits
-	if f := q.Filter; f != nil {
-		out.Filter = &toolkitpb.KnowledgeFilter{From: TimeToProto(f.From), To: TimeToProto(f.To)}
-		for _, c := range f.Clauses {
-			pc := &toolkitpb.KnowledgeClause{Kind: c.Kind, Refs: c.Refs, ExceptRefs: c.ExceptRefs, Since: TimeToProto(c.Since)}
-			for _, m := range c.Meta {
-				pc.Meta = append(pc.Meta, &toolkitpb.KnowledgeMatch{Field: m.Field, Values: m.Values, Not: m.Not})
+func QueryToProto(query ports.KnowledgeQuery) *toolkitpb.KnowledgeQuery {
+	out := &toolkitpb.KnowledgeQuery{Text: query.Text, Vector: query.Vector, Limit: int32(query.Limit)} //nolint:gosec // a limit fits
+	if filter := query.Filter; filter != nil {
+		out.Filter = &toolkitpb.KnowledgeFilter{From: TimeToProto(filter.From), To: TimeToProto(filter.To)}
+		for _, clause := range filter.Clauses {
+			wireClause := &toolkitpb.KnowledgeClause{Kind: clause.Kind, Refs: clause.Refs, ExceptRefs: clause.ExceptRefs, Since: TimeToProto(clause.Since)}
+			for _, match := range clause.Meta {
+				wireClause.Meta = append(wireClause.Meta, &toolkitpb.KnowledgeMatch{Field: match.Field, Values: match.Values, Not: match.Not})
 			}
-			out.Filter.Clauses = append(out.Filter.Clauses, pc)
+			out.Filter.Clauses = append(out.Filter.Clauses, wireClause)
 		}
 	}
 	return out
 }
 
 // QueryFromProto converts a search.
-func QueryFromProto(q *toolkitpb.KnowledgeQuery) ports.KnowledgeQuery {
-	out := ports.KnowledgeQuery{Text: q.GetText(), Vector: q.GetVector(), Limit: int(q.GetLimit())}
-	if f := q.GetFilter(); f != nil {
-		out.Filter = &ports.KnowledgeFilter{From: TimeFromProto(f.GetFrom()), To: TimeFromProto(f.GetTo())}
-		for _, c := range f.GetClauses() {
+func QueryFromProto(message *toolkitpb.KnowledgeQuery) ports.KnowledgeQuery {
+	out := ports.KnowledgeQuery{Text: message.GetText(), Vector: message.GetVector(), Limit: int(message.GetLimit())}
+	if filter := message.GetFilter(); filter != nil {
+		out.Filter = &ports.KnowledgeFilter{From: TimeFromProto(filter.GetFrom()), To: TimeFromProto(filter.GetTo())}
+		for _, wireClause := range filter.GetClauses() {
 			clause := ports.KnowledgeClause{
-				Kind: c.GetKind(), Refs: c.GetRefs(), ExceptRefs: c.GetExceptRefs(), Since: TimeFromProto(c.GetSince()),
+				Kind: wireClause.GetKind(), Refs: wireClause.GetRefs(), ExceptRefs: wireClause.GetExceptRefs(), Since: TimeFromProto(wireClause.GetSince()),
 			}
-			for _, m := range c.GetMeta() {
-				clause.Meta = append(clause.Meta, ports.KnowledgeMatch{Field: m.GetField(), Values: m.GetValues(), Not: m.GetNot()})
+			for _, match := range wireClause.GetMeta() {
+				clause.Meta = append(clause.Meta, ports.KnowledgeMatch{Field: match.GetField(), Values: match.GetValues(), Not: match.GetNot()})
 			}
 			out.Filter.Clauses = append(out.Filter.Clauses, clause)
 		}
@@ -150,24 +150,24 @@ func QueryFromProto(q *toolkitpb.KnowledgeQuery) ports.KnowledgeQuery {
 }
 
 // HitsToProto converts search results.
-func HitsToProto(hs []ports.KnowledgeHit) []*toolkitpb.KnowledgeHit {
-	out := make([]*toolkitpb.KnowledgeHit, len(hs))
-	for i, h := range hs {
+func HitsToProto(hits []ports.KnowledgeHit) []*toolkitpb.KnowledgeHit {
+	out := make([]*toolkitpb.KnowledgeHit, len(hits))
+	for i, hit := range hits {
 		out[i] = &toolkitpb.KnowledgeHit{
-			Ref: RefToProto(h.KnowledgeRef), Chunk: int32(h.Chunk), Text: h.Text, //nolint:gosec // a chunk position fits
-			Meta: MetaToProto(h.Meta), Score: h.Score,
+			Ref: RefToProto(hit.KnowledgeRef), Chunk: int32(hit.Chunk), Text: hit.Text, //nolint:gosec // a chunk position fits
+			Meta: MetaToProto(hit.Meta), Score: hit.Score,
 		}
 	}
 	return out
 }
 
 // HitsFromProto converts search results.
-func HitsFromProto(hs []*toolkitpb.KnowledgeHit) []ports.KnowledgeHit {
-	out := make([]ports.KnowledgeHit, len(hs))
-	for i, h := range hs {
+func HitsFromProto(messages []*toolkitpb.KnowledgeHit) []ports.KnowledgeHit {
+	out := make([]ports.KnowledgeHit, len(messages))
+	for i, hit := range messages {
 		out[i] = ports.KnowledgeHit{
-			KnowledgeRef: RefFromProto(h.GetRef()), Chunk: int(h.GetChunk()), Text: h.GetText(),
-			Meta: MetaFromProto(h.GetMeta()), Score: h.GetScore(),
+			KnowledgeRef: RefFromProto(hit.GetRef()), Chunk: int(hit.GetChunk()), Text: hit.GetText(),
+			Meta: MetaFromProto(hit.GetMeta()), Score: hit.GetScore(),
 		}
 	}
 	return out

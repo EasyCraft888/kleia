@@ -7,12 +7,12 @@ import "strings"
 // where ISO 639-1 has none (haw, yue); a code is kept as it is; an unknown
 // name is "".
 func languageCode(name string) string {
-	n := strings.ToLower(strings.TrimSpace(name))
-	if code, ok := whisperLanguages[n]; ok {
+	normalized := strings.ToLower(strings.TrimSpace(name))
+	if code, ok := whisperLanguages[normalized]; ok {
 		return code
 	}
-	if knownCodes[n] {
-		return n
+	if knownCodes[normalized] {
+		return normalized
 	}
 	return ""
 }

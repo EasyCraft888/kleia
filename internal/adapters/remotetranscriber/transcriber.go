@@ -73,7 +73,7 @@ type Piece struct {
 // progress receives 0 to 100, never decreasing. Its errors keep a sentinel
 // of the port; the Transcriber sets the transcript's Decoder and Provider.
 type Sender interface {
-	Send(ctx context.Context, pieces []Piece, req ports.TranscribeRequest, progress func(int)) (ports.Transcript, error)
+	Send(ctx context.Context, pieces []Piece, request ports.TranscribeRequest, progress func(int)) (ports.Transcript, error)
 }
 
 // Options configure a Transcriber.
@@ -98,15 +98,15 @@ type Options struct {
 	// Sender sends the pieces; nil is the HTTP sender of the OpenAI audio
 	// API on Provider, with Secrets and HTTP. Its failures are logged once.
 	Sender Sender
-	// Toolkit builds the sender of the Kleia toolkit at t, for model
+	// Toolkit builds the sender of the Kleia toolkit at toolkit, for model
 	// (toolkitgrpc.Client.TranscriptionSender): Select uses it for
 	// kleia_toolkit. Nil: the toolkit cannot transcribe.
-	Toolkit func(t ports.ToolkitSettings, model string) Sender
+	Toolkit func(toolkit ports.ToolkitSettings, model string) Sender
 }
 
 // Transcriber is the remote transcriber.
 type Transcriber struct {
-	opts      Options
+	options   Options
 	maxUpload int64
 	chunk     time.Duration
 	// whole: the provider is the Kleia toolkit, sent every recording in
@@ -120,14 +120,14 @@ var _ ports.Transcriber = (*Transcriber)(nil)
 // New returns the transcriber of a provider. A provider that cannot
 // transcribe (another kind than "openai", no address) is
 // settings.provider_unsupported {id, capability}.
-func New(o Options) (*Transcriber, error) {
+func New(options Options) (*Transcriber, error) {
 	// A sender of its own (the Kleia toolkit's gateway) needs no OpenAI
 	// endpoint: the provider is only its identity.
-	if o.Sender == nil && (o.Provider.Kind != "openai" || strings.TrimSpace(o.Provider.BaseURL) == "") {
-		return nil, unsupported(o.Provider.ID, fmt.Errorf("remotetranscriber: provider of kind %q at %q: %w",
-			o.Provider.Kind, o.Provider.BaseURL, ports.ErrTranscriberUnavailable))
+	if options.Sender == nil && (options.Provider.Kind != "openai" || strings.TrimSpace(options.Provider.BaseURL) == "") {
+		return nil, unsupported(options.Provider.ID, fmt.Errorf("remotetranscriber: provider of kind %q at %q: %w",
+			options.Provider.Kind, options.Provider.BaseURL, ports.ErrTranscriberUnavailable))
 	}
-	limit := o.MaxUploadBytes
+	limit := options.MaxUploadBytes
 	if limit <= 0 {
 		limit = DefaultMaxUploadBytes
 	}
@@ -135,14 +135,14 @@ func New(o Options) (*Transcriber, error) {
 	if chunk < time.Second {
 		return nil, fmt.Errorf("remotetranscriber: an upload limit of %d bytes holds no chunk: %w", limit, ports.ErrTranscriberUnavailable)
 	}
-	if o.HTTP == nil {
-		o.HTTP = http.DefaultClient
+	if options.HTTP == nil {
+		options.HTTP = http.DefaultClient
 	}
-	var sender Sender = &httpSender{opts: o, maxUpload: limit}
-	if o.Sender != nil {
-		sender = logged{Sender: o.Sender, id: o.Provider.ID}
+	var sender Sender = &httpSender{options: options, maxUpload: limit}
+	if options.Sender != nil {
+		sender = logged{Sender: options.Sender, id: options.Provider.ID}
 	}
-	return &Transcriber{opts: o, maxUpload: limit, chunk: chunk, whole: o.Provider.ID == ports.KleiaToolkit, sender: sender}, nil
+	return &Transcriber{options: options, maxUpload: limit, chunk: chunk, whole: options.Provider.ID == ports.KleiaToolkit, sender: sender}, nil
 }
 
 // logged is a sender whose failures are logged once, never a cancel.
@@ -151,12 +151,12 @@ type logged struct {
 	id string
 }
 
-func (l logged) Send(ctx context.Context, pieces []Piece, req ports.TranscribeRequest, progress func(int)) (ports.Transcript, error) {
-	tr, err := l.Sender.Send(ctx, pieces, req, progress)
+func (logging logged) Send(ctx context.Context, pieces []Piece, request ports.TranscribeRequest, progress func(int)) (ports.Transcript, error) {
+	transcript, err := logging.Sender.Send(ctx, pieces, request, progress)
 	if err != nil && ctx.Err() == nil {
-		warn(l.id, 0, err)
+		warn(logging.id, 0, err)
 	}
-	return tr, err //nolint:wrapcheck // the sender's error, coded by it
+	return transcript, err //nolint:wrapcheck // the sender's error, coded by it
 }
 
 // chunkLength is the longest chunk of decoded sound a request of at most
@@ -172,35 +172,35 @@ func chunkLength(limit int64) time.Duration {
 
 // Transcribe prepares the recording, has the sender send it, and checks
 // the answer.
-func (t *Transcriber) Transcribe(ctx context.Context, req ports.TranscribeRequest, progress func(percent int)) (ports.Transcript, error) {
-	format, err := sniff(req.Data)
+func (transcriber *Transcriber) Transcribe(ctx context.Context, request ports.TranscribeRequest, progress func(percent int)) (ports.Transcript, error) {
+	format, err := sniff(request.Data)
 	if err != nil {
 		return ports.Transcript{}, err
 	}
 	report := monotonic(progress)
 	report(0)
-	up, err := t.plan(ctx, req, format)
+	planned, err := transcriber.plan(ctx, request, format)
 	if err != nil {
 		return ports.Transcript{}, err
 	}
-	tr, err := t.sender.Send(ctx, up.pieces, req, report)
+	transcript, err := transcriber.sender.Send(ctx, planned.pieces, request, report)
 	if err != nil {
 		return ports.Transcript{}, err //nolint:wrapcheck // the sender's error, coded by it
 	}
-	tr.Decoder = up.decoder
-	tr.Provider = t.opts.Provider.ID
+	transcript.Decoder = planned.decoder
+	transcript.Provider = transcriber.options.Provider.ID
 	switch {
-	case up.measured > 0:
-		tr.Duration = up.measured
-	case req.MaxDuration > 0 && tr.Duration > req.MaxDuration:
+	case planned.measured > 0:
+		transcript.Duration = planned.measured
+	case request.MaxDuration > 0 && transcript.Duration > request.MaxDuration:
 		// Without a local decoder, the length is known only from the
 		// provider's answer: the text of a recording too long is dropped,
 		// and logged, since the recording has left the machine.
-		err := fmt.Errorf("remotetranscriber: the provider measured %s, more than %s: %w", tr.Duration, req.MaxDuration, ports.ErrAudioTooLong)
-		warn(t.opts.Provider.ID, http.StatusOK, err)
+		err := fmt.Errorf("remotetranscriber: the provider measured %s, more than %s: %w", transcript.Duration, request.MaxDuration, ports.ErrAudioTooLong)
+		warn(transcriber.options.Provider.ID, http.StatusOK, err)
 		return ports.Transcript{}, err
 	}
-	return tr, nil
+	return transcript, nil
 }
 
 // uploads is what a transcription sends.
@@ -220,39 +220,39 @@ type uploads struct {
 // its sound: the picture of a video never leaves the computer (E38-3,
 // ADR 0057). The Kleia toolkit gets everything whole: no upload limit, the
 // decoded sound in one piece, as FLAC.
-func (t *Transcriber) plan(ctx context.Context, req ports.TranscribeRequest, format string) (uploads, error) {
-	ffmpeg, found := t.ffmpeg()
-	asIs := accepted[format] && (t.whole || int64(len(req.Data)) <= t.maxUpload) && (!found || !carriesVideo[format])
+func (transcriber *Transcriber) plan(ctx context.Context, request ports.TranscribeRequest, format string) (uploads, error) {
+	ffmpeg, found := transcriber.ffmpeg()
+	asIs := accepted[format] && (transcriber.whole || int64(len(request.Data)) <= transcriber.maxUpload) && (!found || !carriesVideo[format])
 	switch {
-	case found && (!asIs || req.MaxDuration > 0):
-		sound, d, err := t.decode(ctx, ffmpeg, req)
+	case found && (!asIs || request.MaxDuration > 0):
+		sound, duration, err := transcriber.decode(ctx, ffmpeg, request)
 		if err != nil {
 			return uploads{}, err
 		}
 		if asIs {
-			return uploads{pieces: []Piece{{Data: req.Data, Format: format, Duration: d}}, measured: d}, nil
+			return uploads{pieces: []Piece{{Data: request.Data, Format: format, Duration: duration}}, measured: duration}, nil
 		}
-		return uploads{pieces: t.pieces(sound, d), measured: d, decoder: Decoder}, nil
+		return uploads{pieces: transcriber.pieces(sound, duration), measured: duration, decoder: Decoder}, nil
 	case asIs:
-		return uploads{pieces: []Piece{{Data: req.Data, Format: format}}}, nil
+		return uploads{pieces: []Piece{{Data: request.Data, Format: format}}}, nil
 	case !accepted[format]:
 		return uploads{}, errcode.Wrap(errcode.TranscriptionFormatUnsupported,
 			fmt.Errorf("remotetranscriber: %s without a system ffmpeg: %w", format, ports.ErrTranscriberUnavailable),
 			"format", format)
 	default:
 		return uploads{}, errcode.Wrap(errcode.TranscriptionFileTooLarge,
-			fmt.Errorf("remotetranscriber: %d bytes without a system ffmpeg: %w", len(req.Data), ports.ErrTranscriberUnavailable),
-			"limit", limitMiB(t.maxUpload))
+			fmt.Errorf("remotetranscriber: %d bytes without a system ffmpeg: %w", len(request.Data), ports.ErrTranscriberUnavailable),
+			"limit", limitMiB(transcriber.maxUpload))
 	}
 }
 
 // pieces is the decoded sound as it is sent: the FLAC file whole for the
 // Kleia toolkit, else its PCM in WAV chunks.
-func (t *Transcriber) pieces(sound []byte, d time.Duration) []Piece {
-	if t.whole {
-		return []Piece{{Data: sound, Format: "flac", Duration: d}}
+func (transcriber *Transcriber) pieces(sound []byte, duration time.Duration) []Piece {
+	if transcriber.whole {
+		return []Piece{{Data: sound, Format: "flac", Duration: duration}}
 	}
-	return chunks(sound, t.chunk)
+	return chunks(sound, transcriber.chunk)
 }
 
 // limitMiB is an upload limit in MiB, as the user reads it.
@@ -271,22 +271,22 @@ func unsupported(id string, cause error) *errcode.Error {
 }
 
 // ffmpeg is the path of the system ffmpeg, if one is installed.
-func (t *Transcriber) ffmpeg() (string, bool) {
-	if t.opts.Locator == nil || t.opts.Runner == nil {
+func (transcriber *Transcriber) ffmpeg() (string, bool) {
+	if transcriber.options.Locator == nil || transcriber.options.Runner == nil {
 		return "", false
 	}
-	path, err := t.opts.Locator.Locate("ffmpeg")
+	path, err := transcriber.options.Locator.Locate("ffmpeg")
 	return path, err == nil && path != ""
 }
 
 // monotonic forwards a progress that never decreases.
 func monotonic(progress func(int)) func(int) {
 	last := -1
-	return func(p int) {
-		if progress == nil || p <= last {
+	return func(percent int) {
+		if progress == nil || percent <= last {
 			return
 		}
-		last = p
-		progress(p)
+		last = percent
+		progress(percent)
 	}
 }

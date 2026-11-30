@@ -39,8 +39,8 @@ var errClosing = errors.New("qdrant: connection closing")
 
 // invoke runs one call to the server and returns its answer. kind names the
 // call in the log, never its content.
-func invoke[T any](ctx context.Context, x *Index, kind string, rpc func(context.Context) (T, error)) (T, error) {
-	out, err := send(ctx, x, rpc)
+func invoke[T any](ctx context.Context, index *Index, kind string, rpc func(context.Context) (T, error)) (T, error) {
+	out, err := send(ctx, index, rpc)
 	switch {
 	case err == nil || errors.Is(err, errNotFound):
 	case ctx.Err() != nil:
@@ -58,18 +58,18 @@ func invoke[T any](ctx context.Context, x *Index, kind string, rpc func(context.
 
 // send runs rpc within the call's deadline. The key is read from the
 // keychain at each call and sent in the api-key metadata only.
-func send[T any](ctx context.Context, x *Index, rpc func(context.Context) (T, error)) (T, error) {
+func send[T any](ctx context.Context, index *Index, rpc func(context.Context) (T, error)) (T, error) {
 	var zero T
-	key, err := x.key(ctx)
+	key, err := index.key(ctx)
 	if err != nil {
 		return zero, err
 	}
-	c, cancel := context.WithTimeout(ctx, callTimeout)
+	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	if key != "" {
-		c = metadata.AppendToOutgoingContext(c, apiKeyHeader, key)
+		callCtx = metadata.AppendToOutgoingContext(callCtx, apiKeyHeader, key)
 	}
-	out, err := rpc(c)
+	out, err := rpc(callCtx)
 	if err != nil {
 		return zero, fromStatus(err)
 	}
@@ -105,13 +105,13 @@ type quiet struct{}
 
 // key reads the server's key from the keychain; "" for a server without
 // one.
-func (x *Index) key(ctx context.Context) (string, error) {
-	if x.apiKey == "" {
+func (index *Index) key(ctx context.Context) (string, error) {
+	if index.apiKey == "" {
 		return "", nil
 	}
 	// A key that cannot be read is a failure of the store, with the code
 	// of its cause: the settings show it with the store.
-	key, err := x.secrets.Get(ctx, x.apiKey)
+	key, err := index.secrets.Get(ctx, index.apiKey)
 	switch {
 	case errors.Is(err, ports.ErrSecretNotFound):
 		return "", errcode.Wrap(errcode.SettingsProviderKeyMissing,
@@ -141,11 +141,11 @@ func rejected(cause error) error {
 // heal drops the cached model when the server refused a request: the
 // collection may have been recreated for another model, by another machine
 // writing to it, so the next call reads the meta point again.
-func (x *Index) heal(err error) error {
-	if c, ok := errcode.As(err); ok && c.Code == errcode.KnowledgeStoreRejected {
-		x.mu.Lock()
-		x.model = nil
-		x.mu.Unlock()
+func (index *Index) heal(err error) error {
+	if coded, ok := errcode.As(err); ok && coded.Code == errcode.KnowledgeStoreRejected {
+		index.mu.Lock()
+		index.model = nil
+		index.mu.Unlock()
 	}
 	return err
 }
@@ -156,8 +156,8 @@ func unreachable(cause error) error {
 
 // codeOf is the code of a failure, for the log.
 func codeOf(err error) string {
-	if c, ok := errcode.As(err); ok {
-		return string(c.Code)
+	if coded, ok := errcode.As(err); ok {
+		return string(coded.Code)
 	}
 	return string(errcode.Internal)
 }

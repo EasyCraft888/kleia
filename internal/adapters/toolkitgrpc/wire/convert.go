@@ -21,11 +21,11 @@ var capabilities = map[ports.Capability]toolkitpb.Capability{
 }
 
 // CapabilitiesToProto converts capabilities; an unknown one is dropped.
-func CapabilitiesToProto(cs []ports.Capability) []toolkitpb.Capability {
-	out := make([]toolkitpb.Capability, 0, len(cs))
-	for _, c := range cs {
-		if p, ok := capabilities[c]; ok {
-			out = append(out, p)
+func CapabilitiesToProto(values []ports.Capability) []toolkitpb.Capability {
+	out := make([]toolkitpb.Capability, 0, len(values))
+	for _, capability := range values {
+		if wireCapability, ok := capabilities[capability]; ok {
+			out = append(out, wireCapability)
 		}
 	}
 	return out
@@ -33,12 +33,12 @@ func CapabilitiesToProto(cs []ports.Capability) []toolkitpb.Capability {
 
 // CapabilitiesFromProto converts capabilities; an unknown one (a newer
 // gateway's) is dropped.
-func CapabilitiesFromProto(ps []toolkitpb.Capability) []ports.Capability {
-	out := make([]ports.Capability, 0, len(ps))
-	for _, p := range ps {
-		for c, q := range capabilities {
-			if p == q {
-				out = append(out, c)
+func CapabilitiesFromProto(values []toolkitpb.Capability) []ports.Capability {
+	out := make([]ports.Capability, 0, len(values))
+	for _, wireCapability := range values {
+		for capability, candidate := range capabilities {
+			if wireCapability == candidate {
+				out = append(out, capability)
 			}
 		}
 	}
@@ -46,8 +46,8 @@ func CapabilitiesFromProto(ps []toolkitpb.Capability) []ports.Capability {
 }
 
 // PurposeToProto converts an embedding purpose.
-func PurposeToProto(p ports.EmbedPurpose) toolkitpb.EmbedPurpose {
-	if p == ports.EmbedQuery {
+func PurposeToProto(purpose ports.EmbedPurpose) toolkitpb.EmbedPurpose {
+	if purpose == ports.EmbedQuery {
 		return toolkitpb.EmbedPurpose_EMBED_PURPOSE_QUERY
 	}
 	return toolkitpb.EmbedPurpose_EMBED_PURPOSE_DOCUMENT
@@ -55,67 +55,67 @@ func PurposeToProto(p ports.EmbedPurpose) toolkitpb.EmbedPurpose {
 
 // PurposeFromProto converts an embedding purpose; unspecified is a document,
 // the purpose that adds no query prompt.
-func PurposeFromProto(p toolkitpb.EmbedPurpose) ports.EmbedPurpose {
-	if p == toolkitpb.EmbedPurpose_EMBED_PURPOSE_QUERY {
+func PurposeFromProto(purpose toolkitpb.EmbedPurpose) ports.EmbedPurpose {
+	if purpose == toolkitpb.EmbedPurpose_EMBED_PURPOSE_QUERY {
 		return ports.EmbedQuery
 	}
 	return ports.EmbedDocument
 }
 
 // VectorsToProto converts vectors.
-func VectorsToProto(vs [][]float32) []*toolkitpb.Vector {
-	out := make([]*toolkitpb.Vector, len(vs))
-	for i, v := range vs {
-		out[i] = &toolkitpb.Vector{Values: v}
+func VectorsToProto(vectors [][]float32) []*toolkitpb.Vector {
+	out := make([]*toolkitpb.Vector, len(vectors))
+	for i, vector := range vectors {
+		out[i] = &toolkitpb.Vector{Values: vector}
 	}
 	return out
 }
 
 // VectorsFromProto converts vectors.
-func VectorsFromProto(vs []*toolkitpb.Vector) [][]float32 {
-	out := make([][]float32, len(vs))
-	for i, v := range vs {
-		out[i] = v.GetValues()
+func VectorsFromProto(vectors []*toolkitpb.Vector) [][]float32 {
+	out := make([][]float32, len(vectors))
+	for i, vector := range vectors {
+		out[i] = vector.GetValues()
 	}
 	return out
 }
 
 // ExtractedTextToProto converts a document's text.
-func ExtractedTextToProto(t ports.ExtractedText) *toolkitpb.ExtractedText {
-	out := &toolkitpb.ExtractedText{Pages: t.Pages, Text: t.Text}
-	for _, c := range t.Chapters {
-		out.Chapters = append(out.Chapters, &toolkitpb.Chapter{Title: c.Title, Text: c.Text})
+func ExtractedTextToProto(text ports.ExtractedText) *toolkitpb.ExtractedText {
+	out := &toolkitpb.ExtractedText{Pages: text.Pages, Text: text.Text}
+	for _, chapter := range text.Chapters {
+		out.Chapters = append(out.Chapters, &toolkitpb.Chapter{Title: chapter.Title, Text: chapter.Text})
 	}
 	return out
 }
 
 // ExtractedTextFromProto converts a document's text.
-func ExtractedTextFromProto(p *toolkitpb.ExtractedText) ports.ExtractedText {
-	out := ports.ExtractedText{Pages: p.GetPages(), Text: p.GetText()}
-	for _, c := range p.GetChapters() {
-		out.Chapters = append(out.Chapters, ports.ExtractedChapter{Title: c.GetTitle(), Text: c.GetText()})
+func ExtractedTextFromProto(message *toolkitpb.ExtractedText) ports.ExtractedText {
+	out := ports.ExtractedText{Pages: message.GetPages(), Text: message.GetText()}
+	for _, chapter := range message.GetChapters() {
+		out.Chapters = append(out.Chapters, ports.ExtractedChapter{Title: chapter.GetTitle(), Text: chapter.GetText()})
 	}
 	return out
 }
 
 // TranscriptToProto converts a transcript; its provider stays on the
 // desktop.
-func TranscriptToProto(t ports.Transcript) *toolkitpb.Transcript {
-	out := &toolkitpb.Transcript{Language: t.Language, Duration: durationpb.New(t.Duration), Decoder: t.Decoder}
-	for _, s := range t.Segments {
+func TranscriptToProto(transcript ports.Transcript) *toolkitpb.Transcript {
+	out := &toolkitpb.Transcript{Language: transcript.Language, Duration: durationpb.New(transcript.Duration), Decoder: transcript.Decoder}
+	for _, segment := range transcript.Segments {
 		out.Segments = append(out.Segments, &toolkitpb.Transcript_Segment{
-			Start: durationpb.New(s.Start), End: durationpb.New(s.End), Text: s.Text,
+			Start: durationpb.New(segment.Start), End: durationpb.New(segment.End), Text: segment.Text,
 		})
 	}
 	return out
 }
 
 // TranscriptFromProto converts a transcript, with no provider.
-func TranscriptFromProto(p *toolkitpb.Transcript) ports.Transcript {
-	out := ports.Transcript{Language: p.GetLanguage(), Duration: p.GetDuration().AsDuration(), Decoder: p.GetDecoder()}
-	for _, s := range p.GetSegments() {
+func TranscriptFromProto(message *toolkitpb.Transcript) ports.Transcript {
+	out := ports.Transcript{Language: message.GetLanguage(), Duration: message.GetDuration().AsDuration(), Decoder: message.GetDecoder()}
+	for _, segment := range message.GetSegments() {
 		out.Segments = append(out.Segments, ports.TranscriptSegment{
-			Start: s.GetStart().AsDuration(), End: s.GetEnd().AsDuration(), Text: s.GetText(),
+			Start: segment.GetStart().AsDuration(), End: segment.GetEnd().AsDuration(), Text: segment.GetText(),
 		})
 	}
 	return out
@@ -123,8 +123,8 @@ func TranscriptFromProto(p *toolkitpb.Transcript) ports.Transcript {
 
 // UploadPurposeFromProto converts an upload's purpose; unspecified, or a
 // newer client's, is "", which the core refuses.
-func UploadPurposeFromProto(p toolkitpb.UploadPurpose) gateway.UploadPurpose {
-	switch p { //nolint:exhaustive // the others are refused
+func UploadPurposeFromProto(purpose toolkitpb.UploadPurpose) gateway.UploadPurpose {
+	switch purpose { //nolint:exhaustive // the others are refused
 	case toolkitpb.UploadPurpose_UPLOAD_PURPOSE_DOCUMENT:
 		return gateway.PurposeDocument
 	case toolkitpb.UploadPurpose_UPLOAD_PURPOSE_AUDIO:
@@ -145,19 +145,19 @@ var jobStates = map[gateway.JobState]toolkitpb.JobState{
 
 // UpdateToProto converts one update of Jobs.Watch: its progress, its
 // result, or its failure as a google.rpc.Status (ToStatus).
-func UpdateToProto(u gateway.Update) *toolkitpb.WatchResponse {
-	out := &toolkitpb.WatchResponse{Cursor: u.Cursor}
+func UpdateToProto(update gateway.Update) *toolkitpb.WatchResponse {
+	out := &toolkitpb.WatchResponse{Cursor: update.Cursor}
 	switch {
-	case u.Error != nil:
-		out.Event = &toolkitpb.WatchResponse_Error{Error: ToStatus(u.Error).Proto()}
-	case u.Result != nil:
-		out.Event = &toolkitpb.WatchResponse_Document{Document: ExtractedTextToProto(*u.Result)}
-	case u.Transcript != nil:
-		out.Event = &toolkitpb.WatchResponse_Transcript{Transcript: TranscriptToProto(*u.Transcript)}
+	case update.Error != nil:
+		out.Event = &toolkitpb.WatchResponse_Error{Error: ToStatus(update.Error).Proto()}
+	case update.Result != nil:
+		out.Event = &toolkitpb.WatchResponse_Document{Document: ExtractedTextToProto(*update.Result)}
+	case update.Transcript != nil:
+		out.Event = &toolkitpb.WatchResponse_Transcript{Transcript: TranscriptToProto(*update.Transcript)}
 	default:
 		out.Event = &toolkitpb.WatchResponse_Progress{Progress: &toolkitpb.Progress{
-			State: jobStates[u.State], QueuePosition: uint32(max(u.QueuePosition, 0)), //nolint:gosec // a queue's place
-			Elapsed: durationpb.New(u.Elapsed),
+			State: jobStates[update.State], QueuePosition: uint32(max(update.QueuePosition, 0)), //nolint:gosec // a queue's place
+			Elapsed: durationpb.New(update.Elapsed),
 		}}
 	}
 	return out

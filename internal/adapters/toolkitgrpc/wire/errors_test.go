@@ -24,57 +24,57 @@ func roundTrip(err error) error {
 }
 
 func TestEverySentinelSurvivesTheWire(t *testing.T) {
-	for _, c := range []struct {
-		err  error
-		code codes.Code
-		ui   errcode.Code
+	for _, testCase := range []struct {
+		err       error
+		code      codes.Code
+		errorCode errcode.Code
 	}{
 		{ports.ErrEmbeddingUnauthorized, codes.PermissionDenied, errcode.KnowledgeEmbedderUnauthorized},
 		{ports.ErrEmbeddingRateLimited, codes.ResourceExhausted, errcode.KnowledgeEmbedderRateLimited},
 		{ports.ErrEmbeddingUnavailable, codes.Unavailable, errcode.KnowledgeEmbedderUnavailable},
 		{ports.ErrEmbeddingMismatch, codes.Internal, errcode.KnowledgeEmbedderUnavailable},
 	} {
-		upstream := fmt.Errorf("embedder: 401 secret body: %w", c.err)
-		st := wire.ToStatus(upstream)
-		if st.Code() != c.code {
-			t.Errorf("%v: code %s, want %s", c.err, st.Code(), c.code)
+		upstream := fmt.Errorf("embedder: 401 secret body: %w", testCase.err)
+		grpcStatus := wire.ToStatus(upstream)
+		if grpcStatus.Code() != testCase.code {
+			t.Errorf("%v: code %s, want %s", testCase.err, grpcStatus.Code(), testCase.code)
 		}
-		if msg := st.Message(); msg == "" || strings.Contains(msg, "secret body") {
-			t.Errorf("%v: message %q leaks the upstream's text", c.err, msg)
+		if message := grpcStatus.Message(); message == "" || strings.Contains(message, "secret body") {
+			t.Errorf("%v: message %q leaks the upstream's text", testCase.err, message)
 		}
 		got := roundTrip(upstream)
-		if !errors.Is(got, c.err) || embedder.Code(got) != c.ui {
-			t.Errorf("%v: came back as %v (%s)", c.err, got, embedder.Code(got))
+		if !errors.Is(got, testCase.err) || embedder.Code(got) != testCase.errorCode {
+			t.Errorf("%v: came back as %v (%s)", testCase.err, got, embedder.Code(got))
 		}
 	}
 }
 
 func TestCodedErrorsSurviveTheWire(t *testing.T) {
 	refused := errcode.New(errcode.SettingsProviderUnsupported, "id", ports.KleiaToolkit, "capability", "embedding")
-	st := wire.ToStatus(fmt.Errorf("gateway: %w", refused))
-	if st.Code() != codes.InvalidArgument {
-		t.Errorf("a refused request: %s", st.Code())
+	grpcStatus := wire.ToStatus(fmt.Errorf("gateway: %w", refused))
+	if grpcStatus.Code() != codes.InvalidArgument {
+		t.Errorf("a refused request: %s", grpcStatus.Code())
 	}
-	got := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, st.Err())
-	c, ok := errcode.As(got)
-	if !ok || c.Code != errcode.SettingsProviderUnsupported || c.Params["id"] != ports.KleiaToolkit || c.Params["capability"] != "embedding" {
+	got := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, grpcStatus.Err())
+	coded, ok := errcode.As(got)
+	if !ok || coded.Code != errcode.SettingsProviderUnsupported || coded.Params["id"] != ports.KleiaToolkit || coded.Params["capability"] != "embedding" {
 		t.Errorf("came back as %v", got)
 	}
 
 	// A coded error wrapping a sentinel keeps both.
 	noVector := errcode.Wrap(errcode.KnowledgeEmbedderNoVector, ports.ErrEmbeddingMismatch)
 	got = roundTrip(noVector)
-	if c, ok := errcode.As(got); !ok || c.Code != errcode.KnowledgeEmbedderNoVector || !errors.Is(got, ports.ErrEmbeddingMismatch) {
+	if coded, ok := errcode.As(got); !ok || coded.Code != errcode.KnowledgeEmbedderNoVector || !errors.Is(got, ports.ErrEmbeddingMismatch) {
 		t.Errorf("coded sentinel came back as %v", got)
 	}
 }
 
 func TestGatewayErrorsTravelWithTheirCodes(t *testing.T) {
 	notConfigured := errcode.Wrap(errcode.SettingsProviderUnsupported, gateway.ErrNotConfigured, "id", ports.KleiaToolkit, "capability", "embedding")
-	if st := wire.ToStatus(notConfigured); st.Code() != codes.Unimplemented {
-		t.Errorf("not configured: %s", st.Code())
+	if grpcStatus := wire.ToStatus(notConfigured); grpcStatus.Code() != codes.Unimplemented {
+		t.Errorf("not configured: %s", grpcStatus.Code())
 	}
-	if c, ok := errcode.As(roundTrip(notConfigured)); !ok || c.Code != errcode.SettingsProviderUnsupported {
+	if coded, ok := errcode.As(roundTrip(notConfigured)); !ok || coded.Code != errcode.SettingsProviderUnsupported {
 		t.Errorf("not configured came back as %v", roundTrip(notConfigured))
 	}
 	for err, want := range map[error]codes.Code{
@@ -83,8 +83,8 @@ func TestGatewayErrorsTravelWithTheirCodes(t *testing.T) {
 		fmt.Errorf("x: %w", context.DeadlineExceeded): codes.DeadlineExceeded,
 		errors.New("something else"):                  codes.Internal,
 	} {
-		if st := wire.ToStatus(err); st.Code() != want {
-			t.Errorf("%v: %s, want %s", err, st.Code(), want)
+		if grpcStatus := wire.ToStatus(err); grpcStatus.Code() != want {
+			t.Errorf("%v: %s, want %s", err, grpcStatus.Code(), want)
 		}
 	}
 	if wire.ToStatus(nil) != nil || wire.FromStatus(context.Background(), ports.CapabilityEmbedding, nil) != nil {
@@ -97,17 +97,17 @@ func TestGatewayErrorsTravelWithTheirCodes(t *testing.T) {
 // capability; an upstream refusing the gateway's own credential keeps its
 // sentinel.
 func TestTheGatewayKeyRefused(t *testing.T) {
-	for _, c := range []ports.Capability{ports.CapabilityEmbedding, ""} {
-		got := wire.FromStatus(context.Background(), c, wire.ToStatus(fmt.Errorf("auth: %w", gateway.ErrUnauthenticated)).Err())
-		if cd, ok := errcode.As(got); !ok || cd.Code != errcode.SettingsProviderUnauthorized || cd.Params["id"] != ports.KleiaToolkit {
-			t.Errorf("%q: %v", c, got)
+	for _, capability := range []ports.Capability{ports.CapabilityEmbedding, ""} {
+		got := wire.FromStatus(context.Background(), capability, wire.ToStatus(fmt.Errorf("auth: %w", gateway.ErrUnauthenticated)).Err())
+		if coded, ok := errcode.As(got); !ok || coded.Code != errcode.SettingsProviderUnauthorized || coded.Params["id"] != ports.KleiaToolkit {
+			t.Errorf("%q: %v", capability, got)
 		}
 	}
 	upstream := roundTrip(ports.ErrEmbeddingUnauthorized)
 	if !errors.Is(upstream, ports.ErrEmbeddingUnauthorized) {
 		t.Errorf("upstream refusal: %v", upstream)
 	}
-	if cd, ok := errcode.As(upstream); ok && cd.Code == errcode.SettingsProviderUnauthorized {
+	if coded, ok := errcode.As(upstream); ok && coded.Code == errcode.SettingsProviderUnauthorized {
 		t.Errorf("upstream refusal taken for the gateway's key: %v", upstream)
 	}
 }
@@ -140,23 +140,23 @@ func TestClientSideFailures(t *testing.T) {
 	}
 	// An unknown service: Unimplemented without ErrorInfo.
 	unknown := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, status.Error(codes.Unimplemented, "unknown service"))
-	if c, ok := errcode.As(unknown); !ok || c.Code != errcode.SettingsProviderUnsupported || c.Params["capability"] != "embedding" {
+	if coded, ok := errcode.As(unknown); !ok || coded.Code != errcode.SettingsProviderUnsupported || coded.Params["capability"] != "embedding" {
 		t.Errorf("unknown service: %v", unknown)
 	}
 	// A call that serves no capability.
 	info := wire.FromStatus(context.Background(), "", status.Error(codes.Unavailable, "down"))
-	if c, ok := errcode.As(info); !ok || c.Code != errcode.SettingsProviderUnreachable || c.Params["id"] != ports.KleiaToolkit {
+	if coded, ok := errcode.As(info); !ok || coded.Code != errcode.SettingsProviderUnreachable || coded.Params["id"] != ports.KleiaToolkit {
 		t.Errorf("no capability: %v", info)
 	}
 }
 
 func TestErrorInfoWithoutReason(t *testing.T) {
-	withDetails := func(md map[string]string) error {
-		st, err := status.New(codes.Unavailable, "x").WithDetails(&errdetails.ErrorInfo{Domain: wire.Domain, Metadata: md})
+	withDetails := func(fields map[string]string) error {
+		grpcStatus, err := status.New(codes.Unavailable, "x").WithDetails(&errdetails.ErrorInfo{Domain: wire.Domain, Metadata: fields})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return st.Err()
+		return grpcStatus.Err()
 	}
 	if got := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, withDetails(map[string]string{wire.SentinelKey: "embedding.rate_limited"})); !errors.Is(got, ports.ErrEmbeddingRateLimited) {
 		t.Errorf("sentinel only: %v", got)
@@ -165,27 +165,27 @@ func TestErrorInfoWithoutReason(t *testing.T) {
 		t.Errorf("unknown sentinel: %v", got)
 	}
 	// An ErrorInfo of another domain is ignored.
-	st, _ := status.New(codes.Unavailable, "x").WithDetails(&errdetails.ErrorInfo{Domain: "other", Reason: "settings.invalid"})
-	if got := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, st.Err()); !errors.Is(got, ports.ErrEmbeddingUnavailable) {
+	grpcStatus, _ := status.New(codes.Unavailable, "x").WithDetails(&errdetails.ErrorInfo{Domain: "other", Reason: "settings.invalid"})
+	if got := wire.FromStatus(context.Background(), ports.CapabilityEmbedding, grpcStatus.Err()); !errors.Is(got, ports.ErrEmbeddingUnavailable) {
 		t.Errorf("other domain: %v", got)
 	}
 }
 
 func TestOutdatedSurvivesTheWire(t *testing.T) {
 	outdated := errcode.Wrap(errcode.SettingsToolkitOutdated, wire.ErrOutdated, "id", ports.KleiaToolkit, "required", "1", "found", "0")
-	if st := wire.ToStatus(outdated); st.Code() != codes.FailedPrecondition {
-		t.Errorf("outdated: %s", st.Code())
+	if grpcStatus := wire.ToStatus(outdated); grpcStatus.Code() != codes.FailedPrecondition {
+		t.Errorf("outdated: %s", grpcStatus.Code())
 	}
 	got := roundTrip(outdated)
-	c, ok := errcode.As(got)
-	if !ok || c.Code != errcode.SettingsToolkitOutdated || !errors.Is(got, wire.ErrOutdated) || c.Params["found"] != "0" || c.Params["required"] != "1" {
+	coded, ok := errcode.As(got)
+	if !ok || coded.Code != errcode.SettingsToolkitOutdated || !errors.Is(got, wire.ErrOutdated) || coded.Params["found"] != "0" || coded.Params["required"] != "1" {
 		t.Errorf("came back as %v", got)
 	}
 }
 
 func TestUnknownMethod(t *testing.T) {
 	notConfigured := errcode.Wrap(errcode.SettingsProviderUnsupported, gateway.ErrNotConfigured, "id", ports.KleiaToolkit, "capability", "embedding")
-	for _, c := range []struct {
+	for _, testCase := range []struct {
 		err  error
 		want bool
 	}{
@@ -195,8 +195,8 @@ func TestUnknownMethod(t *testing.T) {
 		{errors.New("not a status"), false},
 		{nil, false},
 	} {
-		if got := wire.UnknownMethod(c.err); got != c.want {
-			t.Errorf("%v: %v, want %v", c.err, got, c.want)
+		if got := wire.UnknownMethod(testCase.err); got != testCase.want {
+			t.Errorf("%v: %v, want %v", testCase.err, got, testCase.want)
 		}
 	}
 }

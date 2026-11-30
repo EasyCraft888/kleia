@@ -34,59 +34,59 @@ func Open(path string) (*Dir, error) {
 }
 
 // file is the path of the upload id, a canonical UUID.
-func (d *Dir) file(id string) (string, error) {
+func (directory *Dir) file(id string) (string, error) {
 	canonical, err := gateway.ParseJobID(id)
 	if err != nil || canonical != id {
 		return "", fmt.Errorf("uploaddir: %q: %w", id, errInvalidID)
 	}
-	return filepath.Join(d.path, id), nil
+	return filepath.Join(directory.path, id), nil
 }
 
 // Create preallocates the file of id at size bytes (0600); an existing
 // file is an error.
-func (d *Dir) Create(id string, size int64) error {
-	path, err := d.file(id)
+func (directory *Dir) Create(id string, size int64) error {
+	path, err := directory.file(id)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // a canonical UUID under the directory
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // a canonical UUID under the directory
 	if err != nil {
 		return fmt.Errorf("uploaddir: create: %w", err)
 	}
-	if err := f.Truncate(size); err != nil {
-		_ = f.Close()
+	if err := file.Truncate(size); err != nil {
+		_ = file.Close()
 		_ = os.Remove(path)
 		return fmt.Errorf("uploaddir: preallocate: %w", err)
 	}
-	if err := f.Close(); err != nil {
+	if err := file.Close(); err != nil {
 		return fmt.Errorf("uploaddir: create: %w", err)
 	}
 	return nil
 }
 
-// WriteAt writes p at offset in the file of id.
-func (d *Dir) WriteAt(id string, offset int64, p []byte) error {
-	path, err := d.file(id)
+// WriteAt writes data at offset in the file of id.
+func (directory *Dir) WriteAt(id string, offset int64, data []byte) error {
+	path, err := directory.file(id)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY, 0) //nolint:gosec // a canonical UUID under the directory
+	file, err := os.OpenFile(path, os.O_WRONLY, 0) //nolint:gosec // a canonical UUID under the directory
 	if err != nil {
 		return fmt.Errorf("uploaddir: open: %w", err)
 	}
-	if _, err := f.WriteAt(p, offset); err != nil {
-		_ = f.Close()
+	if _, err := file.WriteAt(data, offset); err != nil {
+		_ = file.Close()
 		return fmt.Errorf("uploaddir: write: %w", err)
 	}
-	if err := f.Close(); err != nil {
+	if err := file.Close(); err != nil {
 		return fmt.Errorf("uploaddir: write: %w", err)
 	}
 	return nil
 }
 
 // Read returns the file of id.
-func (d *Dir) Read(id string) ([]byte, error) {
-	path, err := d.file(id)
+func (directory *Dir) Read(id string) ([]byte, error) {
+	path, err := directory.file(id)
 	if err != nil {
 		return nil, err
 	}
@@ -98,8 +98,8 @@ func (d *Dir) Read(id string) ([]byte, error) {
 }
 
 // Remove deletes the file of id; an absent one is no error.
-func (d *Dir) Remove(id string) error {
-	path, err := d.file(id)
+func (directory *Dir) Remove(id string) error {
+	path, err := directory.file(id)
 	if err != nil {
 		return err
 	}
@@ -110,29 +110,29 @@ func (d *Dir) Remove(id string) error {
 }
 
 // List returns the ids of the uploads; any other entry is left out.
-func (d *Dir) List() ([]string, error) {
-	entries, err := os.ReadDir(d.path)
+func (directory *Dir) List() ([]string, error) {
+	entries, err := os.ReadDir(directory.path)
 	if err != nil {
 		return nil, fmt.Errorf("uploaddir: list: %w", err)
 	}
 	var ids []string
-	for _, e := range entries {
-		if _, err := d.file(e.Name()); err == nil && e.Type().IsRegular() {
-			ids = append(ids, e.Name())
+	for _, entry := range entries {
+		if _, err := directory.file(entry.Name()); err == nil && entry.Type().IsRegular() {
+			ids = append(ids, entry.Name())
 		}
 	}
 	return ids, nil
 }
 
 // Usage is the sum of the uploads' sizes, as preallocated.
-func (d *Dir) Usage() (int64, error) {
-	ids, err := d.List()
+func (directory *Dir) Usage() (int64, error) {
+	ids, err := directory.List()
 	if err != nil {
 		return 0, err
 	}
 	var total int64
 	for _, id := range ids {
-		info, err := os.Stat(filepath.Join(d.path, id))
+		info, err := os.Stat(filepath.Join(directory.path, id))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // removed meanwhile
 		}

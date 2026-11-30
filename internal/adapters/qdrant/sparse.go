@@ -32,25 +32,25 @@ type sparseVector struct {
 // filter, a query syntax or otherwise.
 func bm25Vector(text string) sparseVector {
 	counts := map[uint32]float32{}
-	for _, w := range strings.FieldsFunc(fold(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }) {
-		counts[termIndex(w)]++
+	for _, word := range strings.FieldsFunc(fold(text), func(character rune) bool { return !unicode.IsLetter(character) && !unicode.IsNumber(character) }) {
+		counts[termIndex(word)]++
 	}
-	v := sparseVector{Indices: make([]uint32, 0, len(counts)), Values: make([]float32, 0, len(counts))}
+	vector := sparseVector{Indices: make([]uint32, 0, len(counts)), Values: make([]float32, 0, len(counts))}
 	for i := range counts {
-		v.Indices = append(v.Indices, i)
+		vector.Indices = append(vector.Indices, i)
 	}
-	sort.Slice(v.Indices, func(a, b int) bool { return v.Indices[a] < v.Indices[b] })
-	for _, i := range v.Indices {
-		v.Values = append(v.Values, counts[i])
+	sort.Slice(vector.Indices, func(left, right int) bool { return vector.Indices[left] < vector.Indices[right] })
+	for _, i := range vector.Indices {
+		vector.Values = append(vector.Values, counts[i])
 	}
-	return v
+	return vector
 }
 
 // fold lower-cases a text and removes its diacritics (every Mn mark after
 // NFD): é → e, Ç → c.
 func fold(text string) string {
-	t := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
-	out, _, err := transform.String(t, text)
+	transformer := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
+	out, _, err := transform.String(transformer, text)
 	if err != nil {
 		out = text // the chain never fails on a string; keep the text if it did
 	}
@@ -60,7 +60,7 @@ func fold(text string) string {
 // termIndex is the index of a folded word: its FNV-1a 32-bit hash. Two
 // words sharing a hash share an index, a collision BM25 tolerates.
 func termIndex(word string) uint32 {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(word))
-	return h.Sum32()
+	hasher := fnv.New32a()
+	_, _ = hasher.Write([]byte(word))
+	return hasher.Sum32()
 }

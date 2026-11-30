@@ -89,17 +89,17 @@ var _ gateway.JobErrors = Registry{}
 
 // Name is the registry name of the sentinel err wraps; "" for none.
 func (Registry) Name(err error) string {
-	s, ok := sentinelOf(err)
+	entry, ok := sentinelOf(err)
 	if !ok {
 		return ""
 	}
-	return s.name
+	return entry.name
 }
 
 // Sentinel is the sentinel of a registry name.
 func (Registry) Sentinel(name string) (error, bool) {
-	s, ok := sentinelNamed(name)
-	return s.err, ok
+	entry, ok := sentinelNamed(name)
+	return entry.err, ok
 }
 
 // unavailable is, per capability, the sentinel a transport failure without
@@ -111,7 +111,7 @@ var unavailable = map[ports.Capability]error{
 }
 
 func sentinelOf(err error) (sentinel, bool) {
-	i := slices.IndexFunc(sentinels, func(s sentinel) bool { return errors.Is(err, s.err) })
+	i := slices.IndexFunc(sentinels, func(entry sentinel) bool { return errors.Is(err, entry.err) })
 	if i < 0 {
 		return sentinel{}, false
 	}
@@ -119,7 +119,7 @@ func sentinelOf(err error) (sentinel, bool) {
 }
 
 func sentinelNamed(name string) (sentinel, bool) {
-	i := slices.IndexFunc(sentinels, func(s sentinel) bool { return s.name == name })
+	i := slices.IndexFunc(sentinels, func(entry sentinel) bool { return entry.name == name })
 	if i < 0 {
 		return sentinel{}, false
 	}
@@ -133,38 +133,38 @@ func ToStatus(err error) *status.Status {
 	if err == nil {
 		return nil
 	}
-	s, known := sentinelOf(err)
+	entry, known := sentinelOf(err)
 	coded, isCoded := errcode.As(err)
-	code := codeOf(err, s, known, isCoded)
+	code := codeOf(err, entry, known, isCoded)
 	info := &errdetails.ErrorInfo{Domain: Domain, Metadata: map[string]string{}}
 	if isCoded {
 		info.Reason = string(coded.Code)
-		for k, v := range coded.Params {
-			info.Metadata[k] = v
+		for key, value := range coded.Params {
+			info.Metadata[key] = value
 		}
 	}
 	if known {
-		info.Metadata[SentinelKey] = s.name
+		info.Metadata[SentinelKey] = entry.name
 	}
-	msg := fmt.Sprintf("kleia toolkit: %s", code)
+	message := fmt.Sprintf("kleia toolkit: %s", code)
 	if info.Reason == "" && !known {
-		return status.New(code, msg)
+		return status.New(code, message)
 	}
-	st, detailErr := status.New(code, fmt.Sprintf("%s: %s%s", msg, info.Reason, sentinelSuffix(s, known))).WithDetails(info)
+	grpcStatus, detailErr := status.New(code, fmt.Sprintf("%s: %s%s", message, info.Reason, sentinelSuffix(entry, known))).WithDetails(info)
 	if detailErr != nil {
-		return status.New(code, msg)
+		return status.New(code, message)
 	}
-	return st
+	return grpcStatus
 }
 
-func sentinelSuffix(s sentinel, known bool) string {
+func sentinelSuffix(entry sentinel, known bool) string {
 	if !known {
 		return ""
 	}
-	return " (" + s.name + ")"
+	return " (" + entry.name + ")"
 }
 
-func codeOf(err error, s sentinel, known, coded bool) codes.Code {
+func codeOf(err error, entry sentinel, known, coded bool) codes.Code {
 	switch {
 	case errors.Is(err, context.Canceled):
 		return codes.Canceled
@@ -175,7 +175,7 @@ func codeOf(err error, s sentinel, known, coded bool) codes.Code {
 	case errors.Is(err, gateway.ErrNotConfigured):
 		return codes.Unimplemented
 	case known:
-		return s.code
+		return entry.code
 	case coded:
 		// A request the gateway refuses (a model it does not serve).
 		return codes.InvalidArgument
@@ -184,7 +184,7 @@ func codeOf(err error, s sentinel, known, coded bool) codes.Code {
 }
 
 // FromStatus is the error the client returns for err, the failure of a call
-// for capability c: the coded error and the sentinel the gateway sent,
+// for capability: the coded error and the sentinel the gateway sent,
 // rebuilt; the capability's unavailable sentinel for a transport failure
 // without ErrorInfo; settings.provider_unsupported for a service the
 // gateway does not know; settings.provider_unauthorized {id:
@@ -193,45 +193,45 @@ func codeOf(err error, s sentinel, known, coded bool) codes.Code {
 // grpc-go also reports a connection closed under the call as Canceled,
 // which is the capability's unavailable sentinel, not a user's cancel.
 // nil is nil.
-func FromStatus(ctx context.Context, c ports.Capability, err error) error {
+func FromStatus(ctx context.Context, capability ports.Capability, err error) error {
 	if err == nil {
 		return nil
 	}
-	if stored := storeStatus(c, err); stored != nil {
+	if stored := storeStatus(capability, err); stored != nil {
 		return fmt.Errorf("toolkit: %w", stored)
 	}
-	st, ok := status.FromError(err)
+	grpcStatus, ok := status.FromError(err)
 	if !ok {
-		return fmt.Errorf("toolkit: %w", unreachable(c, err))
+		return fmt.Errorf("toolkit: %w", unreachable(capability, err))
 	}
-	switch st.Code() { //nolint:exhaustive // the other codes read their ErrorInfo below
+	switch grpcStatus.Code() { //nolint:exhaustive // the other codes read their ErrorInfo below
 	case codes.Canceled:
 		if ctx.Err() != nil {
 			return fmt.Errorf("toolkit: %w", context.Canceled)
 		}
-		return fmt.Errorf("toolkit: %w", unreachable(c, st.Err()))
+		return fmt.Errorf("toolkit: %w", unreachable(capability, grpcStatus.Err()))
 	case codes.DeadlineExceeded:
-		return fmt.Errorf("toolkit: %w", unreachable(c, context.DeadlineExceeded))
+		return fmt.Errorf("toolkit: %w", unreachable(capability, context.DeadlineExceeded))
 	case codes.Unauthenticated:
 		// The gateway refused the toolkit's key, missing or wrong (E45-2).
-		return fmt.Errorf("toolkit: %w", errcode.Wrap(errcode.SettingsProviderUnauthorized, st.Err(), "id", ports.KleiaToolkit))
+		return fmt.Errorf("toolkit: %w", errcode.Wrap(errcode.SettingsProviderUnauthorized, grpcStatus.Err(), "id", ports.KleiaToolkit))
 	}
-	if info := errorInfo(st); info != nil {
-		return fmt.Errorf("toolkit: %w", decode(c, info, st.Err()))
+	if info := errorInfo(grpcStatus); info != nil {
+		return fmt.Errorf("toolkit: %w", decode(capability, info, grpcStatus.Err()))
 	}
-	if st.Code() == codes.Unimplemented {
-		return fmt.Errorf("toolkit: %w", errcode.Wrap(errcode.SettingsProviderUnsupported, st.Err(),
-			"id", ports.KleiaToolkit, "capability", string(c)))
+	if grpcStatus.Code() == codes.Unimplemented {
+		return fmt.Errorf("toolkit: %w", errcode.Wrap(errcode.SettingsProviderUnsupported, grpcStatus.Err(),
+			"id", ports.KleiaToolkit, "capability", string(capability)))
 	}
-	return fmt.Errorf("toolkit: %w", unreachable(c, st.Err()))
+	return fmt.Errorf("toolkit: %w", unreachable(capability, grpcStatus.Err()))
 }
 
 // unreachable is cause wrapped in c's unavailable sentinel, or
 // settings.provider_unreachable {id: kleia_toolkit} for a call that serves
 // no capability (Toolkit.Info).
-func unreachable(c ports.Capability, cause error) error {
-	if s, ok := unavailable[c]; ok {
-		return fmt.Errorf("%w: %w", s, cause)
+func unreachable(capability ports.Capability, cause error) error {
+	if sentinel, ok := unavailable[capability]; ok {
+		return fmt.Errorf("%w: %w", sentinel, cause)
 	}
 	return errcode.Wrap(errcode.SettingsProviderUnreachable, cause, "id", ports.KleiaToolkit)
 }
@@ -241,13 +241,13 @@ func unreachable(c ports.Capability, cause error) error {
 // answers, never a capability it does not configure (which carries
 // settings.provider_unsupported).
 func UnknownMethod(err error) bool {
-	st, ok := status.FromError(err)
-	return ok && st.Code() == codes.Unimplemented && errorInfo(st) == nil
+	grpcStatus, ok := status.FromError(err)
+	return ok && grpcStatus.Code() == codes.Unimplemented && errorInfo(grpcStatus) == nil
 }
 
-func errorInfo(st *status.Status) *errdetails.ErrorInfo {
-	for _, d := range st.Details() {
-		if info, ok := d.(*errdetails.ErrorInfo); ok && info.GetDomain() == Domain {
+func errorInfo(grpcStatus *status.Status) *errdetails.ErrorInfo {
+	for _, detail := range grpcStatus.Details() {
+		if info, ok := detail.(*errdetails.ErrorInfo); ok && info.GetDomain() == Domain {
 			return info
 		}
 	}
@@ -255,28 +255,28 @@ func errorInfo(st *status.Status) *errdetails.ErrorInfo {
 }
 
 // decode rebuilds the error an ErrorInfo describes.
-func decode(c ports.Capability, info *errdetails.ErrorInfo, statusErr error) error {
-	s, known := sentinelNamed(info.GetMetadata()[SentinelKey])
+func decode(capability ports.Capability, info *errdetails.ErrorInfo, statusErr error) error {
+	entry, known := sentinelNamed(info.GetMetadata()[SentinelKey])
 	if info.GetReason() == "" {
 		if known {
-			return s.err
+			return entry.err
 		}
-		return unreachable(c, statusErr)
+		return unreachable(capability, statusErr)
 	}
 	cause := statusErr
 	if known {
-		cause = s.err
+		cause = entry.err
 	}
 	keys := make([]string, 0, len(info.GetMetadata()))
-	for k := range info.GetMetadata() {
-		if k != SentinelKey {
-			keys = append(keys, k)
+	for key := range info.GetMetadata() {
+		if key != SentinelKey {
+			keys = append(keys, key)
 		}
 	}
 	slices.Sort(keys)
-	params := make([]string, 0, 2*len(keys))
-	for _, k := range keys {
-		params = append(params, k, info.GetMetadata()[k])
+	parameters := make([]string, 0, 2*len(keys))
+	for _, key := range keys {
+		parameters = append(parameters, key, info.GetMetadata()[key])
 	}
-	return errcode.Wrap(errcode.Code(info.GetReason()), cause, params...)
+	return errcode.Wrap(errcode.Code(info.GetReason()), cause, parameters...)
 }

@@ -21,7 +21,7 @@ import (
 // upload, queue and transcription.
 const defaultTranscriptionCap = 2 * time.Hour
 
-// TranscriptionSender is the sender of the Kleia toolkit at t for model
+// TranscriptionSender is the sender of the Kleia toolkit at toolkit for model
 // (ADR 0084, E45-4), which remotetranscriber's Transcriber uses for
 // kleia_toolkit (Options.Toolkit): the one prepared piece uploaded with the
 // purpose AUDIO, its transcription job submitted, watched and acknowledged
@@ -32,17 +32,17 @@ const defaultTranscriptionCap = 2 * time.Hour
 // transcript. Its failures keep a sentinel of the transcription port: a
 // gateway out of reach is settings.provider_unreachable {id:
 // kleia_toolkit}.
-func (c *Client) TranscriptionSender(t ports.ToolkitSettings, model string) remotetranscriber.Sender {
-	return transcriptionSender{c: c, t: t, model: model}
+func (client *Client) TranscriptionSender(toolkit ports.ToolkitSettings, model string) remotetranscriber.Sender {
+	return transcriptionSender{client: client, toolkit: toolkit, model: model}
 }
 
 type transcriptionSender struct {
-	c     *Client
-	t     ports.ToolkitSettings
-	model string
+	client  *Client
+	toolkit ports.ToolkitSettings
+	model   string
 }
 
-func (s transcriptionSender) Send(ctx context.Context, pieces []remotetranscriber.Piece, req ports.TranscribeRequest, progress func(int)) (ports.Transcript, error) {
+func (sender transcriptionSender) Send(ctx context.Context, pieces []remotetranscriber.Piece, request ports.TranscribeRequest, progress func(int)) (ports.Transcript, error) {
 	if len(pieces) != 1 {
 		return ports.Transcript{}, fmt.Errorf("toolkit: %d pieces, the toolkit takes one: %w", len(pieces), ports.ErrTranscriberUnavailable)
 	}
@@ -50,20 +50,20 @@ func (s transcriptionSender) Send(ctx context.Context, pieces []remotetranscribe
 		progress = func(int) {}
 	}
 	progress(0)
-	limit := 2 * req.MaxDuration
+	limit := 2 * request.MaxDuration
 	if limit <= 0 {
 		limit = defaultTranscriptionCap
 	}
-	language := strings.ToLower(strings.TrimSpace(req.Language))
-	res, err := s.c.runJob(ctx, s.t, jobSpec{
+	language := strings.ToLower(strings.TrimSpace(request.Language))
+	response, err := sender.client.runJob(ctx, sender.toolkit, jobSpec{
 		capability: ports.CapabilityTranscription,
 		purpose:    toolkitpb.UploadPurpose_UPLOAD_PURPOSE_AUDIO,
 		data:       pieces[0].Data,
 		cap:        limit,
 		submit: func(ctx context.Context, conn *grpc.ClientConn, jobID, uploadID string) error {
 			_, err := toolkitpb.NewTranscriptionClient(conn).Submit(ctx, &toolkitpb.TranscriptionSubmitRequest{
-				JobId: jobID, UploadId: uploadID, Language: language, Model: s.model,
-				MaxDuration: durationpb.New(max(req.MaxDuration, 0)),
+				JobId: jobID, UploadId: uploadID, Language: language, Model: sender.model,
+				MaxDuration: durationpb.New(max(request.MaxDuration, 0)),
 			})
 			return err //nolint:wrapcheck // read by the job flow
 		},
@@ -71,17 +71,17 @@ func (s transcriptionSender) Send(ctx context.Context, pieces []remotetranscribe
 	if err != nil {
 		return ports.Transcript{}, transcriptionFailure(err)
 	}
-	tp := res.GetTranscript()
-	if tp == nil {
+	message := response.GetTranscript()
+	if message == nil {
 		return ports.Transcript{}, fmt.Errorf("toolkit: an outcome that is no transcript: %w", errcode.Wrap(errcode.SettingsProviderUnreachable,
 			ports.ErrTranscriberUnavailable, "id", ports.KleiaToolkit))
 	}
-	tr := wire.TranscriptFromProto(tp)
-	if tr.Language == "" {
-		tr.Language = language
+	transcript := wire.TranscriptFromProto(message)
+	if transcript.Language == "" {
+		transcript.Language = language
 	}
 	progress(100)
-	return tr, nil
+	return transcript, nil
 }
 
 // transcriptionFailure is a failure of the job flow as the transcriber
@@ -94,8 +94,8 @@ func transcriptionFailure(err error) error {
 	if errors.Is(err, context.Canceled) {
 		return err
 	}
-	for _, s := range []error{ports.ErrAudioUnreadable, ports.ErrLanguageUnsupported, ports.ErrAudioTooLong} {
-		if errors.Is(err, s) {
+	for _, sentinel := range []error{ports.ErrAudioUnreadable, ports.ErrLanguageUnsupported, ports.ErrAudioTooLong} {
+		if errors.Is(err, sentinel) {
 			return err
 		}
 	}
