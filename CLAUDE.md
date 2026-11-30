@@ -70,6 +70,16 @@ pnpm --dir frontend test   # frontend tests only
 - The repository was migrated to English by epic E14. New French text is only
   allowed in `fr` locale files, `docs/user/fr/` and deliberate test data.
 
+## Naming
+
+- **Names are whole words**: no one-letter names and no abbreviations
+  (`job` not `j`, `config` not `cfg`, `request` not `req`), including
+  receivers (`func (queue *queue)`). Allowed: `ctx`, `err`, `ok`, `id`,
+  `mu`, `wg`, `t *testing.T`, `i` as a loop index. Rules in
+  [contributing](docs/guide/contributing.md#naming).
+- The `varnamelen` linter enforces it on `internal/gateway` and
+  `cmd/toolkit-gateway`. New code everywhere follows the rule.
+
 ## Tests
 
 - Unit tests next to the code (`_test.go`, `*.test.ts(x)`); acceptance

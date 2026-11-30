@@ -96,7 +96,7 @@ func (noSources) Check(context.Context) error                              { ret
 func TestTheToolkitStoreFollowsItsKey(t *testing.T) {
 	key := strings.Repeat("k", 32)
 	lis := bufconn.Listen(1 << 20)
-	srv := server.New(gateway.New(gateway.Deps{Upstreams: gateway.Upstreams{
+	srv := server.New(gateway.New(gateway.Dependencies{Upstreams: gateway.Upstreams{
 		Index: func(string) (gateway.Index, error) { return noSources{}, nil },
 	}}), gateway.SingleKey(key))
 	go func() { _ = srv.Serve(lis) }()

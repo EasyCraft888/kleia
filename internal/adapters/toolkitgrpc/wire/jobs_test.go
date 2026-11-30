@@ -90,7 +90,7 @@ func TestUpdatesToProto(t *testing.T) {
 	if p := wire.UpdateToProto(gateway.Update{Result: &ports.ExtractedText{Text: "t"}}); p.GetDocument().GetText() != "t" {
 		t.Errorf("document %v", p)
 	}
-	p = wire.UpdateToProto(gateway.Update{Err: fmt.Errorf("x: %w", context.Canceled)})
+	p = wire.UpdateToProto(gateway.Update{Error: fmt.Errorf("x: %w", context.Canceled)})
 	if codes.Code(p.GetError().GetCode()) != codes.Canceled { //nolint:gosec // a gRPC code
 		t.Errorf("error %v", p)
 	}

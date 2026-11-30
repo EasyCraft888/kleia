@@ -91,7 +91,7 @@ func keyedSetup(t *testing.T, v *vault) (*toolkitgrpc.Client, *gateways, *author
 	auth := &authorizations{}
 	g := &gateways{lis: map[string]*bufconn.Listener{}}
 	lis := bufconn.Listen(1 << 20)
-	srv := server.New(gateway.New(gateway.Deps{Upstreams: gateway.Upstreams{Embedder: up}, Version: "v-test"}),
+	srv := server.New(gateway.New(gateway.Dependencies{Upstreams: gateway.Upstreams{Embedder: up}, Version: "v-test"}),
 		gateway.SingleKey(gatewayKey), auth.interceptor())
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)

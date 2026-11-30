@@ -11,6 +11,30 @@ never text. See [ADR 0008](../adr/0008-english-repository-language.md).
 Some existing content is still in French; epic E14 translates it area by
 area. Don't translate it as a side effect of an unrelated change.
 
+## Naming
+
+Names are whole words that say what the value is: `job`, `upload`,
+`queue`, `engine`, `config`, `request`. Don't use one-letter names or
+abbreviations such as `j`, `u`, `cfg`, `req`, `res`, `src`, `inst` or
+`dims`. This covers variables, parameters, method receivers, results, struct
+fields, types and functions.
+
+A few Go idioms stay allowed:
+
+- `ctx`, `err`, `ok`, `id`, `mu` (or a `…Mu` field) and `wg`;
+- `t *testing.T`;
+- `i` as a plain loop index.
+
+Short names break this rule too when they hide what the code does. A
+receiver is a word (`func (queue *queue) pop()`,
+`func (gateway *Gateway) Info()`). A local that would shadow its package
+gets a longer name (`toolkitGateway := gateway.New(…)`), not a letter.
+
+The `varnamelen` linter (`.golangci.yml`) enforces this rule on the toolkit
+gateway (`internal/gateway`, `cmd/toolkit-gateway`). The rest of the code
+base will be renamed and brought under the linter later. Until then, new
+code everywhere follows the rule.
+
 ## Adding a label
 
 Every user-facing string lives in the frontend locales

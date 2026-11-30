@@ -31,86 +31,86 @@ func newMemJobs() *memJobs {
 
 func jobKey(owner gateway.Identity, id string) string { return string(owner) + "/" + id }
 
-func (m *memJobs) Get(_ context.Context, owner gateway.Identity, id string) (gateway.Job, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	j, ok := m.jobs[jobKey(owner, id)]
+func (fake *memJobs) Get(_ context.Context, owner gateway.Identity, id string) (gateway.Job, error) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	job, ok := fake.jobs[jobKey(owner, id)]
 	if !ok {
 		return gateway.Job{}, gateway.ErrJobNotFound
 	}
-	return j, nil
+	return job, nil
 }
 
-func (m *memJobs) Put(_ context.Context, j gateway.Job, ttl time.Duration) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.fail != nil {
-		return m.fail
+func (fake *memJobs) Put(_ context.Context, job gateway.Job, ttl time.Duration) error {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.fail != nil {
+		return fake.fail
 	}
-	m.jobs[jobKey(j.Owner, j.ID)] = j
-	m.ttl[jobKey(j.Owner, j.ID)] = ttl
+	fake.jobs[jobKey(job.Owner, job.ID)] = job
+	fake.ttl[jobKey(job.Owner, job.ID)] = ttl
 	return nil
 }
 
-func (m *memJobs) Delete(_ context.Context, owner gateway.Identity, id string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.jobs, jobKey(owner, id))
+func (fake *memJobs) Delete(_ context.Context, owner gateway.Identity, id string) error {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	delete(fake.jobs, jobKey(owner, id))
 	return nil
 }
 
-func (m *memJobs) Unfinished(context.Context) ([]gateway.Job, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.fail != nil {
-		return nil, m.fail
+func (fake *memJobs) Unfinished(context.Context) ([]gateway.Job, error) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.fail != nil {
+		return nil, fake.fail
 	}
 	var out []gateway.Job
-	for _, j := range m.jobs {
-		if j.State == gateway.JobQueued || j.State == gateway.JobRunning {
-			out = append(out, j)
+	for _, job := range fake.jobs {
+		if job.State == gateway.JobQueued || job.State == gateway.JobRunning {
+			out = append(out, job)
 		}
 	}
 	return out, nil
 }
 
-func (m *memJobs) job(id string) (gateway.Job, bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	j, ok := m.jobs[jobKey(gateway.DefaultIdentity, id)]
-	return j, ok
+func (fake *memJobs) job(id string) (gateway.Job, bool) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	job, ok := fake.jobs[jobKey(gateway.DefaultIdentity, id)]
+	return job, ok
 }
 
 type memEvents struct {
-	mu     sync.Mutex
-	n      int
-	events map[string][]gateway.JobEvent
+	mu       sync.Mutex
+	appended int
+	events   map[string][]gateway.JobEvent
 }
 
-func (m *memEvents) Append(_ context.Context, owner gateway.Identity, id string, s gateway.JobState, _ time.Duration) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.events == nil {
-		m.events = map[string][]gateway.JobEvent{}
+func (fake *memEvents) Append(_ context.Context, owner gateway.Identity, id string, state gateway.JobState, _ time.Duration) (string, error) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.events == nil {
+		fake.events = map[string][]gateway.JobEvent{}
 	}
-	m.n++
-	c := strconv.Itoa(m.n)
-	m.events[jobKey(owner, id)] = append(m.events[jobKey(owner, id)], gateway.JobEvent{Cursor: c, State: s})
-	return c, nil
+	fake.appended++
+	cursor := strconv.Itoa(fake.appended)
+	fake.events[jobKey(owner, id)] = append(fake.events[jobKey(owner, id)], gateway.JobEvent{Cursor: cursor, State: state})
+	return cursor, nil
 }
 
-func (m *memEvents) Read(_ context.Context, owner gateway.Identity, id, after string) ([]gateway.JobEvent, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	all := m.events[jobKey(owner, id)]
-	i := slices.IndexFunc(all, func(e gateway.JobEvent) bool { return e.Cursor == after })
+func (fake *memEvents) Read(_ context.Context, owner gateway.Identity, id, after string) ([]gateway.JobEvent, error) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	all := fake.events[jobKey(owner, id)]
+	i := slices.IndexFunc(all, func(event gateway.JobEvent) bool { return event.Cursor == after })
 	return slices.Clone(all[i+1:]), nil
 }
 
-func (m *memEvents) Delete(_ context.Context, owner gateway.Identity, id string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.events, jobKey(owner, id))
+func (fake *memEvents) Delete(_ context.Context, owner gateway.Identity, id string) error {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	delete(fake.events, jobKey(owner, id))
 	return nil
 }
 
@@ -119,57 +119,57 @@ type memUploads struct {
 	uploads map[string]gateway.Upload
 }
 
-func (m *memUploads) Begin(_ context.Context, u gateway.Upload, _ time.Duration) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.uploads == nil {
-		m.uploads = map[string]gateway.Upload{}
+func (fake *memUploads) Begin(_ context.Context, upload gateway.Upload, _ time.Duration) error {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.uploads == nil {
+		fake.uploads = map[string]gateway.Upload{}
 	}
-	m.uploads[u.ID] = u
+	fake.uploads[upload.ID] = upload
 	return nil
 }
 
-func (m *memUploads) Get(_ context.Context, id string) (gateway.Upload, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	u, ok := m.uploads[id]
+func (fake *memUploads) Get(_ context.Context, id string) (gateway.Upload, error) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	upload, ok := fake.uploads[id]
 	if !ok {
 		return gateway.Upload{}, gateway.ErrUploadNotFound
 	}
-	return u, nil
+	return upload, nil
 }
 
-func (m *memUploads) set(id string, f func(*gateway.Upload)) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	u, ok := m.uploads[id]
+func (fake *memUploads) set(id string, mutate func(*gateway.Upload)) error {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	upload, ok := fake.uploads[id]
 	if !ok {
 		return gateway.ErrUploadNotFound
 	}
-	f(&u)
-	m.uploads[id] = u
+	mutate(&upload)
+	fake.uploads[id] = upload
 	return nil
 }
 
-func (m *memUploads) Confirm(_ context.Context, id string, offset int64, _ time.Duration) error {
-	return m.set(id, func(u *gateway.Upload) { u.Offset = offset })
+func (fake *memUploads) Confirm(_ context.Context, id string, offset int64, _ time.Duration) error {
+	return fake.set(id, func(upload *gateway.Upload) { upload.Offset = offset })
 }
 
-func (m *memUploads) MarkVerified(_ context.Context, id string) error {
-	return m.set(id, func(u *gateway.Upload) { u.State = gateway.UploadVerified })
+func (fake *memUploads) MarkVerified(_ context.Context, id string) error {
+	return fake.set(id, func(upload *gateway.Upload) { upload.State = gateway.UploadVerified })
 }
 
-func (m *memUploads) Delete(_ context.Context, id string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.uploads, id)
+func (fake *memUploads) Delete(_ context.Context, id string) error {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	delete(fake.uploads, id)
 	return nil
 }
 
-func (m *memUploads) count() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.uploads)
+func (fake *memUploads) count() int {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	return len(fake.uploads)
 }
 
 type memFiles struct {
@@ -177,68 +177,68 @@ type memFiles struct {
 	files map[string][]byte
 }
 
-func (m *memFiles) Create(id string, size int64) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.files == nil {
-		m.files = map[string][]byte{}
+func (fake *memFiles) Create(id string, size int64) error {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.files == nil {
+		fake.files = map[string][]byte{}
 	}
-	m.files[id] = make([]byte, size)
+	fake.files[id] = make([]byte, size)
 	return nil
 }
 
-func (m *memFiles) WriteAt(id string, offset int64, p []byte) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f, ok := m.files[id]
+func (fake *memFiles) WriteAt(id string, offset int64, data []byte) error {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	content, ok := fake.files[id]
 	if !ok {
 		return errors.New("no file")
 	}
-	copy(f[offset:], p)
+	copy(content[offset:], data)
 	return nil
 }
 
-func (m *memFiles) Read(id string) ([]byte, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f, ok := m.files[id]
+func (fake *memFiles) Read(id string) ([]byte, error) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	content, ok := fake.files[id]
 	if !ok {
 		return nil, fmt.Errorf("no file %s", id)
 	}
-	return bytes.Clone(f), nil
+	return bytes.Clone(content), nil
 }
 
-func (m *memFiles) Remove(id string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.files, id)
+func (fake *memFiles) Remove(id string) error {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	delete(fake.files, id)
 	return nil
 }
 
-func (m *memFiles) List() ([]string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+func (fake *memFiles) List() ([]string, error) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
 	var ids []string
-	for id := range m.files {
+	for id := range fake.files {
 		ids = append(ids, id)
 	}
 	return ids, nil
 }
 
-func (m *memFiles) Usage() (int64, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var n int64
-	for _, f := range m.files {
-		n += int64(len(f))
+func (fake *memFiles) Usage() (int64, error) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	var total int64
+	for _, content := range fake.files {
+		total += int64(len(content))
 	}
-	return n, nil
+	return total, nil
 }
 
-func (m *memFiles) count() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.files)
+func (fake *memFiles) count() int {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	return len(fake.files)
 }
 
 // extractor is an upstream whose answer the test sets: answer runs on
@@ -252,9 +252,9 @@ func newExtractor(answer func(ctx context.Context, data []byte) (ports.Extracted
 	return &extractor{calls: make(chan []byte, 16), answer: answer}
 }
 
-func (e *extractor) Extract(ctx context.Context, data []byte, _ string) (ports.ExtractedText, error) {
-	e.calls <- data
-	return e.answer(ctx, data)
+func (fake *extractor) Extract(ctx context.Context, data []byte, _ string) (ports.ExtractedText, error) {
+	fake.calls <- data
+	return fake.answer(ctx, data)
 }
 
 // names is a tiny sentinel registry.

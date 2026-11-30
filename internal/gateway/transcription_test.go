@@ -16,17 +16,17 @@ import (
 // transcriber is a fake speaches upstream: it records each request and
 // answers with answer.
 type transcriber struct {
-	reqs   chan ports.TranscribeRequest
-	answer func(ctx context.Context, req ports.TranscribeRequest) (ports.Transcript, error)
+	requests chan ports.TranscribeRequest
+	answer   func(ctx context.Context, request ports.TranscribeRequest) (ports.Transcript, error)
 }
 
-func newTranscriber(answer func(ctx context.Context, req ports.TranscribeRequest) (ports.Transcript, error)) *transcriber {
-	return &transcriber{reqs: make(chan ports.TranscribeRequest, 16), answer: answer}
+func newTranscriber(answer func(ctx context.Context, request ports.TranscribeRequest) (ports.Transcript, error)) *transcriber {
+	return &transcriber{requests: make(chan ports.TranscribeRequest, 16), answer: answer}
 }
 
-func (f *transcriber) Transcribe(ctx context.Context, req ports.TranscribeRequest, _ func(int)) (ports.Transcript, error) {
-	f.reqs <- req
-	return f.answer(ctx, req)
+func (fake *transcriber) Transcribe(ctx context.Context, request ports.TranscribeRequest, _ func(int)) (ports.Transcript, error) {
+	fake.requests <- request
+	return fake.answer(ctx, request)
 }
 
 // audioNames is the registry of the transcription's sentinels.
@@ -46,57 +46,57 @@ func (audioNames) Sentinel(name string) (error, bool) {
 	return nil, false
 }
 
-// newAudioRig is a rig whose gateway transcribes with t, documents with
-// docs (nil: none).
-func newAudioRig(t *testing.T, l gateway.Limits, tr ports.Transcriber, docs ports.TextExtractor) *rig {
+// newAudioRig is a rig whose gateway transcribes with transcriber, documents with
+// documents (nil: none).
+func newAudioRig(t *testing.T, limits gateway.Limits, transcriber ports.Transcriber, documents ports.TextExtractor) *rig {
 	t.Helper()
-	r := newRig(t, l, docs, nil)
-	r.deps.Upstreams.Transcriber = tr
-	r.deps.Errors = audioNames{}
-	r.g = gateway.New(r.deps)
-	return r
+	rig := newRig(t, limits, documents, nil)
+	rig.dependencies.Upstreams.Transcriber = transcriber
+	rig.dependencies.Errors = audioNames{}
+	rig.gateway = gateway.New(rig.dependencies)
+	return rig
 }
 
 // uploadFor uploads data whole for purpose and returns its id.
-func (r *rig) uploadFor(t *testing.T, purpose gateway.UploadPurpose, data []byte) string {
+func (rig *rig) uploadFor(t *testing.T, purpose gateway.UploadPurpose, data []byte) string {
 	t.Helper()
 	sum := sha256.Sum256(data)
-	id, err := r.g.BeginUploadFor(owner, purpose, int64(len(data)), sum[:])
+	id, err := rig.gateway.BeginUploadFor(owner, purpose, int64(len(data)), sum[:])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u, err := r.g.AppendUpload(owner, id, 0, data); err != nil || u.State != gateway.UploadVerified {
-		t.Fatalf("append: %+v, %v", u, err)
+	if upload, err := rig.gateway.AppendUpload(owner, id, 0, data); err != nil || upload.State != gateway.UploadVerified {
+		t.Fatalf("append: %+v, %v", upload, err)
 	}
 	return id
 }
 
 func TestARecordingRunsThroughItsJob(t *testing.T) {
-	tr := newTranscriber(func(context.Context, ports.TranscribeRequest) (ports.Transcript, error) {
+	transcriber := newTranscriber(func(context.Context, ports.TranscribeRequest) (ports.Transcript, error) {
 		return ports.Transcript{Language: "fr", Duration: 6 * time.Second, Provider: "kleia_toolkit",
 			Segments: []ports.TranscriptSegment{{Start: 0, End: 6 * time.Second, Text: "Bonjour"}}}, nil
 	})
-	r := newAudioRig(t, gateway.Limits{}, tr, nil)
-	if caps := r.g.Info().Capabilities; !slices.Contains(caps, ports.CapabilityTranscription) {
-		t.Errorf("capabilities %v lack transcription", caps)
+	rig := newAudioRig(t, gateway.Limits{}, transcriber, nil)
+	if capabilities := rig.gateway.Info().Capabilities; !slices.Contains(capabilities, ports.CapabilityTranscription) {
+		t.Errorf("capabilities %v lack transcription", capabilities)
 	}
-	r.start(t)
-	id := r.uploadFor(t, gateway.PurposeAudio, []byte("fLaC sound"))
-	if _, err := r.g.SubmitTranscription(owner, jobA, id, "fr", "", time.Hour); err != nil {
+	rig.start(t)
+	id := rig.uploadFor(t, gateway.PurposeAudio, []byte("fLaC sound"))
+	if _, err := rig.gateway.SubmitTranscription(owner, jobA, id, "fr", "", time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	u := r.outcome(t, jobA)
-	if u.Transcript == nil || u.Result != nil || u.Err != nil {
-		t.Fatalf("outcome %+v", u)
+	update := rig.outcome(t, jobA)
+	if update.Transcript == nil || update.Result != nil || update.Error != nil {
+		t.Fatalf("outcome %+v", update)
 	}
-	if u.Transcript.Text() != "Bonjour" || u.Transcript.Provider != "" || u.Transcript.Language != "fr" {
-		t.Errorf("transcript %+v", *u.Transcript)
+	if update.Transcript.Text() != "Bonjour" || update.Transcript.Provider != "" || update.Transcript.Language != "fr" {
+		t.Errorf("transcript %+v", *update.Transcript)
 	}
-	req := <-tr.reqs
-	if string(req.Data) != "fLaC sound" || req.Language != "fr" || req.MaxDuration != time.Hour {
-		t.Errorf("upstream request %q %q %s", req.Data, req.Language, req.MaxDuration)
+	request := <-transcriber.requests
+	if string(request.Data) != "fLaC sound" || request.Language != "fr" || request.MaxDuration != time.Hour {
+		t.Errorf("upstream request %q %q %s", request.Data, request.Language, request.MaxDuration)
 	}
-	if r.files.count() != 0 || r.uploads.count() != 0 {
+	if rig.files.count() != 0 || rig.uploads.count() != 0 {
 		t.Error("the upload outlived its job")
 	}
 }
@@ -105,31 +105,31 @@ func TestAudioUploadRules(t *testing.T) {
 	never := newTranscriber(func(context.Context, ports.TranscribeRequest) (ports.Transcript, error) {
 		return ports.Transcript{}, errors.New("never called")
 	})
-	r := newAudioRig(t, gateway.Limits{AudioBytes: 10}, never, answering("text"))
+	rig := newAudioRig(t, gateway.Limits{AudioBytes: 10}, never, answering("text"))
 	sum := sha256.Sum256(nil)
-	_, err := r.g.BeginUploadFor(owner, gateway.PurposeAudio, 11, sum[:])
-	if c, ok := errcode.As(err); !ok || c.Code != errcode.TranscriptionFileTooLarge || c.Params["limit"] != "1" || c.Params["source"] != "provider" {
+	_, err := rig.gateway.BeginUploadFor(owner, gateway.PurposeAudio, 11, sum[:])
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.TranscriptionFileTooLarge || coded.Params["limit"] != "1" || coded.Params["source"] != "provider" {
 		t.Errorf("over the audio limit: %v", err)
 	}
-	if _, err := r.g.BeginUploadFor(owner, "", 5, sum[:]); !errors.Is(err, gateway.ErrInvalidUpload) {
+	if _, err := rig.gateway.BeginUploadFor(owner, "", 5, sum[:]); !errors.Is(err, gateway.ErrInvalidUpload) {
 		t.Errorf("no purpose: %v", err)
 	}
 	// A document of 11 bytes stays under its own limit.
-	if _, err := r.g.BeginUploadFor(owner, gateway.PurposeDocument, 11, sum[:]); err != nil {
+	if _, err := rig.gateway.BeginUploadFor(owner, gateway.PurposeDocument, 11, sum[:]); err != nil {
 		t.Errorf("a document: %v", err)
 	}
 	// Without a transcription upstream, an audio upload is not served.
-	docs := newRig(t, gateway.Limits{}, answering("text"), nil)
-	if _, err := docs.g.BeginUploadFor(owner, gateway.PurposeAudio, 5, sum[:]); !errors.Is(err, gateway.ErrNotConfigured) ||
+	documents := newRig(t, gateway.Limits{}, answering("text"), nil)
+	if _, err := documents.gateway.BeginUploadFor(owner, gateway.PurposeAudio, 5, sum[:]); !errors.Is(err, gateway.ErrNotConfigured) ||
 		!isCode(err, errcode.SettingsProviderUnsupported) {
 		t.Errorf("audio without speaches: %v", err)
 	}
-	if _, err := docs.g.SubmitTranscription(owner, jobA, "u", "", "", 0); !errors.Is(err, gateway.ErrNotConfigured) {
+	if _, err := documents.gateway.SubmitTranscription(owner, jobA, "u", "", "", 0); !errors.Is(err, gateway.ErrNotConfigured) {
 		t.Errorf("submit without speaches: %v", err)
 	}
 	// Without a document upstream, a document upload is not served.
 	audio := newAudioRig(t, gateway.Limits{}, never, nil)
-	if _, err := audio.g.BeginUploadFor(owner, gateway.PurposeDocument, 5, sum[:]); !errors.Is(err, gateway.ErrNotConfigured) {
+	if _, err := audio.gateway.BeginUploadFor(owner, gateway.PurposeDocument, 5, sum[:]); !errors.Is(err, gateway.ErrNotConfigured) {
 		t.Errorf("a document without docling: %v", err)
 	}
 }
@@ -138,33 +138,33 @@ func TestTranscriptionSubmitRules(t *testing.T) {
 	never := newTranscriber(func(context.Context, ports.TranscribeRequest) (ports.Transcript, error) {
 		return ports.Transcript{}, errors.New("never called")
 	})
-	r := newAudioRig(t, gateway.Limits{}, never, answering("text"))
-	doc := r.upload(t, []byte("a document"))
-	audio := r.uploadFor(t, gateway.PurposeAudio, []byte("a recording"))
-	_, err := r.g.SubmitTranscription(owner, jobA, audio, "", "whisper-large", 0)
-	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsProviderUnsupported || c.Params["capability"] != "transcription" {
+	rig := newAudioRig(t, gateway.Limits{}, never, answering("text"))
+	document := rig.upload(t, []byte("a document"))
+	audio := rig.uploadFor(t, gateway.PurposeAudio, []byte("a recording"))
+	_, err := rig.gateway.SubmitTranscription(owner, jobA, audio, "", "whisper-large", 0)
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsProviderUnsupported || coded.Params["capability"] != "transcription" {
 		t.Errorf("another model: %v", err)
 	}
-	if _, err := r.g.SubmitTranscription(owner, jobA, doc, "", "", 0); !errors.Is(err, gateway.ErrUploadPurpose) {
+	if _, err := rig.gateway.SubmitTranscription(owner, jobA, document, "", "", 0); !errors.Is(err, gateway.ErrUploadPurpose) {
 		t.Errorf("a document's upload: %v", err)
 	}
-	if _, err := r.g.SubmitDocument(owner, jobB, audio, "application/pdf"); !errors.Is(err, gateway.ErrUploadPurpose) {
+	if _, err := rig.gateway.SubmitDocument(owner, jobB, audio, "application/pdf"); !errors.Is(err, gateway.ErrUploadPurpose) {
 		t.Errorf("a recording's upload as a document: %v", err)
 	}
-	if _, err := r.g.SubmitTranscription(owner, "not-a-uuid", audio, "", "", 0); !errors.Is(err, gateway.ErrInvalidJobID) {
+	if _, err := rig.gateway.SubmitTranscription(owner, "not-a-uuid", audio, "", "", 0); !errors.Is(err, gateway.ErrInvalidJobID) {
 		t.Errorf("a bad job id: %v", err)
 	}
-	if _, err := r.g.SubmitTranscription(context.Background(), jobA, audio, "", "", 0); !errors.Is(err, gateway.ErrUnauthenticated) {
+	if _, err := rig.gateway.SubmitTranscription(context.Background(), jobA, audio, "", "", 0); !errors.Is(err, gateway.ErrUnauthenticated) {
 		t.Errorf("no identity: %v", err)
 	}
-	job, err := r.g.SubmitTranscription(owner, jobA, audio, "", gateway.DefaultTranscriptionModel, 0)
+	job, err := rig.gateway.SubmitTranscription(owner, jobA, audio, "", gateway.DefaultTranscriptionModel, 0)
 	if err != nil || job.State != gateway.JobQueued {
 		t.Fatalf("the served model, the default one: %+v, %v", job, err)
 	}
-	if again, err := r.g.SubmitTranscription(owner, jobA, audio, "", "", 0); err != nil || again.ID != job.ID {
+	if again, err := rig.gateway.SubmitTranscription(owner, jobA, audio, "", "", 0); err != nil || again.ID != job.ID {
 		t.Errorf("submitted again: %+v, %v", again, err)
 	}
-	if _, err := r.g.SubmitTranscription(owner, jobA, doc, "", "", 0); !errors.Is(err, gateway.ErrJobExists) {
+	if _, err := rig.gateway.SubmitTranscription(owner, jobA, document, "", "", 0); !errors.Is(err, gateway.ErrJobExists) {
 		t.Errorf("the same id over another upload: %v", err)
 	}
 }
@@ -173,41 +173,41 @@ func TestATranscriptionFailureKeepsItsSentinelAndTimeoutItsCapability(t *testing
 	tooLong := newTranscriber(func(context.Context, ports.TranscribeRequest) (ports.Transcript, error) {
 		return ports.Transcript{}, ports.ErrAudioTooLong
 	})
-	r := newAudioRig(t, gateway.Limits{}, tooLong, nil)
-	r.start(t)
-	if _, err := r.g.SubmitTranscription(owner, jobA, r.uploadFor(t, gateway.PurposeAudio, []byte("long")), "", "", time.Minute); err != nil {
+	tooLongRig := newAudioRig(t, gateway.Limits{}, tooLong, nil)
+	tooLongRig.start(t)
+	if _, err := tooLongRig.gateway.SubmitTranscription(owner, jobA, tooLongRig.uploadFor(t, gateway.PurposeAudio, []byte("long")), "", "", time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	u := r.outcome(t, jobA)
-	if _, coded := errcode.As(u.Err); !errors.Is(u.Err, ports.ErrAudioTooLong) || coded {
-		t.Errorf("too long: %v, want the bare sentinel", u.Err)
+	update := tooLongRig.outcome(t, jobA)
+	if _, coded := errcode.As(update.Error); !errors.Is(update.Error, ports.ErrAudioTooLong) || coded {
+		t.Errorf("too long: %v, want the bare sentinel", update.Error)
 	}
 
 	slow := newTranscriber(func(ctx context.Context, _ ports.TranscribeRequest) (ports.Transcript, error) {
 		<-ctx.Done()
 		return ports.Transcript{}, ctx.Err()
 	})
-	s := newAudioRig(t, gateway.Limits{Transcriptions: gateway.Queue{Timeout: 10 * time.Millisecond}}, slow, nil)
-	s.start(t)
-	if _, err := s.g.SubmitTranscription(owner, jobB, s.uploadFor(t, gateway.PurposeAudio, []byte("slow")), "", "", 0); err != nil {
+	slowRig := newAudioRig(t, gateway.Limits{Transcriptions: gateway.Queue{Timeout: 10 * time.Millisecond}}, slow, nil)
+	slowRig.start(t)
+	if _, err := slowRig.gateway.SubmitTranscription(owner, jobB, slowRig.uploadFor(t, gateway.PurposeAudio, []byte("slow")), "", "", 0); err != nil {
 		t.Fatal(err)
 	}
-	u = s.outcome(t, jobB)
-	if c, ok := errcode.As(u.Err); !ok || c.Code != errcode.SettingsProviderTimeout || c.Params["capability"] != "transcription" ||
-		c.Params["id"] != ports.KleiaToolkit {
-		t.Errorf("past its timeout: %v", u.Err)
+	update = slowRig.outcome(t, jobB)
+	if coded, ok := errcode.As(update.Error); !ok || coded.Code != errcode.SettingsProviderTimeout || coded.Params["capability"] != "transcription" ||
+		coded.Params["id"] != ports.KleiaToolkit {
+		t.Errorf("past its timeout: %v", update.Error)
 	}
 }
 
 func TestDefaultTranscriptionLimits(t *testing.T) {
-	l := gateway.DefaultLimits()
-	if l.AudioBytes != 256<<20 || l.Transcriptions != (gateway.Queue{Workers: 1, Size: 16, Timeout: 115 * time.Minute}) {
-		t.Errorf("defaults %+v", l)
+	limits := gateway.DefaultLimits()
+	if limits.AudioBytes != 256<<20 || limits.Transcriptions != (gateway.Queue{Workers: 1, Size: 16, Timeout: 115 * time.Minute}) {
+		t.Errorf("defaults %+v", limits)
 	}
 }
 
 func TestLoadConfigReadsSpeaches(t *testing.T) {
-	c, err := gateway.LoadConfig(env(map[string]string{
+	config, err := gateway.LoadConfig(environment(map[string]string{
 		"KLEIA_TOOLKIT_SPEACHES_URL":        " http://speaches:8000/ ",
 		"KLEIA_TOOLKIT_TRANSCRIPTION_MODEL": "large-v3",
 		"KLEIA_TOOLKIT_AUDIO_MAX_BYTES":     "1048576",
@@ -217,16 +217,16 @@ func TestLoadConfigReadsSpeaches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.SpeachesURL != "http://speaches:8000" || c.TranscriptionModel != "large-v3" || c.Limits.AudioBytes != 1<<20 ||
-		c.Limits.Transcriptions != (gateway.Queue{Workers: 2, Timeout: 90 * time.Minute}) {
-		t.Errorf("config %+v", c)
+	if config.SpeachesURL != "http://speaches:8000" || config.TranscriptionModel != "large-v3" || config.Limits.AudioBytes != 1<<20 ||
+		config.Limits.Transcriptions != (gateway.Queue{Workers: 2, Timeout: 90 * time.Minute}) {
+		t.Errorf("config %+v", config)
 	}
-	for name, e := range map[string]map[string]string{
+	for name, variables := range map[string]map[string]string{
 		"a non-http speaches": {"KLEIA_TOOLKIT_SPEACHES_URL": "ftp://speaches"},
 		"no audio limit":      {"KLEIA_TOOLKIT_AUDIO_MAX_BYTES": "0"},
 		"a bad timeout":       {"KLEIA_TOOLKIT_SPEACHES_TIMEOUT": "soon"},
 	} {
-		if _, err := gateway.LoadConfig(env(e)); err == nil {
+		if _, err := gateway.LoadConfig(environment(variables)); err == nil {
 			t.Errorf("%s accepted", name)
 		}
 	}

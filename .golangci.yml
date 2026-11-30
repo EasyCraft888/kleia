@@ -18,6 +18,7 @@ linters:
     - revive
     - unconvert
     - unparam
+    - varnamelen
     - wrapcheck
   settings:
     exhaustive:
@@ -114,6 +115,18 @@ linters:
         - name: receiver-naming
         - name: indent-error-flow
         - name: unused-parameter
+    # Names are words, not letters or abbreviations (contributing guide,
+    # "Naming"). Enforced on the toolkit gateway for now: see the
+    # exclusion below.
+    varnamelen:
+      max-distance: 1
+      min-name-length: 3
+      check-receiver: true
+      check-return: true
+      check-type-param: true
+      ignore-names: [err, ctx, ok, id, mu, wg, i, to]
+      ignore-decls:
+        - t *testing.T
     wrapcheck:
       ignore-sig-regexps:
         - \.Errorf\(
@@ -134,6 +147,11 @@ linters:
           - unparam
           - bodyclose
           - noctx
+      # The naming rule covers the toolkit gateway only, until the rest of
+      # the code base is renamed.
+      - path-except: (internal/gateway|cmd/toolkit-gateway)/
+        linters:
+          - varnamelen
 
 formatters:
   enable:

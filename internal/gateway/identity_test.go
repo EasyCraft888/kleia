@@ -10,9 +10,9 @@ import (
 )
 
 func TestSingleKeyWithoutKeyAcceptsEveryCaller(t *testing.T) {
-	ids := gateway.SingleKey("")
+	identities := gateway.SingleKey("")
 	for _, presented := range []string{"", "anything"} {
-		if id, err := ids.Resolve(context.Background(), presented); err != nil || id != gateway.DefaultIdentity {
+		if id, err := identities.Resolve(context.Background(), presented); err != nil || id != gateway.DefaultIdentity {
 			t.Errorf("%q: %q, %v", presented, id, err)
 		}
 	}
@@ -20,12 +20,12 @@ func TestSingleKeyWithoutKeyAcceptsEveryCaller(t *testing.T) {
 
 func TestSingleKeyRequiresTheKey(t *testing.T) {
 	key := strings.Repeat("k", 40)
-	ids := gateway.SingleKey(key)
-	if id, err := ids.Resolve(context.Background(), key); err != nil || id != gateway.DefaultIdentity {
+	identities := gateway.SingleKey(key)
+	if id, err := identities.Resolve(context.Background(), key); err != nil || id != gateway.DefaultIdentity {
 		t.Errorf("the key: %q, %v", id, err)
 	}
 	for _, presented := range []string{"", "short", key + "x", strings.Repeat("j", 40)} {
-		if id, err := ids.Resolve(context.Background(), presented); !errors.Is(err, gateway.ErrUnauthenticated) || id != "" {
+		if id, err := identities.Resolve(context.Background(), presented); !errors.Is(err, gateway.ErrUnauthenticated) || id != "" {
 			t.Errorf("%q: %q, %v", presented, id, err)
 		}
 	}

@@ -111,7 +111,7 @@ func (s jobsService) Cancel(ctx context.Context, req *toolkitpb.CancelRequest) (
 }
 
 func (s jobsService) Ack(ctx context.Context, req *toolkitpb.AckRequest) (*toolkitpb.AckResponse, error) {
-	if err := s.g.Ack(ctx, req.GetJobId()); err != nil {
+	if err := s.g.Acknowledge(ctx, req.GetJobId()); err != nil {
 		return nil, failure(err)
 	}
 	return &toolkitpb.AckResponse{}, nil

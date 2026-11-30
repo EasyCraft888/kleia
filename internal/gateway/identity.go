@@ -58,12 +58,12 @@ type singleKey struct {
 	sum *[sha256.Size]byte
 }
 
-func (k singleKey) Resolve(_ context.Context, presented string) (Identity, error) {
-	if k.sum == nil {
+func (single singleKey) Resolve(_ context.Context, presented string) (Identity, error) {
+	if single.sum == nil {
 		return DefaultIdentity, nil
 	}
 	got := sha256.Sum256([]byte(presented))
-	if presented == "" || subtle.ConstantTimeCompare(got[:], k.sum[:]) != 1 {
+	if presented == "" || subtle.ConstantTimeCompare(got[:], single.sum[:]) != 1 {
 		return "", ErrUnauthenticated
 	}
 	return DefaultIdentity, nil

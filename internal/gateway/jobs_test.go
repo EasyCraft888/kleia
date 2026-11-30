@@ -25,14 +25,14 @@ const (
 )
 
 type rig struct {
-	g       *gateway.Gateway
-	jobs    *memJobs
-	events  *memEvents
-	uploads *memUploads
-	files   *memFiles
-	ticks   chan time.Time
-	logs    *syncBuffer
-	deps    gateway.Deps
+	gateway      *gateway.Gateway
+	jobs         *memJobs
+	events       *memEvents
+	uploads      *memUploads
+	files        *memFiles
+	ticks        chan time.Time
+	logs         *syncBuffer
+	dependencies gateway.Dependencies
 
 	cancel context.CancelFunc
 	done   chan error
@@ -41,76 +41,76 @@ type rig struct {
 
 // syncBuffer is a log sink the workers write to concurrently.
 type syncBuffer struct {
-	mu sync.Mutex
-	b  bytes.Buffer
+	mu       sync.Mutex
+	contents bytes.Buffer
 }
 
-func (s *syncBuffer) Write(p []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.b.Write(p)
+func (buffer *syncBuffer) Write(data []byte) (int, error) {
+	buffer.mu.Lock()
+	defer buffer.mu.Unlock()
+	return buffer.contents.Write(data)
 }
 
-func (s *syncBuffer) String() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.b.String()
+func (buffer *syncBuffer) String() string {
+	buffer.mu.Lock()
+	defer buffer.mu.Unlock()
+	return buffer.contents.String()
 }
 
-func newRig(t *testing.T, l gateway.Limits, docs, books ports.TextExtractor) *rig {
+func newRig(t *testing.T, limits gateway.Limits, documents, books ports.TextExtractor) *rig {
 	t.Helper()
-	r := &rig{jobs: newMemJobs(), events: &memEvents{}, uploads: &memUploads{}, files: &memFiles{},
+	rig := &rig{jobs: newMemJobs(), events: &memEvents{}, uploads: &memUploads{}, files: &memFiles{},
 		ticks: make(chan time.Time), logs: &syncBuffer{}}
-	r.deps = gateway.Deps{
-		Upstreams: gateway.Upstreams{Documents: docs, Books: books},
-		JobStore:  r.jobs, JobEvents: r.events, Uploads: r.uploads, UploadFiles: r.files, Errors: names{},
-		Every:  func(time.Duration) (<-chan time.Time, func()) { return r.ticks, func() {} },
-		Limits: l,
-		Log:    slog.New(slog.NewTextHandler(r.logs, nil)),
+	rig.dependencies = gateway.Dependencies{
+		Upstreams: gateway.Upstreams{Documents: documents, Books: books},
+		JobStore:  rig.jobs, JobEvents: rig.events, Uploads: rig.uploads, UploadFiles: rig.files, Errors: names{},
+		Every:  func(time.Duration) (<-chan time.Time, func()) { return rig.ticks, func() {} },
+		Limits: limits,
+		Log:    slog.New(slog.NewTextHandler(rig.logs, nil)),
 	}
-	r.g = gateway.New(r.deps)
-	return r
+	rig.gateway = gateway.New(rig.dependencies)
+	return rig
 }
 
 // start runs the jobs until the test ends.
-func (r *rig) start(t *testing.T) {
+func (rig *rig) start(t *testing.T) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	r.cancel, r.done = cancel, make(chan error, 1)
-	go func() { r.done <- r.g.Run(ctx) }()
-	t.Cleanup(r.stop)
+	rig.cancel, rig.done = cancel, make(chan error, 1)
+	go func() { rig.done <- rig.gateway.Run(ctx) }()
+	t.Cleanup(rig.stop)
 }
 
 // stop stops the jobs and waits for them.
-func (r *rig) stop() {
-	if r.cancel != nil {
-		r.cancel()
-		r.runErr = <-r.done
-		r.cancel = nil
+func (rig *rig) stop() {
+	if rig.cancel != nil {
+		rig.cancel()
+		rig.runErr = <-rig.done
+		rig.cancel = nil
 	}
 }
 
 // upload uploads data whole and returns its id.
-func (r *rig) upload(t *testing.T, data []byte) string {
+func (rig *rig) upload(t *testing.T, data []byte) string {
 	t.Helper()
 	sum := sha256.Sum256(data)
-	id, err := r.g.BeginUpload(owner, int64(len(data)), sum[:])
+	id, err := rig.gateway.BeginUpload(owner, int64(len(data)), sum[:])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u, err := r.g.AppendUpload(owner, id, 0, data); err != nil || u.State != gateway.UploadVerified {
-		t.Fatalf("append: %+v, %v", u, err)
+	if upload, err := rig.gateway.AppendUpload(owner, id, 0, data); err != nil || upload.State != gateway.UploadVerified {
+		t.Fatalf("append: %+v, %v", upload, err)
 	}
 	return id
 }
 
 // outcome watches the job to its end and returns the last update.
-func (r *rig) outcome(t *testing.T, id string) gateway.Update {
+func (rig *rig) outcome(t *testing.T, id string) gateway.Update {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(owner, 5*time.Second)
 	defer cancel()
 	var last gateway.Update
-	if err := r.g.Watch(ctx, id, "", func(u gateway.Update) error { last = u; return nil }); err != nil {
+	if err := rig.gateway.Watch(ctx, id, "", func(update gateway.Update) error { last = update; return nil }); err != nil {
 		t.Fatalf("watch: %v", err)
 	}
 	return last
@@ -135,198 +135,198 @@ func blocking(release <-chan struct{}) *extractor {
 }
 
 func isCode(err error, code errcode.Code) bool {
-	c, ok := errcode.As(err)
-	return ok && c.Code == code
+	coded, ok := errcode.As(err)
+	return ok && coded.Code == code
 }
 
 func TestADocumentRunsThroughItsJob(t *testing.T) {
-	docs := answering("the text")
-	r := newRig(t, gateway.Limits{}, docs, nil)
-	r.start(t)
-	up := r.upload(t, []byte("a PDF"))
-	job, err := r.g.SubmitDocument(owner, strings.ToUpper(jobA), up, "application/pdf")
+	documents := answering("the text")
+	rig := newRig(t, gateway.Limits{}, documents, nil)
+	rig.start(t)
+	uploadID := rig.upload(t, []byte("a PDF"))
+	job, err := rig.gateway.SubmitDocument(owner, strings.ToUpper(jobA), uploadID, "application/pdf")
 	if err != nil || job.State != gateway.JobQueued || job.ID != jobA {
 		t.Fatalf("submit: %+v, %v", job, err)
 	}
-	u := r.outcome(t, jobA)
-	if u.Err != nil || u.Result == nil || u.Result.Text != "the text" || u.Result.Module != "" || u.State != gateway.JobSucceeded {
-		t.Fatalf("outcome %+v", u)
+	update := rig.outcome(t, jobA)
+	if update.Error != nil || update.Result == nil || update.Result.Text != "the text" || update.Result.Module != "" || update.State != gateway.JobSucceeded {
+		t.Fatalf("outcome %+v", update)
 	}
-	if got := <-docs.calls; string(got) != "a PDF" {
+	if got := <-documents.calls; string(got) != "a PDF" {
 		t.Errorf("the upstream read %q", got)
 	}
-	if r.files.count() != 0 || r.uploads.count() != 0 {
+	if rig.files.count() != 0 || rig.uploads.count() != 0 {
 		t.Error("the upload outlived the run")
 	}
-	if err := r.g.Ack(owner, jobA); err != nil {
+	if err := rig.gateway.Acknowledge(owner, jobA); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := r.jobs.job(jobA); ok {
+	if _, ok := rig.jobs.job(jobA); ok {
 		t.Error("the acknowledged job is kept")
 	}
-	if err := r.g.Ack(owner, jobA); !errors.Is(err, gateway.ErrJobNotFound) {
+	if err := rig.gateway.Acknowledge(owner, jobA); !errors.Is(err, gateway.ErrJobNotFound) {
 		t.Errorf("a second Ack: %v", err)
 	}
-	if caps := r.g.Info().Capabilities; len(caps) != 1 || caps[0] != ports.CapabilityDocumentAnalysis {
-		t.Errorf("capabilities %v", caps)
+	if capabilities := rig.gateway.Info().Capabilities; len(capabilities) != 1 || capabilities[0] != ports.CapabilityDocumentAnalysis {
+		t.Errorf("capabilities %v", capabilities)
 	}
 }
 
 func TestBooksGoToTheirUpstream(t *testing.T) {
-	docs, books := answering("doc"), answering("book")
-	r := newRig(t, gateway.Limits{}, docs, books)
-	r.start(t)
-	if _, err := r.g.SubmitDocument(owner, jobA, r.upload(t, []byte("epub")), "Application/EPUB+zip; x=1"); err != nil {
+	documents, books := answering("doc"), answering("book")
+	rig := newRig(t, gateway.Limits{}, documents, books)
+	rig.start(t)
+	if _, err := rig.gateway.SubmitDocument(owner, jobA, rig.upload(t, []byte("epub")), "Application/EPUB+zip; x=1"); err != nil {
 		t.Fatal(err)
 	}
-	if u := r.outcome(t, jobA); u.Result == nil || u.Result.Text != "book" {
-		t.Fatalf("outcome %+v", u)
+	if update := rig.outcome(t, jobA); update.Result == nil || update.Result.Text != "book" {
+		t.Fatalf("outcome %+v", update)
 	}
-	only := newRig(t, gateway.Limits{}, docs, nil)
-	_, err := only.g.SubmitDocument(owner, jobA, only.upload(t, []byte("epub")), ports.EPUBMediaType)
+	only := newRig(t, gateway.Limits{}, documents, nil)
+	_, err := only.gateway.SubmitDocument(owner, jobA, only.upload(t, []byte("epub")), ports.EPUBMediaType)
 	if !errors.Is(err, gateway.ErrNotConfigured) {
 		t.Errorf("no books upstream: %v", err)
 	}
 }
 
 func TestUploadRules(t *testing.T) {
-	r := newRig(t, gateway.Limits{DocumentBytes: 10, ChunkBytes: 4, BudgetBytes: 15}, answering(""), nil)
+	rig := newRig(t, gateway.Limits{DocumentBytes: 10, ChunkBytes: 4, BudgetBytes: 15}, answering(""), nil)
 	data := []byte("0123456789")
 	sum := sha256.Sum256(data)
-	if _, err := r.g.BeginUpload(owner, 11, sum[:]); !isCode(err, errcode.DocumentAnalysisTooLarge) {
+	if _, err := rig.gateway.BeginUpload(owner, 11, sum[:]); !isCode(err, errcode.DocumentAnalysisTooLarge) {
 		t.Errorf("over the limit: %v", err)
 	}
-	if _, err := r.g.BeginUpload(owner, 0, sum[:]); !errors.Is(err, gateway.ErrInvalidUpload) {
+	if _, err := rig.gateway.BeginUpload(owner, 0, sum[:]); !errors.Is(err, gateway.ErrInvalidUpload) {
 		t.Errorf("no size: %v", err)
 	}
-	if _, err := r.g.BeginUpload(context.Background(), 10, sum[:]); !errors.Is(err, gateway.ErrUnauthenticated) {
+	if _, err := rig.gateway.BeginUpload(context.Background(), 10, sum[:]); !errors.Is(err, gateway.ErrUnauthenticated) {
 		t.Errorf("no identity: %v", err)
 	}
-	id, err := r.g.BeginUpload(owner, 10, sum[:])
+	id, err := rig.gateway.BeginUpload(owner, 10, sum[:])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.g.BeginUpload(owner, 6, sum[:]); !isCode(err, errcode.SettingsProviderBusy) || !errors.Is(err, gateway.ErrUploadBudget) {
+	if _, err := rig.gateway.BeginUpload(owner, 6, sum[:]); !isCode(err, errcode.SettingsProviderBusy) || !errors.Is(err, gateway.ErrUploadBudget) {
 		t.Errorf("over the budget: %v", err)
 	}
-	if _, err := r.g.AppendUpload(owner, id, 0, data[:5]); !errors.Is(err, gateway.ErrChunkTooLarge) {
+	if _, err := rig.gateway.AppendUpload(owner, id, 0, data[:5]); !errors.Is(err, gateway.ErrChunkTooLarge) {
 		t.Errorf("a chunk too large: %v", err)
 	}
-	if u, err := r.g.AppendUpload(owner, id, 4, data[4:8]); !errors.Is(err, gateway.ErrUploadOffset) || u.Offset != 0 {
-		t.Errorf("past the offset: %+v, %v", u, err)
+	if upload, err := rig.gateway.AppendUpload(owner, id, 4, data[4:8]); !errors.Is(err, gateway.ErrUploadOffset) || upload.Offset != 0 {
+		t.Errorf("past the offset: %+v, %v", upload, err)
 	}
-	for _, off := range []int64{0, 4} {
-		if _, err := r.g.AppendUpload(owner, id, off, data[off:off+4]); err != nil {
+	for _, offset := range []int64{0, 4} {
+		if _, err := rig.gateway.AppendUpload(owner, id, offset, data[offset:offset+4]); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if u, err := r.g.AppendUpload(owner, id, 0, []byte("XXXX")); err != nil || u.Offset != 8 {
-		t.Errorf("an old offset rewrote: %+v, %v", u, err)
+	if upload, err := rig.gateway.AppendUpload(owner, id, 0, []byte("XXXX")); err != nil || upload.Offset != 8 {
+		t.Errorf("an old offset rewrote: %+v, %v", upload, err)
 	}
-	if _, err := r.g.AppendUpload(owner, id, 8, []byte("890")); !errors.Is(err, gateway.ErrChunkTooLarge) {
+	if _, err := rig.gateway.AppendUpload(owner, id, 8, []byte("890")); !errors.Is(err, gateway.ErrChunkTooLarge) {
 		t.Errorf("past the size: %v", err)
 	}
 	other := gateway.WithIdentity(context.Background(), "other")
-	if _, err := r.g.UploadStatus(other, id); !errors.Is(err, gateway.ErrUploadNotFound) {
+	if _, err := rig.gateway.UploadStatus(other, id); !errors.Is(err, gateway.ErrUploadNotFound) {
 		t.Errorf("another identity: %v", err)
 	}
-	if _, err := r.g.AppendUpload(owner, id, 8, data[8:]); err != nil {
+	if _, err := rig.gateway.AppendUpload(owner, id, 8, data[8:]); err != nil {
 		t.Fatal(err)
 	}
-	if u, err := r.g.UploadStatus(owner, id); err != nil || u.State != gateway.UploadVerified || u.Offset != 10 {
-		t.Errorf("status %+v, %v", u, err)
+	if upload, err := rig.gateway.UploadStatus(owner, id); err != nil || upload.State != gateway.UploadVerified || upload.Offset != 10 {
+		t.Errorf("status %+v, %v", upload, err)
 	}
-	if u, err := r.g.AppendUpload(owner, id, 4, data[4:8]); err != nil || u.State != gateway.UploadVerified {
-		t.Errorf("an Append after the end: %+v, %v", u, err)
+	if upload, err := rig.gateway.AppendUpload(owner, id, 4, data[4:8]); err != nil || upload.State != gateway.UploadVerified {
+		t.Errorf("an Append after the end: %+v, %v", upload, err)
 	}
 }
 
 func TestAChecksumMismatchRemovesTheUpload(t *testing.T) {
-	r := newRig(t, gateway.Limits{}, answering(""), nil)
+	rig := newRig(t, gateway.Limits{}, answering(""), nil)
 	sum := sha256.Sum256([]byte("other"))
-	id, err := r.g.BeginUpload(owner, 4, sum[:])
+	id, err := rig.gateway.BeginUpload(owner, 4, sum[:])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.g.AppendUpload(owner, id, 0, []byte("data")); !errors.Is(err, gateway.ErrUploadChecksum) {
+	if _, err := rig.gateway.AppendUpload(owner, id, 0, []byte("data")); !errors.Is(err, gateway.ErrUploadChecksum) {
 		t.Fatalf("mismatch: %v", err)
 	}
-	if r.files.count() != 0 || r.uploads.count() != 0 {
+	if rig.files.count() != 0 || rig.uploads.count() != 0 {
 		t.Error("the corrupted upload is kept")
 	}
 }
 
 func TestSubmitRules(t *testing.T) {
-	docs := answering("text")
-	r := newRig(t, gateway.Limits{}, docs, nil)
-	up := r.upload(t, []byte("pdf"))
-	if _, err := r.g.SubmitDocument(owner, "not-a-uuid", up, "application/pdf"); !errors.Is(err, gateway.ErrInvalidJobID) {
+	documents := answering("text")
+	rig := newRig(t, gateway.Limits{}, documents, nil)
+	uploadID := rig.upload(t, []byte("pdf"))
+	if _, err := rig.gateway.SubmitDocument(owner, "not-a-uuid", uploadID, "application/pdf"); !errors.Is(err, gateway.ErrInvalidJobID) {
 		t.Errorf("an invalid id: %v", err)
 	}
 	sum := sha256.Sum256([]byte("pdf"))
-	partial, err := r.g.BeginUpload(owner, 3, sum[:])
+	partial, err := rig.gateway.BeginUpload(owner, 3, sum[:])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.g.SubmitDocument(owner, jobA, partial, "application/pdf"); !errors.Is(err, gateway.ErrUploadIncomplete) {
+	if _, err := rig.gateway.SubmitDocument(owner, jobA, partial, "application/pdf"); !errors.Is(err, gateway.ErrUploadIncomplete) {
 		t.Errorf("an incomplete upload: %v", err)
 	}
-	if _, err := r.g.SubmitDocument(owner, jobA, "nope", "application/pdf"); !errors.Is(err, gateway.ErrUploadNotFound) {
+	if _, err := rig.gateway.SubmitDocument(owner, jobA, "nope", "application/pdf"); !errors.Is(err, gateway.ErrUploadNotFound) {
 		t.Errorf("no upload: %v", err)
 	}
-	first, err := r.g.SubmitDocument(owner, jobA, up, "application/pdf")
+	first, err := rig.gateway.SubmitDocument(owner, jobA, uploadID, "application/pdf")
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := r.g.SubmitDocument(owner, jobA, up, "application/pdf")
+	again, err := rig.gateway.SubmitDocument(owner, jobA, uploadID, "application/pdf")
 	if err != nil || again.State != first.State {
 		t.Errorf("the same submit: %+v, %v", again, err)
 	}
-	if _, err := r.g.SubmitDocument(owner, jobA, partial, "application/pdf"); !errors.Is(err, gateway.ErrJobExists) {
+	if _, err := rig.gateway.SubmitDocument(owner, jobA, partial, "application/pdf"); !errors.Is(err, gateway.ErrJobExists) {
 		t.Errorf("another upload: %v", err)
 	}
-	r.start(t)
-	if u := r.outcome(t, jobA); u.Result == nil {
-		t.Fatalf("outcome %+v", u)
+	rig.start(t)
+	if update := rig.outcome(t, jobA); update.Result == nil {
+		t.Fatalf("outcome %+v", update)
 	}
-	if len(docs.calls) != 1 {
-		t.Errorf("the job ran %d times", len(docs.calls))
+	if len(documents.calls) != 1 {
+		t.Errorf("the job ran %d times", len(documents.calls))
 	}
 }
 
 func TestAFullQueueIsBusy(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
-	docs := blocking(release)
-	r := newRig(t, gateway.Limits{Documents: gateway.Queue{Workers: 1, Size: 1}}, docs, nil)
-	r.start(t)
-	if _, err := r.g.SubmitDocument(owner, jobA, r.upload(t, []byte("a")), "application/pdf"); err != nil {
+	documents := blocking(release)
+	rig := newRig(t, gateway.Limits{Documents: gateway.Queue{Workers: 1, Size: 1}}, documents, nil)
+	rig.start(t)
+	if _, err := rig.gateway.SubmitDocument(owner, jobA, rig.upload(t, []byte("a")), "application/pdf"); err != nil {
 		t.Fatal(err)
 	}
-	<-docs.calls // A runs
-	if _, err := r.g.SubmitDocument(owner, jobB, r.upload(t, []byte("b")), "application/pdf"); err != nil {
+	<-documents.calls // A runs
+	if _, err := rig.gateway.SubmitDocument(owner, jobB, rig.upload(t, []byte("b")), "application/pdf"); err != nil {
 		t.Fatal(err)
 	}
-	_, err := r.g.SubmitDocument(owner, jobC, r.upload(t, []byte("c")), "application/pdf")
+	_, err := rig.gateway.SubmitDocument(owner, jobC, rig.upload(t, []byte("c")), "application/pdf")
 	if !isCode(err, errcode.SettingsProviderBusy) || !errors.Is(err, gateway.ErrQueueFull) {
 		t.Fatalf("a full queue: %v", err)
 	}
-	if _, ok := r.jobs.job(jobC); ok {
+	if _, ok := rig.jobs.job(jobC); ok {
 		t.Error("a refused job is recorded")
 	}
-	if r.files.count() != 2 || r.uploads.count() != 2 {
-		t.Errorf("the refused job's upload is kept: %d files, %d sessions", r.files.count(), r.uploads.count())
+	if rig.files.count() != 2 || rig.uploads.count() != 2 {
+		t.Errorf("the refused job's upload is kept: %d files, %d sessions", rig.files.count(), rig.uploads.count())
 	}
 	var progress gateway.Update
 	ctx, cancel := context.WithCancel(owner)
-	_ = r.g.Watch(ctx, jobB, "", func(u gateway.Update) error { progress = u; cancel(); return nil })
+	_ = rig.gateway.Watch(ctx, jobB, "", func(update gateway.Update) error { progress = update; cancel(); return nil })
 	if progress.State != gateway.JobQueued || progress.QueuePosition != 1 {
 		t.Errorf("B's progress %+v", progress)
 	}
 }
 
 func TestFailuresKeepTheirCodeAndSentinel(t *testing.T) {
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		answer func(context.Context, []byte) (ports.ExtractedText, error)
 		limits gateway.Limits
 		check  func(gateway.Update) bool
@@ -335,38 +335,42 @@ func TestFailuresKeepTheirCodeAndSentinel(t *testing.T) {
 			answer: func(context.Context, []byte) (ports.ExtractedText, error) {
 				return ports.ExtractedText{}, errcode.Wrap(errcode.DocumentAnalysisTooLarge, ports.ErrDocumentUnreadable, "limit", "5", "unit", "mib")
 			},
-			check: func(u gateway.Update) bool {
-				c, ok := errcode.As(u.Err)
-				return ok && c.Code == errcode.DocumentAnalysisTooLarge && c.Params["limit"] == "5" && errors.Is(u.Err, ports.ErrDocumentUnreadable)
+			check: func(update gateway.Update) bool {
+				coded, ok := errcode.As(update.Error)
+				return ok && coded.Code == errcode.DocumentAnalysisTooLarge && coded.Params["limit"] == "5" && errors.Is(update.Error, ports.ErrDocumentUnreadable)
 			},
 		},
 		"a bare sentinel": {
 			answer: func(context.Context, []byte) (ports.ExtractedText, error) {
 				return ports.ExtractedText{}, ports.ErrDocumentUnreadable
 			},
-			check: func(u gateway.Update) bool {
-				_, coded := errcode.As(u.Err)
-				return !coded && errors.Is(u.Err, ports.ErrDocumentUnreadable)
+			check: func(update gateway.Update) bool {
+				_, coded := errcode.As(update.Error)
+				return !coded && errors.Is(update.Error, ports.ErrDocumentUnreadable)
 			},
 		},
 		"an unknown failure": {
 			answer: func(context.Context, []byte) (ports.ExtractedText, error) {
 				return ports.ExtractedText{}, errors.New("boom")
 			},
-			check: func(u gateway.Update) bool { return u.Err != nil && !strings.Contains(u.Err.Error(), "boom") },
+			check: func(update gateway.Update) bool {
+				return update.Error != nil && !strings.Contains(update.Error.Error(), "boom")
+			},
 		},
 		"no text": {
 			answer: func(context.Context, []byte) (ports.ExtractedText, error) {
 				return ports.ExtractedText{Pages: []string{"", ""}}, ports.ErrDocumentNoText
 			},
-			check: func(u gateway.Update) bool { return u.Err == nil && u.Result != nil && len(u.Result.Pages) == 2 },
+			check: func(update gateway.Update) bool {
+				return update.Error == nil && update.Result != nil && len(update.Result.Pages) == 2
+			},
 		},
 		"a result too large": {
 			answer: func(context.Context, []byte) (ports.ExtractedText, error) {
 				return ports.ExtractedText{Chapters: []ports.ExtractedChapter{{Title: "t", Text: "0123456789"}}}, nil
 			},
 			limits: gateway.Limits{ResultBytes: 5},
-			check:  func(u gateway.Update) bool { return isCode(u.Err, errcode.DocumentAnalysisTooLarge) },
+			check:  func(update gateway.Update) bool { return isCode(update.Error, errcode.DocumentAnalysisTooLarge) },
 		},
 		"past the timeout": {
 			answer: func(ctx context.Context, _ []byte) (ports.ExtractedText, error) {
@@ -374,19 +378,19 @@ func TestFailuresKeepTheirCodeAndSentinel(t *testing.T) {
 				return ports.ExtractedText{}, ctx.Err()
 			},
 			limits: gateway.Limits{Documents: gateway.Queue{Timeout: 10 * time.Millisecond}},
-			check:  func(u gateway.Update) bool { return isCode(u.Err, errcode.SettingsProviderTimeout) },
+			check:  func(update gateway.Update) bool { return isCode(update.Error, errcode.SettingsProviderTimeout) },
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := newRig(t, tc.limits, newExtractor(tc.answer), nil)
-			r.start(t)
-			if _, err := r.g.SubmitDocument(owner, jobA, r.upload(t, []byte("doc")), "application/pdf"); err != nil {
+			rig := newRig(t, testCase.limits, newExtractor(testCase.answer), nil)
+			rig.start(t)
+			if _, err := rig.gateway.SubmitDocument(owner, jobA, rig.upload(t, []byte("doc")), "application/pdf"); err != nil {
 				t.Fatal(err)
 			}
-			if u := r.outcome(t, jobA); !tc.check(u) {
-				t.Errorf("outcome %+v (%v)", u, u.Err)
+			if update := rig.outcome(t, jobA); !testCase.check(update) {
+				t.Errorf("outcome %+v (%v)", update, update.Error)
 			}
-			if r.files.count() != 0 {
+			if rig.files.count() != 0 {
 				t.Error("the upload outlived the run")
 			}
 		})
@@ -396,110 +400,110 @@ func TestFailuresKeepTheirCodeAndSentinel(t *testing.T) {
 func TestCancel(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
-	docs := blocking(release)
-	r := newRig(t, gateway.Limits{Documents: gateway.Queue{Workers: 1, Size: 4}}, docs, nil)
-	r.start(t)
+	documents := blocking(release)
+	rig := newRig(t, gateway.Limits{Documents: gateway.Queue{Workers: 1, Size: 4}}, documents, nil)
+	rig.start(t)
 	for _, id := range []string{jobA, jobB} {
-		if _, err := r.g.SubmitDocument(owner, id, r.upload(t, []byte(id)), "application/pdf"); err != nil {
+		if _, err := rig.gateway.SubmitDocument(owner, id, rig.upload(t, []byte(id)), "application/pdf"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	<-docs.calls // A runs, B waits
-	if err := r.g.Cancel(owner, jobB); err != nil {
+	<-documents.calls // A runs, B waits
+	if err := rig.gateway.Cancel(owner, jobB); err != nil {
 		t.Fatal(err)
 	}
-	if u := r.outcome(t, jobB); !errors.Is(u.Err, context.Canceled) || u.State != gateway.JobCanceled {
-		t.Errorf("B %+v", u)
+	if update := rig.outcome(t, jobB); !errors.Is(update.Error, context.Canceled) || update.State != gateway.JobCanceled {
+		t.Errorf("B %+v", update)
 	}
-	if err := r.g.Cancel(owner, jobA); err != nil {
+	if err := rig.gateway.Cancel(owner, jobA); err != nil {
 		t.Fatal(err)
 	}
-	if u := r.outcome(t, jobA); !errors.Is(u.Err, context.Canceled) {
-		t.Errorf("A %+v", u)
+	if update := rig.outcome(t, jobA); !errors.Is(update.Error, context.Canceled) {
+		t.Errorf("A %+v", update)
 	}
-	if err := r.g.Cancel(owner, jobA); err != nil {
+	if err := rig.gateway.Cancel(owner, jobA); err != nil {
 		t.Errorf("a finished job: %v", err)
 	}
-	if err := r.g.Cancel(gateway.WithIdentity(context.Background(), "other"), jobA); !errors.Is(err, gateway.ErrJobNotFound) {
+	if err := rig.gateway.Cancel(gateway.WithIdentity(context.Background(), "other"), jobA); !errors.Is(err, gateway.ErrJobNotFound) {
 		t.Errorf("another identity: %v", err)
 	}
-	if r.files.count() != 0 || r.uploads.count() != 0 {
+	if rig.files.count() != 0 || rig.uploads.count() != 0 {
 		t.Error("a cancelled job's upload is kept")
 	}
 }
 
-func TestAckRefusesAnUnfinishedJob(t *testing.T) {
-	r := newRig(t, gateway.Limits{}, answering(""), nil)
-	if _, err := r.g.SubmitDocument(owner, jobA, r.upload(t, []byte("a")), "application/pdf"); err != nil {
+func TestAcknowledgeRefusesAnUnfinishedJob(t *testing.T) {
+	rig := newRig(t, gateway.Limits{}, answering(""), nil)
+	if _, err := rig.gateway.SubmitDocument(owner, jobA, rig.upload(t, []byte("a")), "application/pdf"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.g.Ack(owner, jobA); !errors.Is(err, gateway.ErrInvalidTransition) {
+	if err := rig.gateway.Acknowledge(owner, jobA); !errors.Is(err, gateway.ErrInvalidTransition) {
 		t.Errorf("a queued job acknowledged: %v", err)
 	}
-	if !strings.Contains(r.logs.String(), "transition refused") {
-		t.Errorf("the refusal is not logged: %s", r.logs.String())
+	if !strings.Contains(rig.logs.String(), "transition refused") {
+		t.Errorf("the refusal is not logged: %s", rig.logs.String())
 	}
 }
 
 func TestARestartLosesTheJobsAndSubmitRequeuesThem(t *testing.T) {
 	release := make(chan struct{})
-	docs := blocking(release)
-	r := newRig(t, gateway.Limits{Documents: gateway.Queue{Workers: 1, Size: 4}}, docs, nil)
-	r.start(t)
-	upA, upB := r.upload(t, []byte("a")), r.upload(t, []byte("b"))
-	for _, sub := range [][2]string{{jobA, upA}, {jobB, upB}} {
-		if _, err := r.g.SubmitDocument(owner, sub[0], sub[1], "application/pdf"); err != nil {
+	documents := blocking(release)
+	rig := newRig(t, gateway.Limits{Documents: gateway.Queue{Workers: 1, Size: 4}}, documents, nil)
+	rig.start(t)
+	uploadA, uploadB := rig.upload(t, []byte("a")), rig.upload(t, []byte("b"))
+	for _, submission := range [][2]string{{jobA, uploadA}, {jobB, uploadB}} {
+		if _, err := rig.gateway.SubmitDocument(owner, submission[0], submission[1], "application/pdf"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	<-docs.calls
-	r.stop() // A was running, B queued
-	if j, _ := r.jobs.job(jobA); j.State != gateway.JobRunning || r.files.count() != 2 {
-		t.Fatalf("after the stop: %+v, %d files", j, r.files.count())
+	<-documents.calls
+	rig.stop() // A was running, B queued
+	if job, _ := rig.jobs.job(jobA); job.State != gateway.JobRunning || rig.files.count() != 2 {
+		t.Fatalf("after the stop: %+v, %d files", job, rig.files.count())
 	}
 	close(release)
 	next := newRig(t, gateway.Limits{}, answering("again"), nil)
-	next.jobs, next.events, next.uploads, next.files = r.jobs, r.events, r.uploads, r.files
-	next.deps.JobStore, next.deps.JobEvents, next.deps.Uploads, next.deps.UploadFiles = r.jobs, r.events, r.uploads, r.files
-	next.g = gateway.New(next.deps)
+	next.jobs, next.events, next.uploads, next.files = rig.jobs, rig.events, rig.uploads, rig.files
+	next.dependencies.JobStore, next.dependencies.JobEvents, next.dependencies.Uploads, next.dependencies.UploadFiles = rig.jobs, rig.events, rig.uploads, rig.files
+	next.gateway = gateway.New(next.dependencies)
 	next.start(t)
 	for _, id := range []string{jobA, jobB} {
-		if u := next.outcome(t, id); !errors.Is(u.Err, gateway.ErrJobLost) || u.State != gateway.JobLost {
-			t.Fatalf("%s after the restart: %+v", id, u)
+		if update := next.outcome(t, id); !errors.Is(update.Error, gateway.ErrJobLost) || update.State != gateway.JobLost {
+			t.Fatalf("%s after the restart: %+v", id, update)
 		}
 	}
-	if j, err := next.g.SubmitDocument(owner, jobA, upA, "application/pdf"); err != nil || j.State != gateway.JobQueued {
-		t.Fatalf("requeue: %+v, %v", j, err)
+	if job, err := next.gateway.SubmitDocument(owner, jobA, uploadA, "application/pdf"); err != nil || job.State != gateway.JobQueued {
+		t.Fatalf("requeue: %+v, %v", job, err)
 	}
-	if u := next.outcome(t, jobA); u.Result == nil || u.Result.Text != "again" {
-		t.Errorf("the requeued job: %+v", u)
+	if update := next.outcome(t, jobA); update.Result == nil || update.Result.Text != "again" {
+		t.Errorf("the requeued job: %+v", update)
 	}
-	if err := next.g.Cancel(owner, jobB); err != nil {
+	if err := next.gateway.Cancel(owner, jobB); err != nil {
 		t.Errorf("cancel a lost job: %v", err)
 	}
 }
 
 func TestARecoveryThatCannotReadFails(t *testing.T) {
-	r := newRig(t, gateway.Limits{}, answering(""), nil)
-	r.jobs.fail = errors.New("redis down")
-	if err := r.g.Run(context.Background()); err == nil {
+	rig := newRig(t, gateway.Limits{}, answering(""), nil)
+	rig.jobs.fail = errors.New("redis down")
+	if err := rig.gateway.Run(context.Background()); err == nil {
 		t.Error("Run started without its jobs")
 	}
 }
 
 func TestTheSweeperRemovesOrphans(t *testing.T) {
-	r := newRig(t, gateway.Limits{}, answering(""), nil)
-	kept := r.upload(t, []byte("kept"))
-	_ = r.files.Create("0190a0b0-0000-7000-8000-0000000000ff", 3) // no session
-	queued := r.upload(t, []byte("queued"))
-	if _, err := r.g.SubmitDocument(owner, jobA, queued, "application/pdf"); err != nil {
+	rig := newRig(t, gateway.Limits{}, answering(""), nil)
+	kept := rig.upload(t, []byte("kept"))
+	_ = rig.files.Create("0190a0b0-0000-7000-8000-0000000000ff", 3) // no session
+	queued := rig.upload(t, []byte("queued"))
+	if _, err := rig.gateway.SubmitDocument(owner, jobA, queued, "application/pdf"); err != nil {
 		t.Fatal(err)
 	}
-	_ = r.uploads.Delete(context.Background(), queued) // its session expired; its job is unfinished
-	r.start(t)
+	_ = rig.uploads.Delete(context.Background(), queued) // its session expired; its job is unfinished
+	rig.start(t)
 	var ids []string
 	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
-		if ids, _ = r.files.List(); len(ids) < 3 || time.Now().After(deadline) {
+		if ids, _ = rig.files.List(); len(ids) < 3 || time.Now().After(deadline) {
 			break
 		}
 	}
@@ -511,22 +515,22 @@ func TestTheSweeperRemovesOrphans(t *testing.T) {
 			t.Errorf("the orphan %s is kept", id)
 		}
 	}
-	r.ticks <- time.Now() // a second sweep, on the ticker
+	rig.ticks <- time.Now() // a second sweep, on the ticker
 }
 
 func TestWatch(t *testing.T) {
 	release := make(chan struct{})
-	docs := blocking(release)
-	r := newRig(t, gateway.Limits{Keepalive: 20 * time.Millisecond}, docs, nil)
-	r.start(t)
-	if _, err := r.g.SubmitDocument(owner, jobA, r.upload(t, []byte("a")), "application/pdf"); err != nil {
+	documents := blocking(release)
+	rig := newRig(t, gateway.Limits{Keepalive: 20 * time.Millisecond}, documents, nil)
+	rig.start(t)
+	if _, err := rig.gateway.SubmitDocument(owner, jobA, rig.upload(t, []byte("a")), "application/pdf"); err != nil {
 		t.Fatal(err)
 	}
-	<-docs.calls
+	<-documents.calls
 	var updates []gateway.Update
 	ctx, cancel := context.WithCancel(owner)
-	_ = r.g.Watch(ctx, jobA, "", func(u gateway.Update) error {
-		updates = append(updates, u)
+	_ = rig.gateway.Watch(ctx, jobA, "", func(update gateway.Update) error {
+		updates = append(updates, update)
 		if len(updates) == 3 {
 			cancel()
 		}
@@ -537,30 +541,30 @@ func TestWatch(t *testing.T) {
 	}
 	close(release)
 	var after []gateway.Update
-	_ = r.g.Watch(owner, jobA, updates[0].Cursor, func(u gateway.Update) error { after = append(after, u); return nil })
+	_ = rig.gateway.Watch(owner, jobA, updates[0].Cursor, func(update gateway.Update) error { after = append(after, update); return nil })
 	if len(after) != 1 || after[0].Result == nil || after[0].Cursor == updates[0].Cursor {
 		t.Errorf("after the cursor: %+v", after)
 	}
-	if err := r.g.Watch(owner, "bad", "", func(gateway.Update) error { return nil }); !errors.Is(err, gateway.ErrInvalidJobID) {
+	if err := rig.gateway.Watch(owner, "bad", "", func(gateway.Update) error { return nil }); !errors.Is(err, gateway.ErrInvalidJobID) {
 		t.Errorf("an invalid id: %v", err)
 	}
-	if err := r.g.Watch(owner, jobB, "", func(gateway.Update) error { return nil }); !errors.Is(err, gateway.ErrJobNotFound) {
+	if err := rig.gateway.Watch(owner, jobB, "", func(gateway.Update) error { return nil }); !errors.Is(err, gateway.ErrJobNotFound) {
 		t.Errorf("no job: %v", err)
 	}
 }
 
 func TestNoDocumentCapabilityWithoutStores(t *testing.T) {
-	g := gateway.New(gateway.Deps{Upstreams: gateway.Upstreams{Documents: answering("")}})
-	if _, err := g.BeginUpload(owner, 1, make([]byte, 32)); !errors.Is(err, gateway.ErrNotConfigured) {
+	toolkitGateway := gateway.New(gateway.Dependencies{Upstreams: gateway.Upstreams{Documents: answering("")}})
+	if _, err := toolkitGateway.BeginUpload(owner, 1, make([]byte, 32)); !errors.Is(err, gateway.ErrNotConfigured) {
 		t.Errorf("begin: %v", err)
 	}
 	for name, err := range map[string]error{
-		"append": func() error { _, err := g.AppendUpload(owner, "x", 0, nil); return err }(),
-		"status": func() error { _, err := g.UploadStatus(owner, "x"); return err }(),
-		"submit": func() error { _, err := g.SubmitDocument(owner, jobA, "x", "application/pdf"); return err }(),
-		"watch":  g.Watch(owner, jobA, "", nil),
-		"cancel": g.Cancel(owner, jobA),
-		"ack":    g.Ack(owner, jobA),
+		"append": func() error { _, err := toolkitGateway.AppendUpload(owner, "x", 0, nil); return err }(),
+		"status": func() error { _, err := toolkitGateway.UploadStatus(owner, "x"); return err }(),
+		"submit": func() error { _, err := toolkitGateway.SubmitDocument(owner, jobA, "x", "application/pdf"); return err }(),
+		"watch":  toolkitGateway.Watch(owner, jobA, "", nil),
+		"cancel": toolkitGateway.Cancel(owner, jobA),
+		"ack":    toolkitGateway.Acknowledge(owner, jobA),
 	} {
 		if !errors.Is(err, gateway.ErrNotConfigured) {
 			t.Errorf("%s: %v", name, err)
@@ -568,7 +572,7 @@ func TestNoDocumentCapabilityWithoutStores(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := g.Run(ctx); err != nil {
+	if err := toolkitGateway.Run(ctx); err != nil {
 		t.Errorf("Run with no jobs: %v", err)
 	}
 }
@@ -577,24 +581,24 @@ func TestNoDocumentCapabilityWithoutStores(t *testing.T) {
 // document, its text, its media type nor a file name.
 func TestTheLogsCarryNoContent(t *testing.T) {
 	const secret = "CONFIDENTIAL-quarterly-figures"
-	docs := newExtractor(func(context.Context, []byte) (ports.ExtractedText, error) {
+	documents := newExtractor(func(context.Context, []byte) (ports.ExtractedText, error) {
 		return ports.ExtractedText{Text: secret}, nil
 	})
 	failing := newExtractor(func(context.Context, []byte) (ports.ExtractedText, error) {
 		return ports.ExtractedText{}, errors.New(secret)
 	})
-	r := newRig(t, gateway.Limits{}, docs, failing)
-	r.start(t)
-	if _, err := r.g.SubmitDocument(owner, jobA, r.upload(t, []byte(secret)), "application/pdf; name="+secret); err != nil {
+	rig := newRig(t, gateway.Limits{}, documents, failing)
+	rig.start(t)
+	if _, err := rig.gateway.SubmitDocument(owner, jobA, rig.upload(t, []byte(secret)), "application/pdf; name="+secret); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.g.SubmitDocument(owner, jobB, r.upload(t, []byte(secret)), ports.EPUBMediaType); err != nil {
+	if _, err := rig.gateway.SubmitDocument(owner, jobB, rig.upload(t, []byte(secret)), ports.EPUBMediaType); err != nil {
 		t.Fatal(err)
 	}
-	r.outcome(t, jobA)
-	r.outcome(t, jobB)
-	r.stop() // the workers log a change just after recording it
-	logs := r.logs.String()
+	rig.outcome(t, jobA)
+	rig.outcome(t, jobB)
+	rig.stop() // the workers log a change just after recording it
+	logs := rig.logs.String()
 	if strings.Contains(logs, secret) || strings.Contains(logs, "application/pdf") {
 		t.Errorf("the logs carry content: %s", logs)
 	}
@@ -619,10 +623,10 @@ func TestParseJobID(t *testing.T) {
 }
 
 func TestDefaultLimits(t *testing.T) {
-	l := gateway.DefaultLimits()
-	if l.DocumentBytes != 100<<20 || l.ChunkBytes != 8<<20 || l.Documents.Workers != 1 || l.Books.Workers != 2 ||
-		l.Documents.Size != 16 || l.Documents.Timeout != 300*time.Second || l.Keepalive != 30*time.Second || l.Sweep != 5*time.Minute {
-		t.Errorf("defaults %+v", l)
+	limits := gateway.DefaultLimits()
+	if limits.DocumentBytes != 100<<20 || limits.ChunkBytes != 8<<20 || limits.Documents.Workers != 1 || limits.Books.Workers != 2 ||
+		limits.Documents.Size != 16 || limits.Documents.Timeout != 300*time.Second || limits.Keepalive != 30*time.Second || limits.Sweep != 5*time.Minute {
+		t.Errorf("defaults %+v", limits)
 	}
 	if !gateway.JobCanceled.Terminal() || gateway.JobLost.Terminal() || gateway.JobRunning.Terminal() {
 		t.Error("terminal states")
@@ -634,60 +638,60 @@ func TestDefaultLimits(t *testing.T) {
 func TestAWatchLeavesNoWaiter(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
-	r := newRig(t, gateway.Limits{}, blocking(release), answering("x"))
-	r.start(t)
-	if _, err := r.g.SubmitDocument(owner, jobA, r.upload(t, []byte("a")), ports.EPUBMediaType); err != nil {
+	rig := newRig(t, gateway.Limits{}, blocking(release), answering("x"))
+	rig.start(t)
+	if _, err := rig.gateway.SubmitDocument(owner, jobA, rig.upload(t, []byte("a")), ports.EPUBMediaType); err != nil {
 		t.Fatal(err)
 	}
-	r.outcome(t, jobA) // succeeded
-	_ = r.g.Watch(owner, jobB, "", func(gateway.Update) error { return nil })
-	_ = r.g.Watch(owner, "bad", "", func(gateway.Update) error { return nil })
-	if _, err := r.g.SubmitDocument(owner, jobC, r.upload(t, []byte("c")), "application/pdf"); err != nil {
+	rig.outcome(t, jobA) // succeeded
+	_ = rig.gateway.Watch(owner, jobB, "", func(gateway.Update) error { return nil })
+	_ = rig.gateway.Watch(owner, "bad", "", func(gateway.Update) error { return nil })
+	if _, err := rig.gateway.SubmitDocument(owner, jobC, rig.upload(t, []byte("c")), "application/pdf"); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(owner)
-	_ = r.g.Watch(ctx, jobC, "", func(gateway.Update) error { cancel(); return nil }) // running, then given up
-	if _, err := r.g.SubmitDocument(owner, jobB, r.upload(t, []byte("b")), "application/pdf"); err != nil {
+	_ = rig.gateway.Watch(ctx, jobC, "", func(gateway.Update) error { cancel(); return nil }) // running, then given up
+	if _, err := rig.gateway.SubmitDocument(owner, jobB, rig.upload(t, []byte("b")), "application/pdf"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.g.Cancel(owner, jobB); err != nil {
+	if err := rig.gateway.Cancel(owner, jobB); err != nil {
 		t.Fatal(err)
 	}
-	r.outcome(t, jobB) // canceled, never acknowledged
-	if n := gateway.Watched(r.g); n != 0 {
-		t.Errorf("%d jobs still watched", n)
+	rig.outcome(t, jobB) // canceled, never acknowledged
+	if watched := gateway.Watched(rig.gateway); watched != 0 {
+		t.Errorf("%d jobs still watched", watched)
 	}
 }
 
 func TestAbortUpload(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
-	r := newRig(t, gateway.Limits{}, blocking(release), nil)
-	r.start(t)
-	given := r.upload(t, []byte("given up"))
-	if err := r.g.AbortUpload(gateway.WithIdentity(context.Background(), "other"), given); !errors.Is(err, gateway.ErrUploadNotFound) {
+	rig := newRig(t, gateway.Limits{}, blocking(release), nil)
+	rig.start(t)
+	given := rig.upload(t, []byte("given up"))
+	if err := rig.gateway.AbortUpload(gateway.WithIdentity(context.Background(), "other"), given); !errors.Is(err, gateway.ErrUploadNotFound) {
 		t.Errorf("another identity: %v", err)
 	}
-	if err := r.g.AbortUpload(owner, given); err != nil {
+	if err := rig.gateway.AbortUpload(owner, given); err != nil {
 		t.Fatal(err)
 	}
-	if r.files.count() != 0 || r.uploads.count() != 0 {
+	if rig.files.count() != 0 || rig.uploads.count() != 0 {
 		t.Error("the aborted upload is kept")
 	}
-	if err := r.g.AbortUpload(owner, given); !errors.Is(err, gateway.ErrUploadNotFound) {
+	if err := rig.gateway.AbortUpload(owner, given); !errors.Is(err, gateway.ErrUploadNotFound) {
 		t.Errorf("a second abort: %v", err)
 	}
-	used := r.upload(t, []byte("used"))
-	if _, err := r.g.SubmitDocument(owner, jobA, used, "application/pdf"); err != nil {
+	used := rig.upload(t, []byte("used"))
+	if _, err := rig.gateway.SubmitDocument(owner, jobA, used, "application/pdf"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.g.AbortUpload(owner, used); err != nil {
+	if err := rig.gateway.AbortUpload(owner, used); err != nil {
 		t.Fatal(err)
 	}
-	if r.files.count() != 1 {
+	if rig.files.count() != 1 {
 		t.Error("the upload of a submitted job was aborted")
 	}
-	if err := gateway.New(gateway.Deps{}).AbortUpload(owner, used); !errors.Is(err, gateway.ErrNotConfigured) {
+	if err := gateway.New(gateway.Dependencies{}).AbortUpload(owner, used); !errors.Is(err, gateway.ErrNotConfigured) {
 		t.Errorf("no jobs: %v", err)
 	}
 }

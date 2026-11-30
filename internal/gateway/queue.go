@@ -40,11 +40,11 @@ type jobResult struct {
 }
 
 // newQueue is the queue of a document upstream.
-func newQueue(name string, e ports.TextExtractor, l Queue) *queue {
+func newQueue(name string, extractor ports.TextExtractor, limits Queue) *queue {
 	return &queue{
-		name: name, capability: ports.CapabilityDocumentAnalysis, limits: l, ready: make(chan struct{}, l.Size),
+		name: name, capability: ports.CapabilityDocumentAnalysis, limits: limits, ready: make(chan struct{}, limits.Size),
 		run: func(ctx context.Context, job Job, data []byte) (jobResult, error) {
-			text, err := e.Extract(ctx, data, job.MediaType)
+			text, err := extractor.Extract(ctx, data, job.MediaType)
 			return jobResult{text: &text}, err //nolint:wrapcheck // wrapped by execute
 		},
 	}
@@ -52,56 +52,56 @@ func newQueue(name string, e ports.TextExtractor, l Queue) *queue {
 
 // newTranscriptionQueue is the queue of the transcription upstream: the
 // recording whole, with the job's language and duration limit.
-func newTranscriptionQueue(t ports.Transcriber, l Queue) *queue {
+func newTranscriptionQueue(transcriber ports.Transcriber, limits Queue) *queue {
 	return &queue{
-		name: upstreamSpeaches, capability: ports.CapabilityTranscription, limits: l, ready: make(chan struct{}, l.Size),
+		name: upstreamSpeaches, capability: ports.CapabilityTranscription, limits: limits, ready: make(chan struct{}, limits.Size),
 		run: func(ctx context.Context, job Job, data []byte) (jobResult, error) {
-			tr, err := t.Transcribe(ctx, ports.TranscribeRequest{Data: data, Language: job.Language, MaxDuration: job.MaxDuration}, nil)
+			transcript, err := transcriber.Transcribe(ctx, ports.TranscribeRequest{Data: data, Language: job.Language, MaxDuration: job.MaxDuration}, nil)
 			if err != nil {
 				return jobResult{}, err //nolint:wrapcheck // wrapped by execute
 			}
-			tr.Provider = ""
-			return jobResult{transcript: &tr}, nil
+			transcript.Provider = ""
+			return jobResult{transcript: &transcript}, nil
 		},
 	}
 }
 
-// full tells the queue holds as many jobs as it may. Called under q.mu.
-func (q *queue) full() bool { return len(q.items) >= q.limits.Size }
+// full tells the queue holds as many jobs as it may. Called under queue.mu.
+func (queue *queue) full() bool { return len(queue.items) >= queue.limits.Size }
 
-// push appends k. Called under q.mu, after full.
-func (q *queue) push(k jobKey) {
-	q.items = append(q.items, k)
+// push appends key. Called under queue.mu, after full.
+func (queue *queue) push(key jobKey) {
+	queue.items = append(queue.items, key)
 	select {
-	case q.ready <- struct{}{}:
+	case queue.ready <- struct{}{}:
 	default: // as many tokens as the queue may hold items: one is left
 	}
 }
 
 // pop removes the head, if any.
-func (q *queue) pop() (jobKey, bool) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if len(q.items) == 0 {
+func (queue *queue) pop() (jobKey, bool) {
+	queue.mu.Lock()
+	defer queue.mu.Unlock()
+	if len(queue.items) == 0 {
 		return jobKey{}, false
 	}
-	k := q.items[0]
-	q.items = q.items[1:]
-	return k, true
+	key := queue.items[0]
+	queue.items = queue.items[1:]
+	return key, true
 }
 
-// remove takes k out of the queue, if it is there.
-func (q *queue) remove(k jobKey) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.items = slices.DeleteFunc(q.items, func(i jobKey) bool { return i == k })
+// remove takes key out of the queue, if it is there.
+func (queue *queue) remove(key jobKey) {
+	queue.mu.Lock()
+	defer queue.mu.Unlock()
+	queue.items = slices.DeleteFunc(queue.items, func(queued jobKey) bool { return queued == key })
 }
 
-// position is k's place in the queue, 1 first; 0 when it is not queued.
-func (q *queue) position(k jobKey) int {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	return slices.Index(q.items, k) + 1
+// position is key's place in the queue, 1 first; 0 when it is not queued.
+func (queue *queue) position(key jobKey) int {
+	queue.mu.Lock()
+	defer queue.mu.Unlock()
+	return slices.Index(queue.items, key) + 1
 }
 
 // Queue sets one upstream's queue: its workers, how many jobs may wait,
@@ -143,17 +143,17 @@ type Limits struct {
 	Transcriptions Queue
 }
 
-const mib = 1 << 20
+const mebibyte = 1 << 20
 
 // DefaultLimits are the limits of a zero Limits field.
 func DefaultLimits() Limits {
 	return Limits{
-		DocumentBytes: 100 * mib,
-		AudioBytes:    256 * mib,
-		ChunkBytes:    8 * mib,
+		DocumentBytes: 100 * mebibyte,
+		AudioBytes:    256 * mebibyte,
+		ChunkBytes:    8 * mebibyte,
 		BudgetBytes:   2 << 30,
 		// Under the server's 64 MiB send limit, with room for the framing.
-		ResultBytes: 64*mib - 64<<10,
+		ResultBytes: 64*mebibyte - 64<<10,
 		Keepalive:   30 * time.Second,
 		Sweep:       5 * time.Minute,
 		Documents:   Queue{Workers: 1, Size: 16, Timeout: 300 * time.Second},
@@ -163,37 +163,37 @@ func DefaultLimits() Limits {
 	}
 }
 
-// withDefaults fills l's zero fields from DefaultLimits.
-func (l Limits) withDefaults() Limits {
-	d := DefaultLimits()
-	pick := func(v, def int64) int64 {
-		if v <= 0 {
-			return def
+// withDefaults fills limits' zero fields from DefaultLimits.
+func (limits Limits) withDefaults() Limits {
+	defaults := DefaultLimits()
+	pick := func(value, fallback int64) int64 {
+		if value <= 0 {
+			return fallback
 		}
-		return v
+		return value
 	}
-	l.DocumentBytes = pick(l.DocumentBytes, d.DocumentBytes)
-	l.AudioBytes = pick(l.AudioBytes, d.AudioBytes)
-	l.ChunkBytes = pick(l.ChunkBytes, d.ChunkBytes)
-	l.BudgetBytes = pick(l.BudgetBytes, d.BudgetBytes)
-	l.ResultBytes = pick(l.ResultBytes, d.ResultBytes)
-	l.Keepalive = time.Duration(pick(int64(l.Keepalive), int64(d.Keepalive)))
-	l.Sweep = time.Duration(pick(int64(l.Sweep), int64(d.Sweep)))
-	l.Documents = l.Documents.withDefaults(d.Documents)
-	l.Books = l.Books.withDefaults(d.Books)
-	l.Transcriptions = l.Transcriptions.withDefaults(d.Transcriptions)
-	return l
+	limits.DocumentBytes = pick(limits.DocumentBytes, defaults.DocumentBytes)
+	limits.AudioBytes = pick(limits.AudioBytes, defaults.AudioBytes)
+	limits.ChunkBytes = pick(limits.ChunkBytes, defaults.ChunkBytes)
+	limits.BudgetBytes = pick(limits.BudgetBytes, defaults.BudgetBytes)
+	limits.ResultBytes = pick(limits.ResultBytes, defaults.ResultBytes)
+	limits.Keepalive = time.Duration(pick(int64(limits.Keepalive), int64(defaults.Keepalive)))
+	limits.Sweep = time.Duration(pick(int64(limits.Sweep), int64(defaults.Sweep)))
+	limits.Documents = limits.Documents.withDefaults(defaults.Documents)
+	limits.Books = limits.Books.withDefaults(defaults.Books)
+	limits.Transcriptions = limits.Transcriptions.withDefaults(defaults.Transcriptions)
+	return limits
 }
 
-func (q Queue) withDefaults(d Queue) Queue {
-	if q.Workers <= 0 {
-		q.Workers = d.Workers
+func (settings Queue) withDefaults(defaults Queue) Queue {
+	if settings.Workers <= 0 {
+		settings.Workers = defaults.Workers
 	}
-	if q.Size <= 0 {
-		q.Size = d.Size
+	if settings.Size <= 0 {
+		settings.Size = defaults.Size
 	}
-	if q.Timeout <= 0 {
-		q.Timeout = d.Timeout
+	if settings.Timeout <= 0 {
+		settings.Timeout = defaults.Timeout
 	}
-	return q
+	return settings
 }

@@ -33,26 +33,26 @@ var ErrInvalidInstallation = errors.New("gateway: invalid installation id")
 
 // ParseInstallation reads an installation id: a UUID written as 36
 // lowercase hexadecimal characters and hyphens (8-4-4-4-12).
-func ParseInstallation(s string) (Installation, error) {
-	if !canonicalUUID(s) {
+func ParseInstallation(raw string) (Installation, error) {
+	if !canonicalUUID(raw) {
 		return "", rejected(ErrInvalidInstallation)
 	}
-	return Installation(s), nil
+	return Installation(raw), nil
 }
 
-func canonicalUUID(s string) bool {
-	if len(s) != 36 {
+func canonicalUUID(raw string) bool {
+	if len(raw) != 36 {
 		return false
 	}
-	for i := range len(s) {
-		c := s[i]
+	for i := range len(raw) {
+		character := raw[i]
 		switch i {
 		case 8, 13, 18, 23:
-			if c != '-' {
+			if character != '-' {
 				return false
 			}
 		default:
-			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
 				return false
 			}
 		}
@@ -63,46 +63,46 @@ func canonicalUUID(s string) bool {
 // collectionFor is the collection of an identity's installation:
 // "<base>-<installation>" for DefaultIdentity, "<base>-<identity>-<installation>"
 // otherwise.
-func collectionFor(base string, id Identity, inst Installation) string {
+func collectionFor(base string, id Identity, installation Installation) string {
 	if id == DefaultIdentity {
-		return base + "-" + string(inst)
+		return base + "-" + string(installation)
 	}
-	return base + "-" + string(id) + "-" + string(inst)
+	return base + "-" + string(id) + "-" + string(installation)
 }
 
 // indexKey is what an index is cached by.
 type indexKey struct {
-	id   Identity
-	inst Installation
+	id           Identity
+	installation Installation
 }
 
 // IndexFor is the index of the caller's identity (from ctx) and
 // installation, opened once by the Index upstream and kept for the
 // gateway's life; a failure to open it is not kept. With no Index
 // upstream, ErrNotConfigured.
-func (g *Gateway) IndexFor(ctx context.Context, inst Installation) (Index, error) {
-	if g.up.Index == nil {
+func (gateway *Gateway) IndexFor(ctx context.Context, installation Installation) (Index, error) {
+	if gateway.upstreams.Index == nil {
 		return nil, notConfigured(ports.CapabilityVectorStore)
 	}
 	id, ok := IdentityFrom(ctx)
 	if !ok {
 		return nil, ErrUnauthenticated
 	}
-	k := indexKey{id: id, inst: inst}
-	g.indexMu.Lock()
-	defer g.indexMu.Unlock()
-	if x, ok := g.indexes[k]; ok {
-		return x, nil
+	key := indexKey{id: id, installation: installation}
+	gateway.indexMu.Lock()
+	defer gateway.indexMu.Unlock()
+	if index, ok := gateway.indexes[key]; ok {
+		return index, nil
 	}
-	x, err := g.up.Index(collectionFor(g.up.Collection, id, inst))
+	index, err := gateway.upstreams.Index(collectionFor(gateway.upstreams.Collection, id, installation))
 	if err != nil {
 		return nil, fmt.Errorf("gateway: open the index: %w", err)
 	}
-	if g.indexes == nil {
-		g.indexes = map[indexKey]Index{}
+	if gateway.indexes == nil {
+		gateway.indexes = map[indexKey]Index{}
 	}
-	g.indexes[k] = x
-	return x, nil
+	gateway.indexes[key] = index
+	return index, nil
 }
 
 // Limits of an Upsert stream.
@@ -118,55 +118,55 @@ const (
 // an Upsert never committed writes nothing.
 type Upsert struct {
 	index  Index
-	src    *ports.KnowledgeSource
+	source *ports.KnowledgeSource
 	chunks []ports.KnowledgeChunk
 	size   int
 }
 
 // BeginUpsert opens an Upsert on the caller's index.
-func (g *Gateway) BeginUpsert(ctx context.Context, inst Installation) (*Upsert, error) {
-	x, err := g.IndexFor(ctx, inst)
+func (gateway *Gateway) BeginUpsert(ctx context.Context, installation Installation) (*Upsert, error) {
+	index, err := gateway.IndexFor(ctx, installation)
 	if err != nil {
 		return nil, err
 	}
-	return &Upsert{index: x}, nil
+	return &Upsert{index: index}, nil
 }
 
 // Source sets the source written: once, before any chunk.
-func (u *Upsert) Source(src ports.KnowledgeSource) error {
-	if u.src != nil {
+func (upsert *Upsert) Source(source ports.KnowledgeSource) error {
+	if upsert.source != nil {
 		return rejected(errors.New("gateway: upsert: a second source"))
 	}
-	if len(u.chunks) > 0 {
+	if len(upsert.chunks) > 0 {
 		return rejected(errors.New("gateway: upsert: chunks before the source"))
 	}
-	u.src = &src
+	upsert.source = &source
 	return nil
 }
 
 // Chunks adds a batch of chunks, of size bytes as encoded: after the
 // source, at most MaxUpsertBatchBytes, and MaxUpsertBytes in all.
-func (u *Upsert) Chunks(chunks []ports.KnowledgeChunk, size int) error {
+func (upsert *Upsert) Chunks(chunks []ports.KnowledgeChunk, size int) error {
 	switch {
-	case u.src == nil:
+	case upsert.source == nil:
 		return rejected(errors.New("gateway: upsert: chunks before the source"))
 	case size > MaxUpsertBatchBytes:
 		return rejected(fmt.Errorf("gateway: upsert: a batch of %d bytes", size))
-	case u.size+size > MaxUpsertBytes:
+	case upsert.size+size > MaxUpsertBytes:
 		return rejected(fmt.Errorf("gateway: upsert: more than %d bytes", MaxUpsertBytes))
 	}
-	u.size += size
-	u.chunks = append(u.chunks, chunks...)
+	upsert.size += size
+	upsert.chunks = append(upsert.chunks, chunks...)
 	return nil
 }
 
 // Commit writes the source and its chunks, once. A stream with no source
 // is refused.
-func (u *Upsert) Commit(ctx context.Context) error {
-	if u.src == nil {
+func (upsert *Upsert) Commit(ctx context.Context) error {
+	if upsert.source == nil {
 		return rejected(errors.New("gateway: upsert: no source"))
 	}
-	if err := u.index.Upsert(ctx, *u.src, u.chunks); err != nil {
+	if err := upsert.index.Upsert(ctx, *upsert.source, upsert.chunks); err != nil {
 		return fmt.Errorf("gateway: upsert: %w", err)
 	}
 	return nil

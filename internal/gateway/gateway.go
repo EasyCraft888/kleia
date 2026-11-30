@@ -73,8 +73,8 @@ type Info struct {
 	Capabilities []ports.Capability
 }
 
-// Deps are what New needs.
-type Deps struct {
+// Dependencies are what New needs.
+type Dependencies struct {
 	Upstreams Upstreams
 	// Version is the gateway's build version.
 	Version string
@@ -91,9 +91,9 @@ type Deps struct {
 	Now func() time.Time
 	// NewID returns a new upload id, a UUID.
 	NewID func() string
-	// Every ticks every d for the sweeper, until stop; nil is a
+	// Every ticks every interval for the sweeper, until stop; nil is a
 	// time.Ticker.
-	Every func(d time.Duration) (ticks <-chan time.Time, stop func())
+	Every func(interval time.Duration) (ticks <-chan time.Time, stop func())
 	// Limits are the jobs' and uploads' limits; a zero field is its
 	// default (DefaultLimits).
 	Limits Limits
@@ -104,65 +104,65 @@ type Deps struct {
 // Gateway applies the toolkit's rules over its upstreams. It is safe for
 // concurrent use.
 type Gateway struct {
-	up      Upstreams
-	version string
+	upstreams Upstreams
+	version   string
 
-	mu        sync.Mutex
-	dims      int           // the embedding model's dimensions, measured once
-	measuring chan struct{} // closed when the measure in progress ends; nil when none
+	mu         sync.Mutex
+	dimensions int           // the embedding model's dimensions, measured once
+	measuring  chan struct{} // closed when the measure in progress ends; nil when none
 
 	indexMu sync.Mutex
 	indexes map[indexKey]Index // the opened indexes, never evicted
 
-	jobs *jobs // nil: neither documents nor transcription
+	engine *jobEngine // nil: neither documents nor transcription
 }
 
-// New returns the gateway over d's upstreams.
-func New(d Deps) *Gateway {
-	if d.Upstreams.EmbeddingModel == "" {
-		d.Upstreams.EmbeddingModel = ports.ToolkitEmbeddingModel
+// New returns the gateway over the dependencies' upstreams.
+func New(dependencies Dependencies) *Gateway {
+	if dependencies.Upstreams.EmbeddingModel == "" {
+		dependencies.Upstreams.EmbeddingModel = ports.ToolkitEmbeddingModel
 	}
-	if d.Upstreams.TranscriptionModel == "" {
-		d.Upstreams.TranscriptionModel = DefaultTranscriptionModel
+	if dependencies.Upstreams.TranscriptionModel == "" {
+		dependencies.Upstreams.TranscriptionModel = DefaultTranscriptionModel
 	}
-	if d.Upstreams.Collection == "" {
-		d.Upstreams.Collection = DefaultCollection
+	if dependencies.Upstreams.Collection == "" {
+		dependencies.Upstreams.Collection = DefaultCollection
 	}
-	return &Gateway{up: d.Upstreams, version: d.Version, jobs: newJobs(d)}
+	return &Gateway{upstreams: dependencies.Upstreams, version: dependencies.Version, engine: newJobEngine(dependencies)}
 }
 
 // Info returns the gateway's version, API revision and capabilities.
-func (g *Gateway) Info() Info {
-	caps := []ports.Capability{}
-	if g.up.Embedder != nil {
-		caps = append(caps, ports.CapabilityEmbedding)
+func (gateway *Gateway) Info() Info {
+	capabilities := []ports.Capability{}
+	if gateway.upstreams.Embedder != nil {
+		capabilities = append(capabilities, ports.CapabilityEmbedding)
 	}
-	if g.jobs != nil && (g.up.Documents != nil || g.up.Books != nil) {
-		caps = append(caps, ports.CapabilityDocumentAnalysis)
+	if gateway.engine != nil && (gateway.upstreams.Documents != nil || gateway.upstreams.Books != nil) {
+		capabilities = append(capabilities, ports.CapabilityDocumentAnalysis)
 	}
-	if g.jobs != nil && g.up.Transcriber != nil {
-		caps = append(caps, ports.CapabilityTranscription)
+	if gateway.engine != nil && gateway.upstreams.Transcriber != nil {
+		capabilities = append(capabilities, ports.CapabilityTranscription)
 	}
-	if g.up.Index != nil {
-		caps = append(caps, ports.CapabilityVectorStore)
+	if gateway.upstreams.Index != nil {
+		capabilities = append(capabilities, ports.CapabilityVectorStore)
 	}
-	return Info{Version: g.version, APIRevision: APIRevision, Capabilities: caps}
+	return Info{Version: gateway.version, APIRevision: APIRevision, Capabilities: capabilities}
 }
 
 // Embed returns one vector per text with the served model. model is the
 // model the client expects: empty or the served one, otherwise
 // settings.provider_unsupported and nothing is embedded.
-func (g *Gateway) Embed(ctx context.Context, model string, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
-	if g.up.Embedder == nil {
+func (gateway *Gateway) Embed(ctx context.Context, model string, purpose ports.EmbedPurpose, texts []string) ([][]float32, error) {
+	if gateway.upstreams.Embedder == nil {
 		return nil, notConfigured(ports.CapabilityEmbedding)
 	}
-	if model != "" && model != g.up.EmbeddingModel {
+	if model != "" && model != gateway.upstreams.EmbeddingModel {
 		return nil, fmt.Errorf("gateway: model not served: %w", unsupported(ports.CapabilityEmbedding))
 	}
 	if len(texts) == 0 {
 		return nil, nil
 	}
-	vectors, err := g.up.Embedder.Embed(ctx, purpose, texts)
+	vectors, err := gateway.upstreams.Embedder.Embed(ctx, purpose, texts)
 	if err != nil {
 		return nil, fmt.Errorf("gateway: embed: %w", err)
 	}
@@ -174,24 +174,24 @@ func (g *Gateway) Embed(ctx context.Context, model string, purpose ports.EmbedPu
 // failed measure is retried at the next call. One call measures at a time,
 // outside the lock: the others wait for it, or for their own ctx, then
 // read the size or measure again.
-func (g *Gateway) EmbeddingModel(ctx context.Context) (ports.EmbeddingModel, error) {
-	if g.up.Embedder == nil {
+func (gateway *Gateway) EmbeddingModel(ctx context.Context) (ports.EmbeddingModel, error) {
+	if gateway.upstreams.Embedder == nil {
 		return ports.EmbeddingModel{}, notConfigured(ports.CapabilityEmbedding)
 	}
 	for {
-		g.mu.Lock()
-		if g.dims > 0 {
-			dims := g.dims
-			g.mu.Unlock()
-			return ports.EmbeddingModel{ID: g.up.EmbeddingModel, Dimensions: dims}, nil
+		gateway.mu.Lock()
+		if gateway.dimensions > 0 {
+			dimensions := gateway.dimensions
+			gateway.mu.Unlock()
+			return ports.EmbeddingModel{ID: gateway.upstreams.EmbeddingModel, Dimensions: dimensions}, nil
 		}
-		if g.measuring == nil {
-			g.measuring = make(chan struct{})
-			g.mu.Unlock()
-			return g.measure(ctx)
+		if gateway.measuring == nil {
+			gateway.measuring = make(chan struct{})
+			gateway.mu.Unlock()
+			return gateway.measure(ctx)
 		}
-		wait := g.measuring
-		g.mu.Unlock()
+		wait := gateway.measuring
+		gateway.mu.Unlock()
 		select {
 		case <-wait:
 		case <-ctx.Done():
@@ -202,35 +202,35 @@ func (g *Gateway) EmbeddingModel(ctx context.Context) (ports.EmbeddingModel, err
 
 // measure embeds probeText and caches the size of its vector; it ends the
 // measure in progress whatever the outcome.
-func (g *Gateway) measure(ctx context.Context) (ports.EmbeddingModel, error) {
-	dims := 0
+func (gateway *Gateway) measure(ctx context.Context) (ports.EmbeddingModel, error) {
+	dimensions := 0
 	defer func() {
-		g.mu.Lock()
-		if dims > 0 {
-			g.dims = dims
+		gateway.mu.Lock()
+		if dimensions > 0 {
+			gateway.dimensions = dimensions
 		}
-		close(g.measuring)
-		g.measuring = nil
-		g.mu.Unlock()
+		close(gateway.measuring)
+		gateway.measuring = nil
+		gateway.mu.Unlock()
 	}()
-	v, err := g.up.Embedder.Embed(ctx, ports.EmbedDocument, []string{probeText})
+	vectors, err := gateway.upstreams.Embedder.Embed(ctx, ports.EmbedDocument, []string{probeText})
 	if err != nil {
 		return ports.EmbeddingModel{}, fmt.Errorf("gateway: measure the model: %w", err)
 	}
-	if len(v) != 1 || len(v[0]) == 0 {
+	if len(vectors) != 1 || len(vectors[0]) == 0 {
 		return ports.EmbeddingModel{}, fmt.Errorf("gateway: measure the model: no vector: %w", ports.ErrEmbeddingMismatch)
 	}
-	dims = len(v[0])
-	return ports.EmbeddingModel{ID: g.up.EmbeddingModel, Dimensions: dims}, nil
+	dimensions = len(vectors[0])
+	return ports.EmbeddingModel{ID: gateway.upstreams.EmbeddingModel, Dimensions: dimensions}, nil
 }
 
-// unsupported is settings.provider_unsupported for the toolkit and c.
-func unsupported(c ports.Capability) *errcode.Error {
-	return errcode.New(errcode.SettingsProviderUnsupported, "id", ports.KleiaToolkit, "capability", string(c))
+// unsupported is settings.provider_unsupported for the toolkit and capability.
+func unsupported(capability ports.Capability) *errcode.Error {
+	return errcode.New(errcode.SettingsProviderUnsupported, "id", ports.KleiaToolkit, "capability", string(capability))
 }
 
 // notConfigured is ErrNotConfigured, coded settings.provider_unsupported.
-func notConfigured(c ports.Capability) error {
-	return fmt.Errorf("gateway: %s: %w", c, errcode.Wrap(errcode.SettingsProviderUnsupported, ErrNotConfigured,
-		"id", ports.KleiaToolkit, "capability", string(c)))
+func notConfigured(capability ports.Capability) error {
+	return fmt.Errorf("gateway: %s: %w", capability, errcode.Wrap(errcode.SettingsProviderUnsupported, ErrNotConfigured,
+		"id", ports.KleiaToolkit, "capability", string(capability)))
 }

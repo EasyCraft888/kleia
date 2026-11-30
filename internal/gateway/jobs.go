@@ -66,12 +66,12 @@ const (
 )
 
 // Terminal tells a state a job never leaves except to be deleted.
-func (s JobState) Terminal() bool {
-	return s == JobSucceeded || s == JobFailed || s == JobCanceled
+func (state JobState) Terminal() bool {
+	return state == JobSucceeded || state == JobFailed || state == JobCanceled
 }
 
 // transitions are the state changes allowed, from → to. A terminal job
-// is deleted (Ack or its TTL), never changed.
+// is deleted (Acknowledge or its TTL), never changed.
 var transitions = map[JobState][]JobState{
 	JobQueued:  {JobRunning, JobCanceled, JobLost},
 	JobRunning: {JobSucceeded, JobFailed, JobCanceled, JobLost},
@@ -80,8 +80,8 @@ var transitions = map[JobState][]JobState{
 
 // transition checks the change from → to: ErrInvalidTransition otherwise.
 func transition(from, to JobState) error {
-	for _, s := range transitions[from] {
-		if s == to {
+	for _, allowed := range transitions[from] {
+		if allowed == to {
 			return nil
 		}
 	}
@@ -106,10 +106,10 @@ type Job struct {
 	FinishedAt  time.Time
 	// Error is the failure of a failed job.
 	Error *JobError
-	// Result is the text of a succeeded document job, kept until Ack.
+	// Result is the text of a succeeded document job, kept until Acknowledge.
 	Result *ports.ExtractedText
 	// Transcript is the transcript of a succeeded transcription job, kept
-	// until Ack; its Provider is empty.
+	// until Acknowledge; its Provider is empty.
 	Transcript *ports.Transcript
 }
 
@@ -166,7 +166,7 @@ type JobStore interface {
 	// Get returns the job, or ErrJobNotFound.
 	Get(ctx context.Context, owner Identity, id string) (Job, error)
 	// Put writes the job, which expires after ttl.
-	Put(ctx context.Context, j Job, ttl time.Duration) error
+	Put(ctx context.Context, job Job, ttl time.Duration) error
 	// Delete removes the job; an absent one is no error.
 	Delete(ctx context.Context, owner Identity, id string) error
 	// Unfinished returns every queued or running job, of any owner.
@@ -187,7 +187,7 @@ type JobEvents interface {
 // Uploads keeps the upload sessions (Redis).
 type Uploads interface {
 	// Begin records a new session, which expires after ttl.
-	Begin(ctx context.Context, u Upload, ttl time.Duration) error
+	Begin(ctx context.Context, upload Upload, ttl time.Duration) error
 	// Get returns the session, or ErrUploadNotFound.
 	Get(ctx context.Context, id string) (Upload, error)
 	// Confirm records the confirmed offset and renews the ttl.
@@ -204,7 +204,7 @@ type UploadFiles interface {
 	// Create preallocates the file of id at size bytes.
 	Create(id string, size int64) error
 	// WriteAt writes p at offset in the file of id.
-	WriteAt(id string, offset int64, p []byte) error
+	WriteAt(id string, offset int64, data []byte) error
 	// Read returns the file of id.
 	Read(id string) ([]byte, error)
 	// Remove deletes the file of id; an absent one is no error.

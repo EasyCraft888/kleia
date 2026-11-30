@@ -68,9 +68,9 @@ type Config struct {
 	// RedisURL is the jobs' and uploads' store, redis:// or rediss://
 	// (KLEIA_TOOLKIT_REDIS_URL); cmd/toolkit-gateway requires it.
 	RedisURL string
-	// UploadDir is where the uploads' bytes are kept
-	// (KLEIA_TOOLKIT_UPLOAD_DIR, default DefaultUploadDir).
-	UploadDir string
+	// UploadDirectory is where the uploads' bytes are kept
+	// (KLEIA_TOOLKIT_UPLOAD_DIR, default DefaultUploadDirectory).
+	UploadDirectory string
 	// Limits are read from KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES,
 	// KLEIA_TOOLKIT_AUDIO_MAX_BYTES and
 	// KLEIA_TOOLKIT_<DOCLING|PANDOC|SPEACHES>_<WORKERS|QUEUE|TIMEOUT>; a
@@ -78,50 +78,50 @@ type Config struct {
 	Limits Limits
 }
 
-// DefaultUploadDir is where the uploads' bytes are kept when
+// DefaultUploadDirectory is where the uploads' bytes are kept when
 // KLEIA_TOOLKIT_UPLOAD_DIR is unset.
-const DefaultUploadDir = "/var/lib/kleia-toolkit/uploads"
+const DefaultUploadDirectory = "/var/lib/kleia-toolkit/uploads"
 
 // LoadConfig reads the configuration through getenv (os.Getenv). A key
 // shorter than MinKeyLength or an upstream URL that is not http(s) is an
 // error: the gateway does not start.
 func LoadConfig(getenv func(string) string) (Config, error) {
-	c := Config{
+	config := Config{
 		Listen:         strings.TrimSpace(getenv("KLEIA_TOOLKIT_LISTEN")),
 		APIKey:         strings.TrimSpace(getenv("KLEIA_TOOLKIT_API_KEY")),
 		EmbeddingsURL:  strings.TrimRight(strings.TrimSpace(getenv("KLEIA_TOOLKIT_EMBEDDINGS_URL")), "/"),
 		EmbeddingModel: strings.TrimSpace(getenv("KLEIA_TOOLKIT_EMBEDDING_MODEL")),
 	}
-	c.QdrantURL = strings.TrimRight(strings.TrimSpace(getenv("KLEIA_TOOLKIT_QDRANT_URL")), "/")
-	c.QdrantAPIKey = getenv("KLEIA_TOOLKIT_QDRANT_API_KEY")
-	c.QdrantCollection = strings.TrimSpace(getenv("KLEIA_TOOLKIT_QDRANT_COLLECTION"))
-	if c.Listen == "" {
-		c.Listen = DefaultListen
+	config.QdrantURL = strings.TrimRight(strings.TrimSpace(getenv("KLEIA_TOOLKIT_QDRANT_URL")), "/")
+	config.QdrantAPIKey = getenv("KLEIA_TOOLKIT_QDRANT_API_KEY")
+	config.QdrantCollection = strings.TrimSpace(getenv("KLEIA_TOOLKIT_QDRANT_COLLECTION"))
+	if config.Listen == "" {
+		config.Listen = DefaultListen
 	}
-	if c.EmbeddingModel == "" {
-		c.EmbeddingModel = ports.ToolkitEmbeddingModel
+	if config.EmbeddingModel == "" {
+		config.EmbeddingModel = ports.ToolkitEmbeddingModel
 	}
-	if c.QdrantCollection == "" {
-		c.QdrantCollection = DefaultCollection
+	if config.QdrantCollection == "" {
+		config.QdrantCollection = DefaultCollection
 	}
 	var problems []error
-	if c.APIKey != "" && utf8.RuneCountInString(c.APIKey) < MinKeyLength {
+	if config.APIKey != "" && utf8.RuneCountInString(config.APIKey) < MinKeyLength {
 		problems = append(problems, fmt.Errorf("KLEIA_TOOLKIT_API_KEY: at least %d characters are required", MinKeyLength))
 	}
-	if err := upstreamURL("KLEIA_TOOLKIT_EMBEDDINGS_URL", c.EmbeddingsURL); err != nil {
+	if err := upstreamURL("KLEIA_TOOLKIT_EMBEDDINGS_URL", config.EmbeddingsURL); err != nil {
 		problems = append(problems, err)
 	}
-	if err := upstreamURL("KLEIA_TOOLKIT_QDRANT_URL", c.QdrantURL); err != nil {
+	if err := upstreamURL("KLEIA_TOOLKIT_QDRANT_URL", config.QdrantURL); err != nil {
 		problems = append(problems, err)
 	}
-	if !collectionName(c.QdrantCollection) {
+	if !collectionName(config.QdrantCollection) {
 		problems = append(problems, fmt.Errorf("KLEIA_TOOLKIT_QDRANT_COLLECTION: letters, digits, _ and - only, at most %d characters", maxCollection))
 	}
-	problems = append(problems, c.loadJobs(getenv)...)
+	problems = append(problems, config.loadJobs(getenv)...)
 	if err := errors.Join(problems...); err != nil {
 		return Config{}, fmt.Errorf("gateway: configuration: %w", err)
 	}
-	return c, nil
+	return config, nil
 }
 
 // upstreamURL checks an upstream's base URL: empty, or http(s) with a host.
@@ -129,8 +129,8 @@ func upstreamURL(name, raw string) error {
 	if raw == "" {
 		return nil
 	}
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return fmt.Errorf("%s: an http or https URL is required", name)
 	}
 	return nil
@@ -142,8 +142,8 @@ func collectionName(name string) bool {
 	if name == "" || len(name) > maxCollection {
 		return false
 	}
-	for _, r := range name {
-		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' && r != '-' {
+	for _, character := range name {
+		if (character < 'a' || character > 'z') && (character < 'A' || character > 'Z') && (character < '0' || character > '9') && character != '_' && character != '-' {
 			return false
 		}
 	}
@@ -151,35 +151,35 @@ func collectionName(name string) bool {
 }
 
 // loadJobs reads the documents' and transcription's upstreams, Redis, the
-// upload directory and the jobs' limits into c.
-func (c *Config) loadJobs(getenv func(string) string) []error {
-	trimmed := func(k string) string { return strings.TrimRight(strings.TrimSpace(getenv(k)), "/") }
-	c.DoclingURL, c.PandocURL = trimmed("KLEIA_TOOLKIT_DOCLING_URL"), trimmed("KLEIA_TOOLKIT_PANDOC_URL")
-	c.SpeachesURL = trimmed("KLEIA_TOOLKIT_SPEACHES_URL")
-	c.TranscriptionModel = strings.TrimSpace(getenv("KLEIA_TOOLKIT_TRANSCRIPTION_MODEL"))
-	c.RedisURL = strings.TrimSpace(getenv("KLEIA_TOOLKIT_REDIS_URL"))
-	c.UploadDir = strings.TrimSpace(getenv("KLEIA_TOOLKIT_UPLOAD_DIR"))
-	if c.UploadDir == "" {
-		c.UploadDir = DefaultUploadDir
+// upload directory and the jobs' limits into config.
+func (config *Config) loadJobs(getenv func(string) string) []error {
+	trimmed := func(name string) string { return strings.TrimRight(strings.TrimSpace(getenv(name)), "/") }
+	config.DoclingURL, config.PandocURL = trimmed("KLEIA_TOOLKIT_DOCLING_URL"), trimmed("KLEIA_TOOLKIT_PANDOC_URL")
+	config.SpeachesURL = trimmed("KLEIA_TOOLKIT_SPEACHES_URL")
+	config.TranscriptionModel = strings.TrimSpace(getenv("KLEIA_TOOLKIT_TRANSCRIPTION_MODEL"))
+	config.RedisURL = strings.TrimSpace(getenv("KLEIA_TOOLKIT_REDIS_URL"))
+	config.UploadDirectory = strings.TrimSpace(getenv("KLEIA_TOOLKIT_UPLOAD_DIR"))
+	if config.UploadDirectory == "" {
+		config.UploadDirectory = DefaultUploadDirectory
 	}
 	problems := []error{
-		upstreamURL("KLEIA_TOOLKIT_DOCLING_URL", c.DoclingURL),
-		upstreamURL("KLEIA_TOOLKIT_PANDOC_URL", c.PandocURL),
-		upstreamURL("KLEIA_TOOLKIT_SPEACHES_URL", c.SpeachesURL),
-		redisURL(c.RedisURL),
+		upstreamURL("KLEIA_TOOLKIT_DOCLING_URL", config.DoclingURL),
+		upstreamURL("KLEIA_TOOLKIT_PANDOC_URL", config.PandocURL),
+		upstreamURL("KLEIA_TOOLKIT_SPEACHES_URL", config.SpeachesURL),
+		redisURL(config.RedisURL),
 	}
 	var err error
-	if c.Limits.BudgetBytes, err = positive(getenv, "KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES", math.MaxInt64); err != nil {
+	if config.Limits.BudgetBytes, err = positive(getenv, "KLEIA_TOOLKIT_UPLOAD_BUDGET_BYTES", math.MaxInt64); err != nil {
 		problems = append(problems, err)
 	}
-	if c.Limits.AudioBytes, err = positive(getenv, "KLEIA_TOOLKIT_AUDIO_MAX_BYTES", math.MaxInt64); err != nil {
+	if config.Limits.AudioBytes, err = positive(getenv, "KLEIA_TOOLKIT_AUDIO_MAX_BYTES", math.MaxInt64); err != nil {
 		problems = append(problems, err)
 	}
-	for _, q := range []struct {
+	for _, upstream := range []struct {
 		name string
 		into *Queue
-	}{{"DOCLING", &c.Limits.Documents}, {"PANDOC", &c.Limits.Books}, {"SPEACHES", &c.Limits.Transcriptions}} {
-		problems = append(problems, loadQueue(getenv, "KLEIA_TOOLKIT_"+q.name, q.into)...)
+	}{{"DOCLING", &config.Limits.Documents}, {"PANDOC", &config.Limits.Books}, {"SPEACHES", &config.Limits.Transcriptions}} {
+		problems = append(problems, loadQueue(getenv, "KLEIA_TOOLKIT_"+upstream.name, upstream.into)...)
 	}
 	return problems
 }
@@ -189,24 +189,24 @@ const maxQueue = 1 << 16
 
 // loadQueue reads <prefix>_WORKERS, _QUEUE and _TIMEOUT (a duration such
 // as 300s, or whole seconds).
-func loadQueue(getenv func(string) string, prefix string, q *Queue) []error {
+func loadQueue(getenv func(string) string, prefix string, queue *Queue) []error {
 	var problems []error
 	workers, err := positive(getenv, prefix+"_WORKERS", maxQueue)
 	problems = append(problems, err)
 	size, err := positive(getenv, prefix+"_QUEUE", maxQueue)
 	problems = append(problems, err)
-	q.Workers, q.Size = int(workers), int(size) //nolint:gosec // bounded by maxQueue
+	queue.Workers, queue.Size = int(workers), int(size) //nolint:gosec // bounded by maxQueue
 	if raw := strings.TrimSpace(getenv(prefix + "_TIMEOUT")); raw != "" {
-		d, err := time.ParseDuration(raw)
+		interval, err := time.ParseDuration(raw)
 		if err != nil {
-			if secs, serr := strconv.ParseInt(raw, 10, 32); serr == nil {
-				d, err = time.Duration(secs)*time.Second, nil
+			if seconds, parseErr := strconv.ParseInt(raw, 10, 32); parseErr == nil {
+				interval, err = time.Duration(seconds)*time.Second, nil
 			}
 		}
-		if err != nil || d <= 0 {
+		if err != nil || interval <= 0 {
 			problems = append(problems, fmt.Errorf("%s_TIMEOUT: a positive duration is required", prefix))
 		}
-		q.Timeout = d
+		queue.Timeout = interval
 	}
 	return problems
 }
@@ -217,11 +217,11 @@ func positive(getenv func(string) string, name string, limit int64) (int64, erro
 	if raw == "" {
 		return 0, nil
 	}
-	n, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || n <= 0 || n > limit {
+	total, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || total <= 0 || total > limit {
 		return 0, fmt.Errorf("%s: an integer from 1 to %d is required", name, limit)
 	}
-	return n, nil
+	return total, nil
 }
 
 // redisURL checks Redis' URL: empty, or redis(s):// with a host.
@@ -229,8 +229,8 @@ func redisURL(raw string) error {
 	if raw == "" {
 		return nil
 	}
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "redis" && u.Scheme != "rediss") || u.Host == "" {
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "redis" && parsed.Scheme != "rediss") || parsed.Host == "" {
 		return errors.New("KLEIA_TOOLKIT_REDIS_URL: a redis:// or rediss:// URL is required")
 	}
 	return nil

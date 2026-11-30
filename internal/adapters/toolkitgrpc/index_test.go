@@ -168,7 +168,7 @@ func TestTheStoreIndexReadsTheToolkitsCurrentKey(t *testing.T) {
 	x := &memIndex{}
 	g := &gateways{lis: map[string]*bufconn.Listener{}}
 	lis := bufconn.Listen(1 << 20)
-	srv := server.New(gateway.New(gateway.Deps{Upstreams: gateway.Upstreams{Index: func(string) (gateway.Index, error) {
+	srv := server.New(gateway.New(gateway.Dependencies{Upstreams: gateway.Upstreams{Index: func(string) (gateway.Index, error) {
 		return x, nil
 	}}, Version: "v-test"}), gateway.SingleKey(gatewayKey))
 	go func() { _ = srv.Serve(lis) }()

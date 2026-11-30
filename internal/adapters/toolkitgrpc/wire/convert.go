@@ -148,8 +148,8 @@ var jobStates = map[gateway.JobState]toolkitpb.JobState{
 func UpdateToProto(u gateway.Update) *toolkitpb.WatchResponse {
 	out := &toolkitpb.WatchResponse{Cursor: u.Cursor}
 	switch {
-	case u.Err != nil:
-		out.Event = &toolkitpb.WatchResponse_Error{Error: ToStatus(u.Err).Proto()}
+	case u.Error != nil:
+		out.Event = &toolkitpb.WatchResponse_Error{Error: ToStatus(u.Error).Proto()}
 	case u.Result != nil:
 		out.Event = &toolkitpb.WatchResponse_Document{Document: ExtractedTextToProto(*u.Result)}
 	case u.Transcript != nil:

@@ -8,31 +8,31 @@ import (
 )
 
 func TestTheIndexUpstreamFollowsTheEnvironment(t *testing.T) {
-	if x, err := indexUpstream(gateway.Config{}); x != nil || err != nil {
-		t.Errorf("no Qdrant: %v, %v", x, err)
+	if indexes, err := indexUpstream(gateway.Config{}); indexes != nil || err != nil {
+		t.Errorf("no Qdrant: %v, %v", indexes, err)
 	}
 	if _, err := indexUpstream(gateway.Config{QdrantURL: "http://qdrant:6334/path"}); err == nil {
 		t.Error("an address with a path accepted")
 	}
-	x, err := indexUpstream(gateway.Config{QdrantURL: "http://qdrant:6334", QdrantAPIKey: "k"})
+	upstream, err := indexUpstream(gateway.Config{QdrantURL: "http://qdrant:6334", QdrantAPIKey: "k"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []string{"kleia-a", "kleia-b"} {
-		if _, err := x.open(c); err != nil {
-			t.Fatalf("%s: %v", c, err)
+	for _, collection := range []string{"kleia-a", "kleia-b"} {
+		if _, err := upstream.open(collection); err != nil {
+			t.Fatalf("%s: %v", collection, err)
 		}
 	}
-	if len(x.opened) != 2 {
-		t.Errorf("opened %d", len(x.opened))
+	if len(upstream.opened) != 2 {
+		t.Errorf("opened %d", len(upstream.opened))
 	}
-	x.close()
-	if len(x.opened) != 0 {
+	upstream.close()
+	if len(upstream.opened) != 0 {
 		t.Error("not closed")
 	}
 	var none *indexes
 	none.close()
-	if key, err := envSecret("k").Get(context.Background(), qdrantKeyRef); key != "k" || err != nil {
+	if key, err := environmentSecret("k").Get(context.Background(), qdrantKeyRef); key != "k" || err != nil {
 		t.Errorf("key %q, %v", key, err)
 	}
 }

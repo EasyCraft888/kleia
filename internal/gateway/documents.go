@@ -17,14 +17,14 @@ func ParseJobID(id string) (string, error) {
 	if len(id) != 36 {
 		return "", fmt.Errorf("gateway: job id of %d characters: %w", len(id), ErrInvalidJobID)
 	}
-	for i, r := range id {
+	for i, character := range id {
 		switch i {
 		case 8, 13, 18, 23:
-			if r != '-' {
+			if character != '-' {
 				return "", fmt.Errorf("gateway: job id: %w", ErrInvalidJobID)
 			}
 		default:
-			if !strings.ContainsRune("0123456789abcdefABCDEF", r) {
+			if !strings.ContainsRune("0123456789abcdefABCDEF", character) {
 				return "", fmt.Errorf("gateway: job id: %w", ErrInvalidJobID)
 			}
 		}
@@ -34,11 +34,11 @@ func ParseJobID(id string) (string, error) {
 
 // newUUID is a random (version 4) UUID.
 func newUUID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails
-	b[6] = b[6]&0x0f | 0x40
-	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+	var random [16]byte
+	_, _ = rand.Read(random[:]) // crypto/rand.Read never fails
+	random[6] = random[6]&0x0f | 0x40
+	random[8] = random[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", random[0:4], random[4:6], random[6:8], random[8:10], random[10:])
 }
 
 // SubmitDocument queues the conversion job jobID of the caller's complete
@@ -48,12 +48,12 @@ func newUUID() string {
 // job as it stands, or queues it again when it is lost; over another
 // upload it is ErrJobExists. A full queue is ErrQueueFull, coded
 // settings.provider_busy, and deletes the upload.
-func (g *Gateway) SubmitDocument(ctx context.Context, jobID, uploadID, mediaType string) (Job, error) {
+func (gateway *Gateway) SubmitDocument(ctx context.Context, jobID, uploadID, mediaType string) (Job, error) {
 	upstream := upstreamDocling
 	if base, _, _ := strings.Cut(mediaType, ";"); strings.EqualFold(strings.TrimSpace(base), ports.EPUBMediaType) {
 		upstream = upstreamPandoc
 	}
-	return g.submit(ctx, PurposeDocument, Job{ID: jobID, Upstream: upstream, UploadID: uploadID, MediaType: mediaType})
+	return gateway.submit(ctx, PurposeDocument, Job{ID: jobID, Upstream: upstream, UploadID: uploadID, MediaType: mediaType})
 }
 
 // submit queues the caller's job fresh (its id, upstream, upload and
@@ -63,8 +63,8 @@ func (g *Gateway) SubmitDocument(ctx context.Context, jobID, uploadID, mediaType
 // ErrJobExists; an upload of another purpose is ErrUploadPurpose; a full
 // queue is ErrQueueFull and deletes the upload, which the client does not
 // send again.
-func (g *Gateway) submit(ctx context.Context, purpose UploadPurpose, fresh Job) (Job, error) {
-	j, err := g.jobsFor()
+func (gateway *Gateway) submit(ctx context.Context, purpose UploadPurpose, fresh Job) (Job, error) {
+	engine, err := gateway.jobsFor()
 	if err != nil {
 		return Job{}, err
 	}
@@ -76,9 +76,9 @@ func (g *Gateway) submit(ctx context.Context, purpose UploadPurpose, fresh Job) 
 	if err != nil {
 		return Job{}, err
 	}
-	j.subMu.Lock()
-	defer j.subMu.Unlock()
-	job, err := j.store.Get(ctx, owner, jobID)
+	engine.submitMu.Lock()
+	defer engine.submitMu.Unlock()
+	job, err := engine.store.Get(ctx, owner, jobID)
 	switch {
 	case err == nil:
 		if job.UploadID != fresh.UploadID {
@@ -93,66 +93,66 @@ func (g *Gateway) submit(ctx context.Context, purpose UploadPurpose, fresh Job) 
 	default:
 		return Job{}, fmt.Errorf("gateway: read the job: %w", err)
 	}
-	q, ok := j.queues[job.Upstream]
+	queue, ok := engine.queues[job.Upstream]
 	if !ok {
 		return Job{}, notConfigured(capabilityOf(purpose))
 	}
-	u, err := j.upload(ctx, job.UploadID)
+	upload, err := engine.upload(ctx, job.UploadID)
 	if err != nil {
 		return Job{}, err
 	}
-	if u.Purpose != purpose && (u.Purpose != "" || purpose != PurposeDocument) {
+	if upload.Purpose != purpose && (upload.Purpose != "" || purpose != PurposeDocument) {
 		return Job{}, fmt.Errorf("gateway: upload %s: %w", job.UploadID, ErrUploadPurpose)
 	}
-	if u.State != UploadVerified {
+	if upload.State != UploadVerified {
 		return Job{}, fmt.Errorf("gateway: upload %s: %w", job.UploadID, ErrUploadIncomplete)
 	}
-	queued, err := j.enqueue(ctx, q, job)
+	queued, err := engine.enqueue(ctx, queue, job)
 	if errors.Is(err, ErrQueueFull) {
 		// The client does not retry a busy toolkit: its upload goes now,
 		// out of the disk budget.
-		j.dropUpload(ctx, job.UploadID)
+		engine.dropUpload(ctx, job.UploadID)
 	}
 	return queued, err
 }
 
 // capabilityOf is the capability an upload's purpose feeds.
-func capabilityOf(p UploadPurpose) ports.Capability {
-	if p == PurposeAudio {
+func capabilityOf(purpose UploadPurpose) ports.Capability {
+	if purpose == PurposeAudio {
 		return ports.CapabilityTranscription
 	}
 	return ports.CapabilityDocumentAnalysis
 }
 
-// enqueue records job queued, new or lost, and appends it to q; a full q
+// enqueue records job queued, new or lost, and appends it to queue; a full queue
 // is ErrQueueFull and records nothing.
-func (j *jobs) enqueue(ctx context.Context, q *queue, job Job) (Job, error) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if q.full() {
-		j.log.Warn("toolkit job: queue full", "job", job.ID, "identity", string(job.Owner), "upstream", q.name)
-		return Job{}, fmt.Errorf("gateway: %s queue: %w", q.name, busy(ErrQueueFull))
+func (engine *jobEngine) enqueue(ctx context.Context, queue *queue, job Job) (Job, error) {
+	queue.mu.Lock()
+	defer queue.mu.Unlock()
+	if queue.full() {
+		engine.log.Warn("toolkit job: queue full", "job", job.ID, "identity", string(job.Owner), "upstream", queue.name)
+		return Job{}, fmt.Errorf("gateway: %s queue: %w", queue.name, busy(ErrQueueFull))
 	}
-	k := jobKey{job.Owner, job.ID}
-	now := j.now()
+	key := jobKey{job.Owner, job.ID}
+	now := engine.now()
 	if job.State == JobLost {
 		var err error
-		job, err = j.change(ctx, k, JobQueued, func(r *Job) {
-			r.QueuedAt, r.StartedAt, r.FinishedAt = now, time.Time{}, time.Time{}
+		job, err = engine.change(ctx, key, JobQueued, func(updated *Job) {
+			updated.QueuedAt, updated.StartedAt, updated.FinishedAt = now, time.Time{}, time.Time{}
 		})
 		if err != nil {
 			return Job{}, err
 		}
 	} else {
 		job.State, job.QueuedAt = JobQueued, now
-		j.stateMu.Lock()
-		err := j.record(ctx, job)
-		j.stateMu.Unlock()
+		engine.stateMu.Lock()
+		err := engine.record(ctx, job)
+		engine.stateMu.Unlock()
 		if err != nil {
 			return Job{}, err
 		}
-		j.log.Info("toolkit job", "job", job.ID, "identity", string(job.Owner), "upstream", job.Upstream, "to", string(JobQueued))
+		engine.log.Info("toolkit job", "job", job.ID, "identity", string(job.Owner), "upstream", job.Upstream, "to", string(JobQueued))
 	}
-	q.push(k)
+	queue.push(key)
 	return job, nil
 }

@@ -116,7 +116,7 @@ func (g *fakeGateway) serve() error {
 	if g.index != nil {
 		up.Index = g.openIndex
 	}
-	deps := gateway.Deps{Upstreams: up, Version: "acceptance"}
+	deps := gateway.Dependencies{Upstreams: up, Version: "acceptance"}
 	ids := gateway.SingleKey(g.key)
 	if g.jobs != nil {
 		if err := g.jobs.wire(&deps); err != nil {

@@ -32,7 +32,7 @@ type gateways struct {
 func (g *gateways) start(t *testing.T, addr string, up gateway.Upstreams) *grpc.Server {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
-	srv := server.New(gateway.New(gateway.Deps{Upstreams: up, Version: "v-test"}), gateway.SingleKey(""))
+	srv := server.New(gateway.New(gateway.Dependencies{Upstreams: up, Version: "v-test"}), gateway.SingleKey(""))
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	g.mu.Lock()

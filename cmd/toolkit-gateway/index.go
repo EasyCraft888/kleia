@@ -23,49 +23,51 @@ type indexes struct {
 	opened []*qdrant.Index
 }
 
-// indexUpstream is the Index upstream of cfg, nil when no Qdrant is
+// indexUpstream is the Index upstream of config, nil when no Qdrant is
 // configured. An address the adapter refuses stops the gateway.
-func indexUpstream(cfg gateway.Config) (*indexes, error) {
-	if cfg.QdrantURL == "" {
+func indexUpstream(config gateway.Config) (*indexes, error) {
+	if config.QdrantURL == "" {
 		return nil, nil //nolint:nilnil // no upstream is no error
 	}
-	if err := qdrant.CheckAddress(cfg.QdrantURL); err != nil {
+	if err := qdrant.CheckAddress(config.QdrantURL); err != nil {
 		return nil, fmt.Errorf("KLEIA_TOOLKIT_QDRANT_URL: %w", err)
 	}
-	return &indexes{url: cfg.QdrantURL, key: cfg.QdrantAPIKey}, nil
+	return &indexes{url: config.QdrantURL, key: config.QdrantAPIKey}, nil
 }
 
 // open opens the index of collection; it sends no request.
-func (x *indexes) open(collection string) (gateway.Index, error) {
-	o := qdrant.Options{URL: x.url, Collection: collection}
-	if x.key != "" {
-		o.APIKey, o.Secrets = qdrantKeyRef, envSecret(x.key)
+func (indexes *indexes) open(collection string) (gateway.Index, error) {
+	options := qdrant.Options{URL: indexes.url, Collection: collection}
+	if indexes.key != "" {
+		options.APIKey, options.Secrets = qdrantKeyRef, environmentSecret(indexes.key)
 	}
-	idx, err := qdrant.New(o)
+	index, err := qdrant.New(options)
 	if err != nil {
 		return nil, fmt.Errorf("qdrant: %w", err)
 	}
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	x.opened = append(x.opened, idx)
-	return idx, nil
+	indexes.mu.Lock()
+	defer indexes.mu.Unlock()
+	indexes.opened = append(indexes.opened, index)
+	return index, nil
 }
 
 // close closes every index opened.
-func (x *indexes) close() {
-	if x == nil {
+func (indexes *indexes) close() {
+	if indexes == nil {
 		return
 	}
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	for _, idx := range x.opened {
-		_ = idx.Close()
+	indexes.mu.Lock()
+	defer indexes.mu.Unlock()
+	for _, index := range indexes.opened {
+		_ = index.Close()
 	}
-	x.opened = nil
+	indexes.opened = nil
 }
 
-// envSecret is the Qdrant key of the gateway's environment, as the
+// environmentSecret is the Qdrant key of the gateway's environment, as the
 // adapter reads a key.
-type envSecret string
+type environmentSecret string
 
-func (s envSecret) Get(context.Context, ports.SecretRef) (string, error) { return string(s), nil }
+func (secret environmentSecret) Get(context.Context, ports.SecretRef) (string, error) {
+	return string(secret), nil
+}

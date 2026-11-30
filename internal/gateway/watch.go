@@ -23,9 +23,9 @@ type Update struct {
 	Result *ports.ExtractedText
 	// Transcript is a succeeded transcription job's transcript.
 	Transcript *ports.Transcript
-	// Err is a failed, canceled or lost job's failure: the stored error,
+	// Error is a failed, canceled or lost job's failure: the stored error,
 	// context.Canceled, or ErrJobLost.
-	Err error
+	Error error
 }
 
 // Watch sends the caller's job jobID to emit until its outcome: its
@@ -34,8 +34,8 @@ type Update struct {
 // Limits.Keepalive when nothing changes; then its result or failure,
 // which ends the watch. A lost job ends it with ErrJobLost. An error of
 // emit, or ctx done, ends it too.
-func (g *Gateway) Watch(ctx context.Context, jobID, after string, emit func(Update) error) error {
-	j, err := g.jobsFor()
+func (gateway *Gateway) Watch(ctx context.Context, jobID, after string, emit func(Update) error) error {
+	engine, err := gateway.jobsFor()
 	if err != nil {
 		return err
 	}
@@ -46,16 +46,16 @@ func (g *Gateway) Watch(ctx context.Context, jobID, after string, emit func(Upda
 	if jobID, err = ParseJobID(jobID); err != nil {
 		return err
 	}
-	k := jobKey{owner, jobID}
-	defer j.watch(k)()
+	key := jobKey{owner, jobID}
+	defer engine.watch(key)()
 	cursor, send := after, after == ""
 	for {
-		wake := j.changed(k)
-		job, err := j.store.Get(ctx, owner, jobID)
+		wake := engine.changed(key)
+		job, err := engine.store.Get(ctx, owner, jobID)
 		if err != nil {
 			return fmt.Errorf("gateway: watch: %w", err)
 		}
-		events, err := j.events.Read(ctx, owner, jobID, cursor)
+		events, err := engine.events.Read(ctx, owner, jobID, cursor)
 		if err != nil {
 			return fmt.Errorf("gateway: watch: %w", err)
 		}
@@ -63,10 +63,10 @@ func (g *Gateway) Watch(ctx context.Context, jobID, after string, emit func(Upda
 			cursor, send = events[len(events)-1].Cursor, true
 		}
 		if job.State.Terminal() || job.State == JobLost {
-			return emit(j.final(job, cursor))
+			return emit(engine.final(job, cursor))
 		}
 		if send {
-			if err := emit(j.progress(job, cursor)); err != nil {
+			if err := emit(engine.progress(job, cursor)); err != nil {
 				return err
 			}
 		}
@@ -75,109 +75,109 @@ func (g *Gateway) Watch(ctx context.Context, jobID, after string, emit func(Upda
 			return fmt.Errorf("gateway: watch: %w", ctx.Err())
 		case <-wake:
 			send = false
-		case <-time.After(j.limits.Keepalive):
+		case <-time.After(engine.limits.Keepalive):
 			send = true
 		}
 	}
 }
 
-func (j *jobs) progress(job Job, cursor string) Update {
-	u := Update{Cursor: cursor, State: job.State, Elapsed: elapsed(job, j.now())}
-	if q, ok := j.queues[job.Upstream]; ok && job.State == JobQueued {
-		u.QueuePosition = q.position(jobKey{job.Owner, job.ID})
+func (engine *jobEngine) progress(job Job, cursor string) Update {
+	update := Update{Cursor: cursor, State: job.State, Elapsed: elapsed(job, engine.now())}
+	if queue, ok := engine.queues[job.Upstream]; ok && job.State == JobQueued {
+		update.QueuePosition = queue.position(jobKey{job.Owner, job.ID})
 	}
-	return u
+	return update
 }
 
 // final is a finished or lost job's last update.
-func (j *jobs) final(job Job, cursor string) Update {
-	u := j.progress(job, cursor)
+func (engine *jobEngine) final(job Job, cursor string) Update {
+	update := engine.progress(job, cursor)
 	switch job.State { //nolint:exhaustive // called on a finished or lost job only
 	case JobSucceeded:
 		if job.Upstream == upstreamSpeaches {
-			u.Transcript = job.Transcript
-			if u.Transcript == nil {
-				u.Transcript = &ports.Transcript{}
+			update.Transcript = job.Transcript
+			if update.Transcript == nil {
+				update.Transcript = &ports.Transcript{}
 			}
 			break
 		}
-		u.Result = job.Result
-		if u.Result == nil {
-			u.Result = &ports.ExtractedText{}
+		update.Result = job.Result
+		if update.Result == nil {
+			update.Result = &ports.ExtractedText{}
 		}
 	case JobCanceled:
-		u.Err = fmt.Errorf("gateway: job canceled: %w", context.Canceled)
+		update.Error = fmt.Errorf("gateway: job canceled: %w", context.Canceled)
 	case JobLost:
-		u.Err = fmt.Errorf("gateway: job %s: %w", job.ID, ErrJobLost)
+		update.Error = fmt.Errorf("gateway: job %s: %w", job.ID, ErrJobLost)
 	default:
-		u.Err = j.rebuild(job.Error)
+		update.Error = engine.rebuild(job.Error)
 	}
-	return u
+	return update
 }
 
 // Cancel cancels the caller's job jobID: a queued job leaves its queue,
 // becomes canceled and its upload is deleted; a running job's context is
 // cancelled, and its worker records it canceled; a finished or lost job is
 // left as is.
-func (g *Gateway) Cancel(ctx context.Context, jobID string) error {
-	j, err := g.jobsFor()
+func (gateway *Gateway) Cancel(ctx context.Context, jobID string) error {
+	engine, err := gateway.jobsFor()
 	if err != nil {
 		return err
 	}
-	job, err := j.callerJob(ctx, jobID)
+	job, err := engine.callerJob(ctx, jobID)
 	if err != nil {
 		return err
 	}
-	k := jobKey{job.Owner, job.ID}
+	key := jobKey{job.Owner, job.ID}
 	if job.State == JobQueued {
-		if q, ok := j.queues[job.Upstream]; ok {
-			q.remove(k)
+		if queue, ok := engine.queues[job.Upstream]; ok {
+			queue.remove(key)
 		}
-		end := j.now()
-		if _, err := j.change(ctx, k, JobCanceled, func(r *Job) { r.FinishedAt = end }); err == nil {
-			j.dropUpload(ctx, job.UploadID)
+		end := engine.now()
+		if _, err := engine.change(ctx, key, JobCanceled, func(updated *Job) { updated.FinishedAt = end }); err == nil {
+			engine.dropUpload(ctx, job.UploadID)
 			return nil
 		}
 		// It started meanwhile: cancelled below.
 	}
-	j.mu.Lock()
-	cancel, ok := j.running[k]
-	j.mu.Unlock()
+	engine.mu.Lock()
+	cancel, ok := engine.running[key]
+	engine.mu.Unlock()
 	if ok {
 		cancel()
-		j.log.Info("toolkit job: cancel asked", "job", k.id, "identity", string(k.owner))
+		engine.log.Info("toolkit job: cancel asked", "job", key.id, "identity", string(key.owner))
 	}
 	return nil
 }
 
-// Ack deletes the caller's finished job jobID, its result and its events.
+// Acknowledge deletes the caller's finished job jobID, its result and its events.
 // An unfinished job is ErrInvalidTransition.
-func (g *Gateway) Ack(ctx context.Context, jobID string) error {
-	j, err := g.jobsFor()
+func (gateway *Gateway) Acknowledge(ctx context.Context, jobID string) error {
+	engine, err := gateway.jobsFor()
 	if err != nil {
 		return err
 	}
-	job, err := j.callerJob(ctx, jobID)
+	job, err := engine.callerJob(ctx, jobID)
 	if err != nil {
 		return err
 	}
 	if !job.State.Terminal() {
-		j.log.Warn("toolkit job: transition refused", "job", job.ID, "identity", string(job.Owner), "from", string(job.State), "to", "deleted")
+		engine.log.Warn("toolkit job: transition refused", "job", job.ID, "identity", string(job.Owner), "from", string(job.State), "to", "deleted")
 		return fmt.Errorf("gateway: ack a %s job: %w", job.State, ErrInvalidTransition)
 	}
-	if err := j.store.Delete(ctx, job.Owner, job.ID); err != nil {
+	if err := engine.store.Delete(ctx, job.Owner, job.ID); err != nil {
 		return fmt.Errorf("gateway: ack: %w", err)
 	}
-	if err := j.events.Delete(ctx, job.Owner, job.ID); err != nil {
+	if err := engine.events.Delete(ctx, job.Owner, job.ID); err != nil {
 		return fmt.Errorf("gateway: ack: %w", err)
 	}
-	j.notify(jobKey{job.Owner, job.ID})
-	j.log.Info("toolkit job: acknowledged", "job", job.ID, "identity", string(job.Owner), "from", string(job.State), "to", "deleted")
+	engine.notify(jobKey{job.Owner, job.ID})
+	engine.log.Info("toolkit job: acknowledged", "job", job.ID, "identity", string(job.Owner), "from", string(job.State), "to", "deleted")
 	return nil
 }
 
 // callerJob is the caller's job id.
-func (j *jobs) callerJob(ctx context.Context, id string) (Job, error) {
+func (engine *jobEngine) callerJob(ctx context.Context, id string) (Job, error) {
 	owner, err := ownerOf(ctx)
 	if err != nil {
 		return Job{}, err
@@ -185,7 +185,7 @@ func (j *jobs) callerJob(ctx context.Context, id string) (Job, error) {
 	if id, err = ParseJobID(id); err != nil {
 		return Job{}, err
 	}
-	job, err := j.store.Get(ctx, owner, id)
+	job, err := engine.store.Get(ctx, owner, id)
 	if err != nil {
 		if errors.Is(err, ErrJobNotFound) {
 			return Job{}, fmt.Errorf("gateway: job %s: %w", id, err)

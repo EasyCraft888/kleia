@@ -16,14 +16,14 @@ import (
 // expects: empty or the served one, otherwise settings.provider_unsupported
 // and nothing is queued. The other rules are submit's: a known job id, an
 // upload of another purpose, a full queue.
-func (g *Gateway) SubmitTranscription(ctx context.Context, jobID, uploadID, language, model string, maxDuration time.Duration) (Job, error) {
-	if g.jobs != nil && g.jobs.queues[upstreamSpeaches] == nil {
+func (gateway *Gateway) SubmitTranscription(ctx context.Context, jobID, uploadID, language, model string, maxDuration time.Duration) (Job, error) {
+	if gateway.engine != nil && gateway.engine.queues[upstreamSpeaches] == nil {
 		return Job{}, notConfigured(ports.CapabilityTranscription)
 	}
-	if model != "" && model != g.up.TranscriptionModel {
+	if model != "" && model != gateway.upstreams.TranscriptionModel {
 		return Job{}, fmt.Errorf("gateway: model not served: %w", unsupported(ports.CapabilityTranscription))
 	}
-	return g.submit(ctx, PurposeAudio, Job{
+	return gateway.submit(ctx, PurposeAudio, Job{
 		ID: jobID, Upstream: upstreamSpeaches, UploadID: uploadID, Language: language, MaxDuration: max(maxDuration, 0),
 	})
 }

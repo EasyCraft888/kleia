@@ -31,7 +31,7 @@ var key = strings.Repeat("k", 32)
 func serve(t *testing.T, up gateway.Upstreams, ids gateway.Identities, register ...func(*grpc.Server)) *grpc.ClientConn {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
-	srv := server.New(gateway.New(gateway.Deps{Upstreams: up, Version: "test"}), ids)
+	srv := server.New(gateway.New(gateway.Dependencies{Upstreams: up, Version: "test"}), ids)
 	for _, r := range register {
 		r(srv)
 	}

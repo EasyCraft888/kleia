@@ -109,7 +109,7 @@ func (g *fakeGateway) restart() error {
 }
 
 // wire fills deps with the stores and the documents' upstreams.
-func (j *gatewayJobs) wire(deps *gateway.Deps) error {
+func (j *gatewayJobs) wire(deps *gateway.Dependencies) error {
 	j.client = goredis.NewClient(&goredis.Options{Addr: j.redis.Addr()})
 	files, err := uploaddir.Open(j.dir)
 	if err != nil {
