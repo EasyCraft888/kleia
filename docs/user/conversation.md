@@ -59,9 +59,6 @@ your permissions in Settings later:
 - **loosening** a rule applies only to new conversations, and to one you
   reset to your defaults.
 
-In a conversation of a project, the project's permissions are the ceiling
-instead of yours (see [Projects](projects.md#permissions)).
-
 The "for this session" approvals of a conversation are forgotten when you
 change its permissions.
 

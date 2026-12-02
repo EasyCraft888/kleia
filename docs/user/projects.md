@@ -1,8 +1,7 @@
 # Projects
 
-A project groups conversations that share the same permissions: what the
-assistant may do. A conversation is in no project or in one, and you can
-move it.
+A project groups conversations. A conversation is in no project or in
+one, and you can move it.
 Only you create and change projects; the assistant never sees them, not
 even their names.
 
@@ -46,9 +45,8 @@ another project, or **Out of the project**.
 
 Moving a conversation:
 
-- gives it the settings of its new project, or none outside a project;
-- removes its permission rules looser than the new project allows, and the
-  "always" permissions the new project forbids;
+- removes its permission rules looser than your own permissions allow, and
+  the "always" permissions they forbid;
 - forgets its "For this session" approvals.
 
 Its own instructions, its model, its search scope and its files do not
@@ -70,27 +68,3 @@ conversations, the dialog asks what becomes of them:
 - **Move them out of the project**: they stay, out of any project, as if
   you had moved each one out;
 - **Delete them too**: they are deleted with the project.
-
-## Permissions
-
-The **Permissions** section sets what the assistant may do in the
-project's conversations, tool by tool, as in
-[Settings › Permissions](validation.md#setting-the-levels). A project is a
-**ceiling**:
-
-- it can only be stricter than your own permissions, and its conversations
-  only stricter than the project;
-- a tool the project forbids stays forbidden in all its conversations;
-- a tool the project leaves alone follows your own permissions;
-- a change applies at once to every conversation of the project, and
-  forgets their "For this session" approvals.
-
-The section also lists the tools that run without asking in every
-conversation of the project, even once it contains external content.
-
-When the assistant asks for a permission, or asks to always run a tool in a
-conversation with external content, the dialog may offer **For this
-project** or **This project**: the rule is saved in the project and holds
-for all its conversations. It is the only way to go above the project's
-ceiling, never above your own permissions. See
-[Validating actions](validation.md#when-the-assistant-asks-for-a-permission).

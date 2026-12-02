@@ -755,9 +755,6 @@ const (
 	// ProjectNotEmpty: the project still holds conversations; deleting it
 	// says whether to move them out or delete them.
 	ProjectNotEmpty Code = "project.not_empty"
-	// CommandProjectUnavailable: the project of the conversation could not
-	// be read, the call is refused (ADR 0082).
-	CommandProjectUnavailable Code = "command.project_unavailable"
 
 	// Jobs of the toolkit gateway (E45-3, ADR 0084).
 
@@ -843,7 +840,7 @@ func Catalogue() []Code {
 		DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		// E30-2
 		ProjectNotFound, ProjectNameEmpty, ProjectNameTooLong, ProjectNameTaken, ProjectArchived,
-		ProjectIncognito, ProjectNotEmpty, CommandProjectUnavailable,
+		ProjectIncognito, ProjectNotEmpty,
 		// E45-3
 		SettingsProviderBusy, SettingsProviderTimeout,
 	}

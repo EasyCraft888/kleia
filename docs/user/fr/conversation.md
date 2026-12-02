@@ -64,9 +64,6 @@ changez ensuite vos permissions dans les Réglages :
 - **assouplir** une règle ne vaut que pour les nouvelles conversations, et
   pour une conversation que vous ramenez à vos réglages par défaut.
 
-Dans une conversation d'un projet, les permissions du projet sont le
-plafond à la place des vôtres (voir [Projets](projects.md#permissions)).
-
 Les autorisations « pour cette session » d'une conversation sont oubliées
 quand vous changez ses permissions.
 

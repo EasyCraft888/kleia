@@ -21,11 +21,6 @@ func TestProjectRoundTrip(t *testing.T) {
 	store, path := openTest(t)
 	want := sampleProject("p1", "Acme")
 	want.Archived = true
-	want.Permissions = []ports.PermissionRule{
-		{Pattern: "files.*", Level: ports.LevelConfirm, Constraints: &ports.Constraints{Folders: []string{"/home/u/Acme"}, Outside: ports.LevelForbidden}},
-		{Pattern: "email.send", Level: ports.LevelForbidden},
-	}
-	want.ContaminatedGrants = []ports.Grant{{Tool: "files.read"}}
 	if err := store.CreateProject(ctx, want); err != nil {
 		t.Fatal(err)
 	}

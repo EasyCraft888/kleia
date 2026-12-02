@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/domain/policy"
-	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -37,10 +36,6 @@ type Deps struct {
 	// conversation from a permissions.request (ADR 0079). Nil: only "once"
 	// is offered.
 	Grants ports.PermissionGrants
-	// Projects, optional, tells the project of each conversation, whose
-	// rules are a ceiling between the user's and the conversation's (ADR
-	// 0082). Nil: no projects.
-	Projects ports.ConversationProjects
 	// IsIncognito, optional, tells an incognito conversation: it is never
 	// offered to save a grant to the user's defaults, its grants staying in
 	// its memory store (ADR 0036, ADR 0079). Nil: none is.
@@ -58,7 +53,6 @@ type Core struct {
 	debug         bool
 	incognito     ports.Incognito
 	perms         ports.ConversationPermissions
-	projects      ports.ConversationProjects
 	saved         ports.PermissionGrants
 	incognitoConv func(ports.ConversationID) bool
 	grants        grants
@@ -69,7 +63,7 @@ func NewCore(d Deps) (*Core, error) {
 	if d.Approver == nil || d.Journal == nil {
 		return nil, errors.New("command: Approver and Journal are required")
 	}
-	c := &Core{approver: d.Approver, journal: d.Journal, timeout: d.Timeout, debug: d.Debug, incognito: d.Incognito, perms: d.Permissions, projects: d.Projects, saved: d.Grants, incognitoConv: d.IsIncognito}
+	c := &Core{approver: d.Approver, journal: d.Journal, timeout: d.Timeout, debug: d.Debug, incognito: d.Incognito, perms: d.Permissions, saved: d.Grants, incognitoConv: d.IsIncognito}
 	if c.timeout <= 0 {
 		c.timeout = DefaultTimeout
 	}
@@ -110,17 +104,13 @@ func (c *Core) ForgetConversation(conv ports.ConversationID) {
 	c.grants.forget(conv)
 }
 
-// policyFor is the policy of a conversation: its ceiling (ceilingFor, the
-// user's rules and its project's) under the conversation's own rules
-// (policy.Within), or the ceiling alone without a conversation, without
-// Permissions, or for a conversation without rules of its own. An error
-// means the conversation's rules or its project are unknown: the caller
-// never falls back to the ceiling for a call.
+// policyFor is the policy of a conversation: the ceiling under the
+// conversation's own rules (policy.Within), or the ceiling alone without a
+// conversation, without Permissions, or for a conversation without rules
+// of its own. An error means the conversation's rules are unknown: the
+// caller never falls back to the ceiling for a call.
 func (c *Core) policyFor(ctx context.Context, conv ports.ConversationID) (*policy.Policy, error) {
-	ceiling, err := c.ceilingFor(ctx, conv)
-	if err != nil {
-		return nil, err
-	}
+	ceiling := c.Policy()
 	if conv == "" || c.perms == nil {
 		return ceiling, nil
 	}
@@ -136,30 +126,6 @@ func (c *Core) policyFor(ctx context.Context, conv ports.ConversationID) (*polic
 		return nil, fmt.Errorf("command: %w", err)
 	}
 	return p, nil
-}
-
-// ceilingFor is the ceiling of a conversation (ADR 0082): the user's
-// rules, with its project's folded in (policy.WithProject) when it belongs
-// to one. A project that cannot be looked up is
-// command.project_unavailable: the project may be stricter, so nobody
-// guesses.
-func (c *Core) ceilingFor(ctx context.Context, conv ports.ConversationID) (*policy.Policy, error) {
-	user := c.Policy()
-	if conv == "" || c.projects == nil {
-		return user, nil
-	}
-	p, found, err := c.projects.ProjectOf(ctx, conv)
-	if err != nil {
-		return nil, fmt.Errorf("command: %w", errcode.Wrap(errcode.CommandProjectUnavailable, err))
-	}
-	if !found {
-		return user, nil
-	}
-	ceiling, err := user.WithProject(p.Permissions, p.ContaminatedGrants)
-	if err != nil {
-		return nil, fmt.Errorf("command: %w", errcode.Wrap(errcode.CommandProjectUnavailable, err))
-	}
-	return ceiling, nil
 }
 
 // defaultsOffered reports whether a grant of conv may be saved to the

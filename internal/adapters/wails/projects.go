@@ -43,14 +43,12 @@ type MoveReportView struct {
 
 // ProjectService lets the user manage the projects and the conversations
 // in them (ADR 0082). It is a user action only: no tool reaches it, and
-// the model never reads nor changes a project. Each later ticket of E30
-// adds its methods in its own file, projects_<topic>.go.
+// the model never reads nor changes a project.
 type ProjectService struct {
 	projects      *projectsvc.Service
 	conversations ports.ConversationStore
 	notify        func(event string)
 	now           func() time.Time
-	permissions   ProjectPermissionsDeps // E30-3
 }
 
 // NewProjectService creates the service over the projects and the

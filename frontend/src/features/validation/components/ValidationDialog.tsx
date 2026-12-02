@@ -28,12 +28,12 @@ export interface ValidationDialogProps {
 
 type View = 'email' | 'files' | 'command' | 'permission' | 'generic'
 
-type Scope = 'once' | 'session' | 'conversation' | 'project'
+type Scope = 'once' | 'session' | 'conversation'
 
-/** Where "yes, always, even in contaminated conversations" is saved (ADR 0079, ADR 0082). */
-type Where = 'conversation' | 'project' | 'defaults'
+/** Where "yes, always, even in contaminated conversations" is saved (ADR 0079). */
+type Where = 'conversation' | 'defaults'
 
-const WHERES: readonly Where[] = ['conversation', 'project', 'defaults']
+const WHERES: readonly Where[] = ['conversation', 'defaults']
 
 function viewOf(approval: PendingApproval): View {
   if (approval.view === 'permission' && approval.permission != null) {
@@ -85,10 +85,7 @@ function Request({
       ? ['once', 'conversation']
       : ['once']
     : permission != null
-      ? // "This project" only in a conversation of a project (ADR 0082).
-        offered.includes('project')
-        ? ['once', 'conversation', 'project']
-        : ['once', 'conversation']
+      ? ['once', 'conversation']
       : ['once', 'session']
   const isOffered = (s: Scope) =>
     dedicated && s === 'conversation' ? wheres.length > 0 : (s === 'once' && permission == null) || offered.includes(s)
@@ -107,8 +104,6 @@ function Request({
   const [note, setNote] = useState('')
   const [where, setWhere] = useState<Where>(() => wheres[0] ?? 'conversation')
   const always = dedicated && scope === 'conversation' && wheres.length > 0
-  // Saved in the project, it holds for every one of its conversations (ADR 0082).
-  const forProject = always ? where === 'project' : scope === 'project'
   // Outside its constraints, "always" would widen them: this time only.
   const outsideOnce = dedicated && wheres.length === 0 && approval.reason === 'constraint'
 
@@ -314,9 +309,7 @@ function Request({
                       </ToggleGroupItem>
                     </span>
                   </TooltipTrigger>
-                  <TooltipContent>
-                    {t(unavailable(choice, permission?.aboveCeiling === true, offered.includes('project')))}
-                  </TooltipContent>
+                  <TooltipContent>{t(unavailable(choice, permission?.aboveCeiling === true))}</TooltipContent>
                 </Tooltip>
               ),
             )}
@@ -350,7 +343,6 @@ function Request({
             ))}
           </ToggleGroup>
         )}
-        {forProject && <p className="text-[12px] text-muted-foreground">{t('validation.projectHint')}</p>}
         {outsideOnce && <p className="text-[12px] text-muted-foreground">{t('validation.contaminated.outsideOnce')}</p>}
         {tainted && (
           <Alert variant="taint" className="rounded-md border">
@@ -390,15 +382,9 @@ function toggled<T>(current: ReadonlySet<T>, value: T, member: boolean): Readonl
 }
 
 /** Why a scope is not offered, as a locale key. */
-function unavailable(scope: Scope, aboveCeiling: boolean, inProject: boolean) {
+function unavailable(scope: Scope, aboveCeiling: boolean) {
   if (scope === 'conversation') {
-    if (aboveCeiling) {
-      return inProject ? 'validation.conversationAboveProject' : 'validation.conversationAboveCeiling'
-    }
-    return 'validation.conversationUnavailable'
-  }
-  if (scope === 'project') {
-    return 'validation.projectUnavailable'
+    return aboveCeiling ? 'validation.conversationAboveCeiling' : 'validation.conversationUnavailable'
   }
   return scope === 'session' ? 'validation.sessionUnavailable' : 'validation.onceUnavailable'
 }

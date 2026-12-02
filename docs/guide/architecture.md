@@ -83,8 +83,7 @@ wired in `cmd/assistant` to `History.Permissions()`, which reads
 `History.Settings()`), and resolves the call under
 `Core.Policy().Within(rules)`: for each tool, the stricter
 (`forbidden` > `confirm` > `auto`) of two independent longest matches, the
-ceiling's (the user's current rules, under the project's for a project
-conversation, ADR 0082) and the
+ceiling's (the user's current rules) and the
 conversation's copy, the pattern reported being the stricter side's, the
 conversation's on a tie. Both sides get the built-in defaults the ceiling
 was built with (`policy.WithDefaults` keeps them), and the contamination
@@ -2501,7 +2500,7 @@ and never touches the running mode.
 
 ## Projects
 
-A project groups conversations and gives them a shared permission ceiling
+A project groups conversations
 ([ADR 0082](../adr/0082-projects.md), epic E30; superseded by
 [ADR 0086](../adr/0086-refocus.md), which removes projects):
 
@@ -2524,10 +2523,9 @@ A project groups conversations and gives them a shared permission ceiling
   `project.not_found`, `project.archived`, `project.not_empty`), creates a
   conversation in a project through `History.OpenIn` and moves one
   (`Move`): in one `History.UpdateConversationSettings`, the project is set,
-  `policy.Clamp` drops the rules looser than the new ceiling and the
+  `policy.Clamp` drops the rules looser than the user's ceiling and the
   dedicated grants on a tool it forbids go; then the session approvals are
-  forgotten. It returns a `MoveReport`. `Service.ceiling` is the user's
-  policy under the project's (E30-3).
+  forgotten. It returns a `MoveReport`.
 - `project.Resolver` (`NewResolver(History.Settings(), store)`) is the
   `ports.ConversationProjects` every reader of a project's settings uses,
   live, at each call; a failed lookup is an error, never "no project".
@@ -2541,26 +2539,6 @@ A project groups conversations and gives them a shared permission ceiling
   when conversations moved or went). `frontend/src/features/projects`
   holds its API, `ProjectPage` and the registry of its sections
   (`components/sections.tsx`), mounted by E30-9.
-- Permissions (E30-3): `Policy.WithProject(rules, grants)` adds a project
-  side between the user's rules and the conversation's; each tool takes
-  the strictest of the three lookups, and a project without a rule for a
-  tool leaves it to the user's. `command.Deps.Projects` (the resolver) lets
-  `Core.ceilingFor` fold the conversation's project in before its own
-  rules; a failed lookup refuses with `command.project_unavailable`. A
-  project's dedicated grants cover its conversations (`ScopeProject`)
-  unless the conversation made the tool stricter. `project.Grants` wraps
-  `History.Grants()`: "this project" (`GrantProjectRule`,
-  `GrantContaminated(ScopeProject)`) goes to the conversation's project
-  through `Service.GrantRule` / `GrantContaminated`, which check the rules
-  against the user's (`policy.CheckWithin`) and forget the session
-  approvals of every conversation of the project. A permission request in
-  a project conversation offers "this project" within the user's rules,
-  and is the only saved scope above the project's.
-  `ConversationSettingsDeps.Projects` makes the conversation panel's checks,
-  levels and reset use the user ∧ project ceiling; the project page's
-  Permissions section calls `ProjectService.Tools`, `SetToolLevel`,
-  `SetToolConstraints`, `SetPermissions`, `ContaminatedGrants`,
-  `SetContaminatedGrants` (`WithProjectPermissions`).
 
 ## Skills
 

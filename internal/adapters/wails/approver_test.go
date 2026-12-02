@@ -137,6 +137,14 @@ func TestConversationScopeOnlyWhenOffered(t *testing.T) {
 	if decision := <-withheld; decision.Scope != ports.ScopeOnce {
 		t.Errorf("scope %s when only once is offered", decision.Scope)
 	}
+	// The "project" scope went with projects (ADR 0086): no request offers
+	// it, so an answer naming it is approved once.
+	retired := ask("c", ports.ScopeOnce, ports.ScopeConversation)
+	waitPending(t, service, 1)
+	_ = service.Respond("c", wails.ApprovalResponse{Verdict: "approved", Scope: "project"})
+	if decision := <-retired; decision.Verdict != ports.VerdictApproved || decision.Scope != ports.ScopeOnce {
+		t.Errorf("decision %+v for the retired project scope", decision)
+	}
 }
 
 // In a contaminated conversation, "yes, always, even in contaminated

@@ -141,9 +141,6 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 			return cancelled(ctx)
 		}
 		e.decision = ports.DecisionForbidden
-		if coded, ok := errcode.As(err); ok && coded.Code == errcode.CommandProjectUnavailable {
-			return Result{Status: StatusForbidden, Note: "the conversation's project could not be read: the call is refused", Error: coded}, nil
-		}
 		return Result{
 			Status: StatusForbidden,
 			Note:   "the conversation's settings could not be read: the call is refused",
@@ -342,7 +339,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 	case !contaminated && decision.Scope == ports.ScopeSession:
 		core.grants.add(key)
 		e.grant = &ports.GrantRecord{Tool: c.spec.Name, Level: ports.LevelAuto, Scope: ports.ScopeSession}
-	case contaminated && decision.EvenContaminated && (decision.Scope == ports.ScopeConversation || decision.Scope == ports.ScopeProject || decision.Scope == ports.ScopeDefaults):
+	case contaminated && decision.EvenContaminated && (decision.Scope == ports.ScopeConversation || decision.Scope == ports.ScopeDefaults):
 		// "Yes, always, even in contaminated conversations": the call
 		// never runs on a grant that was not saved (ADR 0079).
 		if err := core.saved.GrantContaminated(ctx, e.inv.Conversation, ports.Grant{Tool: c.spec.Name, Constraints: bounds}, decision.Scope); err != nil {
@@ -400,7 +397,6 @@ func (e *execution) granted(ctx context.Context, key grantKey) *ports.GrantRecor
 // the rules that give the tool its level (policy.GrantBounds), so the grant
 // stays bounded as they are (ADR 0079). It is saved through Deps.Grants, in
 // the conversation's settings only for a call that has a conversation, in
-// its project's only for a conversation of a project (ADR 0082), in
 // the user's defaults never for an incognito conversation (ADR 0036). A
 // call outside its rules' constraints, or rules with nothing in common, is
 // offered "yes, this time" only: an "always" there would widen them.
@@ -413,8 +409,6 @@ func (e *execution) offered(resolution policy.Resolution) ([]ports.Scope, *ports
 		switch s {
 		case ports.ScopeConversation:
 			return !saved || !always || e.inv.Conversation == ""
-		case ports.ScopeProject:
-			return !saved || !always || !e.policy.InProject()
 		case ports.ScopeDefaults:
 			return !always || !core.defaultsOffered(e.inv.Conversation)
 		default:

@@ -10,27 +10,12 @@ import (
 // (ADR 0082).
 type ProjectID string
 
-// Project groups conversations and gives them shared settings (ADR 0082).
-// Its settings are read live, at each use, by the conversations that
-// belong to it: nothing of a project is copied into a conversation.
+// Project groups conversations (ADR 0082).
 type Project struct {
-	ID       ProjectID
-	Name     string
-	Archived bool
-	// Permissions are the project's rules (E30-3): a ceiling under the
-	// user's, over its conversations. Empty: the user's ceiling alone.
-	Permissions []PermissionRule
-	// ContaminatedGrants are the tools the project trusts even in its
-	// contaminated conversations (E30-3, ADR 0079).
-	ContaminatedGrants   []Grant
+	ID                   ProjectID
+	Name                 string
+	Archived             bool
 	CreatedAt, UpdatedAt time.Time
-}
-
-// Clone returns a copy that shares no slice with p.
-func (p Project) Clone() Project {
-	p.Permissions = ClonePermissions(p.Permissions)
-	p.ContaminatedGrants = CloneGrants(p.ContaminatedGrants)
-	return p
 }
 
 // ErrProjectNotFound signals an unknown project.

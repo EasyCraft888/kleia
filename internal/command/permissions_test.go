@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -134,6 +135,27 @@ func TestPermissionRequestGrantedForTheConversation(t *testing.T) {
 	}
 	if res := execute(t, write, invIn("c"), pathArgs(abs("home", "me", "Other", "a"))); res.Decision != ports.DecisionApproved || len(r.approver.Requests()) != 2 {
 		t.Fatalf("call outside after the grant: %+v, %d approvals", res, len(r.approver.Requests()))
+	}
+}
+
+// The "project" scope went with projects (ADR 0086): it is never offered,
+// and an answer that still names it is a scope that was not offered. The
+// request is granted once and nothing is saved.
+func TestPermissionRequestTreatsTheRetiredProjectScopeAsNotOffered(t *testing.T) {
+	r := newRequestEnv(t, true, "files.*", "auto")
+	r.perms.Set("c", convRules("files.*", "auto", "files.write", "confirm")...)
+	r.tool(t, "files.write", false)
+	r.approver.Decide = decide(ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.Scope("project")}, nil)
+	_, a := r.ask(t, invIn("c"), `{"tool":"files.write","level":"auto","reason":"r"}`)
+	if a.Status != command.RequestGranted || a.Scope != ports.ScopeOnce {
+		t.Fatalf("answer %+v", a)
+	}
+	if req := r.approver.Requests()[0]; !slices.Equal(req.Scopes, []ports.Scope{ports.ScopeOnce, ports.ScopeConversation}) {
+		t.Fatalf("offered %v", req.Scopes)
+	}
+	rules, _, _ := r.perms.Rules(context.Background(), "c")
+	if !reflect.DeepEqual(rules, convRules("files.*", "auto", "files.write", "confirm")) {
+		t.Fatalf("the conversation's rules changed: %+v", rules)
 	}
 }
 

@@ -54,10 +54,6 @@ type Policy struct {
 	// grants are the dedicated grants of the user's defaults (ADR 0079),
 	// set by WithGrants.
 	grants []ports.Grant
-	// project, set by WithProject, holds the rules and the dedicated grants
-	// of the conversation's project: a ceiling between the user's and the
-	// conversation's (ADR 0082).
-	project *Policy
 }
 
 // New validates the user's rules and builds the policy.
@@ -111,18 +107,26 @@ func (p *Policy) Level(tool string) Match {
 
 // LevelOf is Level for a call that touches targets: on each side, a call
 // outside the constraints of its rule gets their Outside level (ADR 0079),
-// then the strictest side wins: user, project (WithProject), conversation
-// (Within), the conversation's on a tie, then the project's (ADR 0082). Nil
-// targets are a call whose targets are not known: the rules' levels.
+// then the stricter side wins. Nil targets are a call whose targets are not
+// known: the rules' levels.
 func (p *Policy) LevelOf(tool string, targets *ports.Targets) Match {
 	if p == nil {
 		return Match{Level: DefaultLevel}
 	}
-	ceiling := p.ceilingLookup(tool, targets)
+	own := p.lookup(tool, targets)
 	if p.conversation == nil {
-		return ceiling
+		return own
 	}
-	return stricterOf(p.conversation.lookup(tool, targets), ceiling)
+	conv := p.conversation.lookup(tool, targets)
+	switch {
+	case strictness(conv.Level) > strictness(own.Level):
+		return conv
+	case strictness(conv.Level) == strictness(own.Level):
+		conv.Outside = conv.Outside || own.Outside
+		return conv
+	default:
+		return own
+	}
 }
 
 // lookup is the longest match of the policy's own rules, its constraints
@@ -148,13 +152,13 @@ func (r rule) match(pattern string, targets *ports.Targets) Match {
 }
 
 // Constrained reports whether the rule a tool matches carries constraints,
-// on any side under a project's or a conversation's rules: its level then holds only
+// on either side under a conversation's rules: its level then holds only
 // inside them (permissions.request, ADR 0079).
 func (p *Policy) Constrained(tool string) bool {
 	if p == nil {
 		return false
 	}
-	if p.conversation.Constrained(tool) || p.project.Constrained(tool) {
+	if p.conversation.Constrained(tool) {
 		return true
 	}
 	if r, ok := p.exact[tool]; ok {

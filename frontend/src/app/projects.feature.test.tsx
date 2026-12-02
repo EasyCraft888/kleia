@@ -354,11 +354,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       const section = await within(screen.getByRole('main')).findByRole('region', { name: 'Conversations' })
       expect(await within(section).findByRole('button', { name: row(title) })).toBeVisible()
     })
-    And('the page shows the sections {string} and {string}', async (_ctx, a: string, b: string) => {
-      const main = screen.getByRole('main')
-      for (const name of [a, b]) {
-        expect(await within(main).findByRole('region', { name })).toBeVisible()
-      }
+    And('the page shows the section {string}', async (_ctx, name: string) => {
+      expect(await within(screen.getByRole('main')).findByRole('region', { name })).toBeVisible()
     })
   })
 

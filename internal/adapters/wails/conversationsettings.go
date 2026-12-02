@@ -64,9 +64,6 @@ type ConversationSettingsDeps struct {
 	// Kinds are the kinds of constraints each registered tool declares
 	// (ADR 0079); nil: none offered, none checked.
 	Kinds ToolKinds
-	// Projects tells the project of a conversation, whose rules are part
-	// of its ceiling (ADR 0082); nil: no projects.
-	Projects SettingsProjects
 }
 
 // ConversationSettingsService lets the user read and change the settings
@@ -109,26 +106,24 @@ func (service *ConversationSettingsService) Get(ctx context.Context, id string) 
 // forgotten.
 func (service *ConversationSettingsService) SetPermissions(ctx context.Context, id string, rules []PermissionView) error {
 	out := permissionRules(rules)
-	return service.setPermissions(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings, ceiling *policy.Policy) ([]ports.PermissionRule, error) {
-		if err := policy.CheckWithin(ceiling, out, service.dependencies.Tools()); err != nil {
-			return nil, err //nolint:wrapcheck // a coded error, wrapped by fail
-		}
-		if err := checkKinds(out, set.Permissions, service.kinds()); err != nil {
-			return nil, err
-		}
-		return out, nil
-	})
+	if err := policy.CheckWithin(service.dependencies.Ceiling(), out, service.dependencies.Tools()); err != nil {
+		return fail(err)
+	}
+	before, _, err := service.dependencies.Store.ConversationSettings(ctx, ports.ConversationID(id))
+	if err != nil {
+		return fail(err)
+	}
+	if err := checkKinds(out, before.Permissions, service.kinds()); err != nil {
+		return fail(err)
+	}
+	return service.setPermissions(ctx, ports.ConversationID(id), out)
 }
 
 // ResetPermissions replaces the conversation's rules by a copy of the rules
 // the user wrote now ("reset to my defaults"). The conversation's session
 // approvals are forgotten.
 func (service *ConversationSettingsService) ResetPermissions(ctx context.Context, id string) error {
-	return service.setPermissions(ctx, ports.ConversationID(id), func(_ *ports.ConversationSettings, ceiling *policy.Policy) ([]ports.PermissionRule, error) {
-		// In a project, the copy is clamped under its ceiling (ADR 0082).
-		rules, _ := policy.Clamp(ceiling, service.dependencies.Defaults(), service.dependencies.Tools())
-		return rules, nil
-	})
+	return service.setPermissions(ctx, ports.ConversationID(id), ports.ClonePermissions(service.dependencies.Defaults()))
 }
 
 // SetContaminatedGrants replaces the dedicated grants the conversation
@@ -215,11 +210,7 @@ func (service *ConversationSettingsService) Tools(ctx context.Context, id string
 	if err != nil {
 		return nil, fail(err)
 	}
-	ceiling, err := service.ceilingFor(ctx, ports.ConversationID(id))
-	if err != nil {
-		return nil, fail(err)
-	}
-	levels, err := ceiling.ToolLevels(set.Permissions, found, service.dependencies.Tools())
+	levels, err := service.dependencies.Ceiling().ToolLevels(set.Permissions, found, service.dependencies.Tools())
 	if err != nil {
 		return nil, fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))
 	}
@@ -260,10 +251,6 @@ func (service *ConversationSettingsService) SetToolLevel(ctx context.Context, id
 	conversation := ports.ConversationID(id)
 	tool = strings.TrimSpace(tool)
 	err := service.change(ctx, conversation, func(set *ports.ConversationSettings, found bool) error {
-		ceiling, err := service.ceilingIn(ctx, set.Project)
-		if err != nil {
-			return err
-		}
 		base := set.Permissions
 		if !found {
 			base = ports.ClonePermissions(service.dependencies.Defaults())
@@ -280,7 +267,7 @@ func (service *ConversationSettingsService) SetToolLevel(ctx context.Context, id
 				rules = withConstraints(rules, tool, service.projected(from.Constraints, tool))
 			}
 		}
-		if err := policy.CheckWithin(ceiling, rules, service.dependencies.Tools()); err != nil {
+		if err := policy.CheckWithin(service.dependencies.Ceiling(), rules, service.dependencies.Tools()); err != nil {
 			return err //nolint:wrapcheck // a coded error, wrapped by fail
 		}
 		set.Permissions = rules
@@ -308,24 +295,20 @@ func (service *ConversationSettingsService) SetToolConstraints(ctx context.Conte
 	conversation := ports.ConversationID(id)
 	tool = strings.TrimSpace(tool)
 	err := service.change(ctx, conversation, func(set *ports.ConversationSettings, found bool) error {
-		ceiling, err := service.ceilingIn(ctx, set.Project)
-		if err != nil {
-			return err
-		}
 		base := set.Permissions
 		if !found {
 			base = ports.ClonePermissions(service.dependencies.Defaults())
 		}
 		rules := slices.Clone(base)
 		if !slices.ContainsFunc(rules, func(rule ports.PermissionRule) bool { return rule.Pattern == tool }) {
-			effective, err := ceiling.Within(base)
+			effective, err := service.dependencies.Ceiling().Within(base)
 			if err != nil {
 				return errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", "")
 			}
 			rules = append(rules, ports.PermissionRule{Pattern: tool, Level: effective.Level(tool).Level})
 		}
 		next := withConstraints(rules, tool, permissionRules([]PermissionView{{Pattern: tool, Constraints: constraints}})[0].Constraints)
-		if err := policy.CheckWithin(ceiling, next, service.dependencies.Tools()); err != nil {
+		if err := policy.CheckWithin(service.dependencies.Ceiling(), next, service.dependencies.Tools()); err != nil {
 			return err //nolint:wrapcheck // a coded error, wrapped by fail
 		}
 		if err := checkKinds(next, base, service.kinds()); err != nil {
@@ -436,26 +419,9 @@ func (service *ConversationSettingsService) Scopes() []ConversationScopeView {
 	return out
 }
 
-// setPermissions replaces the conversation's rules by those rules gives,
-// from its settings and its ceiling, in one read-modify-write: the
-// ceiling is the one of the project the settings name.
-func (service *ConversationSettingsService) setPermissions(ctx context.Context, id ports.ConversationID,
-	rules func(*ports.ConversationSettings, *policy.Policy) ([]ports.PermissionRule, error),
-) error {
-	err := service.change(ctx, id, func(set *ports.ConversationSettings, _ bool) error {
-		ceiling, err := service.ceilingIn(ctx, set.Project)
-		if err != nil {
-			return err
-		}
-		out, err := rules(set, ceiling)
-		if err != nil {
-			return err
-		}
-		set.Permissions = out
-		return nil
-	})
-	if err != nil {
-		return fail(err)
+func (service *ConversationSettingsService) setPermissions(ctx context.Context, id ports.ConversationID, rules []ports.PermissionRule) error {
+	if err := service.update(ctx, id, func(set *ports.ConversationSettings) { set.Permissions = rules }); err != nil {
+		return err
 	}
 	if service.dependencies.Forget != nil {
 		service.dependencies.Forget(id)

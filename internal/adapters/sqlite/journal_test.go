@@ -166,7 +166,9 @@ func TestJournalKeepsFacts(t *testing.T) {
 }
 
 // TestJournalKeepsGrants: the grant a call ran on or saved round-trips,
-// constraints included (ADR 0079); an entry without one has none.
+// constraints included (ADR 0079); an entry without one has none. An entry
+// written while projects existed keeps its "project" scope: the journal is
+// history, read as it was recorded (ADR 0086).
 func TestJournalKeepsGrants(t *testing.T) {
 	clock := &clock{time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)}
 	journal, _ := openJournal(t, JournalOptions{Now: clock.now})
@@ -177,6 +179,7 @@ func TestJournalKeepsGrants(t *testing.T) {
 		{Tool: "email.send", Level: ports.LevelConfirm, Scope: ports.ScopeDefaults, EvenContaminated: true,
 			Constraints: &ports.Constraints{Accounts: []string{"work"}, Recipients: []string{"@example.com"}, Outside: ports.LevelForbidden}},
 		{Tool: "notes.create", Level: ports.LevelAuto, Scope: ports.ScopeSession},
+		{Tool: "files.write", Level: ports.LevelAuto, Scope: ports.Scope("project")},
 		nil,
 	}
 	for i, record := range grants {

@@ -161,24 +161,6 @@ func TestJournalGrantSavedBeforeAFailure(t *testing.T) {
 	}
 }
 
-// A project's rule is live for all its conversations as soon as it is
-// saved: it is journaled even when the conversation's own save then fails.
-func TestJournalProjectRuleSavedBeforeAFailure(t *testing.T) {
-	r, _ := projectEnv(t, ports.Project{ID: "p"}, "files.*", "auto")
-	r.perms.Set("c", convRules("files.*", "auto", "files.write", "confirm")...)
-	r.tool(t, "files.write", false)
-	r.grants.RuleErr = errors.New("disk full")
-	r.approver.Decide = answering(ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeProject})
-	if res, _ := r.ask(t, invIn("c"), `{"tool":"files.write","level":"auto","reason":"r"}`); res.Status != command.StatusFailed {
-		t.Fatalf("result %+v", res)
-	}
-	entry := r.lastEntry(t)
-	want := &ports.GrantRecord{Tool: "files.write", Level: ports.LevelAuto, Scope: ports.ScopeProject}
-	if entry.Outcome != ports.OutcomeError || !reflect.DeepEqual(entry.Grant, want) {
-		t.Fatalf("entry %+v, grant %+v", entry, entry.Grant)
-	}
-}
-
 // The name of an unknown tool is the model's text: it is not journaled.
 func TestJournalUnknownToolName(t *testing.T) {
 	r := newRequestEnv(t, true)

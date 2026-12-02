@@ -75,14 +75,8 @@ type PermissionGrants interface {
 	GrantRule(ctx context.Context, id ConversationID, rule PermissionRule) error
 	// GrantContaminated saves a dedicated grant ("yes, always, even in
 	// contaminated conversations"), in place of the one of its tool: in the
-	// conversation's settings (ScopeConversation), in its project's
-	// (ScopeProject, ADR 0082) or in the user's (ScopeDefaults), whose
-	// change applies at once. Any other scope is an error, so is
-	// ScopeProject for a conversation in no project.
+	// conversation's settings (ScopeConversation) or in the user's
+	// (ScopeDefaults), whose change applies at once. Any other scope is an
+	// error.
 	GrantContaminated(ctx context.Context, id ConversationID, grant Grant, scope Scope) error
-	// GrantProjectRule saves the rule in the rules of the conversation's
-	// project ("this project", ADR 0082), in place of the exact rule of its
-	// pattern, and forgets the session approvals of the project's
-	// conversations. A conversation in no project is an error.
-	GrantProjectRule(ctx context.Context, id ConversationID, rule PermissionRule) error
 }

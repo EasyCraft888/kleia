@@ -152,13 +152,6 @@ func (g grants) GrantContaminated(ctx context.Context, id ports.ConversationID, 
 	}
 }
 
-// GrantProjectRule implements ports.PermissionGrants: the history keeps no
-// project, so it saves none. project.Grants, over these grants, saves "this
-// project" through the project service (ADR 0082).
-func (g grants) GrantProjectRule(context.Context, ports.ConversationID, ports.PermissionRule) error {
-	return errors.New("history: a project's rules are saved by the project service")
-}
-
 func (g grants) GrantRule(ctx context.Context, id ports.ConversationID, rule ports.PermissionRule) error {
 	return g.s.UpdateConversationSettings(ctx, id, func(set *ports.ConversationSettings, _ bool) error {
 		set.Permissions = policy.WithRule(set.Permissions, rule)

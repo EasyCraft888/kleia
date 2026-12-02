@@ -143,11 +143,6 @@ est mise à part, comme les mots de l'assistante et non un conseil de Kleia.
   demande toujours. Elle apparaît dans l'onglet Permissions de la
   conversation. Vos propres niveaux et les autres conversations ne changent
   pas.
-- **Pour ce projet**, dans une conversation d'un
-  [projet](projects.md#permissions) : la règle est enregistrée dans le
-  projet et vaut pour toutes ses conversations. Quand les règles du projet
-  sont plus strictes que la demande, c'est le seul choix enregistré
-  proposé, outre « Une fois » ; jamais au-delà de vos propres niveaux.
 - **Refuser** : rien ne change, et la note facultative dit pourquoi à
   l'assistante.
 
@@ -204,8 +199,7 @@ avertissement et propose exactement :
 - **Oui, toujours, même dans les conversations contaminées** : l'outil
   s'exécute alors sans demander, même dans une conversation contenant du
   contenu externe. La fenêtre demande où l'enregistrer : **Cette
-  conversation**, **Ce projet** dans une conversation d'un projet, ou
-  **Mes réglages par défaut (toutes les conversations)** ;
+  conversation** ou **Mes réglages par défaut (toutes les conversations)** ;
 - **Refuser**.
 
 Cette permission dédiée est à part de vos niveaux : dire « Pour cette

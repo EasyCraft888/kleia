@@ -134,11 +134,6 @@ assistant's own words, not Kleia's advice.
   settings, with its bounds: a call outside them still asks. You see it in
   the conversation's Permissions tab. Your own
   levels and the other conversations do not change.
-- **For this project**, in a conversation of a
-  [project](projects.md#permissions): the rule is saved in the project and
-  holds for all its conversations. When the project's rules are stricter
-  than the request, it is the only saved choice offered, besides once;
-  never above your own levels.
 - **Refuse**: nothing changes, and the optional note tells the assistant why.
 
 A conversation can never be looser than your own levels: when the assistant
@@ -188,8 +183,8 @@ exactly:
 - **Yes, this time**: this action only;
 - **Yes, always, even in contaminated conversations**: the tool then runs
   without asking, even in a conversation with external content. The dialog
-  asks where to save it: **This conversation**, **This project** in a
-  conversation of a project, or **My defaults (every conversation)**;
+  asks where to save it: **This conversation** or **My defaults (every
+  conversation)**;
 - **Refuse**.
 
 This dedicated permission is apart from your levels: saying "For this

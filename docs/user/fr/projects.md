@@ -1,9 +1,8 @@
 # Projets
 
-Un projet regroupe des conversations qui partagent les mêmes permissions :
-ce que l'assistante peut faire. Une conversation n'est dans aucun projet ou
-dans un seul, et vous pouvez la déplacer. C'est vous seul qui créez et
-modifiez les projets ; l'assistante ne les voit jamais, pas même leur nom.
+Un projet regroupe des conversations. Une conversation n'est dans aucun
+projet ou dans un seul, et vous pouvez la déplacer. C'est vous seul qui créez
+et modifiez les projets ; l'assistante ne les voit jamais, pas même leur nom.
 
 ## Créer un projet
 
@@ -45,9 +44,9 @@ Le panneau de la conversation montre aussi le projet : dans son onglet
 
 Déplacer une conversation :
 
-- lui donne les réglages de son nouveau projet, ou aucun hors d'un projet ;
-- retire ses règles de permission plus larges que ce que le nouveau projet
-  permet, et les permissions « toujours » que le nouveau projet interdit ;
+- retire ses règles de permission plus larges que ce que vos propres
+  permissions permettent, et les permissions « toujours » qu'elles
+  interdisent ;
 - oublie ses accords « Pour cette session ».
 
 Ses propres instructions, son modèle, son périmètre de recherche et ses
@@ -70,29 +69,3 @@ conversations, la fenêtre demande ce qu'elles deviennent :
 - **Les sortir du projet** : elles restent, hors de tout projet, comme si
   vous aviez sorti chacune d'elles ;
 - **Les supprimer aussi** : elles sont supprimées avec le projet.
-
-## Permissions
-
-La section **Permissions** règle ce que l'assistante peut faire dans les
-conversations du projet, outil par outil, comme dans
-[Réglages › Permissions](validation.md#regler-les-niveaux). Un projet est
-un **plafond** :
-
-- il peut seulement être plus strict que vos propres permissions, et ses
-  conversations seulement plus strictes que le projet ;
-- un outil que le projet interdit reste interdit dans toutes ses
-  conversations ;
-- un outil que le projet ne règle pas suit vos propres permissions ;
-- une modification s'applique aussitôt à toutes les conversations du
-  projet, et oublie leurs accords « Pour cette session ».
-
-La section liste aussi les outils qui s'exécutent sans demander dans toutes
-les conversations du projet, même une fois qu'elles contiennent du contenu
-externe.
-
-Quand l'assistante demande une permission, ou demande d'exécuter toujours
-un outil dans une conversation avec du contenu externe, la fenêtre peut
-proposer **Pour ce projet** ou **Ce projet** : la règle est enregistrée dans
-le projet et vaut pour toutes ses conversations. C'est le seul moyen de
-dépasser le plafond du projet, jamais vos propres permissions. Voir
-[Valider les actions](validation.md#quand-l-assistante-demande-une-permission).

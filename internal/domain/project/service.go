@@ -233,10 +233,7 @@ func (s *Service) CreateConversation(ctx context.Context, id ports.ProjectID) (p
 	if s.d.Incognito != nil && s.d.Incognito() {
 		return "", refuse(errcode.ProjectIncognito)
 	}
-	ceiling, err := s.ceiling(&p)
-	if err != nil {
-		return "", err
-	}
+	ceiling := s.d.Ceiling()
 	conv, err := s.d.Open(ctx, func(_ *ports.Conversation, set *ports.ConversationSettings) error {
 		// Again under the history's lock, which turning incognito on
 		// takes: the mode cannot change between this check and the save.
@@ -256,8 +253,8 @@ func (s *Service) CreateConversation(ctx context.Context, id ports.ProjectID) (p
 var errSameProject = errors.New("project: already there")
 
 // Move moves a conversation into the project to, nil for out of any
-// project; the same project is a no-op. It re-applies the new project's
-// defaults to the conversation's own settings, in one read-modify-write:
+// project; the same project is a no-op. It re-applies the user's ceiling
+// to the conversation's own settings, in one read-modify-write:
 // its rules looser than the new ceiling are dropped, and its dedicated
 // grants on a tool the new ceiling forbids too. Then its session approvals
 // are forgotten.
@@ -265,7 +262,6 @@ func (s *Service) Move(ctx context.Context, conv ports.ConversationID, to *ports
 	if s.d.IsIncognito != nil && s.d.IsIncognito(conv) {
 		return MoveReport{}, refuse(errcode.ProjectIncognito)
 	}
-	var target *ports.Project
 	var want ports.ProjectID
 	if to != nil {
 		p, err := s.Get(ctx, *to)
@@ -275,14 +271,11 @@ func (s *Service) Move(ctx context.Context, conv ports.ConversationID, to *ports
 		if p.Archived {
 			return MoveReport{}, refuse(errcode.ProjectArchived)
 		}
-		target, want = &p, p.ID
+		want = p.ID
 	}
-	ceiling, err := s.ceiling(target)
-	if err != nil {
-		return MoveReport{}, err
-	}
+	ceiling := s.d.Ceiling()
 	var report MoveReport
-	err = s.d.Settings.UpdateConversationSettings(ctx, conv, func(set *ports.ConversationSettings, _ bool) error {
+	err := s.d.Settings.UpdateConversationSettings(ctx, conv, func(set *ports.ConversationSettings, _ bool) error {
 		if set.Project == want {
 			return errSameProject
 		}
@@ -322,22 +315,6 @@ func (s *Service) settle(set *ports.ConversationSettings, to ports.ProjectID, ce
 	}
 	set.ContaminatedGrants = grants
 	return report
-}
-
-// ceiling is the ceiling of a conversation in the project p (nil: in
-// none): the user's policy, the built-in defaults included, with the
-// project's rules and dedicated grants folded in (Policy.WithProject, ADR
-// 0082).
-func (s *Service) ceiling(p *ports.Project) (*policy.Policy, error) {
-	user := s.d.Ceiling()
-	if p == nil {
-		return user, nil
-	}
-	c, err := user.WithProject(p.Permissions, p.ContaminatedGrants)
-	if err != nil {
-		return nil, fmt.Errorf("project: %w", errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))
-	}
-	return c, nil
 }
 
 // Delete deletes a project. With conversations, mode says what to do with
