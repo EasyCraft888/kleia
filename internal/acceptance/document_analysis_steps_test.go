@@ -22,7 +22,7 @@ import (
 // send world, the attachments read through it.
 
 // testDocuments are real documents the scenarios send to the modules
-// (docling, Mistral OCR, the vision module, the Kleia toolkit).
+// (the Kleia toolkit).
 var testDocuments = filepath.Join("testdata", "documents")
 
 // fakeDocModule is a module of the scenarios: it reads every type and
@@ -78,8 +78,6 @@ type docWorld struct {
 	modules  map[string]*fakeDocModule
 	order    []string
 	defaults bool          // the default table, not the one of the scenario
-	ocr      *mistralWorld // Mistral OCR, the module "mistral_ocr" (E38-7)
-	docling  *doclingWorld // the module "docling" on a fake docling-serve (E38-8)
 	toolkit  *toolkitWorld // the module "kleia_toolkit" on a fake toolkit (E38-5)
 
 	text ports.ExtractedText
@@ -106,35 +104,20 @@ func (w *docWorld) router() (ports.TextExtractor, error) {
 		}
 		return defaultDocumentRouter(modules)
 	}
-	if w.docling != nil {
-		return w.doclingDocumentRouter()
-	}
 	if w.toolkit != nil {
 		return w.toolkitDocumentRouter()
 	}
 	modules := make([]sceneModule, 0, len(w.order))
 	for _, id := range w.order {
-		if w.ocr != nil && id == mistralOCRModuleID {
-			continue // the real module, not a fake
-		}
 		modules = append(modules, w.modules[id])
-	}
-	if w.ocr != nil {
-		return mistralOCRRouter(w.table, w.ocr.rig(), modules)
 	}
 	return newDocumentRouter(w.table, modules)
 }
 
 func (w *docWorld) ask(ctx context.Context, data []byte, mediaType string) error {
 	r, err := w.router()
-	if err != nil && w.ocr != nil {
-		// A router over Mistral OCR that cannot be built is the read's
-		// outcome, which the Then steps report (E38-7).
-		w.err, w.read = fmt.Errorf("building the router: %w", err), true
-		return nil
-	}
-	if err != nil && (w.docling != nil || w.toolkit != nil) {
-		w.err, w.read = err, true // the module "docling" or "kleia_toolkit" not built is the read's failure
+	if err != nil && w.toolkit != nil {
+		w.err, w.read = err, true // the module "kleia_toolkit" not built is the read's failure
 		return nil
 	}
 	if err != nil {
@@ -177,7 +160,6 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	doclingSteps(sc, func() *docWorld { return w })
 	toolkitDocumentSteps(sc, func() *docWorld { return w })
 
 	step(sc, `^the user's routing table sends (pdf|image|office|ebook|other) documents to "([^"]+)"(?: then "([^"]+)")?$`, func(kind, a, b string) {
@@ -281,8 +263,7 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 		return coded(w.err, code, table)
 	})
 
-	// One parameter line, "k=v; k=v": shared by the modules' scenarios
-	// (Mistral OCR E38-7, docling E38-8).
+	// One parameter line, "k=v; k=v".
 	step(sc, `^the read fails with the code "([^"]+)" and the parameters "([^"]*)"$`, func(code, params string) error {
 		if err := w.failure(); err != nil {
 			return err
@@ -296,8 +277,6 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-
-	initMistralOCR(sc, func() *docWorld { return w })
 }
 
 // useDocumentRouter has the attachments of the send world read through r.

@@ -1,3 +1,0 @@
-HTTP 500 application/json
-
-{"type":"error","error":{"type":"api_error","message":"hand-written failure 500"}}

@@ -165,7 +165,6 @@ func initScenario(sc *godog.ScenarioContext) {
 	initIncognitoLogs(sc)
 	initIncognitoCosts(sc)
 	initDocumentAnalysis(sc)
-	initDocumentVision(sc)
 	initDocumentsSettings(sc)
 	initToolkitStack(sc)
 	initToolkitSettings(sc)

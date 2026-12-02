@@ -1,3 +1,0 @@
-HTTP 401 application/json
-
-{"message": "Unauthorized", "request_id": "0f3c2b1a9d8e4f7a"}

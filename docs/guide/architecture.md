@@ -27,7 +27,7 @@ flowchart LR
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · docvision · execrun"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · execrun"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>subagent · providers (anthropic, openai)"]
   end
 
@@ -1037,9 +1037,10 @@ so a scan keeps its page count. A type no module reads is
 keep such a PDF at registration for a model that reads PDFs natively (and
 refuse it when sending to one that does not), refuse an Office document at
 once, and show an earlier one in the history as its placeholder.
-`cmd/assistant` builds it with `docrouter.FromSettings` over the modules
-it registers (vision, Mistral OCR, docling and the Kleia toolkit below;
-Kleia embeds no reader since E38-18), from the user's table
+`cmd/assistant` builds it with `docrouter.FromSettings` over the one module
+it registers, the Kleia toolkit below (Kleia embeds no reader since E38-18,
+and [ADR 0086](../adr/0086-refocus.md) removed the other readers the
+desktop reached itself), from the user's table
 (`ports.Settings.Documents`, E38-9), at start and again on every change of
 the settings. An id of the table that is no registered module is dropped
 from its type, which then follows the usual rule (next module, or
@@ -1062,40 +1063,9 @@ only, on a change. `Consent` records the dated consent to a remote module
 user confirms the "Documents leave this computer" dialog, on adding the
 module or from the "Give consent" of a module listed without one. A module is a `docrouter.Module`, a struct of
 function fields (`ID`, `Supports`, `Extract`).
-The modules are registered with no route until the table names them:
-Mistral OCR, `internal/adapters/mistralocr` (E38-7), the
-module `mistral_ocr` for PDFs and images, posts the document whole as a data
-URL to `<BaseURL>/ocr` of the OpenAI-compatible provider of its
-`mistralocr.Config` (model `mistral-ocr-latest` by default) and returns
-Mistral's Markdown of each page; over 50 MiB, or an answer over 1000 pages, is
-`document_analysis.too_large` (`limit`, `unit`); provider failures keep the
-settings codes (ADR 0057), logged once, never retried nor redirected; each
-successful call is one usage record without tokens, at an unknown cost.
-
-The module `docling` is `internal/adapters/docling` (E38-8):
-`docling.Module(Options{Config, Secrets, HTTP, MaxBytes, Timeout})` posts a
-PDF, an image or an Office document (named `document.<ext>` from its media
-type) as multipart `files` to `<URL>/v1/convert/file` of a docling-serve the
-user hosts, with `to_formats=md`, `do_ocr=true` and
-`image_export_mode=placeholder` (no base64 image in the Markdown), the
-optional key from the keychain in `X-Api-Key`, and returns
-`document.md_content` (untrusted document content). Its endpoint
-(`docling.Config{URL, APIKey, Trusted}`, ADR 0057) is read at each call: no
-address is `ports.ErrModuleNotConfigured`, a non-http(s) address
-`settings.invalid_url`, a key missing from the keychain
-`settings.provider_key_missing`; a document over `MaxBytes` (100 MiB) is
-`document_analysis.too_large {limit, unit: mib}` before anything is sent, as
-is a 413. 401/403 are `settings.provider_unauthorized`, 404/405
-`settings.provider_unsupported` (an older docling-serve), 400/422 and a
-`status` other than `success` `ports.ErrDocumentUnreadable`, an empty
-Markdown `ports.ErrDocumentNoText`, anything else (a dial failure, the
-`Timeout` of 300 s, a 5xx, an answer that is not JSON)
-`settings.provider_unreachable`, all with the id `docling`; no retry,
-redirects refused, one warning per failed call without the document, its
-text or the key, none on a cancel. `cmd/assistant` registers it with no
-route until the settings give it an endpoint (E38-9). Whether a document sent to an endpoint leaves the machine
-(ADR 0057's consent) is `ports.LeavesMachine(url, trusted)`: false for a
-loopback host (`localhost`, `127.0.0.0/8`, `::1`) or a trusted endpoint.
+Whether a document sent to an endpoint leaves the machine (ADR 0057's
+consent) is `ports.LeavesMachine(url, trusted)`: false for a loopback host
+(`localhost`, `127.0.0.0/8`, `::1`) or a trusted endpoint.
 
 The module `kleia_toolkit` (E38-5, [ADR 0065](../adr/0065-self-hosted-toolkit.md),
 E45-3) is `toolkitgrpc.Client.DocumentModule(ports.ToolkitSettings)`: PDFs,
@@ -1126,38 +1096,23 @@ pandoc JSON AST, split at each level-1 header (also inside a `Div`) into
 is an untitled chapter); a `{"error"}` answer is
 `ports.ErrDocumentUnreadable`, a book with no text
 `ports.ErrDocumentNoText`, and the statuses map as docling's. Any other
-document goes to `docling.Extractor(url, Options)`, the docling module on
-the gateway's docling-serve with no key. The module `docling` of a user's
-docling-serve does not read `ebook`.
-
-The vision module is `internal/adapters/docvision` (E38-6, ADR 0057),
-`docvision.Module(Options{Config, Settings, LLM, Classify, Ledger, Price,
-Now, Timeout})`, id `vision`: it reads a document by asking the provider and
-model of its `Config` (a `ports.CapabilityChoice`), a model of the settings
-given by `catalog.LLM`. It takes an image when the model reads images, a PDF
-only when it reads PDFs natively, sent as it is (Kleia never renders a PDF
-into images), never another type. One user message holds the document
-(`ImagePart` or `DocumentPart`) and a fixed transcription prompt, with no
-tool, no system prompt and the provider's default temperature (2 min
-timeout); the Markdown answer is the document's text, never trusted. With no
-model chosen the module is not configured; a provider the settings lack is
-`settings.unknown_provider`, a model that does not read the type
-`settings.provider_unsupported` (`capability`: `document_analysis`). A
-document over the model's image or PDF size (`limit` in `mib`) or over its
-PDF pages (`pages`, counted cheaply from the page objects in the clear) is
-`document_analysis.too_large`, an unreadable document, before anything is
-sent; an answer cut at the model's output limit is
-`document_analysis.too_large` (`tokens`) as well, never a text. A provider
-failure keeps the code it carries, otherwise `Classify` gives it one
-(`catalog.FailureCode`, shared with the listing of models: an Anthropic
-provider without a key `settings.provider_key_missing`, an HTTP 401 or 403
-`settings.provider_unauthorized`, anything else, a timeout included,
-`settings.provider_unreachable`); a cancellation is the context's error.
-Every failure but not configured or a cancellation is one `slog.Warn` line
-(capability, module, provider, code), never the content or a key. A call the
-model answers (cut or not) is one `UsageRecord` (tokens, cost from the price
-grid, local or not), outside any conversation. `cmd/assistant` registers it
-with no route and no model until the settings (E38-9) choose them.
+document goes to `internal/adapters/docling`, which only the gateway uses:
+`docling.Extractor(url, Options{ID, HTTP, MaxBytes, Timeout})` posts a PDF,
+an image or an Office document (named `document.<ext>` from its media type)
+as multipart `files` to `<url>/v1/convert/file` of the gateway's
+docling-serve, with no key, `to_formats=md`, `do_ocr=true` and
+`image_export_mode=placeholder` (no base64 image in the Markdown), and
+returns `document.md_content` (untrusted document content). A document over
+`MaxBytes` (100 MiB) is `document_analysis.too_large {limit, unit: mib}`
+before anything is sent, as is a 413. 401/403 are
+`settings.provider_unauthorized`, 404/405 `settings.provider_unsupported`
+(an older docling-serve), 400/422 and a `status` other than `success`
+`ports.ErrDocumentUnreadable`, an empty Markdown `ports.ErrDocumentNoText`,
+anything else (a dial failure, the `Timeout` of 300 s, a 5xx, an answer that
+is not JSON) `settings.provider_unreachable`, all with the id
+`kleia_toolkit`; no retry, redirects refused, one warning per failed call
+without the document or its text, none on a cancel. docling-serve does not
+read `ebook`.
 
 ### Office documents
 

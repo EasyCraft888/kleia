@@ -27,13 +27,7 @@ type, la [boîte à outils Kleia](#la-boite-a-outils-kleia) en premier :
 **Utiliser la boîte à outils Kleia** la choisit pour tous les types d’un
 coup.
 
-La liste propose `vision` (un modèle de vision), `mistral_ocr`
-(Mistral OCR) et `docling` (un docling-serve que vous hébergez). Ils sont marqués **Quitte cet
-ordinateur** : Kleia demande donc votre accord avant qu’ils ne lisent quoi
-que ce soit. Ils affichent pour l’instant **Non configuré** : cette version
-n’a pas encore de formulaire pour les configurer.
-
-La liste propose aussi la **Boîte à outils Kleia**, toujours **Prête** : elle
+La liste propose un seul module, la **Boîte à outils Kleia**, toujours **Prête** : elle
 lit les PDF, les PDF scannés, les images, les documents Office et les
 livres EPUB sur la boîte à outils que vous faites tourner (voir
 [La boîte à outils Kleia](#la-boite-a-outils-kleia)).

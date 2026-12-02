@@ -1,3 +1,0 @@
-HTTP 429 application/json
-
-{"error":{"message":"hand-written failure 429","type":"api_error"}}

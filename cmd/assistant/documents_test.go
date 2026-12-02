@@ -13,7 +13,6 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/errcode"
-	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -78,57 +77,6 @@ func TestDocumentAnalysisWithNoTableReadsNothing(t *testing.T) {
 	notConfigured(t, err, "pdf")
 	_, err = d.Extract(context.Background(), nil, docx)
 	notConfigured(t, err, "office")
-}
-
-// The registry holds the three extra modules, and nothing else; the
-// extras are remote, not configured, and read nothing until consented.
-func TestDocumentAnalysisRegistersTheExtrasRemote(t *testing.T) {
-	settings := func() ports.Settings { return ports.Settings{} }
-	models := catalog.New(settings, nil)
-	extra := append([]docrouter.Module{visionModule(settings, models, nil)}, documentModules(settings, nil, nil)...)
-	d, err := newDocumentAnalysis(ports.Settings{}, nil, extra...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []wails.DocumentModule{
-		{ID: "vision", Remote: true, State: wails.DocumentModuleNotConfigured},
-		{ID: "mistral_ocr", Remote: true, State: wails.DocumentModuleNotConfigured},
-		{ID: "docling", Remote: true, State: wails.DocumentModuleNotConfigured},
-	}
-	if len(d.registry) != len(want) {
-		t.Fatalf("registry = %+v, want %+v", d.registry, want)
-	}
-	for i, m := range d.registry {
-		if m != want[i] || d.modules[i].ID != m.ID || d.modules[i].Remote != m.Remote {
-			t.Errorf("module %d = %+v (router remote %v), want %+v", i, m, d.modules[i].Remote, want[i])
-		}
-	}
-}
-
-// An extra module goes through the consent gate: before a date for its id,
-// its route falls through to the next module.
-func TestDocumentAnalysisGatesTheExtras(t *testing.T) {
-	remote := docrouter.Module{
-		ID:       "far",
-		Supports: func(ports.DocumentType) bool { return true },
-		Extract: func(context.Context, []byte, string) (ports.ExtractedText, error) {
-			return ports.ExtractedText{Pages: []string{"far page"}}, nil
-		},
-	}
-	var s ports.Settings
-	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {"far", ports.KleiaToolkit}}
-	d, err := newDocumentAnalysis(s, localToolkit, remote)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := d.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != ports.KleiaToolkit {
-		t.Fatalf("Extract = %+v, %v without consent, want the next module", got, err)
-	}
-	s.Documents.ConsentedAt = map[string]time.Time{"far": time.Now()}
-	d.settingsSaved(s)
-	if got, err := d.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "far" {
-		t.Errorf("Extract = %+v, %v once consented, want the remote module", got, err)
-	}
 }
 
 // The toolkit's module follows the toolkit endpoint of the settings, on

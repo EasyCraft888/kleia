@@ -1,3 +1,0 @@
-HTTP 500 application/json
-
-{"object": "error", "message": "Internal server error", "type": "internal_server_error", "param": null, "code": null}

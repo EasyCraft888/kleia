@@ -104,12 +104,6 @@ describe('errorMessage', () => {
     expect(
       errorMessage(translator, { code: 'document_analysis.too_large', params: { limit: '50', unit: 'mib' } }),
     ).toBe('Ce document dépasse les 50 Mio que ce lecteur accepte.')
-    expect(
-      errorMessage(translator, { code: 'document_analysis.too_large', params: { limit: '100', unit: 'pages' } }),
-    ).toBe('Ce document dépasse les 100 pages que ce lecteur accepte.')
-    expect(
-      errorMessage(translator, { code: 'document_analysis.too_large', params: { limit: '64000', unit: 'tokens' } }),
-    ).toContain('64000 jetons')
   })
 
   it('says a limit of one minute in the singular', () => {

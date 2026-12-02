@@ -1,3 +1,0 @@
-HTTP 200 application/json
-
-{"pages": [{"index": 0, "markdown": "# Receipt\n\nCoffee 3.20 EUR", "images": [], "dimensions": {"dpi": 72, "height": 30, "width": 40}}], "model": "mistral-ocr-2505-completion", "document_annotation": null, "usage_info": {"pages_processed": 1, "doc_size_bytes": 2871}}

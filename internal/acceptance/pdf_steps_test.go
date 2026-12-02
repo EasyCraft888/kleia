@@ -18,7 +18,7 @@ import (
 // PDF steps (E17-10), on the world of the send steps. The PDFs of the
 // scenarios are described in a comment line of their bytes, and read by a
 // fake extractor: Kleia embeds no reader (E38-18), a real PDF is read by
-// the module of its type (docling, the Kleia toolkit…).
+// the module of its type (the Kleia toolkit).
 
 // pdfHeader is the line describing a PDF of the scenarios.
 const pdfHeader = "%kleia-test-pdf"

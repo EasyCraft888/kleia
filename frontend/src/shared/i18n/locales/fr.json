@@ -372,9 +372,7 @@
     },
     "document_analysis": {
       "not_configured": "Aucun module d’analyse de documents ne lit ce type de document ({{type}}) : Kleia ne peut pas en lire le texte. Ajoutez-lui un module dans Réglages › Documents, retirez le fichier, ou choisissez un modèle qui le lit.",
-      "too_large": "Ce document dépasse les {{limit}} Mio que ce lecteur accepte.",
-      "too_large§pages": "Ce document dépasse les {{limit}} pages que ce lecteur accepte.",
-      "too_large§tokens": "Ce document est trop long pour ce lecteur : son texte dépasserait {{limit}} jetons."
+      "too_large": "Ce document dépasse les {{limit}} Mio que ce lecteur accepte."
     }
   },
   "errorLinks": {

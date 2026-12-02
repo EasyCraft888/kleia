@@ -24,12 +24,7 @@ reads no document until you choose a module for its type, the
 [Kleia toolkit](#the-kleia-toolkit) first: **Use the Kleia toolkit** sets
 it for every type at once.
 
-The list offers `vision` (a vision model), `mistral_ocr`
-(Mistral OCR) and `docling` (a docling-serve you host). They are marked **Leaves this
-computer**, so Kleia asks your consent before they read anything, and show
-**Not configured** for now: this version has no form to configure them yet.
-
-The list also offers the **Kleia toolkit**, always **Ready**: it reads PDFs,
+The list offers one module, the **Kleia toolkit**, always **Ready**: it reads PDFs,
 scanned PDFs, images, Office documents and EPUB books on the toolkit you run (see
 [The Kleia toolkit](#the-kleia-toolkit)).
 

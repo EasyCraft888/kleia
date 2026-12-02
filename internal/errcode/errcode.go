@@ -732,7 +732,7 @@ const (
 	// (E38-17, ADR 0057); the user chooses one in Settings › Semantic search.
 	EmbeddingNotConfigured Code = "embedding.not_configured"
 	// DocumentAnalysisTooLarge: the document is over the {limit} {unit}
-	// (mib or pages) a document module takes.
+	// (mib) the Kleia toolkit takes.
 	DocumentAnalysisTooLarge Code = "document_analysis.too_large"
 
 	// Jobs of the toolkit gateway (E45-3, ADR 0084).

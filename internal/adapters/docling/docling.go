@@ -1,15 +1,15 @@
-// Package docling is the document module "docling" of the router of
-// document analysis (E38-8): a PDF, an image or an Office document is
-// posted as a multipart form to <URL>/v1/convert/file of a docling-serve
-// instance the user hosts, asking for Markdown with OCR, with the optional
+// Package docling reads documents on a docling-serve instance: the
+// Documents upstream of the Kleia toolkit gateway (Extractor, ADR 0084).
+// The desktop no longer reaches docling-serve itself (ADR 0086). A PDF, an
+// image or an Office document is posted as a multipart form to
+// <URL>/v1/convert/file, asking for Markdown with OCR, with the optional
 // API key from the keychain in the X-Api-Key header; the Markdown it
 // returns (document.md_content) is the text of the document.
 //
 // The endpoint is read at each call (Options.Config): an endpoint without
-// an address is not configured, and the router tries the next module.
-// Nothing is retried, redirects are refused, and one warning is logged per
-// failed call, never with the document, its text or the key. The Markdown
-// is document content: untrusted.
+// an address is not configured. Nothing is retried, redirects are refused,
+// and one warning is logged per failed call, never with the document, its
+// text or the key. The Markdown is document content: untrusted.
 package docling
 
 import (

@@ -20,8 +20,6 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/agentfiles"
 	"github.com/easycraft/kleia/internal/adapters/applog"
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
-	"github.com/easycraft/kleia/internal/adapters/docrouter"
-	"github.com/easycraft/kleia/internal/adapters/docvision"
 	"github.com/easycraft/kleia/internal/adapters/execrun"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
@@ -165,10 +163,8 @@ func run() error {
 	// (E38-4), built from the routing table of the settings and rebuilt on
 	// every change (E38-9); Kleia embeds no reader (E38-18): the default
 	// table sends no type to any module, a type with none is
-	// document_analysis.not_configured. The vision module (E38-6), Mistral
-	// OCR (E38-7) and docling (E38-8) are registered remote: they read
-	// nothing until the user consented. The
-	// Kleia toolkit's module (E38-5) follows the toolkit endpoint of the
+	// document_analysis.not_configured. The Kleia toolkit's module (E38-5)
+	// is the only one (ADR 0086); it follows the toolkit endpoint of the
 	// settings: remote, and gated, only off loopback and not trusted.
 	// The Kleia toolkit is reached through its gateway, over gRPC (ADR
 	// 0084): one client, its connection following the toolkit's address.
@@ -181,8 +177,7 @@ func run() error {
 	}
 	toolkit := toolkitgrpc.New(toolkitgrpc.Options{Secrets: secrets, Installation: installation})
 	defer func() { _ = toolkit.Close() }()
-	documents, err := newDocumentAnalysis(config.Current(), documentToolkit(toolkit),
-		append([]docrouter.Module{visionModule(config.Current, models, store)}, documentModules(config.Current, secrets, store)...)...)
+	documents, err := newDocumentAnalysis(config.Current(), documentToolkit(toolkit))
 	if err != nil {
 		return err
 	}
@@ -648,23 +643,6 @@ func run() error {
 type manifestOf struct{ m module.Manifest }
 
 func (x manifestOf) Manifest() module.Manifest { return x.m }
-
-// visionModule is the vision module of document analysis over the models
-// of the settings, its calls recorded in the usage ledger. Its choice of
-// model is the zero value until E38-9 persists it.
-func visionModule(settings func() ports.Settings, models *catalog.Catalog, ledger ports.UsageLedger) docrouter.Module {
-	return docvision.Module(docvision.Options{
-		Config:   func() docvision.Config { return docvision.Config{} },
-		Settings: settings,
-		LLM:      models.LLM,
-		Classify: catalog.FailureCode,
-		Ledger:   ledger,
-		Price: func(providerID, model string, u ports.Usage) (float64, bool) {
-			return cost.Compute(settings(), providerID, model, u)
-		},
-		Now: time.Now,
-	})
-}
 
 // builtinModules wraps the tools of the built-in modules with the security
 // core, in a catalog that registers them in tools.

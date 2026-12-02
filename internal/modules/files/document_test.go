@@ -139,10 +139,10 @@ func TestDocumentErrorRecodesAttachmentFailures(t *testing.T) {
 func TestReadKeepsADocumentOverTheModuleLimit(t *testing.T) {
 	f := newFixture(t)
 	f.write(t, "manual.pdf", pdfData)
-	f.deps.Extractor = &extractor{err: errcode.Wrap(errcode.DocumentAnalysisTooLarge, ports.ErrDocumentUnreadable, "limit", "300", "unit", "pages")}
+	f.deps.Extractor = &extractor{err: errcode.Wrap(errcode.DocumentAnalysisTooLarge, ports.ErrDocumentUnreadable, "limit", "100", "unit", "mib")}
 	res, _ := f.read(t, `{"path":"manual.pdf"}`)
 	if res.Status != command.StatusFailed || res.Error == nil || res.Error.Code != errcode.DocumentAnalysisTooLarge ||
-		res.Error.Params["limit"] != "300" || res.Error.Params["unit"] != "pages" {
+		res.Error.Params["limit"] != "100" || res.Error.Params["unit"] != "mib" {
 		t.Errorf("%+v (error %+v)", res, res.Error)
 	}
 }
