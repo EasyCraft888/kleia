@@ -34,15 +34,18 @@ type Services struct {
 	Notifications *NotificationCenter
 	Settings      *SettingsService
 	Questions     *QuestionService
-	Costs         *CostService
-	Email         *EmailService
-	Memory        *MemoryService
-	WebSearch     *WebSearchService
-	Files         *FilesService
-	Tasks         *TasksService
-	Notes         *NotesService
-	MCP           *MCPService
-	Knowledge     *KnowledgeService
+	// CodeRuns hands the runs of code.run to the engine of the frontend
+	// and takes their results back (ADR 0087).
+	CodeRuns  *CodeRunService
+	Costs     *CostService
+	Email     *EmailService
+	Memory    *MemoryService
+	WebSearch *WebSearchService
+	Files     *FilesService
+	Tasks     *TasksService
+	Notes     *NotesService
+	MCP       *MCPService
+	Knowledge *KnowledgeService
 	// Documents is who reads documents: the Kleia toolkit, or no one
 	// (E38-9, ADR 0086).
 	Documents *DocumentsService
@@ -83,6 +86,7 @@ func (services Services) Bound() []application.Service {
 	list = appendBound(list, services.Notifications)
 	list = appendBound(list, services.Settings)
 	list = appendBound(list, services.Questions)
+	list = appendBound(list, services.CodeRuns)
 	list = appendBound(list, services.Costs)
 	list = appendBound(list, services.Memory)
 	list = appendBound(list, services.WebSearch)

@@ -1,0 +1,65 @@
+package ports
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// CodeEngine runs model-written Python with no disk, no network, no command
+// and no access to Kleia (ADR 0087). Run returns once the run ended, or once
+// its interpreter was destroyed: a run stopped by ctx never goes on behind
+// the caller's back.
+type CodeEngine interface {
+	Run(ctx context.Context, run CodeRun) (CodeResult, error)
+}
+
+// ErrCodeEngineUnavailable means no engine took the run (no window, or the
+// engine failed to start on this platform).
+var ErrCodeEngineUnavailable = errors.New("the code engine is unavailable")
+
+// CodeRun is one run of Python code, in a fresh interpreter.
+type CodeRun struct {
+	ID           string
+	Conversation ConversationID
+	Code         string
+	Limits       CodeLimits
+}
+
+// CodeLimits are the caps of a run (ADR 0087). The engine stops the run at
+// the first one reached.
+type CodeLimits struct {
+	// Time is the run time, interpreter start excluded.
+	Time time.Duration
+	// HeapBytes caps the interpreter's memory.
+	HeapBytes int64
+	// TextBytes caps what the run prints, its result and its error together.
+	TextBytes int
+}
+
+// CodeOutcome is how a run ended.
+type CodeOutcome string
+
+// The outcomes of a run.
+const (
+	// CodeOK: the code ran to its end.
+	CodeOK CodeOutcome = "ok"
+	// CodeError: the code raised an exception (Error holds its traceback).
+	CodeError CodeOutcome = "error"
+	// CodeTimeout: the run reached its time cap and was stopped.
+	CodeTimeout CodeOutcome = "timeout"
+	// CodeMemory: the code ended on a MemoryError at the memory cap.
+	CodeMemory CodeOutcome = "memory"
+	// CodeOutputLimit: the run printed more than its text cap and was stopped.
+	CodeOutputLimit CodeOutcome = "output_limit"
+)
+
+// CodeResult is what a run produced. Output is what it printed, Value the
+// representation of its last expression (empty when None), Error the end of
+// the traceback.
+type CodeResult struct {
+	Outcome CodeOutcome
+	Output  string
+	Value   string
+	Error   string
+}

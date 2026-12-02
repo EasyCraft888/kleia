@@ -48,7 +48,19 @@ export default defineConfig({
           name: 'interface',
           environment: 'jsdom',
           include: ['src/**/*.test.{ts,tsx}'],
+          exclude: ['src/**/*.node.test.ts'],
           setupFiles: ['./test/setup.ts'],
+        },
+      },
+      {
+        // Code that runs outside the page, on the real files it ships with:
+        // the Python interpreter of code.run on Pyodide (ADR 0087).
+        extends: true,
+        test: {
+          name: 'engine',
+          environment: 'node',
+          include: ['src/**/*.node.test.ts'],
+          testTimeout: 120_000,
         },
       },
     ],

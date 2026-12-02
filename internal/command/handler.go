@@ -38,6 +38,12 @@ type Spec struct {
 	// request never offers "for this session", and no session grant ever
 	// covers the tool. For actions that must be seen one by one (email.send).
 	OnceOnly bool
+	// StopGrace is how long a cancelled or timed-out call waits for its
+	// handler to return before answering (audit K-24). Zero: it answers at
+	// once and the handler may still run. A tool whose work must be over
+	// when the call ends (code.run destroys its interpreter, ADR 0087) sets
+	// it.
+	StopGrace time.Duration
 	// Fixed lists top-level arguments the user may not edit in the approval
 	// window: approved arguments that change one of them, compared with the
 	// prepared ones (absent = absent), are refused with StatusInvalidArgs and

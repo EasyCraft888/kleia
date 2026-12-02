@@ -176,6 +176,23 @@ const (
 	// QuestionInvalidAnswer: the answer does not match the question's
 	// schema; the errors are per field.
 	QuestionInvalidAnswer Code = "question.invalid_answer"
+
+	// Code execution (ADR 0087).
+
+	// CodeTimeout: the code ran longer than {seconds} s and was stopped.
+	CodeTimeout Code = "code.timeout"
+	// CodeMemory: the code needed more than the {mib} MiB the interpreter
+	// may use.
+	CodeMemory Code = "code.memory"
+	// CodeOutputLimit: the code printed more than {kib} KiB and was stopped.
+	CodeOutputLimit Code = "code.output_limit"
+	// CodeRunsExhausted: the {max} code runs of this message were used.
+	CodeRunsExhausted Code = "code.runs_exhausted"
+	// CodeEngineUnavailable: the code engine could not start on this
+	// computer.
+	CodeEngineUnavailable Code = "code.engine_unavailable"
+	// CodeRunNotFound: the code run {id} is no longer waiting for the engine.
+	CodeRunNotFound Code = "code.run_not_found"
 	// ToolFailed: the tool failed while running.
 	ToolFailed Code = "tool.failed"
 	// ToolTimeout: the tool did not answer in time.
@@ -764,7 +781,9 @@ func Catalogue() []Code {
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,
 		SettingsAccountIDInvalid, SettingsAccountIDTooLong, SettingsAccountExists, SettingsUnknownAccount,
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
-		QuestionNotFound, QuestionInvalidAnswer, CostsInvalidMonth, MemoryNotFound, MemoryIncognito,
+		QuestionNotFound, QuestionInvalidAnswer,
+		CodeTimeout, CodeMemory, CodeOutputLimit, CodeRunsExhausted, CodeEngineUnavailable, CodeRunNotFound,
+		CostsInvalidMonth, MemoryNotFound, MemoryIncognito,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
 		FilesDocumentTooLarge, FilesDocumentEncrypted, FilesDocumentNoText, FilesDocumentUnreadable,
 		FilesDocumentNoReader,

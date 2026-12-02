@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -428,6 +429,47 @@ func TestCancellationDuringRun(t *testing.T) {
 	}
 	if entry := e.lastEntry(t); entry.Outcome != ports.OutcomeCancelled {
 		t.Errorf("entry = %+v", entry)
+	}
+}
+
+func TestAStopGraceWaitsForTheHandlerToReturn(t *testing.T) {
+	e := newEnv(t, command.Deps{}, "*", "auto")
+	h := e.handler("code.run", command.ReadOnly, command.Trusted)
+	h.StopGrace = 5 * time.Second
+	ctx, cancel := context.WithCancel(context.Background())
+	var returned atomic.Bool
+	h.Fn = func(runCtx context.Context, _ json.RawMessage) (command.Output, error) {
+		cancel()
+		<-runCtx.Done()
+		time.Sleep(30 * time.Millisecond) // destroying its interpreter
+		returned.Store(true)
+		return command.Output{}, runCtx.Err()
+	}
+	res, err := e.wrap(t, h).Execute(ctx, inv(), json.RawMessage(`{"path":"a"}`))
+	if !errors.Is(err, context.Canceled) || res.Status != command.StatusCancelled {
+		t.Fatalf("result = %+v, %v", res, err)
+	}
+	if !returned.Load() {
+		t.Fatal("the call answered before its handler returned")
+	}
+}
+
+func TestAStopGraceIsBounded(t *testing.T) {
+	e := newEnv(t, command.Deps{Timeout: 20 * time.Millisecond}, "*", "auto")
+	h := e.handler("code.run", command.ReadOnly, command.Trusted)
+	h.StopGrace = 30 * time.Millisecond
+	release := make(chan struct{})
+	defer close(release)
+	h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
+		<-release // ignores its context
+		return command.Output{}, nil
+	}
+	start := time.Now()
+	if res := execute(t, e.wrap(t, h), inv(), `{"path":"a"}`); res.Status != command.StatusTimeout {
+		t.Fatalf("status = %s", res.Status)
+	}
+	if elapsed := time.Since(start); elapsed < 50*time.Millisecond || elapsed > time.Second {
+		t.Errorf("answered after %s, want the timeout plus the grace", elapsed)
 	}
 }
 

@@ -48,6 +48,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/calendar"
+	"github.com/easycraft/kleia/internal/modules/coderun"
 	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/email/gmail"
@@ -340,6 +341,16 @@ func run() error {
 	if err := tools.Register(askUser, permissionRequest); err != nil {
 		return fmt.Errorf("tools: %w", err)
 	}
+	// Python for the model (ADR 0087): each run goes to the engine of the
+	// frontend, a fresh interpreter in an isolated frame.
+	codeRuns, codeEngine := wails.NewCodeRuns(desktop.Emit)
+	runCode, err := core.Wrap(coderun.New(codeEngine))
+	if err != nil {
+		return fmt.Errorf("code.run: %w", err)
+	}
+	if err := tools.Register(runCode); err != nil {
+		return fmt.Errorf("tools: %w", err)
+	}
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
 	filesDeps := filesDeps(config.Current, dirs, documents)
@@ -583,6 +594,7 @@ func run() error {
 		Approvals:     approvals,
 		Notifications: center,
 		Questions:     questions,
+		CodeRuns:      codeRuns,
 		// The memory list is a user action, not a tool call: direct to the
 		// store, not journaled, available while the module is disabled.
 		Memory: wails.NewMemoryService(memories),
@@ -775,7 +787,8 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 // ADR 0079) needs no validation of its own, nor do saving and searching a memory (in a
 // tainted conversation, a memory save still asks, ADR 0005); in the allowed
 // folders, reading, creating and moving run on their own while deleting asks
-// the user (files.Defaults); every task, note and scratchpad tool runs on its
+// the user (files.Defaults); a Python run computes on its own
+// (coderun.Defaults: no disk, no network, ADR 0087); every task, note and scratchpad tool runs on its
 // own (todo.Defaults, notes.Defaults, scratchpad.Defaults), and so do reading the user guide
 // (help.Defaults), the knowledge search
 // (knowledge.Defaults: read-only, its result still taints the conversation),
@@ -794,6 +807,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 		{Pattern: memory.SaveName, Level: ports.LevelAuto},
 		{Pattern: memory.SearchName, Level: ports.LevelAuto},
 	}, files.Defaults()...)
+	defaults = append(defaults, coderun.Defaults()...)
 	defaults = append(defaults, todo.Defaults()...)
 	defaults = append(defaults, notes.Defaults()...)
 	defaults = append(defaults, scratchpad.Defaults()...)

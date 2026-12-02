@@ -134,6 +134,14 @@
       "not_found": "Cette question n'est plus en attente.",
       "invalid_answer": "La réponse est invalide : vérifiez les champs signalés."
     },
+    "code": {
+      "timeout": "Le code a tourné plus de {{seconds}} s et a été arrêté.",
+      "memory": "Le code a demandé plus que les {{mib}} Mio auxquels il a droit.",
+      "output_limit": "Le code a affiché plus de {{kib}} Kio et a été arrêté.",
+      "runs_exhausted": "Les {{max}} exécutions de code permises pour un message ont été utilisées.",
+      "engine_unavailable": "Python n'a pas pu démarrer sur cet ordinateur.",
+      "run_not_found": "Cette exécution de code n'est plus en attente."
+    },
     "memory": {
       "not_found": "Ce souvenir n'existe plus.",
       "incognito": "Aucun souvenir n’est enregistré pendant une conversation incognito."
@@ -2248,5 +2256,13 @@
         "other": "autre"
       }
     }
+  },
+  "codeRun": {
+    "code": "Code Python",
+    "output": "Sortie",
+    "value": "Résultat",
+    "error": "Erreur",
+    "nothing": "Le code n'a rien affiché ni rien renvoyé.",
+    "engineFrame": "Moteur Python"
   }
 }

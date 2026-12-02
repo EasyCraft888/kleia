@@ -5,6 +5,8 @@ bin
 frontend/node_modules
 frontend/src/bindings
 frontend/dist
+# Pyodide and its libraries, downloaded from frontend/pyodide.lock.json (ADR 0087)
+frontend/public/pyodide
 docs/node_modules
 docs/.vitepress/cache
 docs/.vitepress/dist

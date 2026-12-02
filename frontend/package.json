@@ -5,18 +5,19 @@
   "type": "module",
   "packageManager": "pnpm@10.18.0",
   "scripts": {
-    "dev": "vite",
+    "dev": "pnpm run pyodide && vite",
     "typecheck": "tsc -b",
     "lint": "eslint --max-warnings 0 .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "knip": "knip --exclude exports,types",
     "knip:exports": "knip --include exports,types",
-    "build:dev": "pnpm run typecheck && pnpm run lint && vite build --minify false --mode development",
-    "build": "pnpm run typecheck && pnpm run lint && vite build --mode production",
+    "build:dev": "pnpm run pyodide && pnpm run typecheck && pnpm run lint && vite build --minify false --mode development",
+    "build": "pnpm run pyodide && pnpm run typecheck && pnpm run lint && vite build --mode production",
     "preview": "vite preview",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "pyodide": "node scripts/fetch-pyodide.mjs",
+    "test": "pnpm run pyodide && vitest run",
+    "test:coverage": "pnpm run pyodide && vitest run --coverage"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",
@@ -94,5 +95,10 @@
     "typescript-eslint": "^8.72.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"
+  },
+  "knip": {
+    "ignore": [
+      "src/features/code-runner/model/interpreter.d.ts"
+    ]
   }
 }

@@ -146,6 +146,9 @@ func (a *Agent) SendParts(ctx context.Context, conv *ports.Conversation, text st
 	if conv == nil {
 		return errors.New("agent: conversation missing")
 	}
+	// The caps per user message (audit K-25) count from here; a sub-agent
+	// keeps its parent's.
+	ctx = ports.WithMessageBudget(ctx)
 	var usage ports.Usage
 	res := newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images, a.limits, a.extractor)
 	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), preload, res, &usage)

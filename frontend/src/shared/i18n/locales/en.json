@@ -134,6 +134,14 @@
       "not_found": "This question is no longer pending.",
       "invalid_answer": "The answer is invalid: check the highlighted fields."
     },
+    "code": {
+      "timeout": "The code ran longer than {{seconds}} s and was stopped.",
+      "memory": "The code needed more than the {{mib}} MiB it may use.",
+      "output_limit": "The code printed more than {{kib}} KiB and was stopped.",
+      "runs_exhausted": "The {{max}} code runs allowed for one message were used.",
+      "engine_unavailable": "Python could not start on this computer.",
+      "run_not_found": "This code run is no longer waiting."
+    },
     "memory": {
       "not_found": "This memory no longer exists.",
       "incognito": "No memory is saved during an incognito conversation."
@@ -2248,5 +2256,13 @@
         "other": "other"
       }
     }
+  },
+  "codeRun": {
+    "code": "Python code",
+    "output": "Output",
+    "value": "Result",
+    "error": "Error",
+    "nothing": "The code printed nothing and returned nothing.",
+    "engineFrame": "Python engine"
   }
 }

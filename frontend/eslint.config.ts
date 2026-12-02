@@ -11,7 +11,7 @@ import noLiteralUiText from './eslint-rules/no-literal-ui-text'
 const srcRoot = path.join(import.meta.dirname, 'src')
 
 export default defineConfig(
-  { ignores: ['dist', 'src/bindings', 'node_modules'] },
+  { ignores: ['dist', 'src/bindings', 'node_modules', 'public/pyodide'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

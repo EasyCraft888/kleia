@@ -425,7 +425,8 @@ type runResult struct {
 
 // run calls the handler with the maximum delay. The call returns as soon as
 // the context is cancelled or the delay expires, even if the handler ignores
-// its context.
+// its context; with a StopGrace, it first waits that long for the handler
+// to return (audit K-24).
 func (e *execution) run(ctx context.Context) (Result, error) {
 	limit := e.cmd.core.timeout
 	if e.cmd.spec.Timeout > 0 {
@@ -457,6 +458,14 @@ func (e *execution) run(ctx context.Context) (Result, error) {
 		res.Output = Output{Usage: r.out.Usage}
 		return res, err
 	case <-runCtx.Done():
+		if grace := e.cmd.spec.StopGrace; grace > 0 {
+			timer := time.NewTimer(grace)
+			select {
+			case <-done:
+			case <-timer.C:
+			}
+			timer.Stop()
+		}
 		if ctx.Err() != nil {
 			return cancelled(ctx)
 		}

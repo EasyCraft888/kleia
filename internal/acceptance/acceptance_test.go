@@ -100,6 +100,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initSettings(sc)
 	initForms(sc)
 	initAskUser(sc)
+	initCodeRun(sc)
 	initUsage(sc)
 	initPricing(sc)
 	initCosts(sc)

@@ -12,6 +12,7 @@ import {
 import { ChatView, DetailsToggle, useShowDetails, type ToolCall } from '@/features/chat'
 import { ConversationPanel } from '@/features/conversation-panel'
 import { CostsPanel, useMonthCost } from '@/features/costs'
+import { CodeEngineHost, codeResultViews } from '@/features/code-runner'
 import { FilePreviewPanel, fileName, fileResultViews } from '@/features/files'
 import { HelpPanel, parseHelpTarget } from '@/features/help'
 import {
@@ -175,6 +176,8 @@ export function App() {
       ...noteResultViews({ onOpen: openNote }),
       // The scratchpad saved as a note opens in the notes panel (ADR 0052).
       ...scratchpadResultViews({ onOpen: openNote }),
+      // The code and the result of a Python run (F11-3).
+      ...codeResultViews(),
     }
     // setNoteRequest is stable: it is listed for the lint rule
     // react-hooks/preserve-manual-memoization, which infers it as a
@@ -291,6 +294,8 @@ export function App() {
   return (
     <ErrorLinksProvider value={errorLinks}>
       <TooltipProvider>
+        {/* Runs the model's Python in isolated frames (ADR 0087). */}
+        <CodeEngineHost />
         <Shell
           banner={<IncognitoIndicator />}
           sidebar={
