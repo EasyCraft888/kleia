@@ -75,9 +75,6 @@ cliquez sur **Ajouter**, ou révoquez-en un avec sa corbeille. Ils s'ajoutent
 
 ## Réglages
 
-- **Projet** : le projet de la conversation, ou **Aucun projet** ;
-  **Déplacer vers…** la déplace (voir
-  [Projets](projects.md#les-conversations-d-un-projet)).
 - **Modèle** : le modèle qui répond dans cette conversation.
 - **Instructions pour cette conversation** : un texte ajouté aux
   instructions de l'assistante, à partir de votre prochain message. Cliquez

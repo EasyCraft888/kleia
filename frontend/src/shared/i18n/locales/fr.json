@@ -375,15 +375,6 @@
       "too_large": "Ce document dépasse les {{limit}} Mio que ce lecteur accepte.",
       "too_large§pages": "Ce document dépasse les {{limit}} pages que ce lecteur accepte.",
       "too_large§tokens": "Ce document est trop long pour ce lecteur : son texte dépasserait {{limit}} jetons."
-    },
-    "project": {
-      "not_found": "Ce projet n’existe plus.",
-      "name_empty": "Donnez un nom au projet.",
-      "name_too_long": "Le nom d’un projet tient en 100 caractères au plus, sur une ligne.",
-      "name_taken": "Un projet s’appelle déjà « {{name}} ».",
-      "archived": "Ce projet est archivé : désarchivez-le pour y ajouter des conversations.",
-      "incognito": "Une conversation incognito ne peut pas appartenir à un projet.",
-      "not_empty": "Ce projet contient encore des conversations : choisissez de les en sortir ou de les supprimer."
     }
   },
   "errorLinks": {
@@ -2275,65 +2266,6 @@
         "mobile": "mobile",
         "other": "autre"
       }
-    }
-  },
-  "projects": {
-    "page": {
-      "loading": "Chargement du projet…",
-      "back": "Revenir aux conversations"
-    },
-    "sidebar": {
-      "title": "Projets",
-      "new": "Nouveau projet",
-      "nameLabel": "Nom du projet",
-      "expand": "Afficher les conversations de {{name}}",
-      "collapse": "Masquer les conversations de {{name}}",
-      "conversationsOf": "Conversations de {{name}}",
-      "archived": "Archivés ({{count}})",
-      "archivedList": "Projets archivés"
-    },
-    "header": {
-      "actions": "Actions du projet « {{name}} »",
-      "nameLabel": "Nom du projet",
-      "rename": "Renommer",
-      "archive": "Archiver",
-      "unarchive": "Désarchiver",
-      "delete": "Supprimer",
-      "archived": "Archivé",
-      "missing": "Projet introuvable"
-    },
-    "delete": {
-      "title": "Supprimer le projet « {{name}} » ?",
-      "empty": "Ses réglages sont supprimés. C’est définitif.",
-      "withConversations_one": "« {{name}} » contient {{count}} conversation. Que devient-elle ?",
-      "withConversations_other": "« {{name}} » contient {{count}} conversations. Que deviennent-elles ?",
-      "loading": "Recherche de ses conversations…",
-      "cancel": "Annuler",
-      "confirm": "Supprimer le projet",
-      "joined": "Une conversation a rejoint le projet entre-temps.",
-      "moveOut_one": "La sortir du projet",
-      "moveOut_other": "Les sortir du projet",
-      "deleteConversations_one": "La supprimer aussi",
-      "deleteConversations_other": "Les supprimer aussi"
-    },
-    "conversations": {
-      "title": "Conversations",
-      "description": "Les conversations de ce projet partagent ses réglages ci-dessous.",
-      "new": "Nouvelle conversation",
-      "empty": "Aucune conversation dans ce projet pour l’instant.",
-      "archived": "Ce projet est archivé : désarchivez-le pour y commencer une conversation.",
-      "untitled": "Nouvelle conversation"
-    },
-    "move": {
-      "title": "Projet",
-      "none": "Aucun projet",
-      "trigger": "Déplacer vers…",
-      "out": "Hors du projet",
-      "noOther": "Aucun autre projet",
-      "moved": "Déplacée vers « {{name}} ».",
-      "movedOut": "Sortie du projet.",
-      "droppedRules": "Les règles plus larges que ce que le projet permet ont été retirées : {{list}}.",
-      "droppedGrants": "Les permissions que le projet interdit ont été retirées : {{list}}."
     }
   }
 }

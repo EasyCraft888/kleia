@@ -16,8 +16,7 @@ changement.
 Activer ou désactiver l'incognito **démarre toujours une nouvelle
 conversation**. La conversation dans laquelle vous étiez n'est pas modifiée, et
 une conversation incognito est supprimée à la fin du mode : rien n'en est
-conservé. Une conversation incognito n'est jamais dans un
-[projet](projects.md#les-conversations-d-un-projet).
+conservé.
 
 ## Les trois interrupteurs
 

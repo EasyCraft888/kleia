@@ -196,4 +196,39 @@ CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories BEGIN
 END;
 INSERT INTO memories_fts (memories_fts) VALUES ('rebuild');
 `},
+	// Version 14 (E47-15): projects are removed (ADR 0086). Irreversible.
+	{name: "no projects", sql: `
+-- Memories become global: the text is unique again. The same text in two
+-- projects becomes one memory, the one with the lowest id (the oldest).
+-- The table is rebuilt with its ids; the full-text index and its triggers
+-- with it.
+DROP TRIGGER memories_fts_insert;
+DROP TRIGGER memories_fts_delete;
+DROP TABLE memories_fts;
+CREATE TABLE memories_new (
+	id         INTEGER PRIMARY KEY,
+	text       TEXT    NOT NULL UNIQUE,
+	created_at INTEGER NOT NULL
+);
+INSERT INTO memories_new (id, text, created_at)
+SELECT id, text, created_at FROM memories WHERE id IN (SELECT MIN(id) FROM memories GROUP BY text);
+DROP TABLE memories;
+ALTER TABLE memories_new RENAME TO memories;
+CREATE VIRTUAL TABLE memories_fts USING fts5(
+	text, content = 'memories', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER memories_fts_insert AFTER INSERT ON memories BEGIN
+	INSERT INTO memories_fts (rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories BEGIN
+	INSERT INTO memories_fts (memories_fts, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+INSERT INTO memories_fts (memories_fts) VALUES ('rebuild');
+-- A conversation that was in a project stays, as an ordinary conversation:
+-- only the link goes. The projects go with their name, rules, grants,
+-- scope, folders, instructions and model.
+DROP INDEX conversation_settings_project;
+ALTER TABLE conversation_settings DROP COLUMN project;
+DROP TABLE projects;
+`},
 }

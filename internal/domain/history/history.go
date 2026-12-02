@@ -114,103 +114,59 @@ func (h *History) Current() ports.ConversationID {
 // if incognito is on with the History switch in effect at this moment, for
 // its whole life.
 //
-// The current conversation is reused instead when it is still empty,
-// belongs to the mode in effect and to no project, so that "new
-// conversation" clicked twice does not pile up empty conversations.
+// The current conversation is reused instead when it is still empty and
+// belongs to the mode in effect, so that "new conversation" clicked twice
+// does not pile up empty conversations.
 func (h *History) Open(ctx context.Context) (ports.ConversationID, error) {
-	return h.OpenIn(ctx, nil)
-}
-
-// OpenIn is Open whose new conversation and its copy of the user's
-// defaults (ADR 0069) go through apply before they are saved (ADR 0082:
-// a conversation created in a project); an error from apply saves
-// nothing. The current empty conversation is reused only if it already
-// belongs to the project apply gives (its Project). apply runs under the
-// history's lock, maybe twice: it must only change its arguments, never
-// call the history. A nil apply is Open.
-func (h *History) OpenIn(ctx context.Context, apply func(*ports.Conversation, *ports.ConversationSettings) error) (ports.ConversationID, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if c, ok := h.emptyCurrent(ctx); ok {
-		reused, err := h.reuse(ctx, c, apply)
-		if err != nil || reused {
-			return c.ID, err
+	if h.emptyCurrent(ctx) {
+		// A new conversation starts from the user's current defaults, even
+		// when the empty one is reused.
+		if err := h.copyDefaults(ctx, h.current, h.incognito[h.current]); err != nil {
+			return "", err
 		}
+		return h.current, nil
 	}
-	return h.open(ctx, apply)
+	return h.open(ctx)
 }
 
-// emptyCurrent returns the current conversation when it has no message and
-// is in the store of the mode in effect. Called with h.mu held.
-func (h *History) emptyCurrent(ctx context.Context) (ports.Conversation, bool) {
+// emptyCurrent tells whether the current conversation has no message and is
+// in the store of the mode in effect. Called with h.mu held.
+func (h *History) emptyCurrent(ctx context.Context) bool {
 	if h.current == "" || h.discarded[h.current] {
-		return ports.Conversation{}, false
+		return false
 	}
 	st := h.d.Mode.State()
 	inc := st.Active && st.Switches.History
 	if h.incognito[h.current] != inc {
-		return ports.Conversation{}, false
+		return false
 	}
-	c, err := h.storeOf(inc).Load(ctx, h.current)
-	return c, err == nil && len(c.Messages) == 0
+	store := h.d.Persisted
+	if inc {
+		store = h.d.Memory
+	}
+	c, err := store.Load(ctx, h.current)
+	return err == nil && len(c.Messages) == 0
 }
 
-// reuse starts the empty current conversation c again from the user's
-// current defaults, passed through apply, when it stays in its project;
-// reused false leaves it untouched. Called with h.mu held.
-func (h *History) reuse(ctx context.Context, c ports.Conversation,
-	apply func(*ports.Conversation, *ports.ConversationSettings) error,
-) (reused bool, err error) {
-	inc := h.incognito[c.ID]
-	var project ports.ProjectID
-	if store := h.settingsOf(inc); store != nil {
-		before, _, err := store.ConversationSettings(ctx, c.ID)
-		if err != nil {
-			return false, fmt.Errorf("history: %w", err)
-		}
-		project = before.Project
-	}
-	set := h.defaults()
-	if apply != nil {
-		if err := apply(&c, &set); err != nil {
-			return false, err
-		}
-		if set.Project != project {
-			return false, nil
-		}
-		if err := h.storeOf(inc).Save(ctx, c); err != nil {
-			return false, fmt.Errorf("history: %w", err)
-		}
-	} else if project != "" {
-		return false, nil
-	}
-	// A new conversation starts from the user's current defaults, even
-	// when the empty one is reused.
-	return true, h.saveSettings(ctx, c.ID, inc, set, apply != nil)
-}
-
-func (h *History) open(ctx context.Context, apply func(*ports.Conversation, *ports.ConversationSettings) error) (ports.ConversationID, error) {
+func (h *History) open(ctx context.Context) (ports.ConversationID, error) {
 	st := h.d.Mode.State()
 	inc := st.Active && st.Switches.History
 	now := h.d.Now()
 	// Created with incognito on, it stays incognito even when the History
 	// switch off persists it: it is never indexed (ADR 0066).
 	c := ports.Conversation{ID: h.d.NewID(), Incognito: st.Active, CreatedAt: now, UpdatedAt: now}
-	set := h.defaults()
-	if apply != nil {
-		if err := apply(&c, &set); err != nil {
-			return "", err
-		}
-	}
-	store := h.storeOf(inc)
+	store := h.d.Persisted
 	if inc {
+		store = h.d.Memory
 		h.incognito[c.ID] = true
 	}
 	if err := store.Save(ctx, c); err != nil {
 		delete(h.incognito, c.ID)
 		return "", fmt.Errorf("history: %w", err)
 	}
-	if err := h.saveSettings(ctx, c.ID, inc, set, apply != nil); err != nil {
+	if err := h.copyDefaults(ctx, c.ID, inc); err != nil {
 		// Without its copy it would silently follow the defaults: undo it.
 		_, _ = store.Delete(ctx, c.ID)
 		delete(h.incognito, c.ID)
@@ -218,15 +174,6 @@ func (h *History) open(ctx context.Context, apply func(*ports.Conversation, *por
 	}
 	h.current = c.ID
 	return c.ID, nil
-}
-
-// storeOf is the conversation store of the normal or of the incognito
-// conversations.
-func (h *History) storeOf(incognito bool) ports.ConversationStore {
-	if incognito {
-		return h.d.Memory
-	}
-	return h.d.Persisted
 }
 
 // Activate turns incognito on, then opens a new conversation in the new mode.
@@ -248,7 +195,7 @@ func (h *History) toggle(ctx context.Context, change func(context.Context) error
 		return nil
 	}
 	h.discardAll()
-	id, err := h.open(ctx, nil)
+	id, err := h.open(ctx)
 	cb := h.d.OnCurrent
 	h.mu.Unlock()
 	if err != nil {

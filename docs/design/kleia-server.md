@@ -110,7 +110,7 @@ These rules win over every later section.
 14. **Shared forms**: a generated form becomes a link.
 15. **Booking link** on the calendar (E29).
 16. **Share by link** a note or a view.
-17. **Delegation** to a human assistant or a team (projects, E30).
+17. **Delegation** to a human assistant or a team.
 
 ### Platform
 

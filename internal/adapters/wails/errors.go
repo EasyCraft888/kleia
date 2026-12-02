@@ -42,8 +42,6 @@ func Classify(err error) *errcode.Error {
 		return errcode.Wrap(errcode.ModelFailed, err)
 	case errors.Is(err, ports.ErrConversationNotFound):
 		return errcode.Wrap(errcode.ConversationNotFound, err)
-	case errors.Is(err, ports.ErrProjectNotFound):
-		return errcode.Wrap(errcode.ProjectNotFound, err)
 	case errors.Is(err, ports.ErrMemoryNotFound):
 		return errcode.Wrap(errcode.MemoryNotFound, err)
 	case errors.Is(err, ports.ErrEmbeddingUnavailable), errors.Is(err, ports.ErrEmbeddingUnauthorized),

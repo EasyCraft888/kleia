@@ -65,12 +65,12 @@ func rowOf(rule ports.PermissionRule) permissionRow {
 // unknown).
 func (store *Store) ConversationSettings(ctx context.Context, id ports.ConversationID) (ports.ConversationSettings, bool, error) {
 	var (
-		permissions, granted, project string
-		out                           ports.ConversationSettings
+		permissions, granted string
+		out                  ports.ConversationSettings
 	)
 	err := store.database.QueryRowContext(ctx,
-		`SELECT permissions, contaminated_grants, instructions, scope, project FROM conversation_settings WHERE conversation_id = ?`,
-		string(id)).Scan(&permissions, &granted, &out.Instructions, &out.Scope, &project)
+		`SELECT permissions, contaminated_grants, instructions, scope FROM conversation_settings WHERE conversation_id = ?`,
+		string(id)).Scan(&permissions, &granted, &out.Instructions, &out.Scope)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ports.ConversationSettings{}, false, nil
 	}
@@ -91,7 +91,6 @@ func (store *Store) ConversationSettings(ctx context.Context, id ports.Conversat
 	for _, grant := range grants {
 		out.ContaminatedGrants = append(out.ContaminatedGrants, grant.grant())
 	}
-	out.Project = ports.ProjectID(project)
 	return out, true, nil
 }
 
@@ -115,13 +114,12 @@ func (store *Store) SetConversationSettings(ctx context.Context, id ports.Conver
 		return fmt.Errorf("sqlite: settings of %s: %w", id, err)
 	}
 	_, err = store.database.ExecContext(ctx, `
-INSERT INTO conversation_settings (conversation_id, permissions, contaminated_grants, instructions, scope, project, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO conversation_settings (conversation_id, permissions, contaminated_grants, instructions, scope, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (conversation_id) DO UPDATE SET
 	permissions = excluded.permissions, contaminated_grants = excluded.contaminated_grants,
-	instructions = excluded.instructions, scope = excluded.scope, project = excluded.project,
-	updated_at = excluded.updated_at`,
-		string(id), string(permissions), string(granted), set.Instructions, set.Scope, string(set.Project), unixNano(time.Now()))
+	instructions = excluded.instructions, scope = excluded.scope, updated_at = excluded.updated_at`,
+		string(id), string(permissions), string(granted), set.Instructions, set.Scope, unixNano(time.Now()))
 	if err != nil {
 		if strings.Contains(err.Error(), "FOREIGN KEY") {
 			return fmt.Errorf("sqlite: %s: %w", id, ports.ErrConversationNotFound)

@@ -113,8 +113,9 @@ type KnowledgeMeta struct {
 	// Chapter is the title of the chapter of a chunk of a book, "" for
 	// none (ADR 0067). It is shown, never filtered on.
 	Chapter string
-	// Project is the project a note or a memory is attached to, "" for
-	// none (ADR 0082): a project conversation searches only its own.
+	// Project is a field of the index and of the toolkit protocol, which
+	// only grows: projects are gone (ADR 0086), the desktop always writes
+	// it empty and never filters on it.
 	Project string
 }
 

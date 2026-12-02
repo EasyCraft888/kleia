@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -14,10 +13,6 @@ import (
 // Store is the main database: conversations and usage.
 type Store struct {
 	database *sql.DB
-	// projectsMu serialises the read-modify-writes of the projects
-	// (UpdateProject): SQLite would refuse a second writer's upgrade
-	// rather than wait.
-	projectsMu sync.Mutex
 }
 
 var _ ports.ConversationStore = (*Store)(nil)
@@ -164,9 +159,8 @@ FROM conversations WHERE id = ?`, string(id)).Scan(
 // List returns the conversations, pinned first, then the most recent.
 func (store *Store) List(ctx context.Context) ([]ports.ConversationSummary, error) {
 	rows, err := store.database.QueryContext(ctx, `
-SELECT c.id, c.title, c.pinned, c.contaminated, c.incognito, c.updated_at, COALESCE(s.project, '')
-FROM conversations c LEFT JOIN conversation_settings s ON s.conversation_id = c.id
-ORDER BY c.pinned DESC, c.updated_at DESC`)
+SELECT id, title, pinned, contaminated, incognito, updated_at FROM conversations
+ORDER BY pinned DESC, updated_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: liste: %w", err)
 	}
@@ -178,16 +172,16 @@ func scanSummaries(rows *sql.Rows, snippet bool) ([]ports.ConversationSummary, e
 	var out []ports.ConversationSummary
 	for rows.Next() {
 		var summary ports.ConversationSummary
-		var id, project string
+		var id string
 		var updated int64
-		dest := []any{&id, &summary.Title, &summary.Pinned, &summary.Contaminated, &summary.Incognito, &updated, &project}
+		dest := []any{&id, &summary.Title, &summary.Pinned, &summary.Contaminated, &summary.Incognito, &updated}
 		if snippet {
 			dest = append(dest, &summary.Snippet)
 		}
 		if err := rows.Scan(dest...); err != nil {
 			return nil, fmt.Errorf("sqlite: conversations: %w", err)
 		}
-		summary.ID, summary.UpdatedAt, summary.Project = ports.ConversationID(id), fromUnixNano(updated), ports.ProjectID(project)
+		summary.ID, summary.UpdatedAt = ports.ConversationID(id), fromUnixNano(updated)
 		out = append(out, summary)
 	}
 	if err := rows.Err(); err != nil {

@@ -10,16 +10,14 @@ import (
 )
 
 // SaveMemory implements ports.MemoryStore. The id is the decimal rowid; an
-// identical text keeps its first row, whose id is returned. The project
-// column of migration 13 is left at its default until a later migration
-// drops it.
+// identical text keeps its first row, whose id is returned.
 func (store *Store) SaveMemory(ctx context.Context, memory ports.Memory) (ports.MemoryID, error) {
 	// One statement: a concurrent delete cannot slip between the insert and
 	// the read of the id. The no-op update keeps the first row (and its date).
 	var id int64
 	if err := store.database.QueryRowContext(ctx,
 		`INSERT INTO memories (text, created_at) VALUES (?, ?)
-ON CONFLICT (project, text) DO UPDATE SET text = excluded.text RETURNING id`,
+ON CONFLICT (text) DO UPDATE SET text = excluded.text RETURNING id`,
 		memory.Text, unixNano(memory.CreatedAt)).Scan(&id); err != nil {
 		return "", fmt.Errorf("sqlite: save memory: %w", err)
 	}

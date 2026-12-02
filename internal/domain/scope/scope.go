@@ -162,9 +162,8 @@ func Find(k ports.KnowledgeSettings, id string) (ports.KnowledgeScope, bool) {
 }
 
 // Active is the default scope: the one a search runs in when its
-// conversation chose none (ForConversation), until projects (E30) bring
-// their own. With no default scope (an invalid configuration), it is an
-// empty scope: nothing is found.
+// conversation chose none (ForConversation). With no default scope (an
+// invalid configuration), it is an empty scope: nothing is found.
 func Active(k ports.KnowledgeSettings) ports.KnowledgeScope {
 	s, _ := Find(k, k.DefaultScope)
 	return s

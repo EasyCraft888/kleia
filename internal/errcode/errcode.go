@@ -735,27 +735,6 @@ const (
 	// (mib or pages) a document module takes.
 	DocumentAnalysisTooLarge Code = "document_analysis.too_large"
 
-	// Projects and their conversations (E30-2, ADR 0082).
-
-	// ProjectNotFound: the project no longer exists.
-	ProjectNotFound Code = "project.not_found"
-	// ProjectNameEmpty: a project needs a name.
-	ProjectNameEmpty Code = "project.name_empty"
-	// ProjectNameTooLong: a project name holds at most 100 characters, on
-	// one line.
-	ProjectNameTooLong Code = "project.name_too_long"
-	// ProjectNameTaken: another project is already called {name}, whatever
-	// its case.
-	ProjectNameTaken Code = "project.name_taken"
-	// ProjectArchived: the project is archived; no conversation is created
-	// in it nor moved into it.
-	ProjectArchived Code = "project.archived"
-	// ProjectIncognito: an incognito conversation is never in a project.
-	ProjectIncognito Code = "project.incognito"
-	// ProjectNotEmpty: the project still holds conversations; deleting it
-	// says whether to move them out or delete them.
-	ProjectNotEmpty Code = "project.not_empty"
-
 	// Jobs of the toolkit gateway (E45-3, ADR 0084).
 
 	// SettingsProviderBusy: the toolkit {id} is busy (its queue is full or
@@ -838,9 +817,6 @@ func Catalogue() []Code {
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,
 		DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
-		// E30-2
-		ProjectNotFound, ProjectNameEmpty, ProjectNameTooLong, ProjectNameTaken, ProjectArchived,
-		ProjectIncognito, ProjectNotEmpty,
 		// E45-3
 		SettingsProviderBusy, SettingsProviderTimeout,
 	}

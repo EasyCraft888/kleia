@@ -77,8 +77,5 @@ type ConversationSummary struct {
 	Pinned       bool
 	Contaminated bool
 	Incognito    bool
-	// Project is the project the conversation belongs to, "" for none
-	// (ADR 0082).
-	Project   ProjectID
-	UpdatedAt time.Time
+	UpdatedAt    time.Time
 }

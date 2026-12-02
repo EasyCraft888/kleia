@@ -292,7 +292,7 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
       }
       renderInLocale(
         <ConversationList
-          conversations={[{ id: 'a', title: 'Budget', pinned: false, tainted: false, project: '', updatedAt }]}
+          conversations={[{ id: 'a', title: 'Budget', pinned: false, tainted: false, updatedAt }]}
           activeId={undefined}
           now={now}
           onOpen={vi.fn()}

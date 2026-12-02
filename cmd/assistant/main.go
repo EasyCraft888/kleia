@@ -44,7 +44,6 @@ import (
 	"github.com/easycraft/kleia/internal/domain/history"
 	"github.com/easycraft/kleia/internal/domain/incognito"
 	"github.com/easycraft/kleia/internal/domain/policy"
-	"github.com/easycraft/kleia/internal/domain/project"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/fsguard"
@@ -536,38 +535,16 @@ func run() error {
 	// "Yes, always, even in contaminated conversations" saved to the
 	// user's defaults goes through the settings' own lock.
 	defaultGrantsSaver.saveWith(func(g ports.Grant) error { return wails.SaveDefaultGrant(settingsService, g) })
-	// Deleting a conversation, from the list or with its project.
-	removeConversation := func(ctx context.Context, id ports.ConversationID) error {
-		// A running request would save the conversation again.
-		if err := sessions.Stop(ctx, id); err != nil {
-			return err //nolint:wrapcheck // the context's error, classified at the boundary
-		}
-		return attachments.DeleteConversation(ctx, id) //nolint:wrapcheck // already coded
-	}
-	// Projects (ADR 0082): kept in kleia.db; a conversation's project is in
-	// its settings, which only the project service sets. A move re-applies
-	// the new ceiling to the conversation's own settings.
-	projects, err := project.New(project.Deps{
-		Store:              store,
-		Settings:           convs,
-		Open:               convs.OpenIn,
-		DeleteConversation: removeConversation,
-		Forget:             core.ForgetConversation,
-		Ceiling:            core.Policy,
-		Tools:              tools.Names,
-		IsIncognito:        convs.IsIncognito,
-		// An incognito conversation is never in a project: none is created
-		// in one while new conversations stay in memory.
-		Incognito: func() bool { st := convs.State(); return st.Active && st.Switches.History },
-	})
-	if err != nil {
-		return fmt.Errorf("projects: %w", err)
-	}
 	desktop.Bind(wails.Services{
-		Preferences:   preferences,
-		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open), removeConversation),
-		// Projects and their conversations, changed by the user only.
-		Projects: wails.NewProjectService(projects, convs, desktop.Emit),
+		Preferences: preferences,
+		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
+			func(ctx context.Context, id ports.ConversationID) error {
+				// A running request would save the conversation again.
+				if err := sessions.Stop(ctx, id); err != nil {
+					return err //nolint:wrapcheck // the context's error, classified at the boundary
+				}
+				return attachments.DeleteConversation(ctx, id) //nolint:wrapcheck // already coded
+			}),
 		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
 			wails.WithBlobs(blobs), wails.WithTextExtractor(documents),

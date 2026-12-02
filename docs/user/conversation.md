@@ -70,8 +70,6 @@ those of Settings › Permissions.
 
 ## Settings
 
-- **Project**: the conversation's project, or **No project**;
-  **Move to…** moves it (see [Projects](projects.md#conversations-in-a-project)).
 - **Model**: the model that answers in this conversation.
 - **Instructions for this conversation**: text added to the assistant's
   instructions, from your next message on. Click **Save** to keep it.

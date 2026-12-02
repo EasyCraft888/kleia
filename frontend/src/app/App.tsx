@@ -22,7 +22,6 @@ import {
 } from '@/features/incognito'
 import { ModelHeader, ModelPicker } from '@/features/models'
 import { NotesPanel, noteResultViews, scratchpadResultViews, type LeaveGuard, type NoteRequest } from '@/features/notes'
-import { ConversationProject, ProjectHeader, ProjectPage, ProjectsNav, useProjects } from '@/features/projects'
 import { Notifications, type NotificationEntry } from '@/features/notifications'
 import {
   isSettingsSection,
@@ -67,20 +66,13 @@ export function App() {
   const [view, setView] = useState<PanelView | undefined>({ kind: 'help' })
   const [lastView, setLastView] = useState<PanelView>({ kind: 'help' })
   const { conversations } = useConversations()
-  const { projects, loaded: projectsLoaded } = useProjects()
   const monthCost = useMonthCost()
   // The enabled skills, offered by "/" in the composer (E18-8).
   const enabledSkills = useEnabledSkills()
   const [activeId, setActive] = useState<string | undefined>(undefined)
-  // The central area shows the chat, the settings, the setup wizard, or
-  // the page of a project (E30-9).
-  const [screen, setScreen] = useState<'chat' | 'settings' | 'setup' | 'project'>('chat')
-  const [projectId, setProjectId] = useState<string | undefined>(undefined)
+  // The central area shows the chat, the settings, or the setup wizard.
+  const [screen, setScreen] = useState<'chat' | 'settings' | 'setup'>('chat')
   const [showDetails, setShowDetails] = useShowDetails()
-  const openProject = useCallback((id: string) => {
-    setProjectId(id)
-    setScreen('project')
-  }, [])
   // The setup wizard opens at startup when the setup lacks something and
   // the user never went through it (E38-15).
   const openSetup = useCallback(() => {
@@ -98,29 +90,6 @@ export function App() {
   // Turning incognito on or off opens a new conversation: show it (E15-6).
   useFollowCurrentConversation(setActiveId)
   const active = conversations.find((c) => c.id === activeId)
-  // A conversation of a known project is listed under it, not in "Recent";
-  // until the projects are known, no conversation of a project is listed.
-  const projectIds = new Set(projects.map((p) => p.id))
-  const inRecent = (c: { project: string }) => (projectsLoaded ? !projectIds.has(c.project) : c.project === '')
-  const listActions = {
-    activeId,
-    onOpen: setActiveId,
-    onPin: (id: string, pinned: boolean) => {
-      setPinned(id, pinned).catch(report)
-    },
-    onRename: (id: string, title: string) => {
-      renameConversation(id, title).catch(report)
-    },
-    onDelete: (id: string) => {
-      deleteConversation(id)
-        .then(() => {
-          // The chat leaves the deleted conversation for an empty one,
-          // created at the first message.
-          setActive((current) => (current === id ? undefined : current))
-        })
-        .catch(report)
-    },
-  }
   // The notes panel guards its unsaved changes: the panel is closed or
   // replaced only once the user agreed (E8-7).
   const [notesGuard, setGuard] = useState<LeaveGuard | undefined>(undefined)
@@ -306,17 +275,6 @@ export function App() {
           <SidePanel icon={<SlidersHorizontal aria-hidden />} title={t('conversationPanel.title')} onClose={close}>
             <ConversationPanel
               conversationId={activeId}
-              {...(activeId === undefined
-                ? {}
-                : {
-                    projectField: (
-                      <ConversationProject
-                        conversationId={activeId}
-                        projectId={active?.project ?? ''}
-                        projects={projects}
-                      />
-                    ),
-                  })}
               onOpenFile={(path) => {
                 show({ kind: 'file', path })
               }}
@@ -342,7 +300,7 @@ export function App() {
               active={
                 screen === 'settings'
                   ? { kind: 'settings' }
-                  : screen === 'project' || view?.kind === 'file' || view?.kind === 'conversation'
+                  : view?.kind === 'file' || view?.kind === 'conversation'
                     ? undefined
                     : view
               }
@@ -356,43 +314,34 @@ export function App() {
                   }}
                 />
               }
-              projects={
-                <ProjectsNav
-                  projects={projects}
-                  activeProjectId={screen === 'project' ? projectId : undefined}
-                  currentProjectId={active?.project}
-                  onOpenProject={openProject}
-                  renderConversations={(project) => (
-                    <ConversationList
-                      flat
-                      label={t('projects.sidebar.conversationsOf', {
-                        name: project.name,
-                      })}
-                      conversations={conversations.filter((c) => c.project === project.id)}
-                      {...listActions}
-                    />
-                  )}
+              conversations={
+                <ConversationList
+                  conversations={conversations}
+                  activeId={activeId}
+                  onOpen={setActiveId}
+                  onPin={(id, pinned) => {
+                    setPinned(id, pinned).catch(report)
+                  }}
+                  onRename={(id, title) => {
+                    renameConversation(id, title).catch(report)
+                  }}
+                  onDelete={(id) => {
+                    deleteConversation(id)
+                      .then(() => {
+                        // The chat leaves the deleted conversation for an
+                        // empty one, created at the first message.
+                        setActive((current) => (current === id ? undefined : current))
+                      })
+                      .catch(report)
+                  }}
                 />
               }
-              conversations={<ConversationList conversations={conversations.filter(inRecent)} {...listActions} />}
               onOpenNotifications={() => undefined}
               onOpen={open}
             />
           }
           header={
-            screen === 'project' && projectId !== undefined ? (
-              <ProjectHeader
-                key={projectId}
-                projectId={projectId}
-                onDeleted={() => {
-                  setScreen('chat')
-                }}
-                onConversationsDeleted={(ids) => {
-                  // The chat leaves a deleted conversation for an empty one.
-                  setActive((current) => (current !== undefined && ids.includes(current) ? undefined : current))
-                }}
-              />
-            ) : screen !== 'chat' ? (
+            screen !== 'chat' ? (
               <h1 className="truncate text-[16px] font-semibold tracking-[-0.01em]">
                 {screen === 'settings' ? t('settings.title') : t('settings.setup.title')}
               </h1>
@@ -423,16 +372,7 @@ export function App() {
             setView(lastView)
           }}
         >
-          {screen === 'project' && projectId !== undefined ? (
-            <ProjectPage
-              key={projectId}
-              projectId={projectId}
-              onOpenConversation={setActiveId}
-              onBack={() => {
-                setScreen('chat')
-              }}
-            />
-          ) : screen === 'setup' ? (
+          {screen === 'setup' ? (
             <SetupWizard
               onDone={() => {
                 setScreen('chat')
