@@ -13,6 +13,10 @@ Kleia detects changes to the file while it runs. If the file is invalid, it
 starts in **safe mode**: no provider, no allowed folder, the cautious default
 validation rules, and a message shows the error.
 
+A setting that a newer version of Kleia no longer uses is not an error: Kleia
+ignores it, removes it from the file, and a notification names what it
+removed.
+
 ## Model providers
 
 ```yaml

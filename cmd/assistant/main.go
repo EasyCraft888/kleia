@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/easycraft/kleia"
@@ -96,6 +97,24 @@ func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// tellRetiredSettings drops the settings an older version wrote and this
+// one no longer reads (ADR 0086), and tells the user once which ones.
+func tellRetiredSettings(ctx context.Context, config *yamlconfig.Store, notifier ports.Notifier) {
+	retired, err := config.DropRetired()
+	if err != nil {
+		slog.Warn("retired settings not removed", "error", err)
+		return
+	}
+	if len(retired) == 0 {
+		return
+	}
+	_ = notifier.Notify(ctx, ports.Notification{
+		Source: "config",
+		Code:   ports.NotifyConfigRetired,
+		Params: map[string]string{"keys": strings.Join(retired, ", ")},
+	})
 }
 
 func run() error {
@@ -194,6 +213,7 @@ func run() error {
 	// native notifications in the user's language.
 	var center *wails.NotificationCenter
 	center = wails.NewNotificationCenter(desktop.EmitData, desktop.NativeNotifications(func(id string) { center.Opened(id) }), config.Current)
+	tellRetiredSettings(ctx, config, center)
 
 	// The incognito conversation predicate comes from the history router
 	// built below; the tracker reads it lazily.

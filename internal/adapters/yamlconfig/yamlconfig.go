@@ -73,7 +73,8 @@ type Store struct {
 	last     ports.Settings
 	approved []byte // contenu approved content; nil: none
 	pending  *ports.ConfigChange
-	proposed []byte // content of the pending file
+	proposed []byte   // content of the pending file
+	retired  []string // retired keys the approved version still holds
 }
 
 // New creates a Store for the given file (appdirs.Dirs.ConfigFile()).
@@ -141,14 +142,14 @@ func (store *Store) Load(_ context.Context) (ports.Settings, error) {
 	if err != nil {
 		return store.keep(SafeSettings()), &InvalidError{Path: store.path, Problems: []string{err.Error()}}
 	}
-	store.approved = approved
+	store.approved, store.retired = approved, nil
 	base := Defaults()
 	if approved != nil {
-		parsed, problems := Parse(approved)
+		parsed, retired, problems := parse(approved)
 		if len(problems) > 0 {
 			return store.keep(SafeSettings()), &InvalidError{Path: store.snapshot, Problems: problems}
 		}
-		base = parsed
+		base, store.retired = parsed, retired
 	}
 	store.keep(base)
 	store.pending, store.proposed = nil, nil
@@ -244,6 +245,26 @@ func (store *Store) Reject() error {
 	}
 	store.pending, store.proposed = nil, nil
 	return nil
+}
+
+// DropRetired rewrites the file without the retired keys (ADR 0086) the
+// approved version still held, and returns their names so the user is told
+// once. It does nothing while an external change awaits confirmation: the
+// file is then the user's to settle first.
+func (store *Store) DropRetired() ([]string, error) {
+	store.mu.Lock()
+	retired, settings, waiting := store.retired, store.last.Clone(), store.pending != nil
+	store.mu.Unlock()
+	if len(retired) == 0 || waiting {
+		return nil, nil
+	}
+	if err := store.Save(settings); err != nil {
+		return nil, err
+	}
+	store.mu.Lock()
+	store.retired = nil
+	store.mu.Unlock()
+	return retired, nil
 }
 
 // Save writes a configuration modified from the application (settings): the
@@ -471,18 +492,27 @@ type budgetFile struct {
 // Parse reads and validates a configuration file. Problems are described
 // in plain text, without ever reproducing the value of a secret.
 func Parse(data []byte) (ports.Settings, []string) {
+	settings, _, problems := parse(data)
+	return settings, problems
+}
+
+// parse is Parse, with the names of the retired keys and values the file
+// held: they are ignored, never a problem (ADR 0086).
+func parse(data []byte) (settings ports.Settings, retired, problems []string) {
 	if location := plainKey.FindIndex(data); location != nil {
 		line := bytes.Count(data[:location[0]], []byte("\n")) + 1
-		return ports.Settings{}, []string{fmt.Sprintf(
+		return ports.Settings{}, nil, []string{fmt.Sprintf(
 			"line %d: an API key is written in clear text; it must be stored in the keychain from the settings, and the file must hold only its reference (ex. provider/anthropic)", line)}
 	}
+	data, retired = withoutRetired(data)
 	var parsed file
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&parsed); err != nil && !errors.Is(err, io.EOF) {
-		return ports.Settings{}, []string{"syntax: " + strings.TrimPrefix(err.Error(), "yaml: ")}
+		return ports.Settings{}, nil, []string{"syntax: " + strings.TrimPrefix(err.Error(), "yaml: ")}
 	}
-	return parsed.validate()
+	settings, problems = parsed.validate()
+	return settings, retired, problems
 }
 
 func (config *file) validate() (ports.Settings, []string) {

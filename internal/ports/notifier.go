@@ -20,11 +20,15 @@ const (
 	// NotifyPluginFailed: the plugin lost its instance three times in a row;
 	// param id.
 	NotifyPluginFailed = "plugin.failed"
+	// NotifyConfigRetired: the configuration held settings this version no
+	// longer reads (ADR 0086); they were ignored and removed. Param keys,
+	// their names separated by commas.
+	NotifyConfigRetired = "config.retired"
 )
 
 // NotificationCodes lists the notification codes.
 func NotificationCodes() []string {
-	return []string{NotifyBudgetExceeded, NotifyValidationPending, NotifyPluginFailed}
+	return []string{NotifyBudgetExceeded, NotifyValidationPending, NotifyPluginFailed, NotifyConfigRetired}
 }
 
 // Notification is a notification: a code and its parameters, never

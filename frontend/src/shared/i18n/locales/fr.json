@@ -934,6 +934,12 @@
           "title": "Plugin arrêté",
           "body": "{{id}} s'est arrêté après trois échecs."
         }
+      },
+      "config": {
+        "retired": {
+          "title": "Réglages qui ne servent plus",
+          "body": "Kleia ne lit plus ces réglages et les a retirés de votre configuration : {{keys}}"
+        }
       }
     },
     "unknown": "Notification ({{code}})"

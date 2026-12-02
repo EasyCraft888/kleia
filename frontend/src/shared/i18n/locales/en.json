@@ -934,6 +934,12 @@
           "title": "Plugin stopped",
           "body": "{{id}} stopped after three failed starts."
         }
+      },
+      "config": {
+        "retired": {
+          "title": "Settings no longer used",
+          "body": "Kleia no longer reads these settings and removed them from your configuration: {{keys}}"
+        }
       }
     },
     "unknown": "Notification ({{code}})"

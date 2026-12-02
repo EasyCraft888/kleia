@@ -14,6 +14,10 @@ fichier est invalide, elle démarre en **mode sûr** : aucun fournisseur, aucun
 dossier autorisé, les règles de validation prudentes par défaut, et un message
 indique l'erreur.
 
+Un réglage qu'une version plus récente de Kleia n'utilise plus n'est pas une
+erreur : Kleia l'ignore, le retire du fichier, et une notification nomme ce
+qu'elle a retiré.
+
 ## Fournisseurs de modèles
 
 ```yaml
