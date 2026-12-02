@@ -285,7 +285,6 @@ assistant/
 │   │   ├── keyring/
 │   │   ├── yamlconfig/       loading, validation, detection of external changes
 │   │   ├── wasmhost/         wazero, host functions, capabilities
-│   │   ├── nativehost/       privileged plugins as subprocesses
 │   │   └── mcpclient/        remote MCP servers
 │   ├── modules/
 │   │   ├── todo/  notes/  files/  email/  websearch/  memory/

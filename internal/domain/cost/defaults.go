@@ -8,9 +8,8 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// PricesAsOf is the day the built-in prices were read from the providers'
-// pricing pages. Prices change: the user's grid overrides them.
-const PricesAsOf = "2026-11-24"
+// The built-in prices were read from the providers' pricing pages on
+// 2026-11-24. Prices change: the user's grid overrides them.
 
 // rates are list prices in US dollars per million tokens.
 type rates struct {

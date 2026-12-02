@@ -137,17 +137,11 @@ func (a *Agent) Send(ctx context.Context, conv *ports.Conversation, text string,
 	return a.SendParts(ctx, conv, text, attachments)
 }
 
-// SendWith is Send, with tool calls the user asked for (a skill invoked
-// from the composer, E18-8): they run through the tools, the user as the
-// caller, right after the user's message and before the model is called;
-// the call and its result join the history like a call of the model, so
-// every provider reads the same messages.
-func (a *Agent) SendWith(ctx context.Context, conv *ports.Conversation, text string, preload ...ports.ToolCall) error {
-	return a.SendParts(ctx, conv, text, nil, preload...)
-}
-
-// SendParts is Send with its attachments and SendWith's tool calls: the
-// user's message with its attachments, then the calls the user asked for.
+// SendParts is Send with its attachments and the tool calls the user asked
+// for (a skill invoked from the composer, E18-8). The calls run through the
+// tools, the user as the caller, right after the user's message and before
+// the model is called; each call and its result join the history like a
+// call of the model, so every provider reads the same messages.
 func (a *Agent) SendParts(ctx context.Context, conv *ports.Conversation, text string, attachments []ports.Part, preload ...ports.ToolCall) error {
 	if conv == nil {
 		return errors.New("agent: conversation missing")

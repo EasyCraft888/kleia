@@ -47,10 +47,6 @@ func Attach(cmd *exec.Cmd) (func(), error) {
 	return func() { _ = windows.CloseHandle(job) }, nil
 }
 
-// Terminate kills the server: Windows has no SIGTERM for a console-less
-// process, and llama-server holds nothing to flush.
-func Terminate(cmd *exec.Cmd) { _ = cmd.Process.Kill() }
-
 // Kill kills the server.
 func Kill(cmd *exec.Cmd) { _ = cmd.Process.Kill() }
 

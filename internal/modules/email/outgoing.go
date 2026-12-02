@@ -26,10 +26,6 @@ import (
 // approval shows; Run reads each file once, after the approval, and sends
 // those bytes only if they are the ones approved.
 
-// MaxAttachments is the most files one email attaches (maxItems of the
-// schema).
-const MaxAttachments = 10
-
 // MaxAttachmentsSize bounds the attachments of one email, once encoded in
 // base64, all together: a single file may use all of it.
 const MaxAttachmentsSize int64 = 20 << 20

@@ -38,11 +38,6 @@ func Command(executable string, arguments, environment []string, supervisor stri
 // Attach has nothing to attach on Unix: the supervisor watches Kleia.
 func Attach(*exec.Cmd) (func(), error) { return func() {}, nil }
 
-// Terminate asks the server (or its supervisor) to exit.
-func Terminate(command *exec.Cmd) {
-	_ = command.Process.Signal(syscall.SIGTERM)
-}
-
 // Kill kills the whole process group: the supervisor and the server.
 func Kill(command *exec.Cmd) {
 	_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)

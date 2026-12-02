@@ -431,7 +431,6 @@
     "newConversation": "New conversation",
     "search": "Search",
     "searchShortcut": "⌘K",
-    "conversations": "Conversations",
     "modules": "Modules",
     "plugins": "Plugins",
     "unreviewed": "unreviewed",
@@ -441,7 +440,6 @@
     "sidePanel": "Side panel",
     "closePanel": "Close panel",
     "resizePanel": "Resize the side panel",
-    "conversation": "Conversation",
     "emptyConversation": "Start a conversation: write to the assistant.",
     "emptyPanel": "Nothing to show yet.",
     "module": {
@@ -697,9 +695,7 @@
     "arguments": "Arguments",
     "result": "Result",
     "noArguments": "No arguments",
-    "details": "Details of {{name}}",
-    "open": "Open",
-    "chain": "Called by {{chain}}"
+    "details": "Details of {{name}}"
   },
   "models": {
     "selector": "Model: {{model}} ({{location}})",
@@ -1103,13 +1099,11 @@
       "variableValue": "Value",
       "secret": "Secret",
       "secretHint": "Secret values are stored in the system keychain, never in the configuration.",
-      "storedSecret": "Stored in the keychain",
       "addVariable": "Add a variable",
       "addHeader": "Add a header",
       "removeVariable": "Remove {{name}}",
       "save": "Add the server",
       "cancel": "Cancel",
-      "enabled": "Enabled",
       "enable": "Enable {{name}}",
       "remove": "Remove {{name}}",
       "removeTitle": "Remove the server {{name}}?",
@@ -2000,7 +1994,6 @@
       "unit": "{{type}} · {{unit}}"
     },
     "add": "Add…",
-    "addItem": "Add {{value}}",
     "removeItem": "Remove {{value}}",
     "group": {
       "add": "Add",
@@ -2008,8 +2001,7 @@
       "remove": "Remove item {{n}}"
     },
     "replace": "Replace",
-    "secretStored": "Stored in the keychain",
-    "secretLabel": "New value of {{label}}"
+    "secretStored": "Stored in the keychain"
   },
   "costs": {
     "previousMonth": "Previous month",

@@ -431,7 +431,6 @@
     "newConversation": "Nouvelle conversation",
     "search": "Rechercher",
     "searchShortcut": "⌘K",
-    "conversations": "Conversations",
     "modules": "Modules",
     "plugins": "Plugins",
     "unreviewed": "non relu",
@@ -441,7 +440,6 @@
     "sidePanel": "Panneau latéral",
     "closePanel": "Fermer le panneau",
     "resizePanel": "Redimensionner le panneau latéral",
-    "conversation": "Conversation",
     "emptyConversation": "Commencez une conversation : écrivez à l'assistant.",
     "emptyPanel": "Rien à afficher pour l'instant.",
     "module": {
@@ -697,9 +695,7 @@
     "arguments": "Arguments",
     "result": "Résultat",
     "noArguments": "Aucun argument",
-    "details": "Détails de {{name}}",
-    "open": "Ouvrir",
-    "chain": "Appelé par {{chain}}"
+    "details": "Détails de {{name}}"
   },
   "models": {
     "selector": "Modèle : {{model}} ({{location}})",
@@ -1103,13 +1099,11 @@
       "variableValue": "Valeur",
       "secret": "Secret",
       "secretHint": "Les valeurs secrètes sont enregistrées dans le trousseau du système, jamais dans la configuration.",
-      "storedSecret": "Enregistré dans le trousseau",
       "addVariable": "Ajouter une variable",
       "addHeader": "Ajouter un en-tête",
       "removeVariable": "Retirer {{name}}",
       "save": "Ajouter le serveur",
       "cancel": "Annuler",
-      "enabled": "Activé",
       "enable": "Activer {{name}}",
       "remove": "Supprimer {{name}}",
       "removeTitle": "Supprimer le serveur {{name}} ?",
@@ -2000,7 +1994,6 @@
       "unit": "{{type}} · {{unit}}"
     },
     "add": "Ajouter…",
-    "addItem": "Ajouter {{value}}",
     "removeItem": "Retirer {{value}}",
     "group": {
       "add": "Ajouter",
@@ -2008,8 +2001,7 @@
       "remove": "Retirer l'élément {{n}}"
     },
     "replace": "Remplacer",
-    "secretStored": "Stocké dans le trousseau",
-    "secretLabel": "Nouvelle valeur de {{label}}"
+    "secretStored": "Stocké dans le trousseau"
   },
   "costs": {
     "previousMonth": "Mois précédent",
