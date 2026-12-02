@@ -1,6 +1,6 @@
 # 0033 – Plugin archive format
 
-- Status: accepted
+- Status: superseded by [0086](0086-refocus.md)
 - Date: 2026-11-21
 
 ## Context

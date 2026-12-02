@@ -1,6 +1,7 @@
 # 0064 – Named search scopes
 
-- Status: accepted
+- Status: accepted; superseded in part by [0086](0086-refocus.md)
+  (the scope of a project conversation)
 - Date: 2026-11-26
 - Amends: [0014](0014-local-semantic-search.md) in part (§ Security: one
   global list of sources), [0058](0058-qdrant-knowledge-index.md) in part

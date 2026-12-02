@@ -1,6 +1,7 @@
 # 0025 – Tool warnings in the journal
 
-- Status: accepted
+- Status: accepted; superseded in part by [0086](0086-refocus.md)
+  (the facts 0054 added to the journal)
 - Date: 2026-11-22
 - Amends: [ADR 0005](0005-command-model.md) (what the journal records)
 

@@ -1,6 +1,6 @@
 # 0053 – Allowlisted CLI runner and profile format
 
-- Status: accepted
+- Status: superseded by [0086](0086-refocus.md)
 - Date: 2026-11-24
 - Supplements: [0003](0003-wasm-plugins.md) (privileged plugins),
   [0005](0005-command-model.md)

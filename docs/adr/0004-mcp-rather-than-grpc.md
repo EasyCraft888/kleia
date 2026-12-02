@@ -1,6 +1,7 @@
 # 0004 – MCP rather than gRPC for the plugin protocol
 
-- Status: accepted
+- Status: accepted; superseded in part by [0086](0086-refocus.md)
+  (the protocol of Wasm and privileged plugins)
 - Date: 2026-11-21
 
 ## Context

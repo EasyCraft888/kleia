@@ -3,7 +3,9 @@
 - Status: accepted (supersedes in part [0014](0014-local-semantic-search.md),
   [0037](0037-local-transcription.md) and [0039](0039-dictation.md));
   superseded in part by [0065](0065-self-hosted-toolkit.md) (the toolkit
-  is a self-hosted endpoint, without the account credential)
+  is a self-hosted endpoint, without the account credential) and by
+  [0086](0086-refocus.md) (the per-type document routing table and the
+  vision, OCR and docling modules on the desktop)
 - Date: 2026-11-26
 
 ## Context

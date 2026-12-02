@@ -1,6 +1,7 @@
 # 0069 – Conversation settings and policy resolution
 
-- Status: accepted
+- Status: accepted; superseded in part by [0086](0086-refocus.md)
+  (the project in the resolution chain)
 - Date: 2026-11-26
 - Amends: [0005](0005-command-model.md) in part (permission resolution per
   conversation)

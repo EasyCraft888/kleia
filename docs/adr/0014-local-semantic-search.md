@@ -1,6 +1,7 @@
 # 0014 – Local semantic search: sqlite-vec, an Embedder port and an embedded llama-server
 
-- Status: accepted
+- Status: accepted; superseded in part by [0086](0086-refocus.md)
+  (the embedded llama-server)
 - Date: 2026-11-22
 
 ## Context

@@ -1,6 +1,6 @@
 # 0032 – Plugin acceptance marker
 
-- Status: accepted
+- Status: superseded by [0086](0086-refocus.md)
 - Date: 2026-11-22
 
 ## Context

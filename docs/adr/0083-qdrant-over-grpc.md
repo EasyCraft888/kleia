@@ -1,6 +1,7 @@
 # 0083 – Qdrant over gRPC
 
-- Status: accepted
+- Status: accepted; superseded in part by [0086](0086-refocus.md)
+  (the desktop setting for the user's own Qdrant server)
 - Date: 2026-11-28
 - Supersedes: [0058](0058-qdrant-knowledge-index.md) in part (§ Own HTTP
   client, no SDK; the version read with `GET /`)

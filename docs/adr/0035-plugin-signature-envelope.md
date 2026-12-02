@@ -1,6 +1,6 @@
 # 0035 – Plugin signature envelope
 
-- Status: accepted
+- Status: superseded by [0086](0086-refocus.md)
 - Date: 2026-11-22
 
 ## Context

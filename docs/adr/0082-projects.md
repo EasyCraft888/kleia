@@ -1,6 +1,6 @@
 # 0082 – Projects
 
-- Status: accepted
+- Status: superseded by [0086](0086-refocus.md)
 - Date: 2026-11-27
 - Amends: [0069](0069-conversation-settings-and-policy-resolution.md) in part
   (the project in the resolution chain, the move),

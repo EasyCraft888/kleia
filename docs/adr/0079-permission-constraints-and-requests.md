@@ -1,6 +1,7 @@
 # 0079 – Permission constraints, permission requests and the contaminated-conversation permission
 
-- Status: accepted
+- Status: accepted; superseded in part by [0086](0086-refocus.md)
+  (the `project` grant scope)
 - Date: 2026-11-27
 - Amends: [0005](0005-command-model.md) in part (constraints, grants),
   [0048](0048-configurable-contamination.md) in part (approvals in a
