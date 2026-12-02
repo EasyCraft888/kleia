@@ -118,7 +118,6 @@ func initScenario(sc *godog.ScenarioContext) {
 	initContactsApps(sc)
 	initWebSearch(sc)
 	initWebSearchModule(sc)
-	initWebSearchSearXNG(sc)
 	initWebSearchBrave(sc)
 	initWebFetch(sc)
 	initWebSearchResults(sc)

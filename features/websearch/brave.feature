@@ -3,7 +3,7 @@
 Feature: Brave Search web search provider
   Brave Search is the default web search provider of a new setup: it
   searches Brave's own index, with one API key (a free plan exists) and
-  nothing to run beside Kleia. Tavily and SearXNG stay available. A setup
+  nothing to run beside Kleia. Tavily stays available. A setup
   saved when Tavily was the only provider keeps searching with Tavily. The
   key is kept in the keychain and sent in a header, never in the address.
   Brave's responses are replayed from testdata/: no scenario uses the

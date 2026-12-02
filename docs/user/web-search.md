@@ -2,10 +2,9 @@
 
 With the web search module, Kleia can look things up on the web while it
 works for you. The model sends a query to the search provider you choose,
-[Brave Search](https://brave.com/search/api/) (the default),
-[Tavily](https://tavily.com) or your own [SearXNG](https://docs.searxng.org)
-instance, and reads back a numbered list of results, each with its title, its
-source address and a short extract.
+[Brave Search](https://brave.com/search/api/) (the default) or
+[Tavily](https://tavily.com), and reads back a numbered list of results, each
+with its title, its source address and a short extract.
 
 ## Turn it on
 
@@ -47,36 +46,6 @@ pick one.
 The key is kept in your system's keychain, never in the configuration file.
 Without a key, the model is told that web search is not configured and that
 you need to add the key in the settings.
-
-### With SearXNG (advanced)
-
-[SearXNG](https://docs.searxng.org) is a free, open-source search engine you
-run yourself: it asks several search engines for you and gathers their
-results. It needs no account and no key.
-
-1. Run an instance, for example with Docker:
-
-   ```sh
-   docker run -d --name searxng -p 8080:8080 searxng/searxng
-   ```
-
-2. Enable its JSON output: in the instance's `settings.yml` (in the container,
-   `/etc/searxng/settings.yml`), add `json` to the formats, then restart it:
-
-   ```yaml
-   search:
-     formats:
-       - html
-       - json
-   ```
-
-3. Choose **SearXNG (self-hosted)** as the search provider and enter the
-   address of the instance in **SearXNG address**, for example
-   `http://localhost:8080`.
-
-Without an address, the model is told to set it in the settings. If the JSON
-output is not enabled, the instance refuses the request and the model tells
-you how to enable it.
 
 ## Results
 
@@ -149,9 +118,8 @@ button that opens the settings; your past searches stay listed below it.
 
 ## What leaves your machine
 
-Only the search query is sent to the provider: to Brave Search or Tavily
-with your key and the number of results asked for, or to your SearXNG
-instance, which then queries the search engines it is set up with. Nothing else from the
+Only the search query is sent to the provider, Brave Search or Tavily, with
+your key and the number of results asked for. Nothing else from the
 conversation goes with it.
 
 To read a page, its address is sent to the site that hosts it, the way your

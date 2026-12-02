@@ -71,7 +71,6 @@ import (
 	"github.com/easycraft/kleia/internal/modules/todo"
 	"github.com/easycraft/kleia/internal/modules/websearch"
 	"github.com/easycraft/kleia/internal/modules/websearch/brave"
-	"github.com/easycraft/kleia/internal/modules/websearch/searxng"
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
 	"github.com/easycraft/kleia/internal/modules/websearch/webpage"
 	"github.com/easycraft/kleia/internal/oauth"
@@ -753,7 +752,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	cal calendar.Deps, people contacts.Deps, projects ports.ConversationProjects,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
-	// search, as is the SearXNG address.
+	// search.
 	webConfig := func() websearch.Config { return websearch.ParseConfig(settings().Modules[websearch.ID].Config) }
 	client := &http.Client{Timeout: webSearchTimeout}
 	tavilySearch, err := tavily.New(secrets, tavily.Config{
@@ -770,14 +769,7 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, fmt.Errorf("web search: %w", err)
 	}
-	searxngSearch, err := searxng.New(searxng.Config{
-		BaseURL:    func() string { return webConfig().SearXNGURL },
-		HTTPClient: client,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("web search: %w", err)
-	}
-	search, err := core.Wrap(websearch.NewSelecting(webConfig, websearch.Providers{Brave: braveSearch, Tavily: tavilySearch, SearXNG: searxngSearch}))
+	search, err := core.Wrap(websearch.NewSelecting(webConfig, websearch.Providers{Brave: braveSearch, Tavily: tavilySearch}))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", websearch.Name, err)
 	}

@@ -2,11 +2,9 @@
 
 Avec le module Recherche web, Kleia peut chercher sur le web pendant qu'elle
 travaille pour vous. Le modèle envoie une requête au moteur de recherche que
-vous choisissez, [Brave Search](https://brave.com/search/api/) (par défaut),
-[Tavily](https://tavily.com) ou votre propre instance
-[SearXNG](https://docs.searxng.org), et reçoit en retour une liste numérotée
-de résultats, chacun avec son titre, l'adresse de sa source et un court
-extrait.
+vous choisissez, [Brave Search](https://brave.com/search/api/) (par défaut)
+ou [Tavily](https://tavily.com), et reçoit en retour une liste numérotée de
+résultats, chacun avec son titre, l'adresse de sa source et un court extrait.
 
 ## L'activer
 
@@ -49,38 +47,6 @@ tant que vous n'en choisissez pas un.
 La clé est conservée dans le trousseau de votre système, jamais dans le
 fichier de configuration. Sans clé, le modèle est informé que la recherche web
 n'est pas configurée et que vous devez ajouter la clé dans les réglages.
-
-### Avec SearXNG (avancé)
-
-[SearXNG](https://docs.searxng.org) est un moteur de recherche libre et
-gratuit que vous faites tourner vous-même : il interroge plusieurs moteurs de
-recherche pour vous et rassemble leurs résultats. Il ne demande ni compte ni
-clé.
-
-1. Lancez une instance, par exemple avec Docker :
-
-   ```sh
-   docker run -d --name searxng -p 8080:8080 searxng/searxng
-   ```
-
-2. Activez sa sortie JSON : dans le `settings.yml` de l'instance (dans le
-   conteneur, `/etc/searxng/settings.yml`), ajoutez `json` aux formats, puis
-   redémarrez-la :
-
-   ```yaml
-   search:
-     formats:
-       - html
-       - json
-   ```
-
-3. Choisissez **SearXNG (auto-hébergé)** comme moteur de recherche et saisissez
-   l'adresse de l'instance dans **Adresse SearXNG**, par exemple
-   `http://localhost:8080`.
-
-Sans adresse, le modèle est informé qu'il faut la renseigner dans les réglages.
-Si la sortie JSON n'est pas activée, l'instance refuse la requête et le modèle
-vous indique comment l'activer.
 
 ## Résultats
 
@@ -159,10 +125,9 @@ dessous.
 
 ## Ce qui quitte votre machine
 
-Seule la requête de recherche est envoyée au moteur : à Brave Search ou à
-Tavily avec votre clé et le nombre de résultats demandés, ou à votre instance SearXNG, qui interroge
-alors les moteurs de recherche pour lesquels elle est configurée. Rien d'autre
-de la conversation ne part avec.
+Seule la requête de recherche est envoyée au moteur, Brave Search ou Tavily,
+avec votre clé et le nombre de résultats demandés. Rien d'autre de la
+conversation ne part avec.
 
 Pour lire une page, son adresse est envoyée au site qui l'héberge, comme le
 ferait votre navigateur, avec un nom générique qui ne vous identifie pas.

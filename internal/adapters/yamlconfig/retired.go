@@ -29,7 +29,11 @@ func (retired retirement) name() string {
 }
 
 // retirements lists what the loader ignores. A removal adds its keys here.
-var retirements []retirement
+var retirements = []retirement{
+	// SearXNG is no longer a web search provider (E47-6).
+	{path: []string{"modules", "websearch", "config", "provider"}, value: "searxng"},
+	{path: []string{"modules", "websearch", "config", "searxng_url"}},
+}
 
 // withoutRetired returns the file without its retired keys and values, and
 // their names. A file that holds none comes back untouched, byte for byte,

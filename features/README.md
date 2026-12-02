@@ -17,7 +17,7 @@ Scenarios are written in English (`# language: en`, see
 | `persistence/` | conversations, search, journal, costs |
 | `interface/` | Wails boundary: chat, validation, notifications, settings, forms, error codes |
 | `plugins/` | plugin archive format, signatures, Wasm host functions, lifecycle |
-| `websearch/` | web search port, Brave Search, Tavily and SearXNG adapters, module, result data, page reading |
+| `websearch/` | web search port, Brave Search and Tavily adapters, module, result data, page reading |
 | `files/` | files module: search, read (text files, and PDF, Office and image documents through the document analysis router), create, move, delete, allowed folders, files view (result data, preview) |
 | `tasks/` | tasks module: add, list, edit, complete, delete, the hand-editable task file, tasks view (direct actions, change notification) |
 | `notes/` | notes module: create, read, edit, search and list Markdown notes, one hand-editable file per note, notes view (direct actions, conflicts, change notification) |

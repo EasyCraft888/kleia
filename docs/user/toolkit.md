@@ -99,8 +99,7 @@ for the next start.
 The toolkit's Qdrant has no address of its own: to use a Qdrant directly,
 as the **Qdrant** store, run it apart (see
 [Configuration](configuration.md#semantic-search)). The toolkit runs no
-web search engine: for SearXNG, run your own (see
-[Web search](web-search.md#with-searxng-advanced)).
+web search engine.
 
 ## On a server (Dokploy)
 

@@ -1682,17 +1682,14 @@
       "fields": {
         "provider": "Moteur de recherche",
         "api_key": "Clé d'API Tavily",
-        "searxng_url": "Adresse SearXNG",
         "options": {
           "provider": {
             "brave": "Brave Search",
-            "tavily": "Tavily",
-            "searxng": "SearXNG (auto-hébergé)"
+            "tavily": "Tavily"
           }
         },
         "help": {
           "api_key": "Tavily uniquement. Conservée dans le trousseau du système.",
-          "searxng_url": "SearXNG uniquement : l'adresse de votre instance, par exemple http://localhost:8080. Sa sortie JSON doit être activée (json dans search.formats de son settings.yml).",
           "brave_api_key": "Brave Search uniquement. Créez une clé sur api-dashboard.search.brave.com (offre gratuite disponible). Conservée dans le trousseau du système."
         },
         "brave_api_key": "Clé d'API Brave Search"

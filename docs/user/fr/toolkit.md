@@ -107,8 +107,7 @@ modèles restent téléchargés pour le prochain démarrage.
 Le Qdrant de la boîte à outils n'a pas d'adresse à lui : pour utiliser un
 Qdrant directement, comme stockage **Qdrant**, lancez-le à part (voir
 [Configuration](configuration.md#recherche-semantique)). La boîte à outils
-ne fournit pas de moteur de recherche web : pour SearXNG, lancez le vôtre
-(voir [Recherche web](web-search.md#avec-searxng-avance)).
+ne fournit pas de moteur de recherche web.
 
 ## Sur un serveur (Dokploy)
 

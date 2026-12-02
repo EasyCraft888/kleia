@@ -44,7 +44,8 @@ type configWorld struct {
 	approved []byte // content approved by the user
 	loaded   ports.Settings
 	loadErr  error
-	message  string // last message to show the user
+	retired  []string // settings no longer read, removed from the file
+	message  string   // last message to show the user
 
 	// External changes.
 	changes   <-chan ports.ConfigChange
@@ -295,6 +296,30 @@ func initConfig(sc *godog.ScenarioContext) {
 		cfg.message = ""
 		if cfg.saveErr != nil {
 			cfg.message = cfg.saveErr.Error()
+		}
+		return nil
+	})
+	// Retired settings (E47-5).
+	step(sc, `^the configuration loads without a problem$`, func() error {
+		if cfg.loadErr != nil || cfg.loaded.SafeMode {
+			return fmt.Errorf("safe mode %t, error %w", cfg.loaded.SafeMode, cfg.loadErr)
+		}
+		return nil
+	})
+	step(sc, `^the application removes the settings it no longer reads$`, func() error {
+		retired, err := cfg.store.DropRetired()
+		cfg.retired = retired
+		return err
+	})
+	step(sc, `^the user is told these settings were removed: "([^"]+)"$`, func(names string) error {
+		if got := strings.Join(cfg.retired, ", "); got != names {
+			return fmt.Errorf("removed %q, want %q", got, names)
+		}
+		return nil
+	})
+	step(sc, `^the user is told nothing$`, func() error {
+		if len(cfg.retired) > 0 {
+			return fmt.Errorf("removed %v", cfg.retired)
 		}
 		return nil
 	})

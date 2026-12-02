@@ -42,18 +42,16 @@ const BraveAPIKeyPointer = "/brave_api_key" //nolint:gosec // G101: a field poin
 // The providers the user chooses from, by their value in the module's
 // configuration.
 const (
-	ProviderBrave   = "brave"
-	ProviderTavily  = "tavily"
-	ProviderSearXNG = "searxng"
+	ProviderBrave  = "brave"
+	ProviderTavily = "tavily"
 )
 
 const configSchema = `{
   "type": "object",
   "properties": {
-    "provider": {"type": "string", "enum": ["brave", "tavily", "searxng"]},
+    "provider": {"type": "string", "enum": ["brave", "tavily"]},
     "brave_api_key": {"type": "string", "format": "password"},
-    "api_key": {"type": "string", "format": "password"},
-    "searxng_url": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s/?#]+([/?#]\\S*)?$"}
+    "api_key": {"type": "string", "format": "password"}
   }
 }`
 
@@ -69,13 +67,11 @@ const inputSchema = `{
 
 // Texts the model receives when a search fails.
 const (
-	textNotConfigured        = "web search is not configured: the user must add the API key in Settings > Modules and plugins > Web search"
-	textBraveNotConfigured   = "web search is not configured: the user must add the Brave Search API key in Settings > Modules and plugins > Web search"
-	textSearXNGNotConfigured = "web search is not configured: the user must set the SearXNG address in Settings > Modules and plugins > Web search"
-	textUnauthorized         = "the API key was rejected"
-	textSearXNGRefused       = "the SearXNG instance refused the request: its JSON output must be enabled (add json to search.formats in its settings.yml)"
-	textRateLimited          = "rate limited, try later"
-	textUnavailable          = "web search is unavailable"
+	textNotConfigured      = "web search is not configured: the user must add the API key in Settings > Modules and plugins > Web search"
+	textBraveNotConfigured = "web search is not configured: the user must add the Brave Search API key in Settings > Modules and plugins > Web search"
+	textUnauthorized       = "the API key was rejected"
+	textRateLimited        = "rate limited, try later"
+	textUnavailable        = "web search is unavailable"
 )
 
 // Manifest is the module's manifest: off until the user enables it; a new
@@ -90,8 +86,7 @@ func Manifest() module.Manifest {
 
 // Config is the module's configuration, as the settings save it.
 type Config struct {
-	Provider   string `json:"provider"`    // ProviderBrave, ProviderTavily or ProviderSearXNG
-	SearXNGURL string `json:"searxng_url"` // the SearXNG instance, for ProviderSearXNG
+	Provider string `json:"provider"` // ProviderBrave or ProviderTavily
 }
 
 // ParseConfig reads the module's configuration. A configuration without a
@@ -106,9 +101,7 @@ func ParseConfig(raw json.RawMessage) Config {
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &cfg)
 	}
-	switch cfg.Provider {
-	case ProviderBrave, ProviderSearXNG:
-	default:
+	if cfg.Provider != ProviderBrave {
 		cfg.Provider = ProviderTavily
 	}
 	return cfg
@@ -116,9 +109,8 @@ func ParseConfig(raw json.RawMessage) Config {
 
 // Providers are the search providers the user chooses from.
 type Providers struct {
-	Brave   ports.WebSearch
-	Tavily  ports.WebSearch
-	SearXNG ports.WebSearch
+	Brave  ports.WebSearch
+	Tavily ports.WebSearch
 }
 
 // Handler is the websearch.search tool.
@@ -140,14 +132,10 @@ func NewSelecting(config func() Config, providers Providers) command.Handler {
 
 // provider is the provider of the current configuration, and its name.
 func (h *Handler) provider() (string, ports.WebSearch) {
-	switch name := h.config().Provider; name {
-	case ProviderBrave:
-		return name, h.providers.Brave
-	case ProviderSearXNG:
-		return name, h.providers.SearXNG
-	default:
-		return ProviderTavily, h.providers.Tavily
+	if h.config().Provider == ProviderBrave {
+		return ProviderBrave, h.providers.Brave
 	}
+	return ProviderTavily, h.providers.Tavily
 }
 
 // Spec implements command.Handler.
@@ -232,21 +220,16 @@ func isWebLink(link string) bool {
 // failure is the error the model is told: a fixed text per port sentinel
 // and provider, never the provider's body or the wrapped error's text. A
 // cancelled or expired call keeps its context error, for the core to report
-// it as such. SearXNG has no key: a refusal means its JSON output is off.
+// it as such.
 func failure(ctx context.Context, provider string, err error) error {
 	if ctx.Err() != nil {
 		return fmt.Errorf("websearch: %w", ctx.Err())
 	}
-	searxng := provider == ProviderSearXNG
 	switch {
-	case searxng && errors.Is(err, ports.ErrWebSearchNotConfigured):
-		return errors.New(textSearXNGNotConfigured)
 	case provider == ProviderBrave && (errors.Is(err, ports.ErrSecretNotFound) || errors.Is(err, ports.ErrWebSearchNotConfigured)):
 		return errors.New(textBraveNotConfigured)
 	case errors.Is(err, ports.ErrSecretNotFound), errors.Is(err, ports.ErrWebSearchNotConfigured):
 		return errors.New(textNotConfigured)
-	case searxng && errors.Is(err, ports.ErrWebSearchUnauthorized):
-		return errors.New(textSearXNGRefused)
 	case errors.Is(err, ports.ErrWebSearchUnauthorized):
 		return errors.New(textUnauthorized)
 	case errors.Is(err, ports.ErrWebSearchRateLimited):
