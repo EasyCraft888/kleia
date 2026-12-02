@@ -153,7 +153,7 @@ describe('where the emails go', () => {
       ],
       toolkit: null,
       embedder: { provider: 'lmstudio', model: 'm', dimensions: 1 },
-      store: { kind: '', url: '', collection: '', trusted: false, remote: false, consentedAt: '', error: '' },
+      store: { kind: '', url: '', remote: false, consentedAt: '', error: '' },
       ...patch,
     }) as unknown as KnowledgeView
   const name = (id: string) => `<${id}>`
@@ -164,10 +164,8 @@ describe('where the emails go', () => {
       { host: '<openai>', attachments: false },
     ])
     const remoteStore = {
-      kind: 'qdrant',
-      url: 'https://q.example:6333',
-      collection: 'k',
-      trusted: false,
+      kind: 'kleia_toolkit',
+      url: 'https://q.example:8765',
       remote: true,
       consentedAt: '',
       error: '',

@@ -787,15 +787,8 @@ knowledge:
     model: text-embedding-3-small
     dimensions: 1536
     consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos fichiers à un fournisseur distant
-  # Sans store : l'index sur cet ordinateur (par défaut).
-  store:
-    kind: qdrant
-    url: https://qdrant.example.com:6334  # son adresse gRPC, http ou https
-    api_key: provider/qdrant  # une référence au trousseau, écrite par Kleia ; jamais la clé elle-même
-    api_key_for: https://qdrant.example.com:6334  # écrit par Kleia : l'adresse pour laquelle la clé a été saisie, la seule à qui elle est envoyée
-    collection: kleia  # par défaut
-    trusted: false  # true : un serveur à vous, aucun accord demandé
-    consented_at: 2026-11-26T09:00:00Z  # écrit par Kleia : quand vous avez accepté d'envoyer vos fichiers à ce serveur
+  # Sans store : l'index sur cet ordinateur (par défaut). L'autre stockage
+  # est l'index de la boîte à outils Kleia, plus bas.
   max_document_mib: 32  # le plus gros document PDF ou Office indexé (32 par défaut)
   max_extracted_text_mib: 4  # le plus de texte lu dans un document (4 par défaut)
 ```
@@ -823,9 +816,9 @@ knowledge:
     dimensions: 768  # la taille des vecteurs du modèle de la boîte à outils
 ```
 
-L'index peut aussi vivre avec la boîte à outils, quand sa passerelle en
-héberge un (le profil `qdrant`, voir [Boîte à outils
-Kleia](toolkit.md#index-semantique)). Le stockage n'a alors ni adresse, ni
+L'index vit sur cet ordinateur, sauf si vous le déplacez vers la boîte à
+outils, quand sa passerelle en héberge un (le profil `qdrant`, voir [Boîte à
+outils Kleia](toolkit.md#index-semantique)). Le stockage n'a alors ni adresse, ni
 collection, ni clé : il utilise celles de la boîte à outils, réglées dans
 [Boîte à outils Kleia](#boite-a-outils-kleia).
 
@@ -866,19 +859,5 @@ sémantique](semantic-search.md)), de même que les documents PDF et Office
 indexé du tout. Les dossiers cachés et les propres dossiers de Kleia sont
 ignorés. Un fournisseur reçoit le contenu des
 fichiers indexés. Changer d'embedder réindexe tout, de même que changer de
-stockage, dans le nouveau ; l'ancien est laissé tel quel. Avec le type
-`qdrant`, utilisez une collection Qdrant par ordinateur ; l'index de la
-boîte à outils Kleia en garde un par ordinateur de lui-même.
-
-Kleia joint Qdrant par son API gRPC, jamais par son API REST : `url` est
-l'adresse gRPC du serveur, et son port est le port gRPC, 6334 si l'adresse
-n'en donne pas. `https` se connecte en TLS, `http` en
-clair. Le Qdrant du profil `qdrant` de la boîte à outils Kleia n'a pas
-d'adresse à lui : choisissez pour lui le type `kleia_toolkit`, pas `qdrant`. Sur Qdrant Cloud, utilisez l'adresse du cluster avec son port gRPC
-6334, pas le port REST 6333. gRPC passe par HTTP/2 : un Qdrant derrière un
-proxy qui ne relaie que HTTP/1.1 ne répond pas à Kleia.
-L'adresse n'est qu'un hôte et un port, sans chemin ni requête
-(`https://host/qdrant` est refusée). Un stockage enregistré sur le port REST
-6333 doit passer au port gRPC 6334 ; la clé étant liée à l'adresse,
-saisissez-la de nouveau après le changement, et confirmez de nouveau le
-consentement pour un serveur sur un autre ordinateur.
+stockage, dans le nouveau ; l'ancien est laissé tel quel. L'index de la
+boîte à outils Kleia garde un index par ordinateur de lui-même.

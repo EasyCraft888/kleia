@@ -39,7 +39,7 @@ const view = (progress: Partial<KnowledgeView['progress']> = {}, emails = [SOURC
     providers: [],
     toolkit: null,
     embedder: { provider: '', model: '', dimensions: 0 },
-    store: { kind: '', url: '', collection: '', trusted: false, remote: false, consentedAt: '', error: '' },
+    store: { kind: '', url: '', remote: false, consentedAt: '', error: '' },
     progress: { state: IndexerState.Idle, files: 0, done: 0, ...progress },
   }
   return v
@@ -159,7 +159,7 @@ it('names every destination when both the embedder and the store are remote, and
   const v = view({}, [])
   v.embedder = { provider: 'kleia_toolkit', model: '', dimensions: 768 }
   v.toolkit = { id: 'kleia_toolkit', remote: true }
-  v.store = { ...v.store, kind: 'qdrant', url: 'https://qdrant.example.com:6333', remote: true }
+  v.store = { ...v.store, kind: 'kleia_toolkit', url: 'https://toolkit.example.com', remote: true }
   const onSaved = renderSources(v)
   await userEvent.click(screen.getByRole('button', { name: 'Add emails' }))
   const dialog = await screen.findByRole('dialog', { name: 'Add emails' })
@@ -168,7 +168,7 @@ it('names every destination when both the embedder and the store are remote, and
   const confirmation = await screen.findByRole('alertdialog')
   expect(within(confirmation).getByText('The content of your indexed emails is sent to Kleia toolkit.')).toBeVisible()
   expect(
-    within(confirmation).getByText('The content of your indexed emails is sent to qdrant.example.com.'),
+    within(confirmation).getByText('The content of your indexed emails is sent to toolkit.example.com.'),
   ).toBeVisible()
   await userEvent.click(within(confirmation).getByRole('button', { name: 'Send and index' }))
   await waitFor(() => {

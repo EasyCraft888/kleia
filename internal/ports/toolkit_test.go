@@ -155,7 +155,6 @@ func TestToolkitStoreConsentMissing(t *testing.T) {
 	toolkit := ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}}
 	consented := toolkit
 	consented.ConsentedAt = time.Unix(1, 0)
-	qdrant := ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KnowledgeStoreQdrant}}
 	for _, c := range []struct {
 		name    string
 		store   ports.KnowledgeStore
@@ -166,7 +165,7 @@ func TestToolkitStoreConsentMissing(t *testing.T) {
 		{"remote, consented", consented, remote, false},
 		{"remote, trusted", toolkit, ports.ToolkitSettings{URL: remote.URL, Trusted: true}, false},
 		{"loopback", toolkit, ports.ToolkitSettings{}, false},
-		{"another kind", qdrant, remote, false},
+		{"the local index", ports.KnowledgeStore{}, remote, false},
 	} {
 		if got := c.store.ToolkitConsentMissing(c.toolkit); got != c.want {
 			t.Errorf("%s: %v", c.name, got)

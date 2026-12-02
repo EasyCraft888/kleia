@@ -128,3 +128,60 @@ Feature: Settings Kleia no longer reads
     When the application removes the settings it no longer reads
     Then the user is told these settings were removed: "contamination.ignored_sources: plugin"
     And the configuration file does not contain the text "plugin"
+
+  @E47-11
+  Scenario: a semantic index kept on the user's own Qdrant server becomes the one on this computer
+    Given an approved configuration file containing:
+      """yaml
+      version: 1
+      knowledge:
+        store:
+          kind: qdrant
+          url: https://qdrant.example.com:6334
+          api_key: provider/qdrant
+          api_key_for: https://qdrant.example.com:6334
+          collection: notes
+          trusted: true
+          consented_at: "2026-11-26T09:00:00Z"
+      """
+    When the application loads the configuration
+    Then the configuration loads without a problem
+    And the semantic index is the one on this computer
+    When the application removes the settings it no longer reads
+    Then the user is told these settings were removed: "knowledge.store.kind: qdrant, knowledge.store.url, knowledge.store.collection, knowledge.store.trusted, knowledge.store.api_key, knowledge.store.api_key_for"
+    And the configuration file does not contain the text "qdrant"
+    And the configuration file does not contain the text "store"
+
+  @E47-11
+  Scenario: the reference of a Qdrant key kept beside the index on this computer is removed
+    Given an approved configuration file containing:
+      """yaml
+      version: 1
+      knowledge:
+        store:
+          api_key: provider/qdrant
+          api_key_for: https://qdrant.example.com:6334
+      """
+    When the application loads the configuration
+    Then the configuration loads without a problem
+    And the semantic index is the one on this computer
+    When the application removes the settings it no longer reads
+    Then the user is told these settings were removed: "knowledge.store.api_key, knowledge.store.api_key_for"
+    And the configuration file does not contain the text "qdrant"
+
+  @E47-11
+  Scenario: the Kleia toolkit's index is kept, with its consent, and the user is told nothing
+    Given an approved configuration file containing:
+      """yaml
+      version: 1
+      knowledge:
+        store:
+          kind: kleia_toolkit
+          consented_at: "2026-11-26T09:00:00Z"
+      """
+    When the application loads the configuration
+    Then the configuration loads without a problem
+    And the semantic index is the Kleia toolkit's, consented on "2026-11-26T09:00:00Z"
+    When the application removes the settings it no longer reads
+    Then the user is told nothing
+    And the configuration file contains the text "kind: kleia_toolkit"

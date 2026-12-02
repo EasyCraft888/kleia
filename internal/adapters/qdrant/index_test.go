@@ -445,6 +445,12 @@ func TestUnreachableServer(t *testing.T) {
 	if strings.Count(log.String(), "level=WARN") != 1 {
 		t.Fatalf("log %q", log.String())
 	}
+	// Listing the sources fails the same way: never an empty index.
+	sources, err := index.Sources(context.Background())
+	wantCode(t, err, errcode.KnowledgeStoreUnreachable, ports.ErrKnowledgeStoreUnreachable)
+	if sources != nil {
+		t.Fatalf("sources %+v", sources)
+	}
 }
 
 func TestClosedIndexFails(t *testing.T) {

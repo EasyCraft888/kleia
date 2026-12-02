@@ -470,32 +470,21 @@ type KnowledgeEmbedder struct {
 	ConsentedAt time.Time
 }
 
-// KnowledgeStoreQdrant is the endpoint kind of a Qdrant vector store.
+// KnowledgeStoreQdrant is the id of Qdrant, the server the Kleia toolkit's
+// gateway keeps its index on: it names the gateway's key (ADR 0084). It is
+// not a store the desktop can choose (ADR 0086).
 const KnowledgeStoreQdrant = "qdrant"
 
 // KnowledgeStore is the vector store of the semantic search, the choice of
-// the vector_store capability (ADR 0057, 0058): with no provider, the local
-// SQLite index (the exception of ADR 0057); with the provider
-// KnowledgeStoreQdrant, a Qdrant server. Model is unused.
+// the vector_store capability (ADR 0057, 0086): with no provider, the local
+// SQLite index (the exception of ADR 0057); with the provider KleiaToolkit,
+// the toolkit's index, at the toolkit's address, with its trust and its key
+// (E45-5). Model is unused.
 type KnowledgeStore struct {
 	CapabilityChoice
-	// URL is the server's address, http or https.
-	URL string
-	// APIKey is the keychain reference of the server's key; empty for a
-	// server without one. It is kept when the user switches back to the
-	// local index.
-	APIKey SecretRef
-	// APIKeyFor is the address the key was typed for; the key is sent to
-	// that host only. Empty: typed before any address, bound by the next
-	// one chosen.
-	APIKeyFor string
-	// Collection is the collection's name; empty is the default, "kleia".
-	Collection string
-	// Trusted: the user marked the server as theirs; no consent is asked.
-	Trusted bool
 	// ConsentedAt is when the user consented to send the indexed content to
-	// a server on another computer; zero when it needs none. It is kept
-	// while the same kind, address and collection stay chosen.
+	// a toolkit on another computer; zero when it needs none. It is kept
+	// while the toolkit's index stays chosen and the toolkit does not move.
 	ConsentedAt time.Time
 }
 
@@ -507,12 +496,6 @@ func (s KnowledgeStore) Local() bool { return !s.Chosen() }
 // the toolkit t, and no consent is recorded (E45-5).
 func (s KnowledgeStore) ToolkitConsentMissing(t ToolkitSettings) bool {
 	return s.Provider == KleiaToolkit && t.LeavesMachine() && s.ConsentedAt.IsZero()
-}
-
-// KeyFits tells whether the saved key may be sent to rawURL: the key was
-// typed for the same host (and port, SameHost), or before any address.
-func (s KnowledgeStore) KeyFits(rawURL string) bool {
-	return s.APIKeyFor == "" || SameHost(s.APIKeyFor, rawURL)
 }
 
 // IncognitoSettings are the three independent switches of the incognito

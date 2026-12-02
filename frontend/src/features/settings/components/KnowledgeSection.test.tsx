@@ -7,9 +7,9 @@ const api = vi.hoisted(() => {
   let answer: (v: { dimensions: number }) => void = () => undefined
   return {
     scopes: [] as unknown[],
-    store: { kind: '', url: '', collection: '', trusted: false, consentedAt: '0001-01-01T00:00:00Z', error: '' },
+    store: { kind: '', url: '', remote: false, consentedAt: '0001-01-01T00:00:00Z', error: '' },
+    toolkit: { id: 'kleia_toolkit', remote: false, url: 'http://127.0.0.1:8765' },
     setStore: vi.fn(() => Promise.resolve()),
-    setStoreKey: vi.fn(() => Promise.resolve()),
     testStore: vi.fn(() =>
       Promise.reject(
         new Error('knowledge.store_foreign_collection', {
@@ -38,13 +38,13 @@ vi.mock('../api/knowledge', () => ({
       embedder: { provider: 'openai', model: 'text-embedding-3-small', dimensions: 0 },
       progress: { state: 'idle', files: 0, done: 0 },
       store: api.store,
+      toolkit: api.toolkit,
     }),
   onKnowledgeProgress: () => () => undefined,
   testEmbedder: api.testEmbedder,
   setEmbedder: () => Promise.resolve(),
   chooseSources: () => Promise.resolve([]),
   setStore: api.setStore,
-  setStoreKey: api.setStoreKey,
   testStore: api.testStore,
 }))
 
@@ -73,10 +73,9 @@ it('keeps the live region of the test rendered, empty, before any test', async (
 
 it('reports a failed connection test, translated, and switches back to this computer without consent', async () => {
   api.store = {
-    kind: 'qdrant',
-    url: 'https://qdrant.example.com',
-    collection: 'notes',
-    trusted: false,
+    kind: 'kleia_toolkit',
+    url: 'https://toolkit.example.com',
+    remote: true,
     consentedAt: '2026-11-26T09:00:00Z',
     error: '',
   }
@@ -85,48 +84,30 @@ it('reports a failed connection test, translated, and switches back to this comp
   await userEvent.click(within(group).getByRole('button', { name: 'Test the connection' }))
   expect(
     await within(group).findByText(
-      "The collection “notes” already exists on the server and is not Kleia's. Choose another collection name.",
+      "The collection “notes” already exists on the Kleia toolkit's Qdrant server and is not Kleia's. The toolkit's operator must give its collections another name (KLEIA_TOOLKIT_QDRANT_COLLECTION).",
     ),
   ).toBeVisible()
-  expect(api.testStore).toHaveBeenCalledWith({
-    kind: 'qdrant',
-    url: 'https://qdrant.example.com',
-    collection: 'notes',
-    trusted: false,
-  })
+  expect(api.testStore).toHaveBeenCalledWith({ kind: 'kleia_toolkit' })
   expect(within(group).getByRole('button', { name: 'Change the store' })).toBeDisabled()
   await userEvent.click(within(group).getByRole('radio', { name: 'On this computer (default)' }))
-  expect(within(group).queryByRole('textbox', { name: 'Address' })).toBeNull()
+  expect(within(group).queryByRole('button', { name: 'Test the connection' })).toBeNull()
   await userEvent.click(within(group).getByRole('button', { name: 'Change the store' }))
   const dialog = screen.getByRole('dialog', { name: 'Index everything again?' })
   expect(within(dialog).queryByText(/is sent to/)).toBeNull()
   await userEvent.click(within(dialog).getByRole('button', { name: 'Change and reindex' }))
   await waitFor(() => {
-    expect(api.setStore).toHaveBeenCalledWith({ kind: '', url: '', collection: '', trusted: false })
+    expect(api.setStore).toHaveBeenCalledWith({ kind: '' })
   })
-  expect(api.setStoreKey).not.toHaveBeenCalled()
 })
 
-it('saves the store before its key, and leaves the key unsaved when the store is refused', async () => {
-  api.store = { kind: '', url: '', collection: '', trusted: false, consentedAt: '0001-01-01T00:00:00Z', error: '' }
-  api.setStore.mockClear()
-  api.setStoreKey.mockClear()
-  api.setStore.mockImplementationOnce(() =>
-    Promise.reject(new Error('settings.invalid_url', { cause: { code: 'settings.invalid_url' } })),
-  )
+it('offers no Qdrant server as the vector store', async () => {
+  api.store = { kind: '', url: '', remote: false, consentedAt: '0001-01-01T00:00:00Z', error: '' }
   render(<KnowledgeSection />)
   const group = await screen.findByRole('group', { name: 'Vector store' })
-  await userEvent.click(within(group).getByRole('radio', { name: 'Qdrant' }))
-  await userEvent.type(within(group).getByRole('textbox', { name: 'Address' }), 'http://localhost:6333')
-  await userEvent.type(within(group).getByLabelText('API key'), 'qd-key')
-  await userEvent.click(within(group).getByRole('button', { name: 'Change the store' }))
-  const dialog = screen.getByRole('dialog', { name: 'Index everything again?' })
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Change and reindex' }))
-  await waitFor(() => {
-    expect(api.setStore).toHaveBeenCalledOnce()
-  })
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(api.setStoreKey).not.toHaveBeenCalled()
+  expect(within(group).getAllByRole('radio')).toHaveLength(2)
+  expect(within(group).getByRole('radio', { name: 'On this computer (default)' })).toBeChecked()
+  expect(within(group).getByRole('radio', { name: 'Kleia toolkit' })).not.toBeChecked()
+  expect(within(group).queryByRole('textbox')).toBeNull()
 })
 
 const WORK_EMAILS = {
@@ -139,24 +120,28 @@ const WORK_EMAILS = {
 
 it('names the emails in the switch confirmations once email sources exist', async () => {
   api.scopes = [WORK_EMAILS]
-  api.store = { kind: '', url: '', collection: '', trusted: false, consentedAt: '0001-01-01T00:00:00Z', error: '' }
-  render(<KnowledgeSection />)
+  api.store = { kind: '', url: '', remote: false, consentedAt: '0001-01-01T00:00:00Z', error: '' }
+  api.toolkit = { id: 'kleia_toolkit', remote: true, url: 'https://toolkit.example.com' }
+  const { unmount } = render(<KnowledgeSection />)
   // The embedder is remote: the emails go to it.
   await userEvent.type(await screen.findByDisplayValue('text-embedding-3-small'), '-v2')
   await userEvent.click(screen.getByRole('button', { name: 'Change the engine' }))
   let dialog = screen.getByRole('dialog', { name: 'Index everything again?' })
   expect(within(dialog).getByText('The content of your indexed emails is sent to openai.')).toBeVisible()
   await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-  // A store on another computer, not trusted: the emails go there.
-  const group = screen.getByRole('group', { name: 'Vector store' })
-  await userEvent.click(within(group).getByRole('radio', { name: 'Qdrant' }))
-  await userEvent.type(within(group).getByRole('textbox', { name: 'Address' }), 'https://qdrant.example.com')
+  // A toolkit on another computer, not trusted: the emails go there.
+  let group = screen.getByRole('group', { name: 'Vector store' })
+  await userEvent.click(within(group).getByRole('radio', { name: 'Kleia toolkit' }))
   await userEvent.click(within(group).getByRole('button', { name: 'Change the store' }))
   dialog = screen.getByRole('dialog', { name: 'Index everything again?' })
-  expect(within(dialog).getByText('The content of your indexed emails is sent to qdrant.example.com.')).toBeVisible()
+  expect(within(dialog).getByText('The content of your indexed emails is sent to toolkit.example.com.')).toBeVisible()
   await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-  // Trusted: the emails stay, but are indexed again.
-  await userEvent.click(within(group).getByRole('checkbox', { name: 'Trusted server' }))
+  unmount()
+  // A toolkit on this computer, or trusted: the emails stay, but are indexed again.
+  api.toolkit = { id: 'kleia_toolkit', remote: false, url: 'http://127.0.0.1:8765' }
+  render(<KnowledgeSection />)
+  group = await screen.findByRole('group', { name: 'Vector store' })
+  await userEvent.click(within(group).getByRole('radio', { name: 'Kleia toolkit' }))
   await userEvent.click(within(group).getByRole('button', { name: 'Change the store' }))
   dialog = screen.getByRole('dialog', { name: 'Index everything again?' })
   expect(within(dialog).queryByText(/emails is sent to/)).toBeNull()
@@ -179,8 +164,7 @@ it("asks for no store key when a test of the toolkit's index meets its Qdrant re
   api.store = {
     kind: 'kleia_toolkit',
     url: 'http://127.0.0.1:8765',
-    collection: '',
-    trusted: false,
+    remote: false,
     consentedAt: '0001-01-01T00:00:00Z',
     error: '',
   }

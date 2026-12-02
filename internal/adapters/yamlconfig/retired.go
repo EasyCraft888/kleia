@@ -44,6 +44,15 @@ var retirements = []retirement{
 	{path: []string{"plugins"}},
 	{path: []string{"trusted_plugin_keys"}},
 	{path: []string{"contamination", "ignored_sources"}, value: "plugin"},
+	// The desktop no longer keeps its index on a Qdrant server of the
+	// user's (E47-11): without its kind the store is the local index. The
+	// key's reference could outlive the kind, kept for a later return.
+	{path: []string{"knowledge", "store", "kind"}, value: "qdrant"},
+	{path: []string{"knowledge", "store", "url"}},
+	{path: []string{"knowledge", "store", "collection"}},
+	{path: []string{"knowledge", "store", "trusted"}},
+	{path: []string{"knowledge", "store", "api_key"}},
+	{path: []string{"knowledge", "store", "api_key_for"}},
 }
 
 // withoutRetired returns the file without its retired keys and values, and

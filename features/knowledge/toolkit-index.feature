@@ -82,6 +82,20 @@ Feature: The semantic index through the Kleia toolkit
     And the gateway received 1 call of "kleia.toolkit.v1.Index/Check", and no other Index call
     And the fake Qdrant server was only read
 
+  @E47-11
+  Scenario Outline: testing the toolkit's index reports what its Qdrant server answers: <result>
+    Given <server>
+    When the user tests the Kleia toolkit as the semantic index
+    Then the index test fails with the code "<result>"
+    And the index test wrote nothing to the fake Qdrant server
+
+    Examples:
+      | server                                                                                                | result                             |
+      | the toolkit's Qdrant server holds a collection of another tool under the name of this computer's index | knowledge.store_foreign_collection |
+      | the toolkit's Qdrant server reports the version "1.9.0"                                               | knowledge.store_rejected           |
+      | the toolkit's Qdrant server now requires a key the gateway does not hold                              | knowledge.store_unauthorized       |
+      | the toolkit's Qdrant server is stopped                                                                | knowledge.store_unreachable        |
+
   Scenario: a gateway with no index answers knowledge.store_not_hosted, on the test and on the pass
     Given the fake Kleia toolkit hosts no index
     And the user chose the Kleia toolkit as the semantic index

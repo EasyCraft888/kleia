@@ -2,7 +2,6 @@ package yamlconfig
 
 import (
 	"fmt"
-	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -133,52 +132,25 @@ func scopesToFile(settings ports.KnowledgeSettings) (string, []knowledgeScopeFil
 	return settings.DefaultScope, out
 }
 
-// knowledgeStoreFile is the vector store (E38-12); absent is the local
-// index. The key stays in the keychain: api_key is its reference.
+// knowledgeStoreFile is the vector store; absent is the local index. The
+// Kleia toolkit's index (E45-5) uses the toolkit's address, trust and key:
+// the section holds the kind and the consent only.
 type knowledgeStoreFile struct {
-	Kind   string `yaml:"kind,omitempty"`
-	URL    string `yaml:"url,omitempty"`
-	APIKey string `yaml:"api_key,omitempty"`
-	// APIKeyFor is the address the key was typed for: it is sent there
-	// only.
-	APIKeyFor   string `yaml:"api_key_for,omitempty"`
-	Collection  string `yaml:"collection,omitempty"`
-	Trusted     bool   `yaml:"trusted,omitempty"`
+	Kind        string `yaml:"kind,omitempty"`
 	ConsentedAt string `yaml:"consented_at,omitempty"`
 }
 
-// defaultCollection is the Qdrant collection when the file names none.
-const defaultCollection = "kleia"
-
-// store validates the vector store section.
+// store validates the vector store section. A section with no kind is the
+// local index, which needs no consent: its date, if any, is not read.
 func (store *knowledgeStoreFile) store(add func(string, ...any)) ports.KnowledgeStore {
-	if store == nil {
+	if store == nil || store.Kind == "" {
 		return ports.KnowledgeStore{}
 	}
-	out := ports.KnowledgeStore{APIKey: ports.SecretRef(store.APIKey), APIKeyFor: store.APIKeyFor}
-	if store.APIKey != "" && !out.APIKey.Valid() {
-		add("knowledge.store.api_key must be a reference to the keyring (e.g. provider/qdrant), never the key itself")
-	}
-	switch store.Kind {
-	case "":
-		return out
-	case ports.KnowledgeStoreQdrant:
-	case ports.KleiaToolkit:
-		// The toolkit's index (E45-5) uses the toolkit's address, trust and
-		// key: the section holds the kind and the consent only.
-		out.Provider, out.ConsentedAt = store.Kind, store.consentedAt(add)
-		return out
-	default:
+	if store.Kind != ports.KleiaToolkit {
 		add("knowledge.store.kind: unknown store %q", store.Kind)
-		return out
+		return ports.KnowledgeStore{}
 	}
-	if parsed, err := url.Parse(store.URL); err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil {
-		add("knowledge.store.url: an http or https address is required")
-	}
-	out.Provider, out.URL, out.Collection, out.Trusted = store.Kind, store.URL, store.Collection, store.Trusted
-	if out.Collection == "" {
-		out.Collection = defaultCollection
-	}
+	out := ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: store.Kind}}
 	if store.ConsentedAt != "" {
 		consentedAt, err := time.Parse(time.RFC3339, store.ConsentedAt)
 		if err != nil {
@@ -189,31 +161,13 @@ func (store *knowledgeStoreFile) store(add func(string, ...any)) ports.Knowledge
 	return out
 }
 
-// consentedAt is the date of the consent to the store, zero for none.
-func (store *knowledgeStoreFile) consentedAt(add func(string, ...any)) time.Time {
-	if store.ConsentedAt == "" {
-		return time.Time{}
-	}
-	consentedAt, err := time.Parse(time.RFC3339, store.ConsentedAt)
-	if err != nil {
-		add("knowledge.store.consented_at: an RFC 3339 date is required")
-	}
-	return consentedAt
-}
-
 func storeToFile(store ports.KnowledgeStore) *knowledgeStoreFile {
-	if store.Local() && store.APIKey == "" {
+	if store.Local() {
 		return nil
 	}
-	knowledgeStore := &knowledgeStoreFile{APIKey: string(store.APIKey)}
-	if store.APIKey != "" {
-		knowledgeStore.APIKeyFor = store.APIKeyFor
-	}
-	if store.Chosen() {
-		knowledgeStore.Kind, knowledgeStore.URL, knowledgeStore.Collection, knowledgeStore.Trusted = store.Provider, store.URL, store.Collection, store.Trusted
-		if !store.ConsentedAt.IsZero() {
-			knowledgeStore.ConsentedAt = store.ConsentedAt.UTC().Format(time.RFC3339)
-		}
+	knowledgeStore := &knowledgeStoreFile{Kind: store.Provider}
+	if !store.ConsentedAt.IsZero() {
+		knowledgeStore.ConsentedAt = store.ConsentedAt.UTC().Format(time.RFC3339)
 	}
 	return knowledgeStore
 }

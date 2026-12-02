@@ -277,8 +277,8 @@ et celui d'un compte que vous retirez des réglages.
 objet, son expéditeur et son texte, est envoyé au moteur de recherche et
 conservé dans le stockage des vecteurs, comme le contenu de vos fichiers.
 Quand le moteur est un fournisseur sur un autre ordinateur, ou que le
-stockage est un serveur Qdrant ou la boîte à outils Kleia sur un autre
-ordinateur non marqué de confiance, enregistrer une source e-mail vous le demande d'abord et nomme
+stockage est la boîte à outils Kleia sur un autre
+ordinateur non marquée de confiance, enregistrer une source e-mail vous le demande d'abord et nomme
 où part le courrier (« Le contenu de vos e-mails indexés est envoyé à
 openai. ») ; **Annuler** n'enregistre rien. Un module de documents sur un
 autre ordinateur que vous avez déjà autorisé à lire vos documents (voir
@@ -407,41 +407,11 @@ trouvent moins de choses tant que ce n'est pas terminé.
 ## Le stockage des vecteurs
 
 Le stockage des vecteurs est l'endroit où vit l'index. Par défaut, il est
-**Sur cet ordinateur**, dans le dossier de Kleia. Vous pouvez choisir
-**Qdrant** à la place : un serveur Qdrant (version 1.10 ou plus récente) que
-vous hébergez ou louez. Indiquez son **Adresse** (`http://` ou `https://`) :
-son adresse gRPC, port 6334 si aucun n'est donné, pas le port REST 6333
-(détails dans [Configuration](configuration.md#recherche-semantique)) ;
-sa **Clé d'API** s'il en a une, et une **Collection** (vide : `kleia`).
-Utilisez une collection par ordinateur : chaque passe retire de la
-collection les fichiers et e-mails qui ne sont pas des sources de cet
-ordinateur, et
-deux ordinateurs qui écrivent dans la même collection défont le travail
-l'un de l'autre. La clé est conservée dans le trousseau du système, jamais
-dans le fichier de configuration, et n'est envoyée qu'à l'adresse pour
-laquelle elle a été saisie : après avoir changé l'adresse du serveur,
-saisissez de nouveau la clé. Laissez le champ vide pour garder la clé
-enregistrée.
+**Sur cet ordinateur**, dans le dossier de Kleia. Seuls les fichiers et
+e-mails que vous avez choisis sont indexés : rien de ce qui est écrit en
+mode incognito n'atteint le stockage.
 
-Cliquez sur **Tester la connexion** pour vérifier le serveur avant de le
-choisir : Kleia lit sa version, vérifie la clé, et vérifie que la
-collection, si elle existe déjà, est celle de Kleia (« Connecté au
-serveur. »). Le test ne crée ni ne supprime jamais rien ; Kleia ne supprime
-jamais une collection qui n'est pas la sienne, choisissez donc un autre nom
-si la section indique que la collection appartient à un autre outil. Tester
-n'enregistre rien.
-
-Un serveur sur un autre ordinateur reçoit le contenu de chaque fichier
-indexé : la confirmation le dit (« Le contenu de vos fichiers indexés est
-envoyé à qdrant.example.com. »), et confirmer vaut accord, gardé avec sa
-date tant que vous gardez le même serveur et la même collection. Un serveur
-sur cet ordinateur (`localhost`, `127.0.0.1`, `::1`) ne demande aucun
-accord, pas plus qu'un serveur que vous marquez **Serveur de confiance**,
-un serveur de votre propre réseau par exemple. Seuls les fichiers et e-mails
-que vous avez choisis sont indexés : rien de ce qui est écrit en mode
-incognito n'atteint le stockage.
-
-Vous pouvez aussi choisir **Boîte à outils Kleia** : l'index vit avec la
+Vous pouvez choisir **Boîte à outils Kleia** à la place : l'index vit avec la
 [boîte à outils Kleia](toolkit.md#index-semantique), quand sa passerelle en
 héberge un. Il n'y a ni adresse, ni clé, ni collection à donner : la
 section montre l'adresse de la boîte à outils (« Utilise la boîte à outils
@@ -453,12 +423,16 @@ boîte à outils de vérifier son index, en lecture seule ; une boîte à outils
 qui n'en héberge pas le dit (« Cette boîte à outils Kleia n'héberge pas
 d'index sémantique. »). Une boîte à outils sur un autre ordinateur, non
 marquée de confiance, reçoit le contenu de chaque fichier indexé : la
-confirmation le dit, et confirmer vaut accord. Une nouvelle adresse de la
-boîte à outils le retire, comme pour ses autres capacités.
+confirmation le dit (« Le contenu de vos fichiers indexés est envoyé à
+toolkit.example.com. »), et confirmer vaut accord, gardé avec sa date. Une
+boîte à outils sur cet ordinateur (`localhost`, `127.0.0.1`, `::1`) ne
+demande aucun accord, pas plus qu'une boîte à outils que vous marquez de
+confiance dans **Réglages › Boîte à outils Kleia**. Une nouvelle adresse de
+la boîte à outils retire l'accord, comme pour ses autres capacités.
 
 Changer de stockage réindexe tout dans le nouveau, qui démarre vide ;
 l'ancien est laissé tel quel, et y revenir n'indexe que ce qui a changé
-depuis. Si le serveur ne répond plus ou refuse la clé, la raison s'affiche
+depuis. Si la boîte à outils ne répond plus ou refuse la clé, la raison s'affiche
 avec le stockage et la recherche échoue : Kleia ne cherche jamais dans
 l'index de cet ordinateur à la place.
 

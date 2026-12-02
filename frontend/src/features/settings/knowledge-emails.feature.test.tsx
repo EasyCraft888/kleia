@@ -36,12 +36,11 @@ interface EmailSourceView {
 }
 
 // The store of the section, as KnowledgeService.Get reports it; `remote` is
-// ports.LeavesMachine(url, trusted) (E24-7).
+// whether the toolkit holding the index is off this computer and not
+// trusted (E24-7).
 interface StoreState {
   kind: string
   url: string
-  collection: string
-  trusted: boolean
   remote: boolean
   consentedAt: string
   error: string
@@ -50,8 +49,6 @@ interface StoreState {
 const LOCAL_STORE: StoreState = vi.hoisted(() => ({
   kind: '',
   url: '',
-  collection: '',
-  trusted: false,
   remote: false,
   consentedAt: '0001-01-01T00:00:00Z',
   error: '',
@@ -64,7 +61,7 @@ const backend = vi.hoisted(() => {
     emails: [] as EmailSourceView[],
     providers: [] as { id: string; remote: boolean }[],
     embedder: { provider: '', model: '', dimensions: 0 },
-    store: { kind: '', url: '', collection: '', trusted: false, remote: false, consentedAt: '', error: '' },
+    store: { kind: '', url: '', remote: false, consentedAt: '', error: '' },
     calls: [] as [string, unknown[]][],
     listeners: new Map<string, (event: { data: unknown }) => void>(),
   }
@@ -98,7 +95,6 @@ const backend = vi.hoisted(() => {
       IncludePath: record('include'),
       SetEmbedder: record('setEmbedder'),
       SetStore: record('setStore'),
-      SetStoreKey: record('setStoreKey'),
       TestStore: record('testStore'),
       TestEmbedder: () => Promise.resolve({ dimensions: 0 }),
     },
@@ -366,8 +362,8 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
   )
 
   Scenario('a trusted store and a local embedder save without a warning', ({ Given, When, Then, And }) => {
-    Given('the index is on the Qdrant server {string}, marked trusted', (_ctx, url: string) => {
-      backend.state.store = { ...LOCAL_STORE, kind: 'qdrant', url, collection: 'kleia', trusted: true, remote: false }
+    Given('the index is on the Kleia toolkit at {string}, marked trusted', (_ctx, url: string) => {
+      backend.state.store = { ...LOCAL_STORE, kind: 'kleia_toolkit', url, remote: false }
     })
     When(
       'I add to the scope {string} the emails of {string} in the folder {string}',

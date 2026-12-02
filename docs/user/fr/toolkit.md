@@ -104,10 +104,10 @@ une fois la passerelle démarrée (voir
 boîte à outils, lancez `task toolkit:down` (ou `docker compose down`) : les
 modèles restent téléchargés pour le prochain démarrage.
 
-Le Qdrant de la boîte à outils n'a pas d'adresse à lui : pour utiliser un
-Qdrant directement, comme stockage **Qdrant**, lancez-le à part (voir
-[Configuration](configuration.md#recherche-semantique)). La boîte à outils
-ne fournit pas de moteur de recherche web.
+Le Qdrant de la boîte à outils n'a pas d'adresse à lui : Kleia ne le joint
+que par la passerelle, comme stockage **Boîte à outils Kleia** (voir
+[L'index sémantique](#index-semantique)). La boîte à outils ne fournit pas
+de moteur de recherche web.
 
 ## Sur un serveur (Dokploy)
 

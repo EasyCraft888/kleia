@@ -341,7 +341,7 @@ export function KnowledgeSection({ onReconnect, onOpenToolkit }: KnowledgeSectio
           <Status view={view} />
           <Embedder key={`${view.embedder.provider}/${view.embedder.model}`} view={view} run={run} />
           <VectorStore
-            key={`${view.store.kind}/${view.store.url}/${view.store.collection}/${String(view.store.trusted)}`}
+            key={`${view.store.kind}/${view.store.url}`}
             view={view}
             run={run}
             {...(onOpenToolkit === undefined ? {} : { onOpenToolkit })}

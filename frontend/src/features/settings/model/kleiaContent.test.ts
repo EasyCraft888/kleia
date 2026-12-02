@@ -10,17 +10,16 @@ const view = (over: Partial<KnowledgeView>): KnowledgeView => ({
   ],
   embedder: { provider: 'lmstudio', model: 'm', dimensions: 8 },
   progress: { state: IndexerState.Idle, files: 0, done: 0 },
-  store: { kind: '', url: '', collection: '', trusted: false, remote: false, consentedAt: '', error: '' },
+  store: { kind: '', url: '', remote: false, consentedAt: '', error: '' },
   toolkit: { id: 'kleia_toolkit', remote: false },
   ...over,
 })
 
-// remote is what the backend sends: ports.LeavesMachine of the URL, not trusted.
-const qdrant = (url: string, trusted: boolean, remote: boolean) => ({
-  kind: 'qdrant',
+// remote is what the backend sends: whether the toolkit, at url, is off
+// this computer and not trusted (ToolkitSettings.LeavesMachine).
+const toolkitStore = (url: string, remote: boolean) => ({
+  kind: 'kleia_toolkit',
   url,
-  collection: 'k',
-  trusted,
   remote,
   consentedAt: '',
   error: '',
@@ -40,9 +39,9 @@ describe('leavesFor', () => {
       'kleia_toolkit',
     ],
     ['a local toolkit', view({ embedder: { provider: 'kleia_toolkit', model: '', dimensions: 8 } }), undefined],
-    ['a remote store', view({ store: qdrant('https://q.example.com:6333', false, true) }), 'q.example.com'],
-    ['a trusted store', view({ store: qdrant('https://q.example.com:6333', true, false) }), undefined],
-    ['a store on this computer', view({ store: qdrant('http://localhost:6333', false, false) }), undefined],
+    ['a remote store', view({ store: toolkitStore('https://toolkit.example.com', true) }), 'toolkit.example.com'],
+    ['a trusted store', view({ store: toolkitStore('https://toolkit.example.com', false) }), undefined],
+    ['a store on this computer', view({ store: toolkitStore('http://localhost:8765', false) }), undefined],
   ])('%s', (_name, v, want) => {
     expect(leavesFor(v)).toBe(want)
   })

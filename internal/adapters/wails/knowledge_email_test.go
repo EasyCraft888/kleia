@@ -175,12 +175,13 @@ func TestKnowledgeStoreRemote(t *testing.T) {
 		trusted bool
 		remote  bool
 	}{
-		{"https://qdrant.example.com:6333", false, true},
-		{"https://qdrant.example.com:6333", true, false},
-		{"http://localhost:6333", false, false},
+		{"https://toolkit.example.com", false, true},
+		{"https://toolkit.example.com", true, false},
+		{"http://localhost:8765", false, false},
 	} {
 		settings := store.Current()
-		settings.Knowledge.Store = ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: "qdrant"}, URL: testCase.url, Collection: "kleia", Trusted: testCase.trusted}
+		settings.Toolkit = ports.ToolkitSettings{URL: testCase.url, Trusted: testCase.trusted}
+		settings.Knowledge.Store = ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}}
 		if err := store.Save(settings); err != nil {
 			t.Fatal(err)
 		}

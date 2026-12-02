@@ -4,20 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
-	pb "github.com/qdrant/go-client/qdrant"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
-
-	"github.com/easycraft/kleia/internal/adapters/qdrant"
-	"github.com/easycraft/kleia/internal/adapters/qdrant/qdranttest"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
-	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/domain/scope"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/email"
@@ -43,16 +36,32 @@ func codeOf(err error) errcode.Code {
 	return ""
 }
 
-func withStore(s ports.KnowledgeStore) ports.Settings {
-	return ports.Settings{Knowledge: ports.KnowledgeSettings{Store: s}}
+// toolkitStoreSettings are settings choosing the Kleia toolkit's index, on
+// this computer: no consent is needed.
+func toolkitStoreSettings() ports.Settings {
+	var settings ports.Settings
+	settings.Knowledge.Store = ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}}
+	return settings
+}
+
+// unreachableToolkit is a client of a toolkit that cannot be dialled.
+func unreachableToolkit(t *testing.T) *toolkitgrpc.Client {
+	t.Helper()
+	client := toolkitgrpc.New(toolkitgrpc.Options{
+		Installation: "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+		Dialer:       func(context.Context, string) (net.Conn, error) { return nil, errors.New("down") },
+	})
+	t.Cleanup(func() { _ = client.Close() })
+	return client
 }
 
 // TestStoreSwapsTheIndex: choosing another store swaps the index of the
 // indexer and of knowledge.search before the pass the save starts; the
-// previous store is left untouched; a remote store that fails is never
-// replaced by the local index.
+// previous store is left untouched; the toolkit's index, when it fails, is
+// never replaced by the local index.
 func TestStoreSwapsTheIndex(t *testing.T) {
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	local, err := sqlite.OpenKnowledge(ctx, filepath.Join(t.TempDir(), "knowledge.db"), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -67,120 +76,52 @@ func TestStoreSwapsTheIndex(t *testing.T) {
 	if err := local.Upsert(ctx, src, []ports.KnowledgeChunk{{Text: "budget", Vector: vectors[0]}}); err != nil {
 		t.Fatal(err)
 	}
-	down := qdranttest.Stub(nil)
-	_ = down.Close()
-	k := &knowledgeEngine{local: local, index: &storeIndex{current: local}, dial: down.DialOptions(), secrets: keychain{"provider/qdrant": "k"}}
-	k.remember(ports.Settings{})
+	settings := ports.Settings{}
+	k := &knowledgeEngine{
+		local: local, index: &storeIndex{current: local}, toolkit: unreachableToolkit(t),
+		settings: func() ports.Settings { return settings },
+	}
+	k.remember(settings)
 	if k.index.get() != ports.KnowledgeIndex(local) {
 		t.Fatal("the local store does not use the local index")
 	}
 
-	remote := ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KnowledgeStoreQdrant},
-		URL: qdranttest.URL, Collection: "kleia", APIKey: "provider/qdrant"}
-	if !k.remember(withStore(remote)) {
+	settings = toolkitStoreSettings()
+	if !k.remember(settings) {
 		t.Fatal("another store: want a new pass")
 	}
-	first, ok := k.index.get().(*qdrant.Index)
+	first, ok := k.index.get().(*toolkitgrpc.Index)
 	if !ok {
-		t.Fatalf("the Qdrant store uses %T", k.index.get())
+		t.Fatalf("the toolkit's store uses %T", k.index.get())
 	}
 	search := knowledge.NewSearch(knowledge.SearchDeps{Index: k.index, Embedder: func() (ports.Embedder, error) { return emb, nil }})
 	if _, err := search.Run(ctx, json.RawMessage(`{"query":"budget"}`)); err == nil || err.Error() != string(errcode.KnowledgeStoreUnreachable) {
 		t.Fatalf("search on an unreachable store: %v, want knowledge.store_unreachable and no local result", err)
 	}
-
-	trusted := remote
-	trusted.Trusted = true
-	if k.remember(withStore(trusted)) || k.index.get() != ports.KnowledgeIndex(first) {
-		t.Fatal("trusted is no input of the index")
-	}
-	k.written("provider/qdrant")
-	if !k.remember(withStore(trusted)) || k.index.get() == ports.KnowledgeIndex(first) {
-		t.Fatal("a new key of the store: want a new index and a new pass")
-	}
-	if err := first.Close(); err == nil {
-		t.Fatal("the replaced index is left open")
-	}
-	second := k.index.get()
-
-	if !k.remember(ports.Settings{}) || k.index.get() != ports.KnowledgeIndex(local) {
-		t.Fatal("back to the local store: want the local index and a new pass")
-	}
-	if err := second.(*qdrant.Index).Close(); err == nil {
-		t.Fatal("the replaced index is left open")
-	}
-	if got, err := local.Sources(ctx); err != nil || len(got) != 1 || got[0].Ref != src.Ref {
-		t.Fatalf("the local index changed while away: %+v, %v", got, err)
-	}
-
-	broken := remote
-	broken.APIKey = "not a reference"
-	k.remember(withStore(broken))
-	if _, err := k.index.Sources(ctx); err == nil {
-		t.Fatal("a store that cannot be opened must fail, not fall back")
-	}
 	for _, call := range []error{
 		func() error { _, err := k.index.SetModel(ctx, emb.Model()); return err }(),
 		func() error { _, err := k.index.Model(ctx); return err }(),
 		k.index.Upsert(ctx, src, nil),
-		func() error { _, err := k.index.Search(ctx, ports.KnowledgeQuery{Text: "a"}); return err }(),
+		func() error { _, err := k.index.Sources(ctx); return err }(),
 		k.index.Forget(ctx, src.KnowledgeRef),
 	} {
 		if call == nil {
-			t.Fatal("a store that cannot be opened answered")
+			t.Fatal("a store that cannot be reached answered")
 		}
 	}
-}
 
-// keyRecorder is a stub Qdrant recording the api-key of every call; it
-// reports version 1.12.0 and holds no collection.
-type keyRecorder struct {
-	*qdranttest.Server
-	mu   sync.Mutex
-	keys []string
-}
-
-func newKeyRecorder(t *testing.T) *keyRecorder {
-	t.Helper()
-	r := &keyRecorder{}
-	r.Server = qdranttest.Stub(func(ctx context.Context, method string, _ proto.Message) (proto.Message, error) {
-		r.mu.Lock()
-		r.keys = append(r.keys, qdranttest.APIKey(ctx))
-		r.mu.Unlock()
-		if method == "/qdrant.Qdrant/HealthCheck" {
-			return &pb.HealthCheckReply{Version: "1.12.0"}, nil
-		}
-		return nil, status.Error(codes.NotFound, "no collection")
-	})
-	t.Cleanup(func() { _ = r.Close() })
-	return r
-}
-
-func (r *keyRecorder) sent() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]string(nil), r.keys...)
-}
-
-func TestCheckStoreUsesTheTypedKey(t *testing.T) {
-	srv := newKeyRecorder(t)
-	k := &knowledgeEngine{dial: srv.DialOptions(), secrets: keychain{}}
-	store := ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KnowledgeStoreQdrant},
-		URL: qdranttest.URL, Collection: "kleia", APIKey: "provider/qdrant"}
-	if code := codeOf(k.checkStore(context.Background(), store)); code != errcode.SettingsProviderKeyMissing {
-		t.Fatalf("no key anywhere: %s", code)
+	// The toolkit's trust is read at each call: it is no input of the index.
+	settings.Toolkit.Trusted = true
+	if k.remember(settings) || k.index.get() != ports.KnowledgeIndex(first) {
+		t.Fatal("trusted is no input of the index")
 	}
-	svc := wails.NewKnowledgeService(wails.KnowledgeDeps{Store: memSettings{}, CheckStore: k.checkStore})
-	if err := svc.TestStore(context.Background(), wails.KnowledgeStoreView{Kind: "qdrant", URL: qdranttest.URL, APIKey: "typed"}); err != nil {
-		t.Fatal(err)
+
+	settings = ports.Settings{}
+	if !k.remember(settings) || k.index.get() != ports.KnowledgeIndex(local) {
+		t.Fatal("back to the local store: want the local index and a new pass")
 	}
-	if keys := srv.sent(); len(keys) != 2 || keys[0] != "typed" || keys[1] != "typed" {
-		t.Fatalf("keys sent %v", keys)
-	}
-	bad := store
-	bad.URL = "ftp://x"
-	if err := k.checkStore(context.Background(), bad); codeOf(err) != errcode.SettingsInvalidURL {
-		t.Fatalf("invalid address: %v", err)
+	if got, err := local.Sources(ctx); err != nil || len(got) != 1 || got[0].Ref != src.Ref {
+		t.Fatalf("the local index changed while away: %+v, %v", got, err)
 	}
 }
 
@@ -191,43 +132,31 @@ func TestKnowledgeCodeKeepsTheStoreCodes(t *testing.T) {
 	if got := knowledgeCode(errors.New("boom")); got != errcode.KnowledgeEmbedderUnavailable {
 		t.Fatalf("other code %s", got)
 	}
-	// An address saved before it was checked, with a path: the index
-	// refuses it, and that is the store's failure, not the embedder's.
-	k := &knowledgeEngine{}
-	x := k.indexFor(ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: "qdrant"}, URL: "https://host/qdrant"})
-	_, err := x.Sources(context.Background())
-	if c, ok := knowledge.StoreFailure(err); !ok || c.Code != errcode.SettingsInvalidURL || knowledgeCode(err) != errcode.SettingsInvalidURL {
-		t.Fatalf("address with a path: %v", err)
-	}
 }
 
-// memSettings is a settings store of the default settings.
-type memSettings struct{}
+// unavailableIndex is an index every call of which fails with err.
+type unavailableIndex struct{ err error }
 
-func (memSettings) Current() ports.Settings   { return ports.Settings{} }
-func (memSettings) Save(ports.Settings) error { return nil }
+func (u unavailableIndex) SetModel(context.Context, ports.EmbeddingModel) (bool, error) {
+	return false, u.err
+}
 
-// TestStoreKeyNeverReachesAnotherHost: a key saved for one address is not
-// sent to another; the store fails as if it had no key.
-func TestStoreKeyNeverReachesAnotherHost(t *testing.T) {
-	srv := newKeyRecorder(t)
-	k := &knowledgeEngine{index: &storeIndex{}, dial: srv.DialOptions(), secrets: keychain{"provider/qdrant": "secret"}}
-	t.Cleanup(func() { closeIndex(k.index.get()) })
-	store := ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KnowledgeStoreQdrant},
-		URL: qdranttest.URL, Collection: "kleia", APIKey: "provider/qdrant", APIKeyFor: "https://other.example:6334"}
-	k.remember(withStore(store))
-	_, err := k.index.Sources(context.Background())
-	if keys := srv.sent(); codeOf(err) != errcode.SettingsProviderKeyMissing || knowledgeCode(err) != errcode.SettingsProviderKeyMissing || len(keys) != 0 {
-		t.Fatalf("error %v, keys sent %v", err, keys)
-	}
-	if code := codeOf(k.checkStore(context.Background(), store)); code != errcode.SettingsProviderKeyMissing || len(srv.sent()) != 0 {
-		t.Fatalf("check: %s, keys sent %v", code, srv.sent())
-	}
-	store.APIKeyFor = qdranttest.URL
-	k.remember(withStore(store))
-	if _, err := k.index.Sources(context.Background()); err != nil || len(srv.sent()) != 1 || srv.sent()[0] != "secret" {
-		t.Fatalf("the key of this address: %v, keys sent %v", err, srv.sent())
-	}
+func (u unavailableIndex) Model(context.Context) (ports.EmbeddingModel, error) {
+	return ports.EmbeddingModel{}, u.err
+}
+
+func (u unavailableIndex) Upsert(context.Context, ports.KnowledgeSource, []ports.KnowledgeChunk) error {
+	return u.err
+}
+
+func (u unavailableIndex) Search(context.Context, ports.KnowledgeQuery) ([]ports.KnowledgeHit, error) {
+	return nil, u.err
+}
+
+func (u unavailableIndex) Forget(context.Context, ports.KnowledgeRef) error { return u.err }
+
+func (u unavailableIndex) Sources(context.Context) ([]ports.KnowledgeSource, error) {
+	return nil, u.err
 }
 
 // blockingIndex is an index whose Sources waits for the pass to be
@@ -256,12 +185,11 @@ func TestStoreSwapCancelsTheRunningPass(t *testing.T) {
 	indexer := knowledge.New(knowledge.Deps{
 		Index: index, Embedder: func() (ports.Embedder, error) { return emb, nil }, Sources: func() []scope.FileSource { return nil },
 	})
-	k := &knowledgeEngine{index: index, indexer: indexer, secrets: keychain{}}
+	k := &knowledgeEngine{index: index, indexer: indexer, toolkit: unreachableToolkit(t)}
 	done := make(chan error, 1)
 	go func() { done <- indexer.Run(context.Background()) }()
 	<-old.listing
-	k.remember(withStore(ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KnowledgeStoreQdrant},
-		URL: "http://127.0.0.1:1", Collection: "kleia"}))
+	k.remember(toolkitStoreSettings())
 	select {
 	case err := <-done:
 		if !errors.Is(err, context.Canceled) {
@@ -270,7 +198,7 @@ func TestStoreSwapCancelsTheRunningPass(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the pass of the old store was not cancelled")
 	}
-	if _, ok := index.get().(*qdrant.Index); !ok {
+	if _, ok := index.get().(*toolkitgrpc.Index); !ok {
 		t.Fatalf("index %T after the swap", index.get())
 	}
 }

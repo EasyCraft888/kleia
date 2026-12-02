@@ -53,7 +53,7 @@ Feature: Email sources in the semantic search settings
     Then no email source is saved
 
   Scenario: a trusted store and a local embedder save without a warning
-    Given the index is on the Qdrant server "https://qdrant.example.com:6333", marked trusted
+    Given the index is on the Kleia toolkit at "https://toolkit.example.com", marked trusted
     When I add to the scope "Default" the emails of "work" in the folder "INBOX"
     Then no confirmation says that the emails leave the computer
     And the scope "Default" gets the email source of "work" with exactly the rules:

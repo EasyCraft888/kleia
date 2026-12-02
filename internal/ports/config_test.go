@@ -65,26 +65,6 @@ func TestCapabilityChoiceWithProviderIsChosen(t *testing.T) {
 	}
 }
 
-func TestKnowledgeStoreKeyFitsItsHostOnly(t *testing.T) {
-	for _, c := range []struct {
-		forURL, url string
-		fits        bool
-	}{
-		{"", "https://anywhere.example", true},
-		{"https://q.example:6333", "http://q.example:6333/", true},
-		{"https://Q.example:6333", "https://q.example:6333", true},
-		{"https://q.example:6333", "https://q.example:6334", false},
-		{"https://q.example", "https://evil.example", false},
-		{"not a url", "https://q.example", false},
-		{"https://q.example", "http://%zz", false},
-	} {
-		s := ports.KnowledgeStore{APIKeyFor: c.forURL}
-		if got := s.KeyFits(c.url); got != c.fits {
-			t.Errorf("key for %q sent to %q: %v, want %v", c.forURL, c.url, got, c.fits)
-		}
-	}
-}
-
 // TestCloneCopiesAttachmentTypes: a clone shares not the types of the
 // email attachments, and keeps nil (the default) nil.
 func TestCloneCopiesAttachmentTypes(t *testing.T) {

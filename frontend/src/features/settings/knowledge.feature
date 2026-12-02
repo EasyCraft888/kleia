@@ -114,62 +114,33 @@ Feature: Semantic search in the settings
     Then the section shows "This model gives vectors of 1024 values, not 1536."
     And the size field shows 1536
 
-  # E38-12: the vector store is where the index lives, on this computer (the
-  # default) or on a Qdrant server. A server on another computer, unless
-  # marked trusted, receives the indexed content: the confirmation of the
-  # switch says so, and confirming is the consent. Every switch announces a
-  # full reindex. "Test the connection" only reads the server and saves
-  # nothing. The last failure of the store is shown with the store.
-
-  @E38-12
-  Scenario: choosing a Qdrant on another host asks the consent and announces a full reindex
-    When I open the section "Semantic search"
-    And I choose the vector store "Qdrant"
-    And I enter the address "https://qdrant.example.com:6333", the API key "qd-secret-4711" and the collection "notes"
-    And I click "Change the store"
-    Then the dialog "Index everything again?" says "The content of your indexed files is sent to qdrant.example.com."
-    And the store is not saved yet
-    When I click "Change and reindex"
-    Then the store "https://qdrant.example.com:6333" / "notes", not trusted, is saved with the key "qd-secret-4711"
-
-  @E38-12
-  Scenario Outline: a Qdrant on this computer or marked trusted announces the reindex without asking the consent
-    When I open the section "Semantic search"
-    And I choose the vector store "Qdrant"
-    And I enter the address "<address>", <trust>
-    And I click "Change the store"
-    Then the dialog "Index everything again?" does not say that content leaves the computer
-
-    Examples:
-      | address                         | trust          |
-      | http://localhost:6333           | not trusted    |
-      | http://127.0.0.1:6333           | not trusted    |
-      | https://qdrant.example.com:6333 | marked trusted |
+  # E38-12, E45-5: the vector store is where the index lives, on this
+  # computer (the default) or with the Kleia toolkit, one index per computer
+  # (ADR 0086). The toolkit's index has no address, collection or key of its
+  # own: it uses the toolkit's, shown read only with a way to the toolkit's
+  # section. A toolkit on another computer, unless trusted, receives the
+  # indexed content: the confirmation of the switch says so, and confirming
+  # is the consent. Every switch announces a full reindex. "Test the
+  # connection" only reads the server and saves nothing. The last failure of
+  # the store is shown with the store.
 
   @E38-12
   Scenario: testing the connection reports it works and saves nothing
-    Given the store answers the connection test
+    Given the Kleia toolkit is at "http://127.0.0.1:8765", on this computer
+    And the store answers the connection test
     When I open the section "Semantic search"
-    And I choose the vector store "Qdrant"
-    And I enter the address "https://qdrant.example.com:6333", the API key "qd-secret-4711" and the collection "notes"
+    And I choose the vector store "Kleia toolkit"
     And I click "Test the connection"
     Then the vector store shows "Connected to the server."
-    And the connection to "https://qdrant.example.com:6333" / "notes" was tested
+    And the Kleia toolkit's index was tested
     And the store is not saved yet
 
   @E38-12
   Scenario: an unreachable store is shown with the store, translated
-    Given the vector store is Qdrant at "https://qdrant.example.com:6333" and its last error is "knowledge.store_unreachable"
+    Given the vector store is the Kleia toolkit's index at "https://toolkit.example.com" and its last error is "knowledge.store_unreachable"
     When I open the section "Semantic search"
-    Then the vector store offers "On this computer (default)" and "Qdrant", "Qdrant" chosen
+    Then the vector store offers "On this computer (default)" and "Kleia toolkit", "Kleia toolkit" chosen
     And the vector store shows "The knowledge server is not answering. Check its address and try again."
-
-  # E45-5: the Kleia toolkit's index is the third store, one index per
-  # computer. It has no address, collection or key of its own: it uses the
-  # toolkit's, shown read only with a way to the toolkit's section. A
-  # toolkit on another computer, unless trusted, receives the indexed
-  # content: the confirmation of the switch says so, and confirming is the
-  # consent.
 
   @E45-5
   Scenario: choosing the Kleia toolkit's index on another computer asks the consent and announces a full reindex
@@ -206,7 +177,7 @@ Feature: Semantic search in the settings
   Scenario: the toolkit's Qdrant refusing its key asks for no key
     Given the vector store is the Kleia toolkit's index at "http://127.0.0.1:8765" and its last error is "knowledge.store_unauthorized"
     When I open the section "Semantic search"
-    Then the vector store offers "On this computer (default)", "Qdrant" and "Kleia toolkit", "Kleia toolkit" chosen
+    Then the vector store offers "On this computer (default)" and "Kleia toolkit", "Kleia toolkit" chosen
     And the vector store shows "The toolkit's Qdrant refused the toolkit's own key: its operator must check KLEIA_TOOLKIT_QDRANT_API_KEY on the server."
 
   @E45-5
@@ -309,10 +280,10 @@ Feature: Semantic search in the settings
   @E25-3
   Scenario: adding the notes while the vector store is remote asks for a confirmation first
     Given the embedder is "lmstudio" / "nomic-embed-text" / 768
-    And the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted
+    And the vector store is the Kleia toolkit's index at "https://toolkit.example.com", on another computer
     When I open the section "Semantic search"
     And I click "Add the notes" in the scope "Default"
-    Then the dialog "Add your notes?" says "Your notes leave for qdrant.example.com."
+    Then the dialog "Add your notes?" says "Your notes leave for toolkit.example.com."
     And the notes are not added yet
 
   # E25-2: the files of the indexed folders the indexer could not index (a
@@ -357,10 +328,10 @@ Feature: Semantic search in the settings
   @E25-4
   Scenario: adding the conversations while the vector store is remote asks for a confirmation first
     Given the embedder is "lmstudio" / "nomic-embed-text" / 768
-    And the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted
+    And the vector store is the Kleia toolkit's index at "https://toolkit.example.com", on another computer
     When I open the section "Semantic search"
     And I click "Add the conversations" in the scope "Default"
-    Then the dialog "Add your conversations?" says "Your conversations leave for qdrant.example.com."
+    Then the dialog "Add your conversations?" says "Your conversations leave for toolkit.example.com."
     And the conversations are not added yet
 
   # E25-5: "Memory" is a source kind of its own — every memory Kleia saved,
@@ -391,8 +362,8 @@ Feature: Semantic search in the settings
   @E25-5
   Scenario: adding the memory while the vector store is remote asks for a confirmation first
     Given the embedder is "lmstudio" / "nomic-embed-text" / 768
-    And the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted
+    And the vector store is the Kleia toolkit's index at "https://toolkit.example.com", on another computer
     When I open the section "Semantic search"
     And I click "Add the memory" in the scope "Default"
-    Then the dialog "Add your memory?" says "Your memories leave for qdrant.example.com."
+    Then the dialog "Add your memory?" says "Your memories leave for toolkit.example.com."
     And the memory is not added yet

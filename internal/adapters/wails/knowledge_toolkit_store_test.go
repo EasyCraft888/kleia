@@ -12,46 +12,34 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// The Kleia toolkit's index as the vector store (E45-5): no address,
-// collection or key of its own, the toolkit's consent.
+// The Kleia toolkit's index as the vector store (E45-5): the toolkit's
+// address and key, and the consent to the toolkit.
 
 func TestTheToolkitStoreKeepsOnlyItsConsent(t *testing.T) {
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
-	service, store := newStoreService(t, wails.KnowledgeDeps{Secrets: memorySecrets{}, Now: func() time.Time { return now }})
-	settings := store.Current()
-	settings.Knowledge.Store = ports.KnowledgeStore{
-		CapabilityChoice: ports.CapabilityChoice{Provider: ports.KnowledgeStoreQdrant}, URL: "http://qdrant.lan:6334",
-		APIKey: "provider/qdrant", APIKeyFor: "http://qdrant.lan:6334", Collection: "mine",
-	}
-	if err := store.Save(settings); err != nil {
-		t.Fatal(err)
-	}
+	service, store := newStoreService(t, wails.KnowledgeDeps{Now: func() time.Time { return now }})
 	// On this computer: no consent.
-	if err := service.SetStore(wails.KnowledgeStoreView{Kind: ports.KleiaToolkit, URL: "http://ignored", Collection: "x", Trusted: true}); err != nil {
+	if err := service.SetStore(toolkitStore); err != nil {
 		t.Fatal(err)
 	}
-	got := store.Current().Knowledge.Store
-	if got.Provider != ports.KleiaToolkit || got.URL != "" || got.Collection != "" || got.Trusted || !got.ConsentedAt.IsZero() {
+	if got := store.Current().Knowledge.Store; got.Provider != ports.KleiaToolkit || !got.ConsentedAt.IsZero() {
 		t.Fatalf("store %+v", got)
-	}
-	if got.APIKey != "provider/qdrant" || got.APIKeyFor != "http://qdrant.lan:6334" {
-		t.Errorf("the Qdrant key moved: %+v", got)
 	}
 	// Off this computer: the consent is recorded, then kept while the
 	// toolkit's index stays chosen.
-	settings = store.Current()
+	settings := store.Current()
 	settings.Toolkit = ports.ToolkitSettings{URL: "https://toolkit.example.com"}
 	if err := store.Save(settings); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.SetStore(wails.KnowledgeStoreView{Kind: ports.KleiaToolkit}); err != nil {
+	if err := service.SetStore(toolkitStore); err != nil {
 		t.Fatal(err)
 	}
 	if at := store.Current().Knowledge.Store.ConsentedAt; !at.Equal(now) {
 		t.Fatalf("consent %v", at)
 	}
 	now = now.Add(time.Hour)
-	if err := service.SetStore(wails.KnowledgeStoreView{Kind: ports.KleiaToolkit}); err != nil {
+	if err := service.SetStore(toolkitStore); err != nil {
 		t.Fatal(err)
 	}
 	if at := store.Current().Knowledge.Store.ConsentedAt; !at.Equal(now.Add(-time.Hour)) {
@@ -60,22 +48,14 @@ func TestTheToolkitStoreKeepsOnlyItsConsent(t *testing.T) {
 }
 
 func TestTheToolkitStoreIsTestedByTheGateway(t *testing.T) {
-	var tested []ports.KnowledgeStore
-	service, store := newStoreService(t, wails.KnowledgeDeps{CheckStore: func(_ context.Context, store ports.KnowledgeStore) error {
-		tested = append(tested, store)
+	var tested int
+	service, _ := newStoreService(t, wails.KnowledgeDeps{CheckStore: func(context.Context) error {
+		tested++
 		return errcode.New(errcode.KnowledgeStoreNotHosted, "id", ports.KleiaToolkit)
 	}})
-	// A Qdrant key saved for another address does not stop the toolkit's
-	// test: the toolkit has no store key.
-	settings := store.Current()
-	settings.Knowledge.Store.APIKey, settings.Knowledge.Store.APIKeyFor = "provider/qdrant", "http://elsewhere:6334"
-	if err := store.Save(settings); err != nil {
-		t.Fatal(err)
-	}
-	err := service.TestStore(context.Background(), wails.KnowledgeStoreView{Kind: ports.KleiaToolkit, APIKey: "typed"})
-	wantStoreCode(t, err, errcode.KnowledgeStoreNotHosted)
-	if len(tested) != 1 || tested[0].Provider != ports.KleiaToolkit || tested[0].URL != "" {
-		t.Errorf("tested %+v", tested)
+	wantStoreCode(t, service.TestStore(context.Background(), toolkitStore), errcode.KnowledgeStoreNotHosted)
+	if tested != 1 {
+		t.Errorf("tested %d times", tested)
 	}
 }
 
@@ -87,7 +67,6 @@ func TestTheSectionShowsTheToolkitStore(t *testing.T) {
 	consent := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	settings.Knowledge.Store = ports.KnowledgeStore{
 		CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}, ConsentedAt: consent,
-		APIKey: "provider/qdrant", APIKeyFor: "http://elsewhere:6334",
 	}
 	if err := store.Save(settings); err != nil {
 		t.Fatal(err)

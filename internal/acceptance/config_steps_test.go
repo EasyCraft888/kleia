@@ -323,6 +323,22 @@ func initConfig(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	step(sc, `^the semantic index is the one on this computer$`, func() error {
+		if store := cfg.loaded.Knowledge.Store; !store.Local() || !store.ConsentedAt.IsZero() {
+			return fmt.Errorf("the semantic index is %+v, want the local one, with no consent", store)
+		}
+		return nil
+	})
+	step(sc, `^the semantic index is the Kleia toolkit's, consented on "([^"]+)"$`, func(date string) error {
+		consented, err := time.Parse(time.RFC3339, date)
+		if err != nil {
+			return fmt.Errorf("date: %w", err)
+		}
+		if store := cfg.loaded.Knowledge.Store; store.Provider != ports.KleiaToolkit || !store.ConsentedAt.Equal(consented) {
+			return fmt.Errorf("the semantic index is %+v, want the toolkit's, consented on %s", store, date)
+		}
+		return nil
+	})
 	step(sc, `^the configuration file (contains|does not contain) the text "([^"]+)"$`, func(verb, text string) error {
 		for _, f := range []string{cfg.dirs.ConfigFile(), cfg.dirs.ConfigFile() + ".approved"} {
 			data, err := os.ReadFile(f)

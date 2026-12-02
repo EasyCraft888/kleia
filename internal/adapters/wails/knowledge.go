@@ -48,11 +48,10 @@ type KnowledgeDeps struct {
 	// Now dates the consent to a remote embedder or store; nil is
 	// time.Now.
 	Now func() time.Time
-	// Secrets is the keychain the vector store's key is written to.
-	Secrets SecretStore
-	// CheckStore tests a vector store, reading only (the Check of a Qdrant
-	// index opened on it): the "Test the connection" of the section.
-	CheckStore func(ctx context.Context, store ports.KnowledgeStore) error
+	// CheckStore tests the Kleia toolkit's index, reading only (the
+	// gateway's check of this installation's index): the "Test the
+	// connection" of the section.
+	CheckStore func(ctx context.Context) error
 	// Folders lists the folders of an email account, its failures coded
 	// (email.Feed.Folders); nil when there is no email module (tests).
 	Folders func(ctx context.Context, account string) ([]string, error)
@@ -166,11 +165,7 @@ func (service *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error)
 			ID: ports.KleiaToolkit, Remote: settings.Toolkit.LeavesMachine(), URL: settings.Toolkit.BaseURL(),
 		},
 	}
-	if settings.Knowledge.Store.Provider == ports.KleiaToolkit {
-		view.Store = toolkitStoreState(settings.Toolkit, settings.Knowledge.Store, view.Progress, storeErr)
-	} else {
-		view.Store = storeState(settings.Knowledge.Store, view.Progress, storeErr)
-	}
+	view.Store = storeState(settings, view.Progress, storeErr)
 	for _, knowledgeScope := range settings.Knowledge.Scopes {
 		view.Scopes = append(view.Scopes, KnowledgeScopeView{
 			ID: knowledgeScope.ID, Name: knowledgeScope.Name, Default: knowledgeScope.ID == settings.Knowledge.DefaultScope, Sources: sourceViews(knowledgeScope, indexed),

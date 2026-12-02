@@ -10,8 +10,9 @@ import (
 )
 
 // E38-11 seam: the only place the steps reach what E38-11 creates, the
-// Qdrant knowledge index (internal/adapters/qdrant). Nothing else in the
-// steps names the package.
+// Qdrant knowledge index (internal/adapters/qdrant), which the toolkit
+// gateway keeps its indexes on. Nothing else in the steps names the
+// package.
 
 // qdrantRig is what Kleia is given to reach a Qdrant server.
 type qdrantRig struct {

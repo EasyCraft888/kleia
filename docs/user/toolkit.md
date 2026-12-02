@@ -96,10 +96,10 @@ the settings: it says "The toolkit answers." once the gateway is up (see
 `task toolkit:down` (or `docker compose down`): the models stay downloaded
 for the next start.
 
-The toolkit's Qdrant has no address of its own: to use a Qdrant directly,
-as the **Qdrant** store, run it apart (see
-[Configuration](configuration.md#semantic-search)). The toolkit runs no
-web search engine.
+The toolkit's Qdrant has no address of its own: Kleia reaches it only
+through the gateway, as the **Kleia toolkit** store (see
+[The semantic index](#the-semantic-index)). The toolkit runs no web search
+engine.
 
 ## On a server (Dokploy)
 

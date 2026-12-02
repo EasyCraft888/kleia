@@ -12,16 +12,14 @@ const view = (over: Partial<KnowledgeView>): KnowledgeView => ({
   ],
   embedder: { provider: 'lmstudio', model: 'm', dimensions: 8 },
   progress: { state: IndexerState.Idle, files: 0, done: 0 },
-  store: { kind: '', url: '', collection: '', trusted: false, remote: false, consentedAt: '', error: '' },
+  store: { kind: '', url: '', remote: false, consentedAt: '', error: '' },
   toolkit: { id: 'kleia_toolkit', remote: false },
   ...over,
 })
 
-const remoteQdrant = {
-  kind: 'qdrant',
-  url: 'https://q.example.com:6333',
-  collection: 'k',
-  trusted: false,
+const remoteToolkitStore = {
+  kind: 'kleia_toolkit',
+  url: 'https://toolkit.example.com',
   remote: true,
   consentedAt: '',
   error: '',
@@ -30,20 +28,20 @@ const remoteQdrant = {
 describe('the destinations of what is indexed', () => {
   it('reads the store’s remoteness from the backend, never from its URL', () => {
     // A URL that would leave, but the backend says it stays (trusted).
-    const trusted = view({ store: { ...remoteQdrant, trusted: true, remote: false } })
+    const trusted = view({ store: { ...remoteToolkitStore, remote: false } })
     expect(remoteStore(trusted)).toBeUndefined()
     expect(leavesFor(trusted)).toBeUndefined()
     expect(emailDestinations(trusted, (p) => p)).toEqual([])
-    expect(remoteStore(view({ store: remoteQdrant }))).toBe('q.example.com')
+    expect(remoteStore(view({ store: remoteToolkitStore }))).toBe('toolkit.example.com')
   })
 
   it('names the same embedder and store for Kleia’s content and for the emails', () => {
-    const both = view({ embedder: { provider: 'openai', model: 'm', dimensions: 8 }, store: remoteQdrant })
+    const both = view({ embedder: { provider: 'openai', model: 'm', dimensions: 8 }, store: remoteToolkitStore })
     expect(remoteEmbedder(both)).toBe('openai')
     expect(leavesFor(both)).toBe('openai')
     expect(emailDestinations(both, (p) => `<${p}>`)).toEqual([
       { host: '<openai>', attachments: false },
-      { host: 'q.example.com', attachments: false },
+      { host: 'toolkit.example.com', attachments: false },
     ])
     expect(remoteEmbedder(view({ embedder: { provider: '', model: '', dimensions: 0 } }))).toBeUndefined()
     const toolkit = view({

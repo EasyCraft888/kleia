@@ -73,7 +73,7 @@ func TestTheToolkitStoreIsCheckedByTheGateway(t *testing.T) {
 	k := &knowledgeEngine{toolkit: client, settings: func() ports.Settings { return s }}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	err := k.checkStore(ctx, ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}})
+	err := k.checkStore(ctx)
 	if c, ok := knowledge.StoreFailure(err); !ok || c.Code != errcode.KnowledgeStoreUnreachable {
 		t.Errorf("%v", err)
 	}

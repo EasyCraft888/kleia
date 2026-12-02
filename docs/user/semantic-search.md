@@ -249,7 +249,7 @@ and the mail of an account you remove from the settings.
 **What leaves this computer.** The content of each indexed email, its
 subject, sender and text, is sent to the search engine and stored in the
 vector store, like the content of your files. When the engine is a provider
-on another computer, or the store is a Qdrant server or the Kleia toolkit on
+on another computer, or the store is the Kleia toolkit on
 another computer not marked trusted, saving an email source asks you first and names where
 the mail goes (“The content of your indexed emails is sent to openai.”);
 **Cancel** saves nothing. A document module on another computer that you
@@ -368,36 +368,10 @@ less until it is done.
 ## The vector store
 
 The vector store is where the index lives. By default it is **On this
-computer**, in Kleia's folder. You can choose **Qdrant** instead: a Qdrant
-server (version 1.10 or later) you host or rent. Give its **Address**
-(`http://` or `https://`): its gRPC address, port 6334 when none is given,
-not the REST port 6333 (details in
-[Configuration](configuration.md#semantic-search)); its **API key** if it has one, and a
-**Collection** (empty: `kleia`). Use one collection per computer: each pass
-forgets from the collection the files and emails that are not this
-computer's sources, so two computers writing the same collection undo each
-other's work. The key is kept in the system keychain, never in the configuration
-file, and is sent only to the address it was typed for: after you change
-the server's address, type the key again. Leave the field empty to keep the
-saved key.
+computer**, in Kleia's folder. Only the files and emails you chose are
+indexed: nothing written in incognito reaches the store.
 
-Click **Test the connection** to check the server before you choose it:
-Kleia reads its version, checks the key, and checks that the collection, if
-it already exists, is Kleia's (“Connected to the server.”). The test never
-creates nor deletes anything; Kleia never deletes a collection that is not
-its own, so choose another name if the section says the collection belongs
-to another tool. Testing saves nothing.
-
-A server on another computer receives the content of every indexed file:
-the confirmation says so (“The content of your indexed files is sent to
-qdrant.example.com.”), and confirming is your consent, kept with its date
-while you keep the same server and collection. A server on this computer
-(`localhost`, `127.0.0.1`, `::1`) needs no consent, nor does one you mark
-**Trusted server**, a server of your own network for instance. Only the
-files and emails you chose are indexed: nothing written in incognito
-reaches the store.
-
-You can also choose **Kleia toolkit**: the index lives with the
+You can choose **Kleia toolkit** instead: the index lives with the
 [Kleia toolkit](toolkit.md#the-semantic-index), when its gateway hosts one.
 There is no address, key or collection to give: the section shows the
 toolkit's address ("Uses the Kleia toolkit at …"), changed in **Settings ›
@@ -407,12 +381,16 @@ only this computer's index (its id is not a credential, see
 the toolkit to check its index, reading only; a toolkit that hosts none
 says so ("This Kleia toolkit does not host a semantic index."). A toolkit
 on another computer, not marked trusted, receives the content of every
-indexed file: the confirmation says so, and confirming is your consent. A
-new toolkit address withdraws it, as for the toolkit's other capabilities.
+indexed file: the confirmation says so (“The content of your indexed files
+is sent to toolkit.example.com.”), and confirming is your consent, kept
+with its date. A toolkit on this computer (`localhost`, `127.0.0.1`,
+`::1`) needs no consent, nor does one you mark trusted in **Settings ›
+Kleia toolkit**. A new toolkit address withdraws the consent, as for the
+toolkit's other capabilities.
 
 Changing the store indexes everything again into the new one, which starts
 empty; the previous store is left as it is, so switching back only indexes
-what changed since. If the server stops answering or refuses the key, the
+what changed since. If the toolkit stops answering or refuses the key, the
 reason is shown with the store and the search fails: Kleia never searches
 the index of this computer instead.
 

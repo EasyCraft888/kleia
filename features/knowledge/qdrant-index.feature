@@ -1,8 +1,10 @@
 # language: en
 @E38-11
 Feature: Qdrant knowledge index
-  The knowledge index may live on a Qdrant server the user hosts or rents
-  instead of knowledge.db. It behaves as the local index: the scenarios of
+  The Kleia toolkit's gateway keeps the knowledge index of each computer on
+  a Qdrant server (ADR 0084), through the Qdrant index these scenarios open
+  directly; the desktop itself no longer points at a Qdrant server (ADR
+  0086). The Qdrant index behaves as the local index: the scenarios of
   index.feature run a second time against it, on a fake Qdrant server
   (TestKnowledgeIndexContractOnQdrant), and against a real one in
   qdrant-contract.feature.
@@ -12,7 +14,7 @@ Feature: Qdrant knowledge index
   Reciprocal Rank Fusion.
 
   The index is derived data: when the server cannot be used, the index fails
-  with a code and writes nothing on the user's machine instead (ADR 0058).
+  with a code and writes nothing on the machine instead (ADR 0058).
 
   Background:
     Given a Qdrant server that accepts the key "first-key"

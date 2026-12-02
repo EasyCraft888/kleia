@@ -36,7 +36,7 @@ fournisseur dans les réglages : joindre un enregistrement ou chercher par
 le sens indique alors qu'elle n'est pas configurée.
 
 L'index sémantique lui-même reste sur cet ordinateur ; vous pouvez le
-déplacer vers un serveur Qdrant dans **Réglages › Recherche sémantique**.
+déplacer vers la boîte à outils Kleia dans **Réglages › Recherche sémantique**.
 
 **Terminer** enregistre vos choix. Quand l'un d'eux envoie du contenu vers
 un autre ordinateur (un fournisseur en ligne, une boîte à outils sur une

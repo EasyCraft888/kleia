@@ -217,13 +217,9 @@ func initToolkitIndex(sc *godog.ScenarioContext) {
 			return err
 		}
 		// The store's connection test, as the composition root's
-		// checkStore wires it for the toolkit.
-		qdrantCheck := ksv.deps.CheckStore
-		ksv.deps.CheckStore = func(ctx context.Context, store ports.KnowledgeStore) error {
-			if store.Provider == ports.KleiaToolkit {
-				return w.client.CheckIndex(ctx, ksv.store.Current().Toolkit)
-			}
-			return qdrantCheck(ctx, store)
+		// checkStore wires it.
+		ksv.deps.CheckStore = func(ctx context.Context) error {
+			return w.client.CheckIndex(ctx, ksv.store.Current().Toolkit)
 		}
 		ksv.service = wails.NewKnowledgeService(ksv.deps)
 		return nil
@@ -234,6 +230,37 @@ func initToolkitIndex(sc *godog.ScenarioContext) {
 		}
 		tkw.toolkit.index = nil
 		return tkw.toolkit.moveTo(tkw.toolkit.addr)
+	})
+	// What the toolkit's Qdrant server answers the gateway.
+	step(sc, `^the toolkit's Qdrant server holds a collection of another tool under the name of this computer's index$`, func(ctx context.Context) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		return w.qdrant.createForeign(ctx, "kleia-"+w.id)
+	})
+	step(sc, `^the toolkit's Qdrant server reports the version "([^"]+)"$`, func(version string) error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		w.qdrant.reportVersion(version)
+		return nil
+	})
+	step(sc, `^the toolkit's Qdrant server now requires a key the gateway does not hold$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		w.qdrant.accept("a-key-of-its-own")
+		return nil
+	})
+	step(sc, `^the toolkit's Qdrant server is stopped$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		return w.qdrant.close()
 	})
 	step(sc, `^the user (?:chooses|chose) the Kleia toolkit as the semantic index(?: again)?$`, func() error {
 		if _, err := world(); err != nil {
@@ -596,8 +623,20 @@ func initToolkitIndex(sc *godog.ScenarioContext) {
 			return errors.New("the fake Qdrant server received no request")
 		}
 		for _, r := range reqs {
-			if !qdrantReadRequest(r) {
+			if !qdrantReads[r.method] {
 				return fmt.Errorf("the test wrote to the Qdrant server: %s", r.method)
+			}
+		}
+		return nil
+	})
+	step(sc, `^the index test wrote nothing to the fake Qdrant server$`, func() error {
+		w, err := world()
+		if err != nil {
+			return err
+		}
+		for _, request := range w.qdrant.since(w.mark) {
+			if !qdrantReads[request.method] {
+				return fmt.Errorf("the test wrote to the Qdrant server: %s", request.method)
 			}
 		}
 		return nil

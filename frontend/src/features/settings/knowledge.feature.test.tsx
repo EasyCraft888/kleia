@@ -24,10 +24,8 @@ interface Scope {
 interface StoreState {
   kind: string
   url: string
-  collection: string
-  trusted: boolean
-  // Off this computer and not trusted: ports.LeavesMachine, as the backend
-  // decides it.
+  // Off this computer and not trusted: ToolkitSettings.LeavesMachine, as
+  // the backend decides it.
   remote: boolean
   consentedAt: string
   error: string
@@ -36,8 +34,6 @@ interface StoreState {
 const LOCAL_STORE: StoreState = vi.hoisted(() => ({
   kind: '',
   url: '',
-  collection: '',
-  trusted: false,
   remote: false,
   consentedAt: '0001-01-01T00:00:00Z',
   error: '',
@@ -107,7 +103,6 @@ const backend = vi.hoisted(() => {
       IncludePath: record('include'),
       SetEmbedder: record('setEmbedder'),
       SetStore: record('setStore'),
-      SetStoreKey: record('setStoreKey'),
       TestStore: (...args: unknown[]) => {
         state.calls.push(['testStore', args])
         const answer = state.storeTest
@@ -191,7 +186,7 @@ function sourceRow(path: string): HTMLElement {
   return row
 }
 
-describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachScenario }) => {
+describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
   BeforeEachScenario(() => {
     backend.state.store = { ...LOCAL_STORE }
     backend.state.toolkit = undefined
@@ -472,110 +467,49 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
   // E38-12: the vector store.
   const LEAVES = 'The content of your indexed files is sent to'
   const storeGroup = () => screen.getByRole('group', { name: 'Vector store' })
-  const chooseQdrant = async () => {
-    await userEvent.click(within(storeGroup()).getByRole('radio', { name: 'Qdrant' }))
-  }
-  const enterStore = async (address: string, key: string, collection: string) => {
-    const group = storeGroup()
-    const addressBox = within(group).getByRole('textbox', { name: 'Address' })
-    await userEvent.clear(addressBox)
-    await userEvent.type(addressBox, address)
-    const keyBox = within(group).getByLabelText('API key')
-    await userEvent.clear(keyBox)
-    await userEvent.type(keyBox, key)
-    const collectionBox = within(group).getByRole('textbox', { name: 'Collection' })
-    await userEvent.clear(collectionBox)
-    await userEvent.type(collectionBox, collection)
-  }
   const clickInStore = async (name: string) => {
     await userEvent.click(within(storeGroup()).getByRole('button', { name }))
   }
   const reindexDialog = () => screen.getByRole('dialog', { name: 'Index everything again?' })
 
-  Scenario('choosing a Qdrant on another host asks the consent and announces a full reindex', ({ When, And, Then }) => {
-    When('I open the section "Semantic search"', openSection)
-    And('I choose the vector store "Qdrant"', chooseQdrant)
-    And(
-      'I enter the address "https://qdrant.example.com:6333", the API key "qd-secret-4711" and the collection "notes"',
-      async () => {
-        await enterStore('https://qdrant.example.com:6333', 'qd-secret-4711', 'notes')
-      },
-    )
-    And('I click "Change the store"', async () => {
-      await clickInStore('Change the store')
-    })
-    Then(
-      'the dialog "Index everything again?" says "The content of your indexed files is sent to qdrant.example.com."',
-      () => {
-        expect(within(reindexDialog()).getByText(`${LEAVES} qdrant.example.com.`)).toBeVisible()
-      },
-    )
-    And('the store is not saved yet', () => {
-      expect(calls('setStore')).toEqual([])
-      expect(calls('setStoreKey')).toEqual([])
-    })
-    When('I click "Change and reindex"', async () => {
-      await userEvent.click(within(reindexDialog()).getByRole('button', { name: 'Change and reindex' }))
-    })
-    Then(
-      'the store "https://qdrant.example.com:6333" / "notes", not trusted, is saved with the key "qd-secret-4711"',
-      async () => {
-        await waitFor(() => {
-          expect(calls('setStore')).toEqual([
-            [{ kind: 'qdrant', url: 'https://qdrant.example.com:6333', collection: 'notes', trusted: false }],
-          ])
-        })
-        expect(calls('setStoreKey')).toEqual([['qd-secret-4711']])
-      },
-    )
-  })
-
-  ScenarioOutline(
-    'a Qdrant on this computer or marked trusted announces the reindex without asking the consent',
-    ({ When, And, Then }, variables) => {
-      When('I open the section "Semantic search"', openSection)
-      And('I choose the vector store "Qdrant"', chooseQdrant)
-      And('I enter the address "<address>", <trust>', async () => {
-        const group = storeGroup()
-        const addressBox = within(group).getByRole('textbox', { name: 'Address' })
-        await userEvent.clear(addressBox)
-        await userEvent.type(addressBox, String(variables['address']))
-        if (variables['trust'] === 'marked trusted') {
-          await userEvent.click(within(group).getByRole('checkbox', { name: 'Trusted server' }))
-        }
-      })
-      And('I click "Change the store"', async () => {
-        await clickInStore('Change the store')
-      })
-      Then('the dialog "Index everything again?" does not say that content leaves the computer', () => {
-        expect(reindexDialog()).toBeVisible()
-        expect(within(reindexDialog()).queryByText(new RegExp(LEAVES))).toBeNull()
-      })
-    },
-  )
+  // E45-5: the Kleia toolkit's index.
+  const chooseToolkitStore = async () => {
+    await userEvent.click(within(storeGroup()).getByRole('radio', { name: 'Kleia toolkit' }))
+  }
+  const toolkitAt = (url: string, remote: boolean) => () => {
+    backend.state.toolkit = { id: 'kleia_toolkit', remote, url }
+  }
+  const toolkitStore =
+    (url: string, error: string, remote = false) =>
+    () => {
+      backend.state.toolkit = { id: 'kleia_toolkit', remote, url }
+      backend.state.store = { ...LOCAL_STORE, kind: 'kleia_toolkit', url, remote, error }
+    }
+  const toolkitChosen = () => {
+    const group = storeGroup()
+    expect(within(group).getAllByRole('radio')).toHaveLength(2)
+    expect(within(group).getByRole('radio', { name: 'On this computer (default)' })).not.toBeChecked()
+    expect(within(group).getByRole('radio', { name: 'Kleia toolkit' })).toBeChecked()
+  }
 
   Scenario('testing the connection reports it works and saves nothing', ({ Given, When, And, Then }) => {
-    Given('the store answers the connection test', () => {
+    Given(
+      'the Kleia toolkit is at "http://127.0.0.1:8765", on this computer',
+      toolkitAt('http://127.0.0.1:8765', false),
+    )
+    And('the store answers the connection test', () => {
       backend.state.storeTest = { ok: true }
     })
     When('I open the section "Semantic search"', openSection)
-    And('I choose the vector store "Qdrant"', chooseQdrant)
-    And(
-      'I enter the address "https://qdrant.example.com:6333", the API key "qd-secret-4711" and the collection "notes"',
-      async () => {
-        await enterStore('https://qdrant.example.com:6333', 'qd-secret-4711', 'notes')
-      },
-    )
+    And('I choose the vector store "Kleia toolkit"', chooseToolkitStore)
     And('I click "Test the connection"', async () => {
       await clickInStore('Test the connection')
     })
     Then('the vector store shows "Connected to the server."', async () => {
       expect(await within(storeGroup()).findByText('Connected to the server.')).toBeVisible()
     })
-    And('the connection to "https://qdrant.example.com:6333" / "notes" was tested', () => {
-      expect(calls('testStore')).toEqual([
-        [expect.objectContaining({ kind: 'qdrant', url: 'https://qdrant.example.com:6333', collection: 'notes' })],
-      ])
+    And("the Kleia toolkit's index was tested", () => {
+      expect(calls('testStore')).toEqual([[{ kind: 'kleia_toolkit' }]])
     })
     And('the store is not saved yet', () => {
       expect(calls('setStore')).toEqual([])
@@ -584,42 +518,20 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
 
   Scenario('an unreachable store is shown with the store, translated', ({ Given, When, Then, And }) => {
     Given(
-      'the vector store is Qdrant at "https://qdrant.example.com:6333" and its last error is "knowledge.store_unreachable"',
-      () => {
-        backend.state.store = {
-          kind: 'qdrant',
-          url: 'https://qdrant.example.com:6333',
-          collection: 'kleia',
-          trusted: false,
-          remote: true,
-          consentedAt: '2026-11-26T09:00:00Z',
-          error: 'knowledge.store_unreachable',
-        }
-      },
+      'the vector store is the Kleia toolkit\'s index at "https://toolkit.example.com" and its last error is "knowledge.store_unreachable"',
+      toolkitStore('https://toolkit.example.com', 'knowledge.store_unreachable', true),
     )
     When('I open the section "Semantic search"', openSection)
-    Then('the vector store offers "On this computer (default)" and "Qdrant", "Qdrant" chosen', () => {
-      const group = storeGroup()
-      expect(within(group).getByRole('radio', { name: 'On this computer (default)' })).not.toBeChecked()
-      expect(within(group).getByRole('radio', { name: 'Qdrant' })).toBeChecked()
-    })
+    Then(
+      'the vector store offers "On this computer (default)" and "Kleia toolkit", "Kleia toolkit" chosen',
+      toolkitChosen,
+    )
     And('the vector store shows "The knowledge server is not answering. Check its address and try again."', () => {
       expect(
         within(storeGroup()).getByText('The knowledge server is not answering. Check its address and try again.'),
       ).toBeVisible()
     })
   })
-  // E45-5: the Kleia toolkit's index.
-  const chooseToolkitStore = async () => {
-    await userEvent.click(within(storeGroup()).getByRole('radio', { name: 'Kleia toolkit' }))
-  }
-  const toolkitAt = (url: string, remote: boolean) => () => {
-    backend.state.toolkit = { id: 'kleia_toolkit', remote, url }
-  }
-  const toolkitStore = (url: string, error: string) => () => {
-    backend.state.toolkit = { id: 'kleia_toolkit', remote: false, url }
-    backend.state.store = { ...LOCAL_STORE, kind: 'kleia_toolkit', url, error }
-  }
 
   Scenario(
     "choosing the Kleia toolkit's index on another computer asks the consent and announces a full reindex",
@@ -637,9 +549,9 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
       })
       And('the vector store asks for no address, key or collection', () => {
         const group = storeGroup()
-        expect(within(group).queryByRole('textbox', { name: 'Address' })).toBeNull()
+        expect(within(group).queryByRole('textbox')).toBeNull()
+        expect(within(group).queryByRole('checkbox')).toBeNull()
         expect(within(group).queryByLabelText('API key')).toBeNull()
-        expect(within(group).queryByRole('textbox', { name: 'Collection' })).toBeNull()
       })
       When('I click "Change the store"', async () => {
         await clickInStore('Change the store')
@@ -655,9 +567,8 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
       })
       Then("the Kleia toolkit's index is saved, with no address and no key", async () => {
         await waitFor(() => {
-          expect(calls('setStore')).toEqual([[{ kind: 'kleia_toolkit', url: '', collection: '', trusted: false }]])
+          expect(calls('setStore')).toEqual([[{ kind: 'kleia_toolkit' }]])
         })
-        expect(calls('setStoreKey')).toEqual([])
       })
     },
   )
@@ -707,7 +618,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
         },
       )
       And("the Kleia toolkit's index was tested", () => {
-        expect(calls('testStore')).toEqual([[{ kind: 'kleia_toolkit', url: '', collection: '', trusted: false }]])
+        expect(calls('testStore')).toEqual([[{ kind: 'kleia_toolkit' }]])
       })
       And('the store is not saved yet', () => {
         expect(calls('setStore')).toEqual([])
@@ -722,13 +633,8 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     )
     When('I open the section "Semantic search"', openSection)
     Then(
-      'the vector store offers "On this computer (default)", "Qdrant" and "Kleia toolkit", "Kleia toolkit" chosen',
-      () => {
-        const group = storeGroup()
-        expect(within(group).getByRole('radio', { name: 'On this computer (default)' })).not.toBeChecked()
-        expect(within(group).getByRole('radio', { name: 'Qdrant' })).not.toBeChecked()
-        expect(within(group).getByRole('radio', { name: 'Kleia toolkit' })).toBeChecked()
-      },
+      'the vector store offers "On this computer (default)" and "Kleia toolkit", "Kleia toolkit" chosen',
+      toolkitChosen,
     )
     And(
       'the vector store shows "The toolkit\'s Qdrant refused the toolkit\'s own key: its operator must check KLEIA_TOOLKIT_QDRANT_API_KEY on the server."',
@@ -986,24 +892,17 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     'adding the notes while the vector store is remote asks for a confirmation first',
     ({ Given, And, When, Then }) => {
       Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
-      And('the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted', () => {
-        backend.state.store = {
-          ...LOCAL_STORE,
-          kind: 'qdrant',
-          url: 'https://qdrant.example.com:6333',
-          collection: 'kleia',
-          // What the backend sends for a store off the computer, not trusted.
-          remote: true,
-          consentedAt: '2026-11-26T09:00:00Z',
-        }
-      })
+      And(
+        'the vector store is the Kleia toolkit\'s index at "https://toolkit.example.com", on another computer',
+        toolkitStore('https://toolkit.example.com', '', true),
+      )
       When('I open the section "Semantic search"', openSection)
       And('I click "Add the notes" in the scope "Default"', async () => {
         await clickAddNotes('Default')
       })
-      Then('the dialog "Add your notes?" says "Your notes leave for qdrant.example.com."', async () => {
+      Then('the dialog "Add your notes?" says "Your notes leave for toolkit.example.com."', async () => {
         expect(await screen.findByRole('dialog', { name: 'Add your notes?' })).toBeVisible()
-        expect(within(notesDialog()).getByText('Your notes leave for qdrant.example.com.')).toBeVisible()
+        expect(within(notesDialog()).getByText('Your notes leave for toolkit.example.com.')).toBeVisible()
       })
       And('the notes are not added yet', () => {
         expect(calls('addKind')).toEqual([])
@@ -1124,27 +1023,23 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     'adding the conversations while the vector store is remote asks for a confirmation first',
     ({ Given, And, When, Then }) => {
       Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
-      And('the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted', () => {
-        backend.state.store = {
-          ...LOCAL_STORE,
-          kind: 'qdrant',
-          url: 'https://qdrant.example.com:6333',
-          collection: 'kleia',
-          // What the backend sends for a store off the computer, not trusted.
-          remote: true,
-          consentedAt: '2026-11-26T09:00:00Z',
-        }
-      })
+      And(
+        'the vector store is the Kleia toolkit\'s index at "https://toolkit.example.com", on another computer',
+        toolkitStore('https://toolkit.example.com', '', true),
+      )
       When('I open the section "Semantic search"', openSection)
       And('I click "Add the conversations" in the scope "Default"', async () => {
         await clickAddConversations('Default')
       })
-      Then('the dialog "Add your conversations?" says "Your conversations leave for qdrant.example.com."', async () => {
-        expect(await screen.findByRole('dialog', { name: 'Add your conversations?' })).toBeVisible()
-        expect(
-          within(conversationsDialog()).getByText('Your conversations leave for qdrant.example.com.'),
-        ).toBeVisible()
-      })
+      Then(
+        'the dialog "Add your conversations?" says "Your conversations leave for toolkit.example.com."',
+        async () => {
+          expect(await screen.findByRole('dialog', { name: 'Add your conversations?' })).toBeVisible()
+          expect(
+            within(conversationsDialog()).getByText('Your conversations leave for toolkit.example.com.'),
+          ).toBeVisible()
+        },
+      )
       And('the conversations are not added yet', () => {
         expect(calls('addKind')).toEqual([])
       })
@@ -1219,24 +1114,17 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachSce
     'adding the memory while the vector store is remote asks for a confirmation first',
     ({ Given, And, When, Then }) => {
       Given('the embedder is "lmstudio" / "nomic-embed-text" / 768', localEmbedder)
-      And('the vector store is Qdrant at "https://qdrant.example.com:6333", not trusted', () => {
-        backend.state.store = {
-          ...LOCAL_STORE,
-          kind: 'qdrant',
-          url: 'https://qdrant.example.com:6333',
-          collection: 'kleia',
-          // What the backend sends for a store off the computer, not trusted.
-          remote: true,
-          consentedAt: '2026-11-26T09:00:00Z',
-        }
-      })
+      And(
+        'the vector store is the Kleia toolkit\'s index at "https://toolkit.example.com", on another computer',
+        toolkitStore('https://toolkit.example.com', '', true),
+      )
       When('I open the section "Semantic search"', openSection)
       And('I click "Add the memory" in the scope "Default"', async () => {
         await clickAddMemory('Default')
       })
-      Then('the dialog "Add your memory?" says "Your memories leave for qdrant.example.com."', async () => {
+      Then('the dialog "Add your memory?" says "Your memories leave for toolkit.example.com."', async () => {
         expect(await screen.findByRole('dialog', { name: 'Add your memory?' })).toBeVisible()
-        expect(within(memoryDialog()).getByText('Your memories leave for qdrant.example.com.')).toBeVisible()
+        expect(within(memoryDialog()).getByText('Your memories leave for toolkit.example.com.')).toBeVisible()
       })
       And('the memory is not added yet', () => {
         expect(calls('addKind')).toEqual([])

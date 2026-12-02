@@ -8,8 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"google.golang.org/grpc"
-
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
@@ -28,14 +26,11 @@ import (
 // 0057; none is embedding.not_configured, E38-17) and the background
 // indexer of the user's sources.
 type knowledgeEngine struct {
-	local *sqlite.Knowledge // the local index, kept open whatever the store
-	index *storeIndex       // the index of the chosen store
-	// dial are added to a Qdrant store's connection options (tests reach
-	// an in-memory server through them); nil in the application.
-	dial    []grpc.DialOption
+	local   *sqlite.Knowledge // the local index, kept open whatever the store
+	index   *storeIndex       // the index of the chosen store
 	indexer *knowledge.Indexer
 	current func() (ports.Embedder, error)
-	secrets ports.Secrets // the providers' and the store's keys
+	secrets ports.Secrets // the providers' keys
 	// toolkit is the client of the Kleia toolkit's gateway (ADR 0084).
 	toolkit *toolkitgrpc.Client
 	// settings are the current settings: the active scope of a search.
@@ -133,10 +128,7 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 		conversations: scope.Includes(s.Knowledge, ports.KnowledgeConversation),
 		memory:        scope.Includes(s.Knowledge, ports.KnowledgeMemory),
 		accounts:      s.Modules[email.ID], peopleAccts: s.Modules[contacts.ID],
-		embedder: s.Knowledge.Embedder, store: k.storeInputsOf(s.Knowledge.Store),
-	}
-	if s.Knowledge.Store.Provider == ports.KleiaToolkit {
-		in.store = toolkitStoreInputs(s)
+		embedder: s.Knowledge.Embedder, store: storeInputsOf(s),
 	}
 	for _, sc := range s.Knowledge.Scopes {
 		for _, src := range sc.Sources {
@@ -204,7 +196,7 @@ func (k *knowledgeEngine) remember(s ports.Settings) bool {
 		if k.indexer != nil {
 			k.indexer.Trigger()
 		}
-		closeIndex(k.index.set(k.indexOf(s)))
+		k.index.set(k.indexOf(s))
 	}
 	k.last = in
 	return changed
@@ -297,11 +289,11 @@ func newKnowledge(ctx context.Context, dirs appdirs.Dirs, settings func() ports.
 	return engine, nil
 }
 
-// service is the "Semantic search" section of the settings; keychain is
-// where the store's key is written, folders lists an email account's
-// folders, people reads the contacts accounts, groups and contacts.
+// service is the "Semantic search" section of the settings; folders lists
+// an email account's folders, people reads the contacts accounts, groups
+// and contacts.
 func (k *knowledgeEngine) service(
-	store wails.SettingsStore, keychain wails.SecretStore, pick func() ([]string, error),
+	store wails.SettingsStore, pick func() ([]string, error),
 	folders func(ctx context.Context, account string) ([]string, error), people *contacts.Directory,
 ) *wails.KnowledgeService {
 	return wails.NewKnowledgeService(wails.KnowledgeDeps{
@@ -312,7 +304,6 @@ func (k *knowledgeEngine) service(
 		Pick:       pick,
 		Probe:      k.probe,
 		Now:        time.Now,
-		Secrets:    keychain,
 		CheckStore: k.checkStore,
 		Folders:    folders,
 		Contacts:   people,
@@ -360,8 +351,8 @@ func (k *knowledgeEngine) search(conversations ports.ConversationSettingsStore, 
 	})
 }
 
-// Close closes the local index and the chosen store's.
+// Close closes the local index; the toolkit's index holds no connection
+// of its own.
 func (k *knowledgeEngine) Close() {
-	closeIndex(k.index.get())
 	_ = k.local.Close()
 }

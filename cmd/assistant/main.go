@@ -632,7 +632,7 @@ func run() error {
 		// The MCP servers section: a change starts or stops the server at once.
 		MCP: wails.NewMCPService(config, secrets, mcpServers, wails.WithKleiaClients(kleiaClients)),
 		// The semantic search section: each change saves and starts a pass.
-		Knowledge: semantic.service(config, semantic.watchKeys(secrets), desktop.PickFilesAndFolders, mailFeed.Folders, peopleDir),
+		Knowledge: semantic.service(config, desktop.PickFilesAndFolders, mailFeed.Folders, peopleDir),
 		// The Documents section: each change saves and rebuilds the router.
 		Documents: documents.service(config, semantic.settingsSaved),
 		// The Skills section: direct actions of the user on the skills

@@ -728,15 +728,8 @@ knowledge:
     model: text-embedding-3-small
     dimensions: 1536
     consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your files to a remote provider
-  # No store: the index on this computer (the default).
-  store:
-    kind: qdrant
-    url: https://qdrant.example.com:6334  # its gRPC address, http or https
-    api_key: provider/qdrant  # a reference to the keychain, written by Kleia; never the key itself
-    api_key_for: https://qdrant.example.com:6334  # written by Kleia: the address the key was typed for, the only one it is sent to
-    collection: kleia  # the default
-    trusted: false  # true: a server of your own, no consent asked
-    consented_at: 2026-11-26T09:00:00Z  # written by Kleia: when you accepted to send your files to that server
+  # No store: the index on this computer (the default). The other store is
+  # the Kleia toolkit's index, below.
   max_document_mib: 32  # the largest PDF or Office document indexed (default 32)
   max_extracted_text_mib: 4  # the most text read from one document (default 4)
 ```
@@ -763,9 +756,10 @@ knowledge:
     dimensions: 768  # the size of the toolkit model's vectors
 ```
 
-The index can live with the toolkit too, when its gateway hosts one (the
-`qdrant` profile, see [Kleia toolkit](toolkit.md#the-semantic-index)). The
-store then has no address, collection or key: it uses the toolkit's, set in
+The index lives on this computer unless you move it to the toolkit, when
+its gateway hosts one (the `qdrant` profile, see
+[Kleia toolkit](toolkit.md#the-semantic-index)). The store then has no
+address, collection or key: it uses the toolkit's, set in
 [Kleia toolkit](#kleia-toolkit).
 
 ```yaml
@@ -800,18 +794,4 @@ modules of [Documents](documents.md) within `max_document_mib` and
 Hidden folders and Kleia's own folders are skipped. A provider receives the content of the
 indexed files. Changing the embedder indexes everything again, and so does
 changing the store, into the new one; the previous store is left as it is.
-With the `qdrant` kind, use one Qdrant collection per computer; the Kleia
-toolkit's index keeps one per computer by itself.
-
-Kleia reaches Qdrant over its gRPC API, never its REST API: `url` is the
-server's gRPC address, and its port is the gRPC port, 6334 when the address
-has none. `https` connects over TLS, `http` in plain
-text. The Qdrant of the Kleia toolkit's `qdrant` profile has no address of
-its own: choose the `kleia_toolkit` kind for it, not `qdrant`. On Qdrant Cloud, use the cluster's address with its gRPC port 6334,
-not the REST port 6333. gRPC runs over HTTP/2: a Qdrant behind a proxy
-that only forwards HTTP/1.1 does not answer Kleia.
-The address is a host and a port only, with no path or query
-(`https://host/qdrant` is refused). A store saved on the REST port 6333 must
-be changed to the gRPC port 6334; the key is bound to the address, so type
-it again after the change, and confirm the consent again for a server on
-another computer.
+The Kleia toolkit's index keeps one index per computer by itself.

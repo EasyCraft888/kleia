@@ -34,8 +34,8 @@ and semantic search), or **Skip: not configured**. A capability you skip
 stays off until you choose a provider for it in the settings: attaching a
 recording or searching by meaning then says that it is not configured.
 
-The semantic index itself stays on this computer; you can move it to a
-Qdrant server in **Settings › Semantic search**.
+The semantic index itself stays on this computer; you can move it to the
+Kleia toolkit in **Settings › Semantic search**.
 
 **Finish** saves your choices. When one of them sends content to another
 computer (an online provider, a toolkit on another machine), a dialog first

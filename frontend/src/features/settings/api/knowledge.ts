@@ -215,12 +215,7 @@ export async function setStore(store: KnowledgeStoreView): Promise<void> {
   return KnowledgeService.SetStore(store)
 }
 
-/** Writes the vector store's key to the keychain. */
-export async function setStoreKey(key: string): Promise<void> {
-  return KnowledgeService.SetStoreKey(key)
-}
-
-/** Tests the store of the form, reading only; the typed key, if any, is used. Saves nothing. */
+/** Tests the store of the form, reading only. Saves nothing. */
 export async function testStore(store: KnowledgeStoreView): Promise<void> {
   return KnowledgeService.TestStore(store)
 }
