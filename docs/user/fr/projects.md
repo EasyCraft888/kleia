@@ -150,9 +150,6 @@ dans le projet : ils ne reviennent jamais à tous vos dossiers autorisés.
 Retirez un dossier de travail avec sa corbeille ; sans aucun, le projet ne
 restreint rien.
 
-L'exécution de scripts et de programmes n'est pas restreinte par les
-dossiers de travail : limitez-la par les permissions du projet.
-
 ## Notes, tâches et mémoire
 
 Une note, une tâche ou un souvenir créé dans une conversation d'un projet

@@ -743,43 +743,6 @@ const (
 	// not loaded rather than truncated.
 	SkillsContextExceeded Code = "skills.context_exceeded"
 
-	// CLIBinaryMissing: the program {binary} is not installed (E13-1).
-	CLIBinaryMissing Code = "cli.binary_missing"
-	// CLIProcessFailed: the program {binary} is installed but could not
-	// start.
-	CLIProcessFailed Code = "cli.process_failed"
-	// CLIUnknownCommand: {command} is not a subcommand of the program's
-	// profile.
-	CLIUnknownCommand Code = "cli.unknown_command"
-	// CLIForbiddenCommand: {command} is a subcommand Kleia never runs.
-	CLIForbiddenCommand Code = "cli.forbidden_command"
-	// CLIFlagNotAllowed: the flag {flag} is not allowed for the subcommand.
-	CLIFlagNotAllowed Code = "cli.flag_not_allowed"
-	// CLIFlagValue: the value of the flag {flag} is missing, unexpected or
-	// not allowed.
-	CLIFlagValue Code = "cli.flag_value"
-	// CLITooManyArguments: the subcommand takes at most {max} arguments.
-	CLITooManyArguments Code = "cli.too_many_arguments"
-	// CLIWrongEffect: {command} belongs to another effect class: the call
-	// goes to the tool {tool}.
-	CLIWrongEffect Code = "cli.wrong_effect"
-
-	// GHNotAuthenticated: gh is not signed in to GitHub (E13-2).
-	GHNotAuthenticated Code = "gh.not_authenticated"
-	// GHRepoNotAllowed: the repository {repo} is outside the allowlist of
-	// the settings.
-	GHRepoNotAllowed Code = "gh.repo_not_allowed"
-	// GHRepoRequired: the settings restrict the repositories, and the call
-	// names none.
-	GHRepoRequired Code = "gh.repo_required"
-	// GHEndpointRefused: gh api was given {endpoint}, an address rather
-	// than a path of the GitHub API.
-	GHEndpointRefused Code = "gh.endpoint_refused"
-
-	// BashSandboxUnavailable: the computer has no sandbox for scripts, and
-	// the settings do not allow them without one (E13-3).
-	BashSandboxUnavailable Code = "bash.sandbox_unavailable"
-
 	// DocumentAnalysisNotConfigured: no module of the routing table reads
 	// documents of the type {type} (pdf, image, office, other) (E38-4).
 	DocumentAnalysisNotConfigured Code = "document_analysis.not_configured"
@@ -911,10 +874,7 @@ func Catalogue() []Code {
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,
-		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
-		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
-		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused,
-		BashSandboxUnavailable, DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
+		DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		PluginInvalidArchive, PluginUnsupportedType, PluginUIUnsupported,
 		PluginCapabilityUnavailable, PluginNetworkUnavailable, PluginInvalidSignature,
 		// E30-2

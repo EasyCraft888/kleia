@@ -60,8 +60,8 @@ type JournalEntry struct {
 	// "email.sent_copy_failed" (ADR 0025).
 	Warnings []string
 	// Facts are what a successful call's tool asks to keep of it
-	// (command.Output.Journal): the bash tool's script, its exit code and
-	// the size of its output (ADR 0054). Never its output.
+	// (command.Output.Journal): the files an email carried, by name and
+	// size. Never the content the tool read or wrote.
 	Facts map[string]string
 	// Grant is the grant the call ran on (Decision granted), or the one the
 	// user saved from its dialog: an approval for the session, a dedicated

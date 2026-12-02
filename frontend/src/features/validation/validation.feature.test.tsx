@@ -549,67 +549,15 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
-  Scenario('a program the assistant wants to run is shown exactly as it will run', ({ Given, Then, And }) => {
-    Given('a pending run of {string} in {string} that writes', (_ctx, command: string, folder: string) => {
-      show([
-        approval({
-          tool: 'gh.write',
-          view: 'command',
-          args: { args: ['issue', 'create', '--title', 'Fix; rm -rf ~'] },
-          chain: ['agent:agent'],
-          details: { command, folder, effect: 'write' },
-        }),
-      ])
-    })
-    Then('the command line reads {string}', (_ctx, command: string) => {
-      const section = screen.getByRole('region', { name: sourceText('validation.command.title') })
-      expect(within(section).getByText(command)).toBeInTheDocument()
-    })
-    And('the folder reads {string}', (_ctx, folder: string) => {
-      expect(screen.getByText(sourceText('validation.command.folder')).nextElementSibling).toHaveTextContent(folder)
-    })
-    And('the effect reads {string}', (_ctx, effect: string) => {
-      expect(screen.getByText(sourceText('validation.command.effect')).nextElementSibling).toHaveTextContent(effect)
-    })
-  })
-
-  Scenario('a script is shown whole, with its sandbox and its network', ({ Given, Then, And }) => {
-    Given(
-      'a pending script {string} sandboxed by {string} with the network {string}',
-      (_ctx, script: string, sandbox: string, network: string) => {
-        show([
-          approval({
-            tool: 'bash.run',
-            view: 'command',
-            args: { script },
-            chain: ['agent:agent'],
-            scopes: ['once'],
-            details: { command: script, folder: '/Users/me/work', sandbox, network },
-          }),
-        ])
-      },
-    )
-    Then('the command line reads {string}', (_ctx, command: string) => {
-      const section = screen.getByRole('region', { name: sourceText('validation.command.title') })
-      expect(within(section).getByText(command)).toBeInTheDocument()
-    })
-    And('the sandbox reads {string}', (_ctx, sandbox: string) => {
-      expect(screen.getByText(sourceText('validation.command.sandbox')).nextElementSibling).toHaveTextContent(sandbox)
-    })
-    And('the network reads {string}', (_ctx, network: string) => {
-      expect(screen.getByText(sourceText('validation.command.network')).nextElementSibling).toHaveTextContent(network)
-    })
-  })
-
   const pendingScript = (script: string, over: Partial<PendingApproval> = {}) => {
     show([
       approval({
-        tool: 'bash.run',
+        tool: 'demo.run',
         view: 'command',
         args: { script },
         chain: ['agent:agent'],
         scopes: ['once'],
-        details: { command: script, folder: '/Users/me/work', sandbox: 'sandbox-exec', network: 'off' },
+        details: { command: script },
         ...over,
       }),
     ])
@@ -647,7 +595,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   })
 
   Scenario('without a summary, the script is shown alone', ({ Given, Then }) => {
-    Given('a pending script {string} sandboxed by {string} with the network {string}', (_ctx, script: string) => {
+    Given('a pending script {string} with no summary', (_ctx, script: string) => {
       pendingScript(script)
     })
     Then('no summary is shown', () => {

@@ -56,7 +56,7 @@ func (u *usage) Record(_ context.Context, conv ports.ConversationID, _, _ string
 }
 
 func request(script string) ports.ApprovalRequest {
-	return ports.ApprovalRequest{ID: "a1", Tool: "bash.run", Details: map[string]string{"command": script}}
+	return ports.ApprovalRequest{ID: "a1", Tool: "demo.run", Details: map[string]string{"command": script}}
 }
 
 func on() bool { return true }

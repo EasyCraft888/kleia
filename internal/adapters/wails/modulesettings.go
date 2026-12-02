@@ -31,23 +31,6 @@ type ModuleView struct {
 	AccountKinds map[string]AccountKindView `json:"accountKinds,omitempty"`
 	// Accounts are the module's accounts, sorted by id.
 	Accounts []AccountView `json:"accounts,omitempty"`
-	// Privileged: the module runs programs installed on the computer
-	// (ADR 0053).
-	Privileged bool `json:"privileged,omitempty"`
-	// Programs are the programs it runs, and whether each is installed.
-	Programs []ProgramView `json:"programs,omitempty"`
-}
-
-// ProgramView is a program a module runs.
-type ProgramView struct {
-	Name      string `json:"name"`
-	Installed bool   `json:"installed"`
-}
-
-// ProgramCatalog is a ModuleCatalog that can tell whether the programs of
-// its modules are installed (ADR 0053).
-type ProgramCatalog interface {
-	ProgramInstalled(name string) bool
 }
 
 // ModuleCatalog lists the built-in modules.
@@ -110,18 +93,6 @@ func (service *SettingsService) kindAvailable(moduleID string) func(kind string)
 	return catalog.KindAvailable(moduleID)
 }
 
-func (service *SettingsService) programViews(names []string) []ProgramView {
-	catalog, ok := service.modules.(ProgramCatalog)
-	if !ok || len(names) == 0 {
-		return nil
-	}
-	out := make([]ProgramView, 0, len(names))
-	for _, name := range names {
-		out = append(out, ProgramView{Name: name, Installed: catalog.ProgramInstalled(name)})
-	}
-	return out
-}
-
 func (service *SettingsService) tester(moduleID string) module.AccountTester {
 	catalog, ok := service.modules.(TesterCatalog)
 	if !ok {
@@ -157,8 +128,6 @@ func (service *SettingsService) Modules(ctx context.Context) []ModuleView {
 		if status.Error != nil {
 			view.Error = payload(status.Error)
 		}
-		view.Privileged = manifest.Privileged
-		view.Programs = service.programViews(manifest.Programs)
 		view.AccountKinds = accountKindViews(manifest, service.kindAvailable(manifest.ID))
 		view.Accounts = service.accountViews(ctx, manifest, status, settings.Modules[manifest.ID].Accounts)
 		for _, pointer := range schemaform.Secrets(manifest.ConfigSchema) {

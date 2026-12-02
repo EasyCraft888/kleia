@@ -100,8 +100,8 @@ type Output struct {
 	// handler's own Text tells (ADR 0025).
 	Warnings []string
 	// Journal are facts the journal keeps of a successful call, besides its
-	// metadata (ADR 0054): the bash tool keeps the script it ran, its exit
-	// code and its output size. Never sent to the model.
+	// metadata: email.send keeps the files it attached, by name and size.
+	// Never sent to the model.
 	Journal map[string]string
 
 	// External lets a handler raise the untrusted mark for this one result,

@@ -44,7 +44,7 @@ func TestNewAgentEvent(t *testing.T) {
 			`{"conversation":"c","kind":"subagent_step","step":{"callId":"d1","name":"minutes","tool":"notes.read"}}`},
 		{agent.SubAgentStep{CallID: "d1", Name: "minutes"},
 			`{"conversation":"c","kind":"subagent_step","step":{"callId":"d1","name":"minutes"}}`},
-		{agent.ApprovalRequested{Request: ports.ApprovalRequest{ID: "a2", Tool: "bash.run"}, Explaining: true}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a2","tool":"bash.run","explaining":true}}`},
+		{agent.ApprovalRequested{Request: ports.ApprovalRequest{ID: "a2", Tool: "demo.run"}, Explaining: true}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a2","tool":"demo.run","explaining":true}}`},
 		{agent.ApprovalExplained{ID: "a1", Summary: "Lists the files."}, `{"conversation":"c","kind":"approval_explained","approval":{"id":"a1","summary":"Lists the files."}}`},
 		{agent.ApprovalResolved{ID: "a1", Verdict: ports.VerdictRejected}, `{"conversation":"c","kind":"approval_resolved","approval":{"id":"a1","verdict":"rejected"}}`},
 		{agent.ToolCallFinished{CallID: "1", Name: "files.read", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Duration: 1500 * time.Millisecond, Result: "content"},
@@ -55,9 +55,9 @@ func TestNewAgentEvent(t *testing.T) {
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"2","name":"files.read","status":"failed","decision":"auto","error":{"code":"tool.failed"}}}`},
 		{agent.ToolCallFinished{CallID: "3", Name: "websearch.search", Status: command.StatusSuccess, Decision: ports.DecisionAuto, Result: "No results.", Data: json.RawMessage(`{"results":[]}`)},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"3","name":"websearch.search","status":"success","decision":"auto","result":"No results.","data":{"results":[]}}}`},
-		// A coded failure reaches the interface with its code (E13-1).
-		{agent.ToolCallFinished{CallID: "4", Name: "gh.read", Status: command.StatusFailed, Error: errcode.New(errcode.CLIBinaryMissing, "binary", "gh")},
-			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"4","name":"gh.read","status":"failed","error":{"code":"cli.binary_missing","params":{"binary":"gh"}}}}`},
+		// A coded failure reaches the interface with its code.
+		{agent.ToolCallFinished{CallID: "4", Name: "files.read", Status: command.StatusFailed, Error: errcode.New(errcode.FilesNotFound, "path", "a.txt")},
+			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"4","name":"files.read","status":"failed","error":{"code":"files.not_found","params":{"path":"a.txt"}}}}`},
 		{agent.Contaminated{}, `{"conversation":"c","kind":"contaminated"}`},
 		{agent.ToolsUnavailable{}, `{"conversation":"c","kind":"tools_unavailable"}`},
 		{agent.Notice{Code: errcode.AttachmentImagesOmitted, Params: map[string]string{"model": "qwen3-8b"}},

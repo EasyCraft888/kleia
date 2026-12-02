@@ -33,6 +33,12 @@ var retirements = []retirement{
 	// SearXNG is no longer a web search provider (E47-6).
 	{path: []string{"modules", "websearch", "config", "provider"}, value: "searxng"},
 	{path: []string{"modules", "websearch", "config", "searxng_url"}},
+	// The CLI tools are gone: the bash tool, the gh and pandoc profiles and
+	// the family of untrusted content they brought (E47-7).
+	{path: []string{"modules", "bash"}},
+	{path: []string{"modules", "gh"}},
+	{path: []string{"modules", "pandoc"}},
+	{path: []string{"contamination", "ignored_sources"}, value: "cli"},
 }
 
 // withoutRetired returns the file without its retired keys and values, and

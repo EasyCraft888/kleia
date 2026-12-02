@@ -24,6 +24,42 @@ Feature: Settings Kleia no longer reads
     Then the user is told these settings were removed: "modules.websearch.config.provider: searxng, modules.websearch.config.searxng_url"
     And the configuration file does not contain the text "searxng"
 
+  @E47-7
+  Scenario: the settings of the bash, gh and pandoc tools are removed, and the user is told
+    Given an approved configuration file containing:
+      """yaml
+      version: 1
+      permissions:
+        - pattern: "gh.*"
+          level: confirm
+      contamination:
+        ignored_sources: [cli, web_search]
+      modules:
+        bash:
+          enabled: true
+          config:
+            network: false
+            unsandboxed: true
+        gh:
+          enabled: true
+          config:
+            repos: [acme/site]
+        pandoc:
+          enabled: false
+        websearch:
+          enabled: true
+      """
+    When the application loads the configuration
+    Then the configuration loads without a problem
+    When the application removes the settings it no longer reads
+    Then the user is told these settings were removed: "modules.bash, modules.gh, modules.pandoc, contamination.ignored_sources: cli"
+    And the configuration file does not contain the text "bash"
+    And the configuration file does not contain the text "pandoc"
+    And the configuration file does not contain the text "acme/site"
+    And the configuration file does not contain the text "cli"
+    And the configuration file contains the text "web_search"
+    And the configuration file contains the text "gh.*"
+
   Scenario: the user is told once
     Given an approved configuration file containing:
       """yaml

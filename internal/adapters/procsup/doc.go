@@ -1,5 +1,5 @@
-// Package procsup supervises the child processes Kleia runs (the
-// allowlisted command-line programs) so that none outlives Kleia.
+// Package procsup supervises the child processes Kleia runs (ffmpeg, the
+// local transcriber) so that none outlives Kleia.
 //
 // On Unix a child runs under a supervisor: Kleia's own executable started in
 // supervisor mode (RunSupervisorIfAsked, called first thing in main), which

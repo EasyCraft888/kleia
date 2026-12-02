@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,17 +13,65 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/execrun"
-	"github.com/easycraft/kleia/internal/modules/cli/clitest"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-func installed(t *testing.T, name string) (string, string) {
+// fakeProgram is the name under which the test binary plays a program.
+const fakeProgram = "demo"
+
+// call is what the fake program received, as it prints it.
+type call struct {
+	Args []string `json:"args"`
+	Env  []string `json:"env"`
+}
+
+// TestMain lets the test binary play the program the tests run: installed
+// under the name of fakeProgram, it behaves by its first argument instead
+// of running the tests.
+func TestMain(m *testing.M) {
+	if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == fakeProgram {
+		playProgram(os.Args[1:])
+	}
+	os.Exit(m.Run())
+}
+
+// playProgram never returns: "sleep" outlives any test, "big" writes more
+// than any cap, "fail" exits with 3, anything else prints the call.
+func playProgram(arguments []string) {
+	if len(arguments) > 0 {
+		switch arguments[0] {
+		case "sleep":
+			time.Sleep(30 * time.Second)
+		case "big":
+			fmt.Print(strings.Repeat("x", 1<<20))
+			os.Exit(0)
+		case "fail":
+			fmt.Fprintln(os.Stderr, "boom")
+			os.Exit(3)
+		}
+	}
+	printed, _ := json.Marshal(call{Args: arguments, Env: os.Environ()})
+	fmt.Println(string(printed))
+	os.Exit(0)
+}
+
+// installed puts the fake program in a folder of the test's and returns the
+// folder and the path the locator finds the program at.
+func installed(t *testing.T) (string, string) {
 	t.Helper()
 	directory := t.TempDir()
-	if err := clitest.Install(directory, name); err != nil {
+	file := fakeProgram
+	if runtime.GOOS == "windows" {
+		file += ".exe"
+	}
+	binary, err := os.ReadFile(os.Args[0])
+	if err != nil {
 		t.Fatal(err)
 	}
-	path, err := execrun.NewLocator(func() []string { return []string{"relative", directory} }).Locate(name)
+	if err := os.WriteFile(filepath.Join(directory, file), binary, 0o700); err != nil { //nolint:gosec // an executable of the test's
+		t.Fatal(err)
+	}
+	path, err := execrun.NewLocator(func() []string { return []string{"relative", directory} }).Locate(fakeProgram)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,14 +79,14 @@ func installed(t *testing.T, name string) (string, string) {
 }
 
 func TestRunPassesExactlyTheArgsAndTheEnv(t *testing.T) {
-	_, path := installed(t, "demo")
+	_, path := installed(t)
 	result, err := execrun.New().Run(context.Background(), ports.ProcessRequest{
 		Path: path, Args: []string{"echo", "a; b | $(c)"}, Dir: t.TempDir(), Env: []string{"ONLY=1"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got clitest.Call
+	var got call
 	if err := json.Unmarshal(result.Stdout, &got); err != nil {
 		t.Fatalf("%v: %s", err, result.Stdout)
 	}
@@ -53,7 +102,7 @@ func TestRunPassesExactlyTheArgsAndTheEnv(t *testing.T) {
 
 func TestNilEnvInheritsNothing(t *testing.T) {
 	t.Setenv("KLEIA_EXECRUN_SECRET", "x")
-	_, path := installed(t, "demo")
+	_, path := installed(t)
 	result, err := execrun.New().Run(context.Background(), ports.ProcessRequest{Path: path, Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -64,10 +113,12 @@ func TestNilEnvInheritsNothing(t *testing.T) {
 }
 
 func TestExitCodeAndCap(t *testing.T) {
-	_, path := installed(t, "demo")
+	_, path := installed(t)
 	runner := execrun.New()
 	result, err := runner.Run(context.Background(), ports.ProcessRequest{Path: path, Args: []string{"fail"}, Dir: t.TempDir()})
-	if err != nil || result.ExitCode != 3 || strings.TrimSpace(string(result.Stderr)) != "boom" {
+	// The first line only: a test binary built for coverage adds a warning
+	// of its own when it exits.
+	if err != nil || result.ExitCode != 3 || !strings.HasPrefix(string(result.Stderr), "boom\n") {
 		t.Fatalf("%+v %v", result, err)
 	}
 	result, err = runner.Run(context.Background(), ports.ProcessRequest{Path: path, Args: []string{"big"}, Dir: t.TempDir(), MaxOutput: 10})
@@ -77,7 +128,7 @@ func TestExitCodeAndCap(t *testing.T) {
 }
 
 func TestCancelKills(t *testing.T) {
-	_, path := installed(t, "demo")
+	_, path := installed(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	start := time.Now()
@@ -105,7 +156,7 @@ func TestRelativePathAndStartFailure(t *testing.T) {
 }
 
 func TestLocator(t *testing.T) {
-	directory, path := installed(t, "demo")
+	directory, path := installed(t)
 	directories := []string{directory}
 	locator := execrun.NewLocator(func() []string { return directories })
 	if got, err := locator.Locate("demo"); err != nil || got != path {

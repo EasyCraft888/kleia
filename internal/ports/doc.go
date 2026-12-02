@@ -13,7 +13,7 @@
 //     own content (notes, conversations, memory) and the mail (ADR 0068);
 //   - documents: TextExtractor, ImageConverter;
 //   - web: WebSearch, WebFetch;
-//   - processes and sandboxes: ProcessRunner, BinaryLocator, Sandbox,
+//   - processes and sandboxes: ProcessRunner, BinaryLocator,
 //     WasmSandbox, WasmModule, WasmInstance, WasmHost, WasmHostModule,
 //     WasmGuest;
 //   - Notifier.

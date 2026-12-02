@@ -28,7 +28,7 @@ flowchart LR
 
   subgraph impl["Implementations"]
     adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · docvision · execrun"]
-    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (gh, pandoc…)<br/>subagent · providers (anthropic, openai)"]
+    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>subagent · providers (anthropic, openai)"]
     plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
 
@@ -2788,96 +2788,24 @@ that ended, `core.subagent_stop {name}` stops one.
   It is a settings action, not a tool: it does not go through the Command
   ([ADR 0063](../adr/0063-agent-profiles.md)).
 
-## CLI runner
+## External programs
 
-`internal/modules/cli` runs programs installed on the computer for the
-agent, through profiles ([ADR 0053](../adr/0053-allowlisted-cli-runner.md)).
-A `cli.Profile` names the binary, the variables of Kleia's environment it
-gets (nothing else), a timeout, an output cap, the subcommands allowed with
-their flags and their effect class (`read`, `write`, `destructive`), the
-subcommands forbidden, and an optional `Refine` hook for what the format
-cannot say. Each profile is a built-in module, disabled by default and
-flagged `Privileged` in its manifest; `Programs` lets the settings page say
-whether its binary is installed (`ProgramCatalog`, through the locator).
-
-Each effect class present in a profile is a tool: `<id>.read` (`ReadOnly`),
-`<id>.write` and `<id>.destructive` (`SideEffect`, `OnceOnly` for the
-latter), all `Untrusted` with the source `cli`. `cli.Defaults(profile)` makes
-a read automatic and the two others "to confirm", under the user's rules.
-The tool's arguments are `{args: [...], cwd?}`: an argv, never a command
-line.
-
-`Prepare` and `Run` both match the argv against the profile: the longest
-subcommand path, then every token a declared flag, its value or a positional
-argument; anything else is refused with a `cli.*` code
-(`cli.unknown_command`, `cli.forbidden_command`, `cli.flag_not_allowed`,
-`cli.flag_value`, `cli.too_many_arguments`, `cli.wrong_effect`) and
-`invalid_args`. The working folder and every path argument go through
-`fsguard` (write for an output) and reach the program absolute. `Prepare`
-gives the approval window the `command` view: `Details.command` is the
-command line as it will run (`cli.Display`, quoted for reading only),
-`folder` and `effect`.
-
-`Run` finds the binary through `ports.BinaryLocator` (`execrun.Locator`:
-`PATH`, then the package managers' folders, the path remembered once found;
-a missing one is `cli.binary_missing`) and runs it through
-`ports.ProcessRunner` (`execrun.Runner`): `exec` without a shell, the exact
-environment of the request, its own process group (a job object on
-Windows) killed on cancellation and at the end of the call, each output
-capped. The model reads `exit code: N`, then `stdout:` and `stderr:`, and
-a line when the output was cut; a non-zero exit is a successful call.
+Kleia runs no program for the model
+([ADR 0086](../adr/0086-refocus.md)). The one program it runs for itself is
+the system `ffmpeg` of the transcription: `ports.BinaryLocator`
+(`execrun.Locator`: `PATH`, then the package managers' folders, the path
+remembered once found) finds it, and `ports.ProcessRunner`
+(`execrun.Runner`) runs it: `exec` without a shell, the exact environment of
+the request, its own process group (a job object on Windows) killed on
+cancellation and at the end of the call, each output capped.
 
 A failed handler can wrap an `errcode.Error`: `command.Result.Error` keeps
 it, `agent.ToolCallFinished.Error` carries it, and the Wails tool event
-sends it instead of `tool.failed`, so the tool block shows "gh is not
-installed" rather than a generic failure.
-
-### gh profile
-
-`internal/modules/gh` is the first profile (E13-2). Its tools are
-`gh.read`, `gh.write` and `gh.destructive`; `auth`, `secret`, `extension`,
-`alias`, `config`, `ssh-key`, `gpg-key`, `variable` and `codespace` are
-forbidden. Its `Refine` classifies `gh api` by its method (`GET` reads,
-`DELETE` destroys, anything else writes; fields without `-X` are a `POST`;
-a GraphQL `query` without `mutation` reads), refuses an endpoint that is an
-address, a field read from a file (`@`) and any header but `Accept` and
-`X-GitHub-Api-Version`, and gives the window `method` and `path`. The
-module's `repos` setting (`owner/name`, `owner/*`) refuses any other
-`--repo`, positional repository or `repos/{owner}/{repo}` path
-(`gh.repo_not_allowed`), and a repository-bound call that names none
-(`gh.repo_required`). gh runs with `GH_PROMPT_DISABLED`, no pager and no
-colour (`Profile.FixedEnv`); its exit status 4 is `gh.not_authenticated`
-(`Profile.Inspect`), its output withheld.
-
-### pandoc profile
-
-`internal/modules/pandoc` (E13-4) has no subcommand: one command, reading
-(`pandoc.read`, the result printed), raised to a write by `--output` or
-`--extract-media` (`pandoc.write`), both `PathOut` through `fsguard`; the
-inputs and `--reference-doc` are `PathIn`. `Profile.FixedArgs` puts
-`--sandbox` first. Filters, Lua, `--data-dir`, `--defaults`, templates and
-`--pdf-engine` are not declared. For a PDF output (`--to pdf` or an
-`.pdf` output), `Refine` refuses a `--metadata` or `--variable` value with
-a backslash and appends `--from=<markdown reader>-raw_tex-raw_attribute`
-(replacing the model's `--from`), since LaTeX reads any file an `\input`
-names and `--sandbox` does not cover the PDF engine. A tool exists for each
-class a subcommand **or a flag** reaches.
-
-### Bash tool
-
-`internal/modules/bash` provides `bash.run` (`{script, cwd?}`,
-[ADR 0054](../adr/0054-bash-tool-sandbox.md)): `SideEffect`, `Untrusted`
-(source `cli`), `OnceOnly`, "to confirm" by default. Its `Prepare` gives the
-command view the whole script, the folder, the sandbox (`none` without one)
-and the network (`on`, `off`). `Run` runs `bash --noprofile --norc -c`
-through `ports.Sandbox` (`internal/adapters/sandbox`: `sandbox-exec` with a
-profile per call on macOS, bubblewrap on Linux, none on Windows) with a
-`ports.SandboxPolicy`: the allowed folders and a private temporary folder
-(`TMPDIR`) writable, the protected zones hidden, the network as the
-module's `network` setting says. Without a sandbox it fails with
-`bash.sandbox_unavailable` unless the module's `unsandboxed` setting is on.
-Its `Output.Journal` (script, exit code, output size) is kept in
-`JournalEntry.Facts`.
+sends it instead of `tool.failed`, so the tool block shows the reason
+rather than a generic failure. A successful one can keep facts in the
+journal besides its metadata (`Output.Journal`, kept in
+`JournalEntry.Facts`): the files an email carried, the level a permission
+request asked for.
 
 ## Feature-based frontend
 
@@ -3118,7 +3046,7 @@ reads ([ADR 0011](../adr/0011-structured-tool-results.md)).
 | `internal/command`, `internal/registry` | security core: Command and tool registry |
 | `internal/ports` | port interfaces |
 | `internal/adapters` | Wails, SQLite, keyring, YAML, Wasm, MCP… |
-| `internal/modules` | modules (tasks, notes, files, emails, CLI profiles…) and LLM providers |
+| `internal/modules` | modules (tasks, notes, files, emails…) and LLM providers |
 | `internal/plugins` | catalogue, installation, signing, lifecycle |
 | `pkg/sdk`, `sdk-ts` | public SDKs for plugin authors |
 | `frontend` | React interface |

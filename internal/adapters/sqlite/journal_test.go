@@ -149,13 +149,13 @@ func TestJournalWarningsMigration(t *testing.T) {
 }
 
 // TestJournalKeepsFacts: the facts a tool declares are kept outside debug
-// mode (ADR 0054).
+// mode.
 func TestJournalKeepsFacts(t *testing.T) {
 	clock := &clock{time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)}
 	journal, _ := openJournal(t, JournalOptions{Now: clock.now})
 	ctx := context.Background()
 	entry := entry(clock.current)
-	entry.Tool, entry.Facts = "bash.run", map[string]string{"script": "echo hi", "exit_code": "0"}
+	entry.Tool, entry.Facts = "email.send", map[string]string{"attachments": "report.pdf (12 kB)"}
 	if err := journal.Record(ctx, entry); err != nil {
 		t.Fatal(err)
 	}

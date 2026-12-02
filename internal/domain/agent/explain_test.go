@@ -20,7 +20,7 @@ func (f explainerFunc) Explain(ctx context.Context, req ports.ApprovalRequest) (
 }
 
 func explainedRequest() ports.ApprovalRequest {
-	return ports.ApprovalRequest{ID: "a1", Tool: "bash.run", Conversation: "c", Details: map[string]string{"command": "ls"}}
+	return ports.ApprovalRequest{ID: "a1", Tool: "demo.run", Conversation: "c", Details: map[string]string{"command": "ls"}}
 }
 
 func TestTheSummaryComesBetweenTheRequestAndTheAnswer(t *testing.T) {
@@ -42,7 +42,7 @@ func TestTheSummaryComesBetweenTheRequestAndTheAnswer(t *testing.T) {
 	if _, err := hub.Approver(approver).Approve(context.Background(), explainedRequest()); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"approval:bash.run", "explained:Lists the files.", "resolved:approved"}
+	want := []string{"approval:demo.run", "explained:Lists the files.", "resolved:approved"}
 	if got := rec.kinds(); !slices.Equal(got, want) {
 		t.Fatalf("events %v, want %v", got, want)
 	}
@@ -60,7 +60,7 @@ func TestAnAnswerBeforeTheSummaryCancelsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-cancelled
-	want := []string{"approval:bash.run", "resolved:approved"}
+	want := []string{"approval:demo.run", "resolved:approved"}
 	if got := rec.kinds(); !slices.Equal(got, want) {
 		t.Fatalf("events %v, want %v", got, want)
 	}
@@ -85,7 +85,7 @@ func TestAFailedSummaryEndsEmpty(t *testing.T) {
 	if _, err := hub.Approver(approver).Approve(context.Background(), explainedRequest()); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"approval:bash.run", "explained:", "resolved:approved"}
+	want := []string{"approval:demo.run", "explained:", "resolved:approved"}
 	if got := rec.kinds(); !slices.Equal(got, want) {
 		t.Fatalf("events %v, want %v", got, want)
 	}
@@ -111,7 +111,7 @@ func TestARequestWithoutCommandIsNotExplained(t *testing.T) {
 	if requested.Explaining {
 		t.Fatal("announced a summary")
 	}
-	want := []string{"approval:bash.run", "resolved:approved"}
+	want := []string{"approval:demo.run", "resolved:approved"}
 	if got := rec.kinds(); !slices.Equal(got, want) {
 		t.Fatalf("events %v, want %v", got, want)
 	}

@@ -155,20 +155,6 @@ Feature: Validation dialog
     Then the dialog is titled "Delete 12 files"
     And each of the 12 files is listed, checked, to be deleted
 
-  @E13-1
-  Scenario: a program the assistant wants to run is shown exactly as it will run
-    Given a pending run of 'gh issue create --title "Fix; rm -rf ~"' in "/Users/me/work" that writes
-    Then the command line reads 'gh issue create --title "Fix; rm -rf ~"'
-    And the folder reads "/Users/me/work"
-    And the effect reads "Creates or changes something"
-
-  @E13-3
-  Scenario: a script is shown whole, with its sandbox and its network
-    Given a pending script "ls -la; rm -rf build" sandboxed by "sandbox-exec" with the network "off"
-    Then the command line reads 'ls -la; rm -rf build'
-    And the sandbox reads "sandbox-exec"
-    And the network reads "Cut off"
-
   @E13-27
   Scenario: a model's summary of the script is shown above it, with a warning
     Given a pending script "find ~/Downloads -size +1G -delete" summarized as "Deletes every file over 1 GB in Downloads."
@@ -184,7 +170,7 @@ Feature: Validation dialog
 
   @E13-27
   Scenario: without a summary, the script is shown alone
-    Given a pending script "ls -la" sandboxed by "sandbox-exec" with the network "off"
+    Given a pending script "ls -la" with no summary
     Then no summary is shown
 
   @E27-2

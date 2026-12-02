@@ -12,15 +12,15 @@ import (
 )
 
 // A handler's coded error reaches the result, for the interface; the model
-// still reads the note (E13-1).
+// still reads the note.
 func TestCodedFailureKeepsItsCode(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "*", "auto")
 	h := e.handler("x.run", command.ReadOnly, command.Trusted)
 	h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {
-		return command.Output{}, fmt.Errorf("gh is not installed: %w", errcode.New(errcode.CLIBinaryMissing, "binary", "gh"))
+		return command.Output{}, fmt.Errorf("a.txt does not exist: %w", errcode.New(errcode.FilesNotFound, "path", "a.txt"))
 	}
 	res := execute(t, e.wrap(t, h), inv(), `{"path":"a"}`)
-	if res.Status != command.StatusFailed || res.Error == nil || res.Error.Code != errcode.CLIBinaryMissing || res.Note == "" {
+	if res.Status != command.StatusFailed || res.Error == nil || res.Error.Code != errcode.FilesNotFound || res.Note == "" {
 		t.Fatalf("%+v", res)
 	}
 	h.Fn = func(context.Context, json.RawMessage) (command.Output, error) {

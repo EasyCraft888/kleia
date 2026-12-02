@@ -161,8 +161,8 @@ type Result struct {
 	Edited json.RawMessage
 	Note   string // reason for a refusal or a failure, returned to the model
 	// Error is the coded error a failed handler returned (wrapped in its
-	// error, errcode.As), for the interface: "cli.binary_missing" with the
-	// program's name. Nil for any other outcome; the model reads Note.
+	// error, errcode.As), for the interface: "files.not_found" with the
+	// path. Nil for any other outcome; the model reads Note.
 	Error *errcode.Error
 }
 

@@ -8,7 +8,7 @@ import { ModulePage } from './ModulePage'
 
 function page(over: Partial<ModuleView>) {
   const module: ModuleView = {
-    id: 'gh',
+    id: 'memory',
     schema: { type: 'object', properties: {} },
     config: {},
     enabled: false,
@@ -19,27 +19,6 @@ function page(over: Partial<ModuleView>) {
     'en',
   )
 }
-
-describe('ModulePage of a privileged module (E13-1)', () => {
-  it('says it runs programs, and which are not installed', () => {
-    page({
-      privileged: true,
-      programs: [
-        { name: 'gh', installed: false },
-        { name: 'git', installed: true },
-      ],
-    })
-    expect(screen.getByText(en.settings.modules.privileged)).toBeInTheDocument()
-    expect(screen.getByText(en.settings.modules.programMissing.replace('{{program}}', 'gh'))).toBeInTheDocument()
-    expect(screen.getByText(en.settings.modules.programInstalled.replace('{{program}}', 'git'))).toBeInTheDocument()
-  })
-
-  it('says nothing of programs for a plain module', () => {
-    page({ id: 'memory' })
-    expect(screen.queryByText(en.settings.modules.privileged)).not.toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: en.settings.modules.programs })).not.toBeInTheDocument()
-  })
-})
 
 describe('ModulePage of a module whose kinds are added elsewhere (E29-2)', () => {
   const kind = { schema: { type: 'object', properties: {} }, available: false }

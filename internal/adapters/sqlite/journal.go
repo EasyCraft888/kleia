@@ -41,8 +41,8 @@ CREATE INDEX journal_conversation ON journal (conversation, at);
 	{name: "journal_warnings", sql: `
 ALTER TABLE journal ADD COLUMN warnings TEXT NOT NULL DEFAULT '';
 `},
-	// What a tool asks to keep of a call, as JSON (ADR 0054): the bash
-	// tool's script, exit code and output size.
+	// What a tool asks to keep of a call, as JSON: the files an email
+	// carried, the level a permission request asked for.
 	{name: "journal_facts", sql: `
 ALTER TABLE journal ADD COLUMN facts TEXT NOT NULL DEFAULT '';
 `},

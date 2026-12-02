@@ -143,9 +143,6 @@ no folder at all in the project: they never fall back to all your allowed
 folders. Remove a working folder with its bin; with none, the project does
 not narrow anything.
 
-Running scripts and programs is not narrowed by working folders: bound it
-through the project's permissions.
-
 ## Notes, tasks and memory
 
 A note, a task or a memory created in a project conversation is attached to

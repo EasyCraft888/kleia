@@ -42,12 +42,6 @@ type Manifest struct {
 	// kind's form, by kind (ADR 0009); a "connect" widget places the
 	// kind's connect step (ADR 0028).
 	AccountUISchemas map[string]json.RawMessage
-	// Privileged: the module runs programs installed on the computer, with
-	// the user's rights (ADR 0003, ADR 0053); the settings say so.
-	Privileged bool
-	// Programs are the programs the module runs ("gh"); the settings say
-	// which are not installed.
-	Programs []string
 }
 
 // SecretRef is the keychain reference of a module's secret field, at this

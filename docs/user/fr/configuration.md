@@ -192,8 +192,7 @@ conversations contaminées ».
 
 - `ignored_sources` : les sources qui ne signalent plus la conversation,
   parmi `web_search`, `web_page`, `mcp`, `plugin`, `email`, `calendar`, `contacts`, `knowledge`,
-  `downloaded_file`, `imported_skill` et `cli` (ce qu’affiche un programme
-  installé sur l’ordinateur).
+  `downloaded_file` et `imported_skill`.
 - `exceptions` : des noms d'outils ou des motifs, comme dans les
   [règles de validation](#regles-de-validation), dont les résultats ne la
   signalent jamais.
