@@ -130,9 +130,7 @@ type CallerKind string
 
 // Possible kinds of caller.
 const (
-	CallerAgent  CallerKind = "agent"
-	CallerPlugin CallerKind = "plugin"
-	CallerModule CallerKind = "module"
+	CallerAgent CallerKind = "agent"
 	// CallerUser: the user asked for the call directly (a skill invoked
 	// from the composer, E18-8).
 	CallerUser CallerKind = "user"
@@ -141,7 +139,7 @@ const (
 	CallerSubagent CallerKind = "subagent"
 )
 
-// Caller is a link in the call chain (agent -> docker plugin -> ...).
+// Caller is a link in the call chain (agent -> sub-agent -> ...).
 type Caller struct {
 	Kind CallerKind
 	ID   string

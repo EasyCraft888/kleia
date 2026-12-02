@@ -39,6 +39,11 @@ var retirements = []retirement{
 	{path: []string{"modules", "gh"}},
 	{path: []string{"modules", "pandoc"}},
 	{path: []string{"contamination", "ignored_sources"}, value: "cli"},
+	// The Wasm plugins are gone (E47-8): the installed plugins, the keys
+	// trusted for them, and their contamination source.
+	{path: []string{"plugins"}},
+	{path: []string{"trusted_plugin_keys"}},
+	{path: []string{"contamination", "ignored_sources"}, value: "plugin"},
 }
 
 // withoutRetired returns the file without its retired keys and values, and

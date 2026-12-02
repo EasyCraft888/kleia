@@ -192,7 +192,7 @@ function notice(path: string): HTMLElement | null {
   })
 }
 
-const SETTINGS_PATH = 'Settings › Modules and plugins › Web search'
+const SETTINGS_PATH = 'Settings › Modules › Web search'
 
 describeFeature(feature, ({ BeforeEachScenario, Scenario }) => {
   let user: UserEvent

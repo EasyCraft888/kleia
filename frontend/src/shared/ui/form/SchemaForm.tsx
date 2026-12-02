@@ -41,8 +41,8 @@ export interface SchemaFormProps {
    * Locale key prefix of a built-in module's labels ("modules.notes.fields"):
    * <prefix>.<field> when it exists, else the schema title; the help shown
    * under a field is <prefix>.help.<field>, when it exists; an enum value is
-   * labelled <prefix>.options.<field>.<value>, when it exists. Plugin labels
-   * are shown as provided.
+   * labelled <prefix>.options.<field>.<value>, when it exists. Any other label
+   * is shown as provided.
    */
   labelKey?: string
   disabled?: boolean
@@ -111,8 +111,7 @@ function defaultUi(schema: unknown, ui: unknown): UiSchema {
 }
 
 /**
- * The one renderer of generated forms (ADR 0009): module and plugin
- * settings, tool arguments, agent questions. ajv validates each field as the
+ * The one renderer of generated forms (ADR 0009): module settings, tool arguments, agent questions. ajv validates each field as the
  * user types; the backend validates again and its errors show under the
  * fields.
  */

@@ -53,7 +53,7 @@ function row(label: string): HTMLElement {
 
 describeFeature(feature, ({ Background, Scenario }) => {
   Background(({ Given }) => {
-    Given('the plugin settings schema of "docker"', () => {
+    Given('the settings schema of the module "docker"', () => {
       last = undefined
     })
   })

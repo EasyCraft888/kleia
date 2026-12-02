@@ -79,7 +79,7 @@ func initSecurity(sc *godog.ScenarioContext) {
 	step(sc, `^a tool's contract does not allow declaring a validation level$`, handlerContractHasNoLevel)
 }
 
-// handlerContractHasNoLevel checks that neither a module nor a plugin can set
+// handlerContractHasNoLevel checks that no tool can set
 // a level: the Handler contract is limited to Spec, Effects and Run, and
 // neither Spec nor Effects holds a validation level.
 func handlerContractHasNoLevel() error {

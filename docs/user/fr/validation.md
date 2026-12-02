@@ -2,7 +2,7 @@
 
 Chaque outil de Kleia (lire un fichier, envoyer un email, supprimer une
 tâche…) a un niveau de validation. **Vous seul** le décidez ; ni le modèle ni
-un plugin ne peut le changer.
+un outil ne peut le changer.
 
 ## Les trois niveaux
 
@@ -12,8 +12,8 @@ un plugin ne peut le changer.
 | À confirmer | Kleia s'arrête et vous montre l'action avant de l'exécuter. |
 | Interdit | L'outil n'est même pas proposé au modèle. |
 
-Les modules sont livrés avec des réglages prudents. Un outil de plugin est
-toujours « à confirmer » tant que vous n'avez rien changé.
+Les modules sont livrés avec des réglages prudents. Un outil de serveur MCP
+est toujours « à confirmer » tant que vous n'avez rien changé.
 
 ## Valeurs par défaut des outils intégrés
 
@@ -98,8 +98,8 @@ toujours « à confirmer » tant que vous n'avez rien changé.
 ## Accepter ou refuser
 
 Quand une action est « à confirmer », une fenêtre la décrit : l'outil, ses
-arguments et, si un plugin est en jeu, toute la chaîne d'appel (par exemple
-« le plugin Docker veut envoyer cet email »).
+arguments et, si un sous-agent est en jeu, toute la chaîne d'appel (par
+exemple : Assistant › sous-agent « research » › notes.create).
 
 ### Refuser
 
@@ -174,7 +174,7 @@ l'application :
 
 - **l'action en clair** (« Envoyer un email à Julien Morel », « Supprimer 5
   fichiers (1,8 Go) », « Déplacer draft.md vers archive/draft.md »), puis qui
-  la demande : l'assistante, ou un plugin qu'elle a appelé ;
+  la demande : l'assistante, ou un sous-agent à qui elle a délégué ;
 - **pourquoi on vous demande** : l'outil est réglé sur « À confirmer » dans
   vos réglages, l'action sort des dossiers, comptes ou destinataires que sa
   règle permet, ou la conversation contient du contenu externe ;

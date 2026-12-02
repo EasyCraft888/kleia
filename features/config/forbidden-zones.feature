@@ -1,6 +1,6 @@
 # language: en
 Feature: Zones forbidden to the files module
-  The application's configuration, plugins, database and journal are
+  The application's configuration, database and journal are
   protected zones, hard-coded in the core: the files module never reaches
   them, even when the user has allowed a folder that contains them. Relative
   paths, ".." and symbolic links are resolved before the check.
@@ -18,9 +18,6 @@ Feature: Zones forbidden to the files module
       | configuration | an absolute path |
       | configuration | a relative path  |
       | configuration | a symbolic link  |
-      | plugins       | an absolute path |
-      | plugins       | a relative path  |
-      | plugins       | a symbolic link  |
       | database      | an absolute path |
       | database      | a relative path  |
       | database      | a symbolic link  |

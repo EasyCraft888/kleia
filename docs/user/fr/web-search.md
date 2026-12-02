@@ -11,7 +11,7 @@ résultats, chacun avec son titre, l'adresse de sa source et un court extrait.
 Le module est désactivé tant que vous ne l'activez pas : Kleia n'interroge
 jamais un tiers avant que vous l'ayez choisi.
 
-Ouvrez **Réglages › Modules et plugins › Recherche web**, activez **Activé**,
+Ouvrez **Réglages › Modules › Recherche web**, activez **Activé**,
 choisissez le **Moteur de recherche**, puis cliquez sur **Enregistrer**.
 
 Le changement s'applique dès votre prochain message, sans redémarrer Kleia ;

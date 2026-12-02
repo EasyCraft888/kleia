@@ -258,7 +258,7 @@ WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(c
 	return out, nil
 }
 
-// encodeChain writes the call chain in the form "agent:agent > plugin:docker".
+// encodeChain writes the call chain in the form "agent:agent > subagent:researcher".
 func encodeChain(chain []ports.Caller) string {
 	parts := make([]string, len(chain))
 	for i, caller := range chain {

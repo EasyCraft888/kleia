@@ -62,7 +62,7 @@ describeFeature(feature, ({ ScenarioOutline, Scenario, BeforeEachScenario, After
       expect(screen.getByRole('alert')).toHaveTextContent(message)
     })
     And('the unknown code is logged', () => {
-      expect(logged).toContainEqual([expect.stringContaining('plugin.exploded'), {}])
+      expect(logged).toContainEqual([expect.stringContaining('module.exploded'), {}])
     })
   })
 

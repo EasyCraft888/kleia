@@ -45,7 +45,7 @@ func (r *Registry) Register(cmds ...*command.Command) error {
 	return nil
 }
 
-// UnregisterPrefix removes all the tools of a module or a plugin (prefix
+// UnregisterPrefix removes all the tools of a module or an MCP server (prefix
 // "docker" for docker.list_containers...). It returns the number of tools
 // removed.
 func (r *Registry) UnregisterPrefix(prefix string) int {

@@ -1,5 +1,5 @@
 // Package appdirs defines the locations of the application's files:
-// configuration, data, plugins, database and journal. These locations are
+// configuration, data, database and journal. These locations are
 // hard-coded in the core and are not configurable.
 package appdirs
 
@@ -16,7 +16,6 @@ const Name = "Kleia"
 type Dirs struct {
 	Config   string // configuration folder (config.yaml)
 	Data     string // local data
-	Plugins  string // installed plugins
 	Database string // SQLite database
 	Journal  string // action journal
 	// Attachments holds the bytes of the files attached to messages,
@@ -53,7 +52,6 @@ func In(root string) Dirs {
 	return Dirs{
 		Config:   root,
 		Data:     data,
-		Plugins:  filepath.Join(root, "plugins"),
 		Database: filepath.Join(data, "kleia.db"),
 		Journal:  filepath.Join(data, "journal"),
 		// Inside Data, but listed on its own: the zone stays protected
@@ -76,5 +74,5 @@ func (d Dirs) ConfigFile() string {
 // Protected returns the locations forbidden to the files module, whatever the
 // folders the user allows.
 func (d Dirs) Protected() []string {
-	return []string{d.Config, d.Data, d.Plugins, d.Database, d.Journal, d.Attachments, d.Knowledge, d.Models, d.Installation, d.Outgoing}
+	return []string{d.Config, d.Data, d.Database, d.Journal, d.Attachments, d.Knowledge, d.Models, d.Installation, d.Outgoing}
 }

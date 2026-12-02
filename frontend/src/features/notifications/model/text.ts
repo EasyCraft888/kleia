@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import { formatAmount } from '@/shared/lib/format'
 import type { NotificationEntry } from '../api/notifications'
 
-export type Kind = 'validation' | 'budget' | 'plugin' | 'task' | 'other'
+export type Kind = 'validation' | 'budget' | 'task' | 'other'
 
 export function kindOf(entry: NotificationEntry): Kind {
   switch (entry.source) {
@@ -10,9 +10,6 @@ export function kindOf(entry: NotificationEntry): Kind {
     case 'budget':
       return entry.source
     default:
-      if (entry.source.startsWith('plugin')) {
-        return 'plugin'
-      }
       return entry.source === 'tasks' ? 'task' : 'other'
   }
 }

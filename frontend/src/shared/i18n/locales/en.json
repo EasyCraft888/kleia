@@ -136,14 +136,6 @@
       "not_found": "This question is no longer pending.",
       "invalid_answer": "The answer is invalid: check the highlighted fields."
     },
-    "plugin": {
-      "invalid_archive": "This plugin archive is invalid.",
-      "unsupported_type": "Plugins of type “{{type}}” are not supported.",
-      "ui_unsupported": "This plugin includes an interface, which is not supported.",
-      "capability_unavailable": "This plugin requires the capability “{{capability}}”, which is not available.",
-      "network_unavailable": "This plugin asks for network access, which is not available.",
-      "invalid_signature": "This plugin's signature is invalid."
-    },
     "memory": {
       "not_found": "This memory no longer exists.",
       "incognito": "No memory is saved during an incognito conversation."
@@ -413,8 +405,6 @@
     "search": "Search",
     "searchShortcut": "⌘K",
     "modules": "Modules",
-    "plugins": "Plugins",
-    "unreviewed": "unreviewed",
     "costs": "Costs",
     "settings": "Settings",
     "help": "Help",
@@ -503,7 +493,6 @@
     },
     "question": {
       "agent": "The assistant asks",
-      "plugin": "The {{name}} plugin asks",
       "send": "Send",
       "decline": "Decline",
       "label": "Question from the assistant",
@@ -720,7 +709,6 @@
       }
     },
     "agent": "Assistant",
-    "plugin": "{{name}} plugin",
     "subagent": "sub-agent “{{name}}”",
     "explanation": "The assistant asks for your approval before this action.",
     "reason": {
@@ -874,7 +862,6 @@
     "action": {
       "review": "Review",
       "open": "Open",
-      "reconnect": "Reconnect",
       "viewCosts": "View costs"
     },
     "code": {
@@ -889,12 +876,6 @@
           "title": "Validation required",
           "body": "{{tool}} is waiting for your answer",
           "native": "An action is waiting for your validation."
-        }
-      },
-      "plugin": {
-        "failed": {
-          "title": "Plugin stopped",
-          "body": "{{id}} stopped after three failed starts."
         }
       },
       "config": {
@@ -919,8 +900,7 @@
       "folders": "Allowed folders",
       "notifications": "Notifications",
       "budget": "Budget",
-      "plugins": "Plugins",
-      "modules": "Modules and plugins",
+      "modules": "Modules",
       "mcp": "MCP servers",
       "knowledge": "Semantic search",
       "transcription": "Transcription",
@@ -978,7 +958,6 @@
         "tasks": "Tasks and notes",
         "email": "Emails",
         "files": "Files",
-        "plugins": "Plugins",
         "other": "Other"
       },
       "actions": {
@@ -1018,24 +997,8 @@
       "none": "No budget",
       "save": "Save the budget"
     },
-    "plugins": {
-      "description": "Install a plugin from a zip you already have.",
-      "empty": "No plugin installed.",
-      "install": "Install a plugin",
-      "enabled": "Enabled",
-      "dialogTitle": "Install this plugin",
-      "dialogDescription": "These tools stay to confirm until you change Permissions.",
-      "tools": "Tools",
-      "moduleTools": "Module tools",
-      "accept": "Accept",
-      "cancel": "Cancel",
-      "badge": {
-        "local": "local, not reviewed",
-        "unknown": "unknown author"
-      }
-    },
     "modules": {
-      "empty": "No module or plugin to configure yet.",
+      "empty": "No module to configure yet.",
       "generated": "Fields generated from the module's configuration schema",
       "enabled": "Enabled",
       "save": "Save",
@@ -1526,8 +1489,6 @@
         "web_pageHint": "A web page the assistant reads.",
         "mcp": "MCP servers",
         "mcpHint": "Any result of a tool of an MCP server.",
-        "plugin": "Plugins",
-        "pluginHint": "Any result of a tool of a plugin.",
         "email": "Emails",
         "emailHint": "The emails the assistant lists, searches or reads.",
         "calendar": "Calendars",
@@ -1969,7 +1930,7 @@
     "history": {
       "list": "Past web searches",
       "off": "Web search is off: turn it on in {{path}}.",
-      "path": "Settings › Modules and plugins › Web search",
+      "path": "Settings › Modules › Web search",
       "openSettings": "Open Settings",
       "empty": "No web searches yet."
     }

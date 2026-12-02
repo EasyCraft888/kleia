@@ -76,7 +76,7 @@ func TestWrapRejectsInvalidDeclarations(t *testing.T) {
 	}
 }
 
-// Neither a module nor a plugin can set an approval level: the Handler
+// Neither a module nor an MCP server can set an approval level: the Handler
 // contract holds only Spec, Effects and Run, and nothing in Spec or Effects
 // carries a level.
 func TestHandlerCannotDeclareLevel(t *testing.T) {

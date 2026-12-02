@@ -53,7 +53,7 @@ vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/preferenc
 
 const feature = await loadFeature('./contamination.feature')
 
-const SOURCES = ['web_search', 'web_page', 'mcp', 'plugin', 'email', 'knowledge', 'downloaded_file', 'imported_skill']
+const SOURCES = ['web_search', 'web_page', 'mcp', 'email', 'knowledge', 'downloaded_file', 'imported_skill']
 
 describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
   BeforeEachScenario(async () => {

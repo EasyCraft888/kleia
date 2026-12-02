@@ -40,7 +40,7 @@ périmètre de la [recherche sémantique](semantic-search.md#votre-memoire).
 
 ## Consulter et supprimer des souvenirs
 
-Ouvrez **Réglages › Modules et plugins › Mémoire**. Sous les réglages du
+Ouvrez **Réglages › Modules › Mémoire**. Sous les réglages du
 module, la liste présente chaque souvenir avec le jour de son enregistrement.
 
 Pour en oublier un, cliquez sur **Supprimer** à côté, puis confirmez. La

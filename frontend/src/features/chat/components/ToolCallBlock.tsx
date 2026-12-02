@@ -78,7 +78,7 @@ export function previewArgs(args: unknown): string {
     .join(', ')
 }
 
-/** "docker → email.send" when a plugin calls the tool; the agent is implicit. */
+/** "research → email.send" when a sub-agent calls the tool; the agent is implicit. */
 export function displayName(call: ToolCall): string {
   const callers = (call.chain ?? []).filter((c) => !c.startsWith('agent:')).map((c) => c.slice(c.indexOf(':') + 1))
   return [...callers, call.name].join(' → ')

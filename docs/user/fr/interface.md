@@ -5,7 +5,7 @@ La fenêtre de Kleia a trois colonnes.
 - **La barre latérale**, à gauche : la cloche de notifications, le bouton pour
   démarrer une nouvelle conversation, le champ de recherche, vos
   conversations, les modules (Tâches, Notes, Emails, Fichiers, Recherche web),
-  vos plugins, et en bas Coûts, Réglages et Aide.
+  et en bas Coûts, Réglages et Aide.
 - **La conversation**, au centre : ce que vous écrivez à l'assistante et ses
   réponses.
 - **Le panneau latéral**, à droite : le module (par exemple vos
@@ -449,8 +449,7 @@ contact pour ouvrir sa fiche. Voir
 
 Quand l'assistante a besoin d'une information que vous seul avez, elle la
 demande dans la conversation avec un petit formulaire, sous sa réponse, et
-attend. Le formulaire indique qui demande : l'assistante, ou un plugin qu'elle
-a appelé. Remplissez-le et cliquez sur **Envoyer**, ou **Refuser** ; les
+attend. Remplissez-le et cliquez sur **Envoyer**, ou **Refuser** ; les
 erreurs sont affichées sous le champ. Arrêter l'assistante (Arrêter, Échap)
 annule la question. Une question ne demande jamais un mot de passe ni une clé.
 
@@ -475,7 +474,7 @@ partageriez pas.
 ## Appels d'outils
 
 Chaque action de l'assistante apparaît dans sa réponse sous forme de bloc : l'outil
-(`tasks.list`, ou `docker → email.send` quand un plugin l'appelle), un aperçu
+(`tasks.list`, ou `research → email.send` quand un sous-agent l'appelle), un aperçu
 de ses arguments, son statut et le temps qu'il a pris.
 
 | Statut | Signification |

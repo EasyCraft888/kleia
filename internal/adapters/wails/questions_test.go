@@ -14,7 +14,7 @@ import (
 
 var roomQuestion = ports.Question{
 	ID: "q1", Conversation: "c1", Message: "Which room?", Contaminated: true,
-	Chain:  []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerPlugin, ID: "docker"}},
+	Chain:  []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerSubagent, ID: "researcher"}},
 	Schema: json.RawMessage(`{"type":"object","required":["room"],"properties":{"room":{"type":"string","enum":["A","B"]}}}`),
 }
 

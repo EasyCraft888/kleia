@@ -9,7 +9,6 @@ import {
   LifeBuoy,
   Mail,
   Plus,
-  Puzzle,
   Search,
   Settings,
   SquareCheck,
@@ -35,12 +34,6 @@ export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   web: <Globe aria-hidden />,
 }
 
-export interface PluginEntry {
-  id: string
-  name: string
-  unreviewed: boolean
-}
-
 /** A view of the right panel or of the central area opened from the sidebar. */
 export type SidebarView =
   { kind: 'module'; id: ModuleId } | { kind: 'costs' } | { kind: 'settings' } | { kind: 'help'; target?: string }
@@ -48,7 +41,6 @@ export type SidebarView =
 export interface SidebarProps {
   pendingValidations: number
   moduleCounts?: Partial<Record<ModuleId, number>>
-  plugins?: readonly PluginEntry[]
   /** Month amount shown next to "Costs", already formatted. */
   monthCost?: string
   active?: SidebarView | undefined
@@ -76,7 +68,6 @@ function isActive(active: SidebarView | undefined, view: SidebarView): boolean {
 export function Sidebar({
   pendingValidations,
   moduleCounts = {},
-  plugins = [],
   monthCost,
   active,
   projects,
@@ -150,28 +141,6 @@ export function Sidebar({
               )
             })}
           </ul>
-          {plugins.length > 0 && (
-            <>
-              <SectionLabel id="sidebar-plugins">{t('shell.plugins')}</SectionLabel>
-              <ul aria-labelledby="sidebar-plugins" className="flex flex-col gap-px">
-                {plugins.map((plugin) => (
-                  <li key={plugin.id}>
-                    <NavItem
-                      icon={<Puzzle aria-hidden />}
-                      label={plugin.name}
-                      trailing={
-                        plugin.unreviewed ? (
-                          <Badge variant="outline" className="px-[5px] text-[10px]">
-                            {t('shell.unreviewed')}
-                          </Badge>
-                        ) : undefined
-                      }
-                    />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
         </div>
       </ScrollArea>
       <div className="flex flex-none flex-col gap-px border-t px-2 py-1.5">

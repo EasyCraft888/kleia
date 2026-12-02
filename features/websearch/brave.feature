@@ -33,7 +33,7 @@ Feature: Brave Search web search provider
     Given the user enabled the web search module in the settings with Brave Search and no API key
     And the model searches the web for "hexagonal architecture" then answers "I could not search."
     When the user asks Kleia "What is hexagonal architecture?"
-    Then the model is told the search failed with "web search is not configured: the user must add the Brave Search API key in Settings > Modules and plugins > Web search"
+    Then the model is told the search failed with "web search is not configured: the user must add the Brave Search API key in Settings > Modules > Web search"
     And no request reached the provider
 
   Scenario Outline: a Brave Search error becomes a provider-independent message

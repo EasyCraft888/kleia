@@ -21,7 +21,7 @@ const QuestionsChangedEvent = "questions:changed"
 type QuestionView struct {
 	ID           string `json:"id"`
 	Conversation string `json:"conversation"`
-	// Chain says who asks ("agent:agent", "plugin:docker").
+	// Chain says who asks ("agent:agent", "subagent:researcher").
 	Chain []string `json:"chain,omitempty"`
 	// Tainted: the question may come from external content.
 	Tainted bool            `json:"tainted"`

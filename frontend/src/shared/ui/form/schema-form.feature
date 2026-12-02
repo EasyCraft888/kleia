@@ -6,7 +6,7 @@ Feature: Generated forms
   types and from the backend on save.
 
   Background:
-    Given the plugin settings schema of "docker"
+    Given the settings schema of the module "docker"
 
   Scenario: each field type has its control and its type hint
     When the form is shown

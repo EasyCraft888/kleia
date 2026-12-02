@@ -13,7 +13,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/help"
 )
 
-const toc = `{"pages": ["index", "validation", "plugins"]}`
+const toc = `{"pages": ["index", "validation", "skills"]}`
 
 const indexEN = "# Welcome to Kleia\n\nKleia is an executive assistant.\n\n## Getting started\n\nPick a provider.\n"
 
@@ -57,7 +57,7 @@ Refuser une action.
 ## Refuser
 `
 
-const pluginsEN = "# Plugins\n\nPlugins add tools. The [policy](validation.md) applies.\n"
+const skillsEN = "# Skills\n\nSkills add tools. The [policy](validation.md) applies.\n"
 
 func guide(t *testing.T) *help.Guide {
 	t.Helper()
@@ -65,7 +65,7 @@ func guide(t *testing.T) *help.Guide {
 		"docs/user/toc.json":         {Data: []byte(toc)},
 		"docs/user/index.md":         {Data: []byte(indexEN)},
 		"docs/user/validation.md":    {Data: []byte(validationEN)},
-		"docs/user/plugins.md":       {Data: []byte(pluginsEN)},
+		"docs/user/skills.md":        {Data: []byte(skillsEN)},
 		"docs/user/fr/index.md":      {Data: []byte("# Bienvenue dans Kleia\n\nKleia est une assistante de direction.\n")},
 		"docs/user/fr/validation.md": {Data: []byte(validationFR)},
 	})
@@ -81,7 +81,7 @@ func TestLoadPagesInOrderWithFallback(t *testing.T) {
 	for _, p := range g.Pages("fr-CA") {
 		got = append(got, p.Slug+"/"+p.Lang+"/"+p.Title)
 	}
-	want := "index/fr/Bienvenue dans Kleia, validation/fr/Valider les actions, plugins/en/Plugins"
+	want := "index/fr/Bienvenue dans Kleia, validation/fr/Valider les actions, skills/en/Skills"
 	if strings.Join(got, ", ") != want {
 		t.Fatalf("pages = %v, want %s", got, want)
 	}
@@ -228,7 +228,7 @@ func TestListTool(t *testing.T) {
 
 func TestReadTool(t *testing.T) {
 	read := handlers(t, "")[help.ReadName]
-	if !strings.Contains(read.Spec().Description, "index, validation, plugins") {
+	if !strings.Contains(read.Spec().Description, "index, validation, skills") {
 		t.Fatalf("description = %s", read.Spec().Description)
 	}
 	out, err := run(t, read, `{"page": "validation", "section": "ask-first", "lang": "fr"}`)
@@ -244,11 +244,11 @@ func TestReadTool(t *testing.T) {
 		res != (help.ReadResult{Page: "validation", Section: "demander-d-abord", Title: "Demander d'abord", Lang: "fr"}) {
 		t.Fatalf("data = %s (%v)", out.Data, err)
 	}
-	out, err = run(t, read, `{"page": "plugins"}`)
-	if err != nil || !strings.Contains(out.Text, "Plugins add tools.") {
+	out, err = run(t, read, `{"page": "skills"}`)
+	if err != nil || !strings.Contains(out.Text, "Skills add tools.") {
 		t.Fatalf("whole page: %v, %s", err, out.Text)
 	}
-	for _, args := range []string{`{"page": "nope"}`, `{"page": "plugins", "section": "nope"}`, `[`} {
+	for _, args := range []string{`{"page": "nope"}`, `{"page": "skills", "section": "nope"}`, `[`} {
 		if _, err := run(t, read, args); !errors.Is(err, command.ErrInvalidArgs) {
 			t.Errorf("%s: err = %v", args, err)
 		}

@@ -146,7 +146,7 @@ scope lists **Memory** with how many memories and passages the index holds.
 The memory has no rule: a scope holds all of it or none.
 
 The index follows the memory. A memory the assistant saves is indexed right
-away; a memory you delete in **Settings › Modules and plugins › Memory**
+away; a memory you delete in **Settings › Modules › Memory**
 leaves the index at once. To stop searching your memory, click the bin of
 **Memory**.
 
@@ -429,5 +429,5 @@ assistant has read them, the conversation is marked as containing external
 content, and every action with an effect asks you first. See
 [External content](external-content.md).
 
-You can turn the tool off in **Settings › Modules and plugins › Semantic search**, or
+You can turn the tool off in **Settings › Modules › Semantic search**, or
 change its rule in **Permissions**.

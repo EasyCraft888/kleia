@@ -160,8 +160,8 @@ nombre de souvenirs et de passages que contient l'index. La mémoire n'a pas
 de règle : un périmètre la contient toute ou pas du tout.
 
 L'index suit la mémoire. Un souvenir que l'assistante enregistre est indexé
-aussitôt ; un souvenir que vous supprimez dans **Réglages › Modules et
-plugins › Mémoire** quitte l'index immédiatement. Pour ne plus chercher dans
+aussitôt ; un souvenir que vous supprimez dans **Réglages › Modules ›
+Mémoire** quitte l'index immédiatement. Pour ne plus chercher dans
 votre mémoire, cliquez sur la corbeille de **Mémoire**.
 
 Si le moteur de recherche ou le stockage des vecteurs n'est pas sur cet
@@ -475,5 +475,5 @@ une fois que l'assistante les a lus, la conversation est marquée comme
 contenant du contenu externe, et chaque action qui a un effet vous demande
 d'abord votre accord. Voir [Contenu externe](external-content.md).
 
-Vous pouvez désactiver l'outil dans **Réglages › Modules et plugins ›
+Vous pouvez désactiver l'outil dans **Réglages › Modules ›
 Recherche sémantique**, ou changer sa règle dans **Permissions**.

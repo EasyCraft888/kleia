@@ -49,17 +49,15 @@ security updates only (`.github/dependabot.yml`).
 | `internal/domain` | agent loop, conversations, policy, summaries |
 | `internal/command`, `internal/registry` | security core: Command and tool registry |
 | `internal/ports` | port interfaces |
-| `internal/adapters` | Wails, SQLite, keyring, YAML, Wasm, MCP… |
+| `internal/adapters` | Wails, SQLite, keyring, YAML, MCP… |
 | `internal/modules` | modules (tasks, notes, files, emails…) and LLM providers |
-| `internal/plugins` | catalogue, installation, signing, lifecycle |
-| `pkg/sdk`, `sdk-ts` | public SDKs for plugin authors |
 | `frontend` | React interface |
 | `landing` | static product landing page, no build step (open `landing/index.html`) |
 | `docs` | VitePress site: guide, specifications, design brief and ADRs (`docs/adr`) |
 
 Central rule: the domain imports only the ports, never the adapters. It is
 checked by depguard (`.golangci.yml`): `internal/domain` can import neither
-adapters, nor modules, nor plugins, nor Wails; `internal/ports`,
+adapters, nor modules, nor Wails; `internal/ports`,
 `internal/command` and `internal/registry` import no implementation.
 
 ### Frontend

@@ -176,7 +176,7 @@ func TestApprovalRequestContent(t *testing.T) {
 	e := newEnv(t, command.Deps{}, "files.delete", "confirm")
 	h := e.handler("files.delete", command.SideEffect, command.Trusted)
 	cmd := e.wrap(t, h)
-	chain := []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerPlugin, ID: "docker"}}
+	chain := []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerSubagent, ID: "researcher"}}
 
 	execute(t, cmd, command.Invocation{Conversation: "c", Chain: chain}, `{"path":"a"}`)
 	reqs := e.approver.Requests()

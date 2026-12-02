@@ -147,8 +147,8 @@ describe('errorMessage', () => {
 
   it('shows a generic message with an unknown code, and logs it', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    expect(errorMessage(translator, { code: 'plugin.exploded', params: {} })).toBe(
-      'Erreur inattendue (plugin.exploded).',
+    expect(errorMessage(translator, { code: 'module.exploded', params: {} })).toBe(
+      'Erreur inattendue (module.exploded).',
     )
     expect(log).toHaveBeenCalledOnce()
     log.mockRestore()

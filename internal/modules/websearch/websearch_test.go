@@ -154,7 +154,7 @@ func TestFailuresAreFixedTexts(t *testing.T) {
 		want string
 	}{
 		"not configured": {fmt.Errorf("tavily: api key: %w", ports.ErrSecretNotFound),
-			"web search is not configured: the user must add the API key in Settings > Modules and plugins > Web search"},
+			"web search is not configured: the user must add the API key in Settings > Modules > Web search"},
 		"unauthorized": {fmt.Errorf("tavily: %w (HTTP 401) body secret-body", ports.ErrWebSearchUnauthorized), "the API key was rejected"},
 		"rate limited": {fmt.Errorf("tavily: %w (HTTP 429) secret-body", ports.ErrWebSearchRateLimited), "rate limited, try later"},
 		"unavailable":  {fmt.Errorf("tavily: %w (HTTP 500) secret-body", ports.ErrWebSearchUnavailable), "web search is unavailable"},

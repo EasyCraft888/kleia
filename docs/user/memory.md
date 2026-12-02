@@ -36,7 +36,7 @@ the [semantic search](semantic-search.md#your-memory).
 
 ## View and delete memories
 
-Open **Settings › Modules and plugins › Memory**. Below the module's
+Open **Settings › Modules › Memory**. Below the module's
 settings, the list shows every memory with the day it was saved.
 
 To forget one, click **Delete** next to it, then confirm. Deleting is

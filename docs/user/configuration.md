@@ -182,7 +182,7 @@ Without this section, every source marks it, no tool is an exception, and
 its dialogs offer "Yes, always, even in contaminated conversations".
 
 - `ignored_sources`: the sources that no longer mark a conversation, among
-  `web_search`, `web_page`, `mcp`, `plugin`, `email`, `calendar`, `contacts`, `knowledge`,
+  `web_search`, `web_page`, `mcp`, `email`, `calendar`, `contacts`, `knowledge`,
   `downloaded_file` and `imported_skill`.
 - `exceptions`: tool names or patterns, as in the
   [validation rules](#validation-rules), whose results never mark it.
@@ -204,7 +204,7 @@ text files in them, create files, move or rename files and folders, delete
 files and empty folders, and send files from them as email attachments
 (see [Approving actions](validation.md)). A change of the allowed folders applies at
 once, even in a conversation already open. A path outside them, or in
-Kleia's own folders (configuration, data, plugins, journal), is refused, also
+Kleia's own folders (configuration, data, journal), is refused, also
 through `..`, `~` or a shortcut (symbolic link) pointing elsewhere; the
 assistant is told why. It cannot change, move or delete a folder that
 contains Kleia's own folders, nor an allowed folder itself. With no allowed
@@ -488,7 +488,7 @@ except a loosened permission, which applies to new conversations only (see
   read its text, in the order they are tried; see [Documents](documents.md).
 - **Kleia toolkit**: the address of the toolkit you run, whether it answers,
   and which capabilities use it; see [Kleia toolkit](#kleia-toolkit).
-- **Modules and plugins**: one page per module or plugin, generated from
+- **Modules**: one page per module, generated from
   what the module declares: a row per setting with its type ("number ·
   days", "secret · keychain"…). Mistakes are shown under the field as you
   type, and again if the save is refused. A secret is saved to the system

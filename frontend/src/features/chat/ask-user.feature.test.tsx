@@ -144,11 +144,10 @@ describeFeature(feature, ({ Background, Scenario }) => {
     })
   })
 
-  Scenario('a plugin asking in a tainted conversation is flagged', ({ Given, When, Then, And }) => {
-    Given('the question comes from the plugin {string} in a tainted conversation', (_ctx, plugin: string) => {
+  Scenario('a question asked in a tainted conversation is flagged', ({ Given, When, Then, And }) => {
+    Given('the question is asked in a tainted conversation', () => {
       const q = backend.state.questions[0]
       if (q !== undefined) {
-        q.chain = ['agent:agent', `plugin:${plugin}`]
         q.tainted = true
       }
     })

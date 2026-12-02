@@ -11,7 +11,7 @@ with its title, its source address and a short extract.
 The module is off until you enable it: Kleia never queries a third party
 before you have chosen to.
 
-Open **Settings › Modules and plugins › Web search**, switch **Enabled** on,
+Open **Settings › Modules › Web search**, switch **Enabled** on,
 choose the **Search provider**, then **Save**.
 
 The change applies from your next message, without restarting Kleia; turning

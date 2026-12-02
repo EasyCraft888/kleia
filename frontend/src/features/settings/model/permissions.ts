@@ -1,12 +1,9 @@
-export type Group = 'tasks' | 'email' | 'files' | 'plugins' | 'other'
+export type Group = 'tasks' | 'email' | 'files' | 'other'
 
-export const GROUPS: readonly Group[] = ['tasks', 'email', 'files', 'plugins', 'other']
+export const GROUPS: readonly Group[] = ['tasks', 'email', 'files', 'other']
 
 /** Group of a pattern in the permissions table. */
 export function groupOf(pattern: string): Group {
-  if (pattern.includes('→') || pattern.startsWith('plugin')) {
-    return 'plugins'
-  }
   const prefix = pattern.split(/[.\s]/, 1)[0] ?? ''
   switch (prefix) {
     case 'tasks':

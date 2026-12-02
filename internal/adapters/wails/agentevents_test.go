@@ -23,8 +23,8 @@ func TestNewAgentEvent(t *testing.T) {
 			`{"conversation":"c","kind":"tool_call_started","toolCall":{"id":"1","name":"files.read","args":{"path":"a"}}}`},
 		{agent.ApprovalRequested{Request: ports.ApprovalRequest{
 			ID: "a1", Tool: "email.send", Reason: ports.ReasonContaminated, Scopes: []ports.Scope{ports.ScopeOnce},
-			Chain: []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerPlugin, ID: "docker"}},
-		}}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a1","tool":"email.send","chain":["agent:agent","plugin:docker"],"reason":"contaminated","scopes":["once"]}}`},
+			Chain: []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerSubagent, ID: "researcher"}},
+		}}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a1","tool":"email.send","chain":["agent:agent","subagent:researcher"],"reason":"contaminated","scopes":["once"]}}`},
 		// Details reach the window; absent above, they are omitted.
 		{agent.ApprovalRequested{Request: ports.ApprovalRequest{
 			ID: "a2", Tool: "email.send", View: "email", Details: map[string]string{"from": "alice@work.test"},

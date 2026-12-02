@@ -47,7 +47,6 @@ type Services struct {
 	Documents *DocumentsService
 	Skills    *SkillsService
 	Incognito *IncognitoService
-	Plugins   *PluginService
 	// Dictation transcribes what the composer recorded (E17-14).
 	Dictation *DictationService
 	// Transcription is the transcription provider of the settings (E38-3).
@@ -100,7 +99,6 @@ func (services Services) Bound() []application.Service {
 	list = appendBound(list, services.Incognito)
 	list = appendBound(list, services.Skills)
 	list = appendBound(list, services.Email)
-	list = appendBound(list, services.Plugins)
 	list = appendBound(list, services.Dictation)
 	list = appendBound(list, services.Transcription)
 	list = appendBound(list, services.Toolkit)
@@ -151,20 +149,6 @@ func (desktop *Desktop) PickSkillSource() (string, error) {
 		PromptForSingleSelection()
 	if err != nil {
 		return "", fmt.Errorf("picker: %w", err)
-	}
-	return path, nil
-}
-
-// ChooseZip asks for one zip archive. An empty path means the dialog was
-// dismissed. The filter name is a file type.
-func (desktop *Desktop) ChooseZip() (string, error) {
-	path, err := desktop.app.Dialog.OpenFile().
-		AddFilter("zip", "*.zip").
-		CanChooseFiles(true).
-		AttachToWindow(desktop.window).
-		PromptForSingleSelection()
-	if err != nil {
-		return "", fmt.Errorf("desktop: choose archive: %w", err)
 	}
 	return path, nil
 }

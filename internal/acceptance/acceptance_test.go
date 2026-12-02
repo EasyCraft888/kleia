@@ -103,7 +103,6 @@ func initScenario(sc *godog.ScenarioContext) {
 	initUsage(sc)
 	initPricing(sc)
 	initCosts(sc)
-	initPlugins(sc)
 	initEmail(sc)
 	google := initGoogle(sc)
 	microsoft := initMicrosoft(sc)

@@ -42,7 +42,7 @@ Feature: Web search module
     Given the user enabled the web search module in the settings without an API key
     And the model searches the web for "hexagonal architecture" then answers "I could not search."
     When the user asks Kleia "What is hexagonal architecture?"
-    Then the model is told the search failed with "web search is not configured: the user must add the API key in Settings > Modules and plugins > Web search"
+    Then the model is told the search failed with "web search is not configured: the user must add the API key in Settings > Modules > Web search"
     And the interface shows the search as failed with the error code "tool.failed"
     And the conversation is tainted
     And no request reached the provider

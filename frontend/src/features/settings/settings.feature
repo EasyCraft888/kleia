@@ -66,7 +66,7 @@ Feature: Settings
 
   Scenario: the settings are translated
     When the settings are shown in "fr"
-    Then the navigation lists "Fournisseurs et modèles", "Dossiers autorisés" and "Modules et plugins"
+    Then the navigation lists "Fournisseurs et modèles", "Dossiers autorisés" and "Modules"
 
   @E7-10
   Scenario: a module page is generated from its configuration schema

@@ -16,7 +16,7 @@ type Questioner interface {
 type Question struct {
 	ID           string
 	Conversation ConversationID
-	// Chain says who asks: the agent, or a plugin it called.
+	// Chain says who asks: the agent, or a sub-agent it delegated to.
 	Chain []Caller
 	// Contaminated: the question may come from external content.
 	Contaminated bool

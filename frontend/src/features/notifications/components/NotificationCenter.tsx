@@ -1,4 +1,4 @@
-import { Bell, CircleDollarSign, ListChecks, Puzzle, ShieldCheck } from 'lucide-react'
+import { Bell, CircleDollarSign, ListChecks, ShieldCheck } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
@@ -13,12 +13,11 @@ import { kindOf, notificationText, type Kind } from '../model/text'
 const ICONS: Record<Kind, ReactNode> = {
   validation: <ShieldCheck aria-hidden />,
   budget: <CircleDollarSign aria-hidden />,
-  plugin: <Puzzle aria-hidden />,
   task: <ListChecks aria-hidden />,
   other: <Bell aria-hidden />,
 }
 
-const ACCENT: ReadonlySet<Kind> = new Set(['validation', 'plugin'])
+const ACCENT: ReadonlySet<Kind> = new Set(['validation'])
 
 export interface NotificationCenterProps {
   entries: readonly NotificationEntry[]
@@ -37,7 +36,6 @@ function Row({ entry, now, onOpen }: { entry: NotificationEntry; now: Date; onOp
   const action = {
     validation: { label: t('notifications.action.review'), variant: 'primary' as const },
     budget: { label: t('notifications.action.viewCosts'), variant: 'secondary' as const },
-    plugin: { label: t('notifications.action.reconnect'), variant: 'secondary' as const },
     task: { label: t('notifications.action.open'), variant: 'secondary' as const },
     other: { label: t('notifications.action.open'), variant: 'secondary' as const },
   }[kind]

@@ -98,7 +98,6 @@ func (store *Store) Path() string { return store.path }
 func Defaults() ports.Settings {
 	return ports.Settings{
 		Modules:       map[string]ports.ModuleConfig{},
-		Plugins:       map[string]ports.PluginConfig{},
 		Notifications: ports.NotificationSettings{Native: true, Sources: map[string]bool{}},
 		Incognito:     ports.IncognitoSettings{AuditLog: true, History: true, Logs: true},
 		Attachments:   attachment.DefaultLimits(),
@@ -365,13 +364,11 @@ func writeAtomic(path string, data []byte) error {
 // File format.
 
 type file struct {
-	Version           int                   `yaml:"version"`
-	DefaultModel      string                `yaml:"default_model,omitempty"`
-	Providers         []providerFile        `yaml:"providers,omitempty"`
-	Modules           map[string]moduleFile `yaml:"modules,omitempty"`
-	Plugins           map[string]pluginFile `yaml:"plugins,omitempty"`
-	TrustedPluginKeys []string              `yaml:"trusted_plugin_keys,omitempty"`
-	Permissions       []permissionFile      `yaml:"permissions,omitempty"`
+	Version      int                   `yaml:"version"`
+	DefaultModel string                `yaml:"default_model,omitempty"`
+	Providers    []providerFile        `yaml:"providers,omitempty"`
+	Modules      map[string]moduleFile `yaml:"modules,omitempty"`
+	Permissions  []permissionFile      `yaml:"permissions,omitempty"`
 	// ContaminatedGrants are the tools trusted even in a contaminated
 	// conversation (ADR 0079).
 	ContaminatedGrants []grantFile        `yaml:"contaminated_grants,omitempty"`
@@ -422,13 +419,6 @@ type accountFile struct {
 	// written by hand (ADR 0019).
 	Stamp  string         `yaml:"stamp,omitempty"`
 	Config map[string]any `yaml:"config,omitempty"`
-}
-
-type pluginFile struct {
-	Enabled      bool           `yaml:"enabled"`
-	Config       map[string]any `yaml:"config,omitempty"`
-	Capabilities []string       `yaml:"capabilities,omitempty"`
-	AcceptedKey  string         `yaml:"accepted_key,omitempty"`
 }
 
 type permissionFile struct {
@@ -581,7 +571,6 @@ func (config *file) validate() (ports.Settings, []string) {
 		}
 	}
 	out.AllowedFolders = config.AllowedFolders
-	out.TrustedPluginKeys = config.TrustedPluginKeys
 
 	for id, module := range config.Modules {
 		raw, err := toJSON(module.Config)
@@ -590,13 +579,6 @@ func (config *file) validate() (ports.Settings, []string) {
 		}
 		enabled := module.Enabled == nil || *module.Enabled
 		out.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: raw, Accounts: accounts(id, module.Accounts, add)}
-	}
-	for id, plugin := range config.Plugins {
-		raw, err := toJSON(plugin.Config)
-		if err != nil {
-			add("plugins.%s.config: %v", id, err)
-		}
-		out.Plugins[id] = ports.PluginConfig{Enabled: plugin.Enabled, Config: raw, Capabilities: plugin.Capabilities, AcceptedKey: plugin.AcceptedKey}
 	}
 	if notifications := config.Notifications; notifications != nil {
 		if notifications.Native != nil {

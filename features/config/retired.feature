@@ -90,3 +90,41 @@ Feature: Settings Kleia no longer reads
     And the application removes the settings it no longer reads
     Then the user is told nothing
     And the configuration file contains the text "provider: tavily"
+
+  @E47-8
+  Scenario: a configuration with installed plugins still loads, and the user is told
+    Given an approved configuration file containing:
+      """yaml
+      version: 1
+      language: fr
+      plugins:
+        echo:
+          enabled: true
+          capabilities: [network]
+          accepted_key: MCowBQYDK2VwAyEA
+      trusted_plugin_keys:
+        - MCowBQYDK2VwAyEA
+      contamination:
+        ignored_sources: [plugin, web_search]
+      """
+    When the application loads the configuration
+    Then the configuration loads without a problem
+    When the application removes the settings it no longer reads
+    Then the user is told these settings were removed: "plugins, trusted_plugin_keys, contamination.ignored_sources: plugin"
+    And the configuration file does not contain the text "plugin"
+    And the configuration file contains the text "web_search"
+
+  @E47-8
+  Scenario: plugins were the only source that no longer marked a conversation
+    Given an approved configuration file containing:
+      """yaml
+      version: 1
+      contamination:
+        ignored_sources:
+          - plugin
+      """
+    When the application loads the configuration
+    Then the configuration loads without a problem
+    When the application removes the settings it no longer reads
+    Then the user is told these settings were removed: "contamination.ignored_sources: plugin"
+    And the configuration file does not contain the text "plugin"

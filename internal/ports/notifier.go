@@ -17,9 +17,6 @@ const (
 	// NotifyValidationPending: an action waits for the user's validation;
 	// params tool.
 	NotifyValidationPending = "validation.pending"
-	// NotifyPluginFailed: the plugin lost its instance three times in a row;
-	// param id.
-	NotifyPluginFailed = "plugin.failed"
 	// NotifyConfigRetired: the configuration held settings this version no
 	// longer reads (ADR 0086); they were ignored and removed. Param keys,
 	// their names separated by commas.
@@ -28,14 +25,14 @@ const (
 
 // NotificationCodes lists the notification codes.
 func NotificationCodes() []string {
-	return []string{NotifyBudgetExceeded, NotifyValidationPending, NotifyPluginFailed, NotifyConfigRetired}
+	return []string{NotifyBudgetExceeded, NotifyValidationPending, NotifyConfigRetired}
 }
 
 // Notification is a notification: a code and its parameters, never
 // text (E7-12). The parameters hold nothing sensitive: they
 // can be shown on the lock screen.
 type Notification struct {
-	Source string // module, plugin or core that originated the notification
+	Source string // module or core that originated the notification
 	Code   string
 	Params map[string]string
 	Target NotificationTarget

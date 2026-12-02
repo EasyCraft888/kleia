@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -22,11 +21,7 @@ type Settings struct {
 	Providers    []ProviderConfig
 	DefaultModel string
 	Modules      map[string]ModuleConfig
-	Plugins      map[string]PluginConfig
-	// TrustedPluginKeys lists the standard base64 public keys the user
-	// trusts for every plugin. Comparison is by decoded key bytes (ADR 0035).
-	TrustedPluginKeys []string
-	Permissions       []PermissionRule
+	Permissions  []PermissionRule
 	// ContaminatedGrants are the tools the user trusts even in a
 	// contaminated conversation (ADR 0079): a call of one that resolves to
 	// confirm runs without asking, in every conversation.
@@ -109,14 +104,6 @@ func (s Settings) Clone() Settings {
 		}
 		out.Modules[k] = m
 	}
-	out.Plugins = make(map[string]PluginConfig, len(s.Plugins))
-	for k, p := range s.Plugins {
-		p.Config = append(json.RawMessage(nil), p.Config...)
-		p.Capabilities = append([]string(nil), p.Capabilities...)
-		p.AcceptedKey = strings.Clone(p.AcceptedKey)
-		out.Plugins[k] = p
-	}
-	out.TrustedPluginKeys = append([]string(nil), s.TrustedPluginKeys...)
 	out.Permissions = nil
 	if len(s.Permissions) > 0 {
 		out.Permissions = ClonePermissions(s.Permissions)
@@ -185,17 +172,6 @@ type AccountConfig struct {
 	// account written by hand has none (ADR 0019).
 	Stamp  string
 	Config json.RawMessage
-}
-
-// PluginConfig is the configuration of an installed plugin.
-type PluginConfig struct {
-	Enabled      bool
-	Config       json.RawMessage
-	Capabilities []string // capabilities accepted by the user
-	// AcceptedKey is the standard base64 of the public key the user accepted
-	// for this plugin. Empty means it was not accepted. It sits beside
-	// Capabilities, not inside Config (ADR 0032).
-	AcceptedKey string
 }
 
 // PermissionLevel is the validation level of a tool. Only the user
@@ -561,7 +537,6 @@ const (
 	SourceWebSearch      TaintSource = "web_search"
 	SourceWebPage        TaintSource = "web_page"
 	SourceMCP            TaintSource = "mcp"
-	SourcePlugin         TaintSource = "plugin"
 	SourceEmail          TaintSource = "email"
 	SourceKnowledge      TaintSource = "knowledge"
 	SourceDownloadedFile TaintSource = "downloaded_file"
@@ -575,7 +550,7 @@ const (
 // TaintSources lists the known taint sources, in the order of the settings.
 func TaintSources() []TaintSource {
 	return []TaintSource{
-		SourceWebSearch, SourceWebPage, SourceMCP, SourcePlugin,
+		SourceWebSearch, SourceWebPage, SourceMCP,
 		SourceEmail, SourceCalendar, SourceContacts, SourceKnowledge, SourceDownloadedFile, SourceImportedSkill,
 	}
 }

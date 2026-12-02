@@ -191,7 +191,7 @@ exception, et ses fenêtres proposent « Oui, toujours, même dans les
 conversations contaminées ».
 
 - `ignored_sources` : les sources qui ne signalent plus la conversation,
-  parmi `web_search`, `web_page`, `mcp`, `plugin`, `email`, `calendar`, `contacts`, `knowledge`,
+  parmi `web_search`, `web_page`, `mcp`, `email`, `calendar`, `contacts`, `knowledge`,
   `downloaded_file` et `imported_skill`.
 - `exceptions` : des noms d'outils ou des motifs, comme dans les
   [règles de validation](#regles-de-validation), dont les résultats ne la
@@ -217,7 +217,7 @@ et envoyer des fichiers de ces dossiers en pièces jointes d'un email (voir
 [Valider les actions](validation.md)).
 Un changement des dossiers autorisés s'applique immédiatement, même dans une
 conversation déjà ouverte. Un chemin extérieur à ces dossiers, ou situé dans
-les propres dossiers de Kleia (configuration, données, plugins, journal), est
+les propres dossiers de Kleia (configuration, données, journal), est
 refusé, y compris via `..`, `~` ou un raccourci (lien symbolique) pointant
 ailleurs ; l'assistante est informée de la raison. Elle ne peut ni modifier,
 ni déplacer, ni supprimer un dossier qui contient les propres dossiers de
@@ -528,7 +528,7 @@ nouvelles conversations (voir
 - **Boîte à outils Kleia** : l'adresse de la boîte à outils que vous faites
   tourner, si elle répond, et les capacités qui l'utilisent ; voir
   [Boîte à outils Kleia](#boite-a-outils-kleia).
-- **Modules et plugins** : une page par module ou plugin, générée à partir de
+- **Modules** : une page par module, générée à partir de
   ce que le module déclare : une ligne par réglage avec son type (« nombre ·
   jours », « secret · trousseau »…). Les erreurs s'affichent sous le champ
   pendant la saisie, et de nouveau si l'enregistrement est refusé. Un secret

@@ -30,7 +30,7 @@ func TestContaminates(t *testing.T) {
 		{"github.search", ports.SourceMCP, true},
 		{"knowledge.search", ports.SourceKnowledge, false},
 		{"email.read", ports.SourceEmail, true},
-		{"plugin.tool", "", true},
+		{"other.tool", "", true},
 	}
 	for _, c := range cases {
 		if got := p.Contaminates(c.tool, c.source); got != c.want {

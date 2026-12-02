@@ -25,9 +25,9 @@ Feature: Tool call blocks
     Then the block shows "Error"
     And the error "The tool failed." is shown
 
-  Scenario: a tool called by a plugin awaiting validation
-    Given the plugin "docker" calls "email.send", awaiting validation
-    Then the block shows "docker → email.send" and "Awaiting validation"
+  Scenario: a tool called by a sub-agent awaiting validation
+    Given the sub-agent "research" calls "email.send", awaiting validation
+    Then the block shows "research → email.send" and "Awaiting validation"
 
   Scenario: the block is translated
     Given the tool "tasks.list" succeeded in 400 ms, shown in "fr"

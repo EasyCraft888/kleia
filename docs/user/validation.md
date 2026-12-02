@@ -1,7 +1,7 @@
 # Validating actions
 
 Every Kleia tool (reading a file, sending an email, deleting a task…) has a
-validation level. **Only you** decide it; neither the model nor a plugin can
+validation level. **Only you** decide it; neither the model nor a tool can
 change it.
 
 ## The three levels
@@ -12,8 +12,8 @@ change it.
 | Ask | Kleia stops and shows you the action before running it. |
 | Forbidden | The tool is not even offered to the model. |
 
-Modules ship with cautious settings. A plugin tool is always "Ask" until you
-change something.
+Modules ship with cautious settings. A tool of an MCP server is always "Ask"
+until you change something.
 
 ## Defaults of the built-in tools
 
@@ -91,8 +91,8 @@ change something.
 ## Approving or refusing
 
 When an action is set to "Ask", a window describes it: the tool, its
-arguments and, if a plugin is involved, the whole call chain (for example
-"the Docker plugin wants to send this email").
+arguments and, if a sub-agent is involved, the whole call chain (for example
+"Assistant › sub-agent “research” › notes.create").
 
 ### Refusing
 
@@ -162,7 +162,7 @@ When an action waits for you, a dialog opens over the window:
 
 - **the action in plain words** ("Send an email to Julien Morel", "Delete 5
   files (1.8 GB)", "Move draft.md to archive/draft.md"), then who asks for
-  it: the assistant, or a plugin it called;
+  it: the assistant, or a sub-agent it delegated to;
 - **why you are asked**: the tool is set to "Ask" in your settings, the
   action is outside the folders, accounts or recipients its rule allows, or
   the conversation contains external content;

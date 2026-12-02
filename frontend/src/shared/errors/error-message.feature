@@ -15,9 +15,9 @@ Feature: Error messages from backend codes
       | fr     | L'assistant s'est arrêté après 3 étapes sans réponse finale.    |
 
   Scenario: an unknown code shows a generic message and is logged
-    Given the backend rejects a call with the code "plugin.exploded"
+    Given the backend rejects a call with the code "module.exploded"
     When the error is shown in "en"
-    Then the message is "Unexpected error (plugin.exploded)."
+    Then the message is "Unexpected error (module.exploded)."
     And the unknown code is logged
 
   @E45-7

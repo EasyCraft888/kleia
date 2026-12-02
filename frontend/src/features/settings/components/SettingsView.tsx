@@ -42,7 +42,6 @@ import { McpSection } from './McpSection'
 import { ModulePage } from './ModulePage'
 import { NotificationsSection } from './NotificationsSection'
 import { PermissionsSection } from './PermissionsSection'
-import { PluginsSection } from './PluginsSection'
 import { ProvidersSection, providersSectionProps } from './ProvidersSection'
 import { SubAgentsSection } from './SubAgentsSection'
 import { ToolkitSection } from './ToolkitSection'
@@ -62,7 +61,6 @@ export const SECTIONS = [
   'incognito',
   'budget',
   'subagents',
-  'plugins',
   'mcp',
   'skills',
   'modules',
@@ -88,13 +86,12 @@ const SECTION_ICONS: Record<Section, LucideIcon> = {
   incognito: EyeOff,
   budget: CircleDollarSign,
   subagents: Users,
-  plugins: Puzzle,
   mcp: Server,
   skills: Wand2,
   modules: Blocks,
 }
 
-/** Icon of a module page, by module id; plugins and unknown ids get the puzzle. */
+/** Icon of a module page, by module id; unknown ids get the puzzle. */
 const MODULE_ICONS: Partial<Record<string, LucideIcon>> = {
   websearch: Globe,
   email: Mail,
@@ -266,9 +263,6 @@ export function SettingsView({
             onDraftAgent={(description) => saveSettings.draftAgent(description)}
           />
         )
-        break
-      case 'plugins':
-        content = <PluginsSection />
         break
       case 'mcp':
         content = <McpSection />

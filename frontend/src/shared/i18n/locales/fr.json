@@ -136,14 +136,6 @@
       "not_found": "Cette question n'est plus en attente.",
       "invalid_answer": "La réponse est invalide : vérifiez les champs signalés."
     },
-    "plugin": {
-      "invalid_archive": "Cette archive de plugin est invalide.",
-      "unsupported_type": "Les plugins de type « {{type}} » ne sont pas pris en charge.",
-      "ui_unsupported": "Ce plugin contient une interface, qui n'est pas prise en charge.",
-      "capability_unavailable": "Ce plugin demande la capacité « {{capability}} », qui n'est pas disponible.",
-      "network_unavailable": "Ce plugin demande un accès réseau, qui n'est pas disponible.",
-      "invalid_signature": "La signature de ce plugin est invalide."
-    },
     "memory": {
       "not_found": "Ce souvenir n'existe plus.",
       "incognito": "Aucun souvenir n’est enregistré pendant une conversation incognito."
@@ -413,8 +405,6 @@
     "search": "Rechercher",
     "searchShortcut": "⌘K",
     "modules": "Modules",
-    "plugins": "Plugins",
-    "unreviewed": "non relu",
     "costs": "Coûts",
     "settings": "Réglages",
     "help": "Aide",
@@ -503,7 +493,6 @@
     },
     "question": {
       "agent": "L'assistant demande",
-      "plugin": "Le plugin {{name}} demande",
       "send": "Envoyer",
       "decline": "Refuser",
       "label": "Question de l'assistant",
@@ -720,7 +709,6 @@
       }
     },
     "agent": "Assistant",
-    "plugin": "Plugin {{name}}",
     "subagent": "sous-agent « {{name}} »",
     "explanation": "L'assistant demande votre accord avant cette action.",
     "reason": {
@@ -874,7 +862,6 @@
     "action": {
       "review": "Examiner",
       "open": "Ouvrir",
-      "reconnect": "Reconnecter",
       "viewCosts": "Voir les coûts"
     },
     "code": {
@@ -889,12 +876,6 @@
           "title": "Validation requise",
           "body": "{{tool}} attend votre réponse",
           "native": "Une action attend votre validation."
-        }
-      },
-      "plugin": {
-        "failed": {
-          "title": "Plugin arrêté",
-          "body": "{{id}} s'est arrêté après trois échecs."
         }
       },
       "config": {
@@ -919,8 +900,7 @@
       "folders": "Dossiers autorisés",
       "notifications": "Notifications",
       "budget": "Budget",
-      "plugins": "Plugins",
-      "modules": "Modules et plugins",
+      "modules": "Modules",
       "mcp": "Serveurs MCP",
       "knowledge": "Recherche sémantique",
       "transcription": "Transcription",
@@ -978,7 +958,6 @@
         "tasks": "Tâches et notes",
         "email": "Emails",
         "files": "Fichiers",
-        "plugins": "Plugins",
         "other": "Autres"
       },
       "actions": {
@@ -1018,24 +997,8 @@
       "none": "Aucun budget",
       "save": "Enregistrer le budget"
     },
-    "plugins": {
-      "description": "Installez un plugin depuis une archive zip que vous avez déjà.",
-      "empty": "Aucun plugin installé.",
-      "install": "Installer un plugin",
-      "enabled": "Activé",
-      "dialogTitle": "Installer ce plugin",
-      "dialogDescription": "Ces outils restent à confirmer tant que vous ne changez pas les permissions.",
-      "tools": "Outils",
-      "moduleTools": "Outils de module",
-      "accept": "Accepter",
-      "cancel": "Annuler",
-      "badge": {
-        "local": "local, non relu",
-        "unknown": "auteur inconnu"
-      }
-    },
     "modules": {
-      "empty": "Aucun module ni plugin à régler pour l'instant.",
+      "empty": "Aucun module à régler pour l'instant.",
       "generated": "Champs générés depuis le schéma de configuration du module",
       "enabled": "Activé",
       "save": "Enregistrer",
@@ -1526,8 +1489,6 @@
         "web_pageHint": "Une page web que l’assistant lit.",
         "mcp": "Serveurs MCP",
         "mcpHint": "Tout résultat d’un outil d’un serveur MCP.",
-        "plugin": "Plugins",
-        "pluginHint": "Tout résultat d’un outil d’un plugin.",
         "email": "Emails",
         "emailHint": "Les emails que l’assistant liste, cherche ou lit.",
         "calendar": "Agendas",
@@ -1969,7 +1930,7 @@
     "history": {
       "list": "Recherches web passées",
       "off": "La recherche web est désactivée : activez-la dans {{path}}.",
-      "path": "Réglages › Modules et plugins › Recherche web",
+      "path": "Réglages › Modules › Recherche web",
       "openSettings": "Ouvrir les réglages",
       "empty": "Aucune recherche web pour l'instant."
     }

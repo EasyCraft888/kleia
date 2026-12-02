@@ -7,23 +7,23 @@ Feature: Validation dialog
   its own choices (contaminated-approval.feature, ADR 0079).
 
   Scenario: an action set to Ask is described in plain language
-    Given a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask
+    Given a pending validation of "email.send" to "Julien Morel", set to Ask
     Then the dialog is titled "Send an email to Julien Morel"
-    And the call chain reads "Assistant", "docker plugin" then "email.send"
+    And the call chain reads "Assistant" then "email.send"
     And the reason says "email.send" is set to Ask
 
   Scenario: approve for this session
-    Given a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask
+    Given a pending validation of "email.send" to "Julien Morel", set to Ask
     When I choose "For this session" and click "Approve and send"
     Then the validation is answered "approved" for the scope "session"
 
   Scenario: refuse with a note for the model
-    Given a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask
+    Given a pending validation of "email.send" to "Julien Morel", set to Ask
     When I write the note "Not to Julien" and click "Refuse"
     Then the validation is answered "rejected" with the note "Not to Julien"
 
   Scenario: Esc refuses
-    Given a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask
+    Given a pending validation of "email.send" to "Julien Morel", set to Ask
     When I press Esc
     Then the validation is answered "rejected"
 

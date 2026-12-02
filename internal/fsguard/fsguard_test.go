@@ -17,7 +17,7 @@ func layout(t *testing.T) (home string, dirs appdirs.Dirs, g *fsguard.Guard) {
 	t.Helper()
 	home = t.TempDir()
 	dirs = appdirs.In(filepath.Join(home, "Library", "Kleia"))
-	for _, d := range []string{dirs.Config, dirs.Data, dirs.Plugins, dirs.Journal, filepath.Join(home, "docs"), filepath.Join(home, "ailleurs")} {
+	for _, d := range []string{dirs.Config, dirs.Data, dirs.Journal, filepath.Join(home, "docs"), filepath.Join(home, "ailleurs")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -58,7 +58,6 @@ func TestProtectedZonesInsideAllowedFolder(t *testing.T) {
 	for _, p := range []string{
 		dirs.ConfigFile(),
 		dirs.Database,
-		filepath.Join(dirs.Plugins, "docker", "plugin.wasm"),
 		filepath.Join(dirs.Journal, "2026-11.log"),
 		filepath.Join(home, "docs", "..", "Library", "Kleia", "config.yaml"),
 		"Library/Kleia/config.yaml",

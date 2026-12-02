@@ -41,11 +41,11 @@ Feature: Validation policy
       | journal             |
 
   @E2-4
-  Scenario: a plugin cannot set any level
+  Scenario: a tool cannot set any level
     Then a tool's contract does not allow declaring a validation level
 
   @E2-4
-  Scenario: a plugin's tool follows the user's rule
+  Scenario: an MCP server's tool follows the user's rule
     Given a rule "docker.*" at level "confirm"
     And a side-effect tool "docker.prune"
     And the user refuses with the note "not now"

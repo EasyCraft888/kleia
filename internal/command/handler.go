@@ -10,7 +10,7 @@ import (
 )
 
 // Handler is the business logic of a tool, written by a module or relayed to
-// a plugin. It declares no approval level: only the user sets it.
+// an MCP server. It declares no approval level: only the user sets it.
 type Handler interface {
 	Spec() Spec
 	Effects() Effects
@@ -27,7 +27,7 @@ type Describer interface {
 
 // Spec describes a tool.
 type Spec struct {
-	Name        string          // prefixed by the module or the plugin: files.delete
+	Name        string          // prefixed by the module or the MCP server: files.delete
 	Description string          // description presented to the model
 	InputSchema json.RawMessage // JSON schema of the arguments
 	View        ports.ViewType  // dedicated view in the approval window

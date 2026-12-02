@@ -12,7 +12,7 @@ import (
 
 // Marshal writes a configuration in the file format.
 func Marshal(settings ports.Settings) ([]byte, error) {
-	out := file{Version: Version, DefaultModel: settings.DefaultModel, AllowedFolders: settings.AllowedFolders, Language: settings.Language, ExplainCommands: settings.ExplainCommands, TrustedPluginKeys: settings.TrustedPluginKeys}
+	out := file{Version: Version, DefaultModel: settings.DefaultModel, AllowedFolders: settings.AllowedFolders, Language: settings.Language, ExplainCommands: settings.ExplainCommands}
 	for _, provider := range settings.Providers {
 		out.Providers = append(out.Providers, providerFile{
 			ID: provider.ID, Kind: provider.Kind, BaseURL: provider.BaseURL, APIKey: string(provider.APIKey), Models: provider.Models, Local: provider.Local,
@@ -45,17 +45,6 @@ func Marshal(settings ports.Settings) ([]byte, error) {
 				module.Accounts[accountID] = accountFile{Kind: account.Kind, Stamp: account.Stamp, Config: accountConfig}
 			}
 			out.Modules[id] = module
-		}
-	}
-	if len(settings.Plugins) > 0 {
-		out.Plugins = map[string]pluginFile{}
-		for _, id := range sortedKeys(settings.Plugins) {
-			plugin := settings.Plugins[id]
-			config, err := fromJSON(plugin.Config)
-			if err != nil {
-				return nil, fmt.Errorf("yamlconfig: plugins.%s: %w", id, err)
-			}
-			out.Plugins[id] = pluginFile{Enabled: plugin.Enabled, Config: config, Capabilities: plugin.Capabilities, AcceptedKey: plugin.AcceptedKey}
 		}
 	}
 	native := settings.Notifications.Native

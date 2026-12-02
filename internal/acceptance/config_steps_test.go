@@ -489,11 +489,6 @@ func safeMode(s ports.Settings) error {
 			return fmt.Errorf("module %s enabled", id)
 		}
 	}
-	for id, p := range s.Plugins {
-		if p.Enabled {
-			return fmt.Errorf("plugin %s enabled", id)
-		}
-	}
 	return nil
 }
 
@@ -674,7 +669,7 @@ func (w *configWorld) layout() error {
 		return err
 	}
 	docs := filepath.Join(w.allowed, "docs")
-	for _, d := range []string{w.dirs.Data, w.dirs.Plugins, w.dirs.Journal, w.dirs.Models, docs} {
+	for _, d := range []string{w.dirs.Data, w.dirs.Journal, w.dirs.Models, docs} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return fmt.Errorf("creating %s: %w", d, err)
 		}
@@ -682,7 +677,6 @@ func (w *configWorld) layout() error {
 	for _, f := range []string{
 		w.dirs.ConfigFile(), w.dirs.Database, w.dirs.Knowledge,
 		filepath.Join(w.dirs.Models, "model.gguf"),
-		filepath.Join(w.dirs.Plugins, "weather.wasm"),
 		filepath.Join(w.dirs.Journal, "actions.log"),
 		filepath.Join(docs, "notes.txt"),
 	} {
@@ -701,7 +695,6 @@ func (w *configWorld) layout() error {
 func (w *configWorld) zone(name string) (string, error) {
 	zones := map[string]string{
 		"configuration": w.dirs.ConfigFile(),
-		"plugins":       w.dirs.Plugins,
 		"database":      w.dirs.Database,
 		"journal":       w.dirs.Journal,
 		"document":      filepath.Join(w.allowed, "docs", "notes.txt"),

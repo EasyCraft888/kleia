@@ -30,7 +30,7 @@ See [Validation](validation.md#in-a-conversation-with-external-content).
 In **Settings › Contamination**, you choose:
 
 - **the sources** that mark a conversation: web search, web pages, MCP
-  servers, plugins, emails, calendars, contacts, semantic search, downloaded files and
+  servers, emails, calendars, contacts, semantic search, downloaded files and
   imported skills. All are on by default;
 - **tools that never mark it**, by name or pattern, as in the permissions:
   `notion.*` covers every tool of the MCP server `notion`;

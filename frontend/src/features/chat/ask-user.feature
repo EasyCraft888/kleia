@@ -28,10 +28,10 @@ Feature: Questions from the agent
     And I choose "B" for "Room" and click "Send"
     Then the error "Choose one of: A, B." is shown in the question
 
-  Scenario: a plugin asking in a tainted conversation is flagged
-    Given the question comes from the plugin "docker" in a tainted conversation
+  Scenario: a question asked in a tainted conversation is flagged
+    Given the question is asked in a tainted conversation
     When the conversation is open
-    Then the question is asked by "The docker plugin asks"
+    Then the question is asked by "The assistant asks"
     And the warning "this question may come from it" is shown
 
   Scenario: the question is translated

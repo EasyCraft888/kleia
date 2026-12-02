@@ -4,7 +4,7 @@ Kleia's window has three columns.
 
 - **The sidebar**, on the left: the notification bell, the button to start a
   new conversation, the search field, your conversations, the modules
-  (Tasks, Notes, Emails, Files, Web search), your plugins, and at the bottom
+  (Tasks, Notes, Emails, Files, Web search), and at the bottom
   Costs, Settings and Help.
 - **The conversation**, in the centre: what you write to the assistant and
   its answers.
@@ -406,8 +406,7 @@ an account and a group filter. Click a contact to open its card. See
 ## Questions from the assistant
 
 When the assistant needs information only you have, it asks in the
-conversation with a small form, under its answer, and waits. The form says
-who asks: the assistant, or a plugin it called. Fill it in and click
+conversation with a small form, under its answer, and waits. Fill it in and click
 **Send**, or **Decline**; mistakes are shown under the field. Stopping the
 assistant (Stop, Esc) cancels the question. A question never asks for a
 password or a key.
@@ -430,7 +429,7 @@ may come from that content: do not enter anything you would not share.
 ## Tool calls
 
 Each action of the assistant appears in its answer as a block: the tool
-(`tasks.list`, or `docker → email.send` when a plugin calls it), a preview of
+(`tasks.list`, or `research → email.send` when a sub-agent calls it), a preview of
 its arguments, its status and how long it took.
 
 | Status | Meaning |

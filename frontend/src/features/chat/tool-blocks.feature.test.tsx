@@ -81,11 +81,11 @@ describeFeature(feature, ({ Scenario }) => {
     })
   })
 
-  Scenario('a tool called by a plugin awaiting validation', ({ Given, Then }) => {
-    Given('the plugin {string} calls {string}, awaiting validation', (_ctx, plugin: string, name: string) => {
+  Scenario('a tool called by a sub-agent awaiting validation', ({ Given, Then }) => {
+    Given('the sub-agent {string} calls {string}, awaiting validation', (_ctx, subagent: string, name: string) => {
       render(
         <ToolCallBlock
-          call={{ id: '1', name, args: {}, status: 'awaiting', chain: ['agent:agent', `plugin:${plugin}`] }}
+          call={{ id: '1', name, args: {}, status: 'awaiting', chain: ['agent:agent', `subagent:${subagent}`] }}
         />,
       )
     })

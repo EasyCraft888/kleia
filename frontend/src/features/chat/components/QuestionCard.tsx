@@ -41,10 +41,6 @@ export function QuestionCard({ question }: { question: QuestionView }) {
   const [failure, setFailure] = useState<unknown>(undefined)
   const [sending, setSending] = useState(false)
   const ui = useMemo(() => toUiSchema(question.ui), [question.ui])
-  const plugin = (question.chain ?? [])
-    .filter((c) => c.startsWith('plugin:'))
-    .at(-1)
-    ?.slice('plugin:'.length)
   const fields = failure === undefined ? [] : (toAppError(failure).fields ?? [])
 
   const answer = (action: 'accept' | 'decline') => {
@@ -61,7 +57,7 @@ export function QuestionCard({ question }: { question: QuestionView }) {
     <section aria-label={t('chat.question.label')} className="flex max-w-[640px] flex-col rounded-md border">
       <div className="flex items-center gap-2 border-b px-3 py-2 text-[12px] font-medium">
         <MessageCircleQuestion aria-hidden className="size-4 text-primary" />
-        {plugin === undefined ? t('chat.question.agent') : t('chat.question.plugin', { name: plugin })}
+        {t('chat.question.agent')}
       </div>
       {question.tainted && (
         <p className="flex items-center gap-2 border-b bg-brand-100 px-3 py-2 text-[12px] text-brand-800">

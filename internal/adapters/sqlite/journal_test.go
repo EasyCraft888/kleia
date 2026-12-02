@@ -30,7 +30,7 @@ func entry(when time.Time) ports.JournalEntry {
 	return ports.JournalEntry{
 		At: when, Conversation: "c1", Tool: "email.send",
 		ArgsDigest: "sha256:5e0f4bd4a7c6b0d2b8c1a4f0e6d4c3b2a1908f7e6d5c4b3a29180f7e6d5c4b3a",
-		Chain:      []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerPlugin, ID: "docker"}},
+		Chain:      []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerSubagent, ID: "researcher"}},
 		Decision:   ports.DecisionApproved, Outcome: ports.OutcomeSuccess, Duration: 1200 * time.Millisecond,
 		Warnings: []string{"email.sent_copy_failed", "email.other"},
 		Detail:   json.RawMessage(`{"body":"Bonjour Claire"}`),

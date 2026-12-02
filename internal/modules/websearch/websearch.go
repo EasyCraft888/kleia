@@ -67,8 +67,8 @@ const inputSchema = `{
 
 // Texts the model receives when a search fails.
 const (
-	textNotConfigured      = "web search is not configured: the user must add the API key in Settings > Modules and plugins > Web search"
-	textBraveNotConfigured = "web search is not configured: the user must add the Brave Search API key in Settings > Modules and plugins > Web search"
+	textNotConfigured      = "web search is not configured: the user must add the API key in Settings > Modules > Web search"
+	textBraveNotConfigured = "web search is not configured: the user must add the Brave Search API key in Settings > Modules > Web search"
 	textUnauthorized       = "the API key was rejected"
 	textRateLimited        = "rate limited, try later"
 	textUnavailable        = "web search is unavailable"

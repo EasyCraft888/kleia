@@ -17,7 +17,7 @@ import (
 // DefaultTimeout is the maximum execution time of a tool, if Deps sets none.
 const DefaultTimeout = 60 * time.Second
 
-// toolName: at least a prefix (module or plugin) and a name, in lowercase.
+// toolName: at least a prefix (module or MCP server) and a name, in lowercase.
 var toolName = regexp.MustCompile(`^[a-z0-9_]+(\.[a-z0-9_]+)+$`)
 
 // Deps groups the core's dependencies.

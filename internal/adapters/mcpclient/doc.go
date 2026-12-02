@@ -3,8 +3,7 @@
 // the official Go SDK (github.com/modelcontextprotocol/go-sdk).
 //
 // A server is a supervised connection: a local server is a subprocess
-// spoken to over stdio (a privileged plugin, ADR 0003), a remote one is
-// reached over Streamable HTTP. The Manager starts the enabled servers,
+// spoken to over stdio, a remote one is reached over Streamable HTTP. The Manager starts the enabled servers,
 // restarts a crashed one with an exponential backoff, and applies a change
 // of the settings to the affected servers only.
 //

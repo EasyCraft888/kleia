@@ -12,7 +12,6 @@ const SOURCES = [
   'web_search',
   'web_page',
   'mcp',
-  'plugin',
   'email',
   'calendar',
   'contacts',

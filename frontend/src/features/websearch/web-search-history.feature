@@ -9,7 +9,7 @@ Feature: Web search history
   clickable, opened in the system browser.
 
   With the web search module off, a notice at the top says where to turn it
-  on, Settings › Modules and plugins › Web search, and offers to open the
+  on, Settings › Modules › Web search, and offers to open the
   settings; the past searches stay listed below it.
 
   Scenario: each entry shows its query, when it ran and its conversation, its results collapsed
@@ -63,7 +63,7 @@ Feature: Web search history
       | conversation id | conversation title | query       | at                   | results |
       | trip-lyon       | Trip to Lyon       | hotels lyon | 2026-11-21T09:00:00Z | 2       |
     When the user opens the web search history
-    Then a notice above the searches names "Settings › Modules and plugins › Web search"
+    Then a notice above the searches names "Settings › Modules › Web search"
     And the history shows, in order
       | query       | conversation | date         | time    |
       | hotels lyon | Trip to Lyon | Nov 21, 2026 | 9:00 AM |

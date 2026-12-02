@@ -1,7 +1,7 @@
 // Package fsguard checks the paths requested by the files module.
 //
 // A path is accepted only if it lies in a folder allowed by the user, and
-// never in a protected zone (configuration, plugins, database, journal: a list
+// never in a protected zone (configuration, data, database, journal: a list
 // hard-coded in the core, not configurable), even if that zone is inside an
 // allowed folder. Relative paths, "..", "~" and symbolic links are resolved
 // before the check.

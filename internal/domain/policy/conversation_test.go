@@ -223,7 +223,7 @@ func TestCheckWithin(t *testing.T) {
 		}
 	}
 	// A tool not registered yet is not checked: Within clamps it.
-	if err := policy.CheckWithin(user, rules("plugin.*", "auto"), tools); err != nil {
+	if err := policy.CheckWithin(user, rules("unregistered.*", "auto"), tools); err != nil {
 		t.Errorf("unregistered tool: %v", err)
 	}
 	// A nil ceiling asks for every tool: only confirm or forbidden fit.

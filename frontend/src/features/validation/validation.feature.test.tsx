@@ -17,7 +17,7 @@ function approval(over: Partial<PendingApproval> = {}): PendingApproval {
     requestedAt: '2026-11-21T09:20:00Z',
     tool: 'email.send',
     args: { to: 'Julien Morel', subject: 'Agenda', body: 'Hello' },
-    chain: ['agent:agent', 'plugin:docker'],
+    chain: ['agent:agent'],
     reason: 'policy',
     scopes: ['once', 'session'],
     ...over,
@@ -142,13 +142,10 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   }
 
   Scenario('an action set to Ask is described in plain language', ({ Given, Then, And }) => {
-    Given(
-      'a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask',
-      pendingEmail,
-    )
+    Given('a pending validation of "email.send" to "Julien Morel", set to Ask', pendingEmail)
     Then('the dialog is titled {string}', titled)
-    And('the call chain reads {string}, {string} then {string}', (_ctx, a: string, b: string, c: string) => {
-      for (const text of [a, b, c]) {
+    And('the call chain reads {string} then {string}', (_ctx, a: string, b: string) => {
+      for (const text of [a, b]) {
         expect(screen.getAllByText(text)[0]).toBeVisible()
       }
     })
@@ -189,10 +186,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   })
 
   Scenario('approve for this session', ({ Given, When, Then }) => {
-    Given(
-      'a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask',
-      pendingEmail,
-    )
+    Given('a pending validation of "email.send" to "Julien Morel", set to Ask', pendingEmail)
     When('I choose {string} and click {string}', async (_ctx, scope: string, button: string) => {
       await userEvent.click(screen.getByRole('radio', { name: scope }))
       await userEvent.click(screen.getByRole('button', { name: button }))
@@ -203,10 +197,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   })
 
   Scenario('refuse with a note for the model', ({ Given, When, Then }) => {
-    Given(
-      'a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask',
-      pendingEmail,
-    )
+    Given('a pending validation of "email.send" to "Julien Morel", set to Ask', pendingEmail)
     When('I write the note {string} and click {string}', async (_ctx, note: string, button: string) => {
       await userEvent.type(screen.getByRole('textbox', { name: /Note for the model/ }), note)
       await userEvent.click(screen.getByRole('button', { name: button }))
@@ -217,10 +208,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   })
 
   Scenario('Esc refuses', ({ Given, When, Then }) => {
-    Given(
-      'a pending validation of "email.send" to "Julien Morel", called by the plugin "docker", set to Ask',
-      pendingEmail,
-    )
+    Given('a pending validation of "email.send" to "Julien Morel", set to Ask', pendingEmail)
     When('I press Esc', async () => {
       await userEvent.keyboard('{Escape}')
     })

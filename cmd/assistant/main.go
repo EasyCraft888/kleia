@@ -34,7 +34,6 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
 	"github.com/easycraft/kleia/internal/adapters/wails"
-	"github.com/easycraft/kleia/internal/adapters/wasmhost"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
@@ -74,7 +73,6 @@ import (
 	"github.com/easycraft/kleia/internal/modules/websearch/tavily"
 	"github.com/easycraft/kleia/internal/modules/websearch/webpage"
 	"github.com/easycraft/kleia/internal/oauth"
-	"github.com/easycraft/kleia/internal/plugins/installer"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/registry"
 )
@@ -450,18 +448,6 @@ func run() error {
 	mcpServers.Start(ctx, config.Current().MCPServers)
 	defer mcpServers.Stop()
 
-	// Accept starts the one plugin the user just agreed to. Launch does
-	// not start the plugins already marked enabled.
-	plug, err := installer.New(installer.Deps{
-		Dirs:     dirs,
-		Keys:     secrets,
-		Host:     wasmhost.NewHost(),
-		Registry: tools,
-		Core:     core,
-	})
-	if err != nil {
-		return fmt.Errorf("plugins: %w", err)
-	}
 	apply := func(s ports.Settings) {
 		if p, err := corePolicy(s.Permissions, s.Contamination, s.ContaminatedGrants); err == nil {
 			core.SetPolicy(p)
@@ -674,7 +660,6 @@ func run() error {
 		// modules; a change applies to the security core and the registry at
 		// once, from the next message.
 		Settings: settingsService,
-		Plugins:  wails.NewPluginService(config, plug, desktop.ChooseZip, apply),
 		// The dictation, on the same transcriber as the session: bytes in,
 		// text out, nothing kept.
 		Dictation: wails.NewDictationService(transcriber, config.Current),

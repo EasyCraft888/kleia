@@ -27,9 +27,8 @@ flowchart LR
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>wasmhost · mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · docvision · execrun"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · docvision · execrun"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>subagent · providers (anthropic, openai)"]
-    plugins["internal/plugins<br/>catalog · installer · signing · lifecycle"]
   end
 
   domain --> ports
@@ -39,16 +38,15 @@ flowchart LR
   root --> domain
   root --> adapters
   root --> modules
-  root --> plugins
 ```
 
 These boundaries are enforced by depguard in `.golangci.yml`:
 
 | Packages | Cannot import |
 | --- | --- |
-| `internal/domain` | adapters, modules, plugins, Wails, `internal/gateway` |
-| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs`, `internal/errcode` | adapters, modules, plugins, Wails, `internal/gateway` |
-| `internal/gateway` | adapters, modules, plugins, Wails, gRPC, Redis, `pkg/toolkitpb` |
+| `internal/domain` | adapters, modules, Wails, `internal/gateway` |
+| `internal/ports`, `internal/command`, `internal/registry`, `internal/fsguard`, `internal/appdirs`, `internal/errcode` | adapters, modules, Wails, `internal/gateway` |
+| `internal/gateway` | adapters, modules, Wails, gRPC, Redis, `pkg/toolkitpb` |
 
 A forbidden import fails `task lint`, and therefore CI.
 
@@ -1592,8 +1590,7 @@ store under `appdirs.Dirs.Attachments`, the Keeper (sweep at startup,
 
 `internal/adapters/mcpclient` connects the MCP servers of the settings
 (`mcp.servers`) with the official Go SDK
-([ADR 0013](../adr/0013-mcp-client.md)): a local program over stdio (a
-privileged plugin, ADR 0003) or a remote server over Streamable HTTP. The
+([ADR 0013](../adr/0013-mcp-client.md)): a local program over stdio or a remote server over Streamable HTTP. The
 composition root starts its `Manager` after the registry and stops it on
 shutdown.
 
@@ -2682,7 +2679,7 @@ that ended, `core.subagent_stop {name}` stops one.
   approvals, the session grants and the journal apply as for the agent, and
   each confirmation (`ports.ApprovalRequest.CallID`, `callId` on the wire)
   lands on the delegate block. The agent sets `CallID` to the model's call
-  id; a plugin keeps it.
+  id.
 - Checks, in `Prepare` (so before any approval, ADR 0021) and again in
   `Run` (the offered models may change), each refused with `invalid_args`: a
   blank task, a name that is not a slug or is taken, a tool the agent does
@@ -2917,7 +2914,7 @@ frontend in the user's language and handed to `NotificationCenter.ShowNative`.
 
 ## Generated forms
 
-Module and plugin settings, and the arguments of a tool without a dedicated
+Module settings, and the arguments of a tool without a dedicated
 view, are forms generated from JSON Schema
 ([ADR 0009](../adr/0009-generated-forms-json-schema.md)).
 
@@ -2984,8 +2981,7 @@ view, are forms generated from JSON Schema
   the fields of an account kind use `modules.<id>.kinds.<kind>.fields.<field>`
   and its name `modules.<id>.kinds.<kind>.label`. The help shown under a
   field, when it exists, is `<prefix>.help.<field>` beside its label
-  (`modules.email.kinds.imap_smtp.fields.help.savesSentCopy`). Plugin labels
-  are shown as their manifest gives them.
+  (`modules.email.kinds.imap_smtp.fields.help.savesSentCopy`).
 - Built-in modules are listed by `internal/modules/builtin`: enabling or
   disabling one in the settings registers or unregisters its tools at once
   (`Catalog.Apply`), from the next message, without a restart.
@@ -3045,9 +3041,7 @@ reads ([ADR 0011](../adr/0011-structured-tool-results.md)).
 | `internal/domain` | agent loop, conversations, policy, summaries |
 | `internal/command`, `internal/registry` | security core: Command and tool registry |
 | `internal/ports` | port interfaces |
-| `internal/adapters` | Wails, SQLite, keyring, YAML, Wasm, MCP… |
+| `internal/adapters` | Wails, SQLite, keyring, YAML, MCP… |
 | `internal/modules` | modules (tasks, notes, files, emails…) and LLM providers |
-| `internal/plugins` | catalogue, installation, signing, lifecycle |
-| `pkg/sdk`, `sdk-ts` | public SDKs for plugin authors |
 | `frontend` | React interface |
 | `docs` | this site: guide, design and ADRs |
