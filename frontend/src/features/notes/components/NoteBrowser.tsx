@@ -4,18 +4,9 @@ import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
-import {
-  ALL_PROJECTS,
-  admits,
-  currentFilter,
-  ProjectFilterSelect,
-  showsProjectFilter,
-  useProjectChoices,
-} from '@/shared/projects'
 import { searchNotes } from '../api/notes'
-import { listProjectChoices, moveNoteToProject, onProjectsChanged } from '../api/projects'
 import { parseEntries, type NoteEntry } from '../model/data'
-import { refreshNotes, useNotes } from '../model/useNotes'
+import { useNotes } from '../model/useNotes'
 import { NoteEntries } from './NoteEntries'
 
 type Found = { status: 'loading' } | { status: 'loaded'; notes: NoteEntry[] } | { status: 'failed'; error: unknown }
@@ -57,27 +48,9 @@ export interface NoteBrowserProps {
 export function NoteBrowser({ onOpen, onNew }: NoteBrowserProps) {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState(ALL_PROJECTS)
-  const [moveError, setMoveError] = useState<unknown>(undefined)
-  const { projects, error: projectsError } = useProjectChoices(listProjectChoices, onProjectsChanged)
-  const shownFilter = currentFilter(filter, projects)
   const all = useNotes()
   const found = useSearch(query)
-  const unfiltered = found ?? all
-  const shown =
-    unfiltered.status === 'loaded'
-      ? { ...unfiltered, notes: unfiltered.notes.filter((n) => admits(shownFilter, n.project ?? '', projects)) }
-      : unfiltered
-  const move = (id: string, project: string) => {
-    moveNoteToProject(id, project)
-      .then(() => {
-        setMoveError(undefined)
-      })
-      .catch((error: unknown) => {
-        setMoveError(error)
-      })
-      .finally(refreshNotes)
-  }
+  const shown = found ?? all
   let body
   switch (shown.status) {
     case 'loading':
@@ -98,9 +71,7 @@ export function NoteBrowser({ onOpen, onNew }: NoteBrowserProps) {
           </p>
         )
       } else {
-        body = (
-          <NoteEntries notes={shown.notes} label={t('notes.list')} onOpen={onOpen} projects={projects} onMove={move} />
-        )
+        body = <NoteEntries notes={shown.notes} label={t('notes.list')} onOpen={onOpen} />
       }
   }
   return (
@@ -119,24 +90,11 @@ export function NoteBrowser({ onOpen, onNew }: NoteBrowserProps) {
             }}
           />
         </div>
-        {showsProjectFilter(shownFilter, projects) && (
-          <ProjectFilterSelect projects={projects} value={shownFilter} onChange={setFilter} />
-        )}
         <Button variant="primary" size="sm" onClick={onNew}>
           <Plus aria-hidden />
           {t('notes.new')}
         </Button>
       </div>
-      {projectsError !== undefined && (
-        <p className="px-3 pt-2 text-primary">
-          <ErrorMessage error={projectsError} />
-        </p>
-      )}
-      {moveError !== undefined && (
-        <p className="px-3 pt-2 text-primary">
-          <ErrorMessage error={moveError} />
-        </p>
-      )}
       {body}
     </div>
   )

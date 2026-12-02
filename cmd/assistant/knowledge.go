@@ -347,7 +347,6 @@ func (k *knowledgeEngine) search(conversations ports.ConversationSettingsStore, 
 		Index: k.index, Embedder: k.current,
 		Scope:    knowledge.ConversationScope(func() ports.KnowledgeSettings { return k.settings().Knowledge }, conversations, projects),
 		Contacts: k.contacts,
-		Projects: projects,
 	})
 }
 

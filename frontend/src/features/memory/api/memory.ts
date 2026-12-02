@@ -5,18 +5,11 @@ export interface Memory {
   id: string
   text: string
   createdAt: Date
-  /** The project the memory is attached to, "" for none. */
-  project: string
 }
 
 /** Every memory, the most recent first. */
 export async function listMemories(): Promise<Memory[]> {
-  return ((await MemoryService.List()) ?? []).map((m) => ({
-    id: m.id,
-    text: m.text,
-    createdAt: new Date(m.createdAt),
-    project: m.project,
-  }))
+  return ((await MemoryService.List()) ?? []).map((m) => ({ id: m.id, text: m.text, createdAt: new Date(m.createdAt) }))
 }
 
 /** Deletes a memory for good. */

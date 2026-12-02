@@ -54,11 +54,11 @@ func pointerTo(value string) *string { return &value }
 func TestCreateDrawsAnUnusedID(t *testing.T) {
 	store, _ := newStore(t)
 	ctx := context.Background()
-	first, err := store.Create(ctx, "One", "", "")
+	first, err := store.Create(ctx, "One", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := store.Create(ctx, "One", "", "")
+	second, err := store.Create(ctx, "One", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestCreateDrawsAnUnusedID(t *testing.T) {
 func TestCreateRefusesABadTitle(t *testing.T) {
 	store, directory := newStore(t)
 	for _, title := range []string{"", "  ", "two\nlines"} {
-		if _, err := store.Create(context.Background(), title, "x", ""); !errors.Is(err, ports.ErrNoteInvalid) {
+		if _, err := store.Create(context.Background(), title, "x"); !errors.Is(err, ports.ErrNoteInvalid) {
 			t.Errorf("%q: %v", title, err)
 		}
 	}
@@ -81,14 +81,14 @@ func TestCreateRefusesABadTitle(t *testing.T) {
 
 func TestCreateFailsWithoutRandomness(t *testing.T) {
 	store := New(Deps{Dir: t.TempDir(), Random: broken{}})
-	if _, err := store.Create(context.Background(), "One", "", ""); err == nil {
+	if _, err := store.Create(context.Background(), "One", ""); err == nil {
 		t.Fatal("no error")
 	}
 }
 
 func TestDefaultsAreTheSystemClockAndRandomness(t *testing.T) {
 	store := New(Deps{Dir: t.TempDir()})
-	note, err := store.Create(context.Background(), "One", "", "")
+	note, err := store.Create(context.Background(), "One", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestCancelledContext(t *testing.T) {
 	store, _ := newStore(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := store.Create(ctx, "One", "", ""); !errors.Is(err, context.Canceled) {
+	if _, err := store.Create(ctx, "One", ""); !errors.Is(err, context.Canceled) {
 		t.Errorf("create: %v", err)
 	}
 	if _, err := store.Get(ctx, "n1"); !errors.Is(err, context.Canceled) {
@@ -110,10 +110,10 @@ func TestCancelledContext(t *testing.T) {
 	if _, err := store.Update(ctx, "n1", ports.NoteUpdate{Title: pointerTo("x")}); !errors.Is(err, context.Canceled) {
 		t.Errorf("update: %v", err)
 	}
-	if _, err := store.List(ctx, ports.AnyProject); !errors.Is(err, context.Canceled) {
+	if _, err := store.List(ctx); !errors.Is(err, context.Canceled) {
 		t.Errorf("list: %v", err)
 	}
-	if _, err := store.Delete(ctx, "n1", ports.AnyProject); !errors.Is(err, context.Canceled) {
+	if _, err := store.Delete(ctx, "n1"); !errors.Is(err, context.Canceled) {
 		t.Errorf("delete: %v", err)
 	}
 }
@@ -121,26 +121,26 @@ func TestCancelledContext(t *testing.T) {
 func TestDeleteRemovesTheFile(t *testing.T) {
 	store, _ := newStore(t)
 	ctx := context.Background()
-	note, err := store.Create(ctx, "Gone", "body", "")
+	note, err := store.Create(ctx, "Gone", "body")
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, err := store.Create(ctx, "Kept", "", "")
+	kept, err := store.Create(ctx, "Kept", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := store.Delete(ctx, note.ID, ports.AnyProject)
+	got, err := store.Delete(ctx, note.ID)
 	if err != nil || got.Title != "Gone" {
 		t.Fatalf("delete: %+v, %v", got, err)
 	}
 	if _, err := store.Get(ctx, note.ID); !errors.Is(err, ports.ErrNoteNotFound) {
 		t.Fatalf("get after delete: %v", err)
 	}
-	all, err := store.List(ctx, ports.AnyProject)
+	all, err := store.List(ctx)
 	if err != nil || len(all) != 1 || all[0].ID != kept.ID {
 		t.Fatalf("list after delete: %+v, %v", all, err)
 	}
-	if _, err := store.Delete(ctx, note.ID, ports.AnyProject); !errors.Is(err, ports.ErrNoteNotFound) {
+	if _, err := store.Delete(ctx, note.ID); !errors.Is(err, ports.ErrNoteNotFound) {
 		t.Fatalf("second delete: %v", err)
 	}
 }
@@ -164,7 +164,7 @@ func TestUpdateRefusesInvalidChanges(t *testing.T) {
 
 func TestAppendToAnEmptyBody(t *testing.T) {
 	store, _ := newStore(t)
-	note, err := store.Create(context.Background(), "One", "", "")
+	note, err := store.Create(context.Background(), "One", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestScanSkipsWhatIsNotANote(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, directory, "Real.MD", "body\n")
-	list, err := store.List(context.Background(), ports.AnyProject)
+	list, err := store.List(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestScanSkipsWhatIsNotANote(t *testing.T) {
 		t.Fatalf("notes %+v", list)
 	}
 	// A name taken by a folder is not reused.
-	note, err := store.Create(context.Background(), "Sub", "", "")
+	note, err := store.Create(context.Background(), "Sub", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,14 +225,14 @@ func TestDuplicateIDsAreMadeDistinct(t *testing.T) {
 	store, directory := newStore(t)
 	write(t, directory, "a.md", "---\nid: n1\ntitle: A\n---\n")
 	write(t, directory, "b.md", "---\nid: n1\ntitle: B\n---\n")
-	list, err := store.List(context.Background(), ports.AnyProject)
+	list, err := store.List(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(list) != 2 || list[0].ID == list[1].ID {
 		t.Fatalf("notes %+v", list)
 	}
-	again, err := store.List(context.Background(), ports.AnyProject)
+	again, err := store.List(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,23 +245,23 @@ func TestUnreadableFolder(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "file")
 	write(t, filepath.Dir(file), "file", "x")
 	store := New(Deps{Dir: file})
-	if _, err := store.List(context.Background(), ports.AnyProject); err == nil {
+	if _, err := store.List(context.Background()); err == nil {
 		t.Error("list: no error")
 	}
 	store = New(Deps{Dir: filepath.Join(file, "notes")})
-	if _, err := store.Create(context.Background(), "One", "", ""); err == nil {
+	if _, err := store.Create(context.Background(), "One", ""); err == nil {
 		t.Error("create: no error")
 	}
 }
 
 func TestSearchRefusesAnEmptyQuery(t *testing.T) {
 	store, _ := newStore(t)
-	if _, err := store.Search(context.Background(), "  ", ports.AnyProject); !errors.Is(err, ports.ErrNoteInvalid) {
+	if _, err := store.Search(context.Background(), "  "); !errors.Is(err, ports.ErrNoteInvalid) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := store.Search(ctx, "x", ports.AnyProject); !errors.Is(err, context.Canceled) {
+	if _, err := store.Search(ctx, "x"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -340,7 +340,7 @@ func TestSnippet(t *testing.T) {
 func TestUpdateDatesAlwaysMoveForward(t *testing.T) {
 	store, _ := newStore(t)
 	ctx := context.Background()
-	note, err := store.Create(ctx, "One", "a\n", "")
+	note, err := store.Create(ctx, "One", "a\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +363,7 @@ func TestUpdateDatesAlwaysMoveForward(t *testing.T) {
 func TestConditionalUpdate(t *testing.T) {
 	store, directory := newStore(t)
 	ctx := context.Background()
-	note, err := store.Create(ctx, "One", "a\n", "")
+	note, err := store.Create(ctx, "One", "a\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,5 +380,26 @@ func TestConditionalUpdate(t *testing.T) {
 	got, err := store.Update(ctx, note.ID, ports.NoteUpdate{Body: pointerTo("b\n"), IfUpdated: &base})
 	if err != nil || got.Body != "b\n" {
 		t.Fatalf("current base: %+v, %v", got, err)
+	}
+}
+
+// A note written while projects existed (ADR 0086) keeps the project key
+// of its front matter, like any key the adapter does not own: nothing
+// reads it, and a rewrite of the file does not drop it.
+func TestUpdateKeepsTheProjectKeyOfTheFrontMatter(t *testing.T) {
+	store, directory := newStore(t)
+	ctx := context.Background()
+	write(t, directory, "plan.md", "---\nid: n1\ntitle: Plan\nproject: 4f2a9c0b11d2\ntags: [work]\n---\nfirst\n")
+	if _, err := store.Update(ctx, "n1", ports.NoteUpdate{Title: pointerTo("The plan"), Append: pointerTo("second")}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(directory, "plan.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kept := range []string{"project: 4f2a9c0b11d2\n", "tags: [work]\n", "title: The plan\n"} {
+		if !strings.Contains(string(data), kept) {
+			t.Errorf("the file lost %q:\n%s", kept, data)
+		}
 	}
 }

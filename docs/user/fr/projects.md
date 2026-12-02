@@ -2,10 +2,9 @@
 
 Un projet regroupe des conversations qui partagent les mêmes réglages : ce
 que l'assistante peut faire, là où elle cherche, les dossiers où elle
-travaille, des instructions et un modèle, et les notes, tâches et souvenirs
-qui relèvent de ce travail. Une conversation n'est dans aucun projet ou dans
-un seul, et vous pouvez la déplacer. C'est vous seul qui créez et modifiez
-les projets ; l'assistante ne les voit jamais, pas même leur nom.
+travaille, des instructions et un modèle. Une conversation n'est dans aucun
+projet ou dans un seul, et vous pouvez la déplacer. C'est vous seul qui créez
+et modifiez les projets ; l'assistante ne les voit jamais, pas même leur nom.
 
 ## Créer un projet
 
@@ -78,9 +77,6 @@ conversations, la fenêtre demande ce qu'elles deviennent :
   vous aviez sorti chacune d'elles ;
 - **Les supprimer aussi** : elles sont supprimées avec le projet.
 
-Les notes, tâches et souvenirs rattachés à un projet supprimé sont
-conservés, et comptent comme sans projet.
-
 ## Permissions
 
 La section **Permissions** règle ce que l'assistante peut faire dans les
@@ -149,19 +145,3 @@ n'en reste aucun, les outils de fichiers n'atteignent plus aucun dossier
 dans le projet : ils ne reviennent jamais à tous vos dossiers autorisés.
 Retirez un dossier de travail avec sa corbeille ; sans aucun, le projet ne
 restreint rien.
-
-## Notes, tâches et mémoire
-
-Une note, une tâche ou un souvenir créé dans une conversation d'un projet
-est rattaché à ce projet. Dans cette conversation, l'assistante ne voit que
-les notes, tâches et souvenirs du projet : ceux d'un autre projet, ou
-d'aucun, sont hors de sa portée.
-
-La section **Notes, tâches et mémoire** liste ce qui est rattaché au
-projet. Pour rattacher un élément, ou le déplacer vers un autre projet,
-utilisez son menu de projet dans les panneaux
-[Notes](notes.md#le-panneau-des-notes) et
-[Tâches](tasks.md#le-panneau-des-taches) et dans la
-[liste des souvenirs](memory.md#consulter-et-supprimer-des-souvenirs). Ces
-listes ont un filtre **Projet** : **Tous les projets**, **Aucun projet**, ou
-un projet.

@@ -77,10 +77,6 @@ type SearchDeps struct {
 	// Contacts resolves the email rules of the scope naming a contact or a
 	// group, as the last pass did (ADR 0081); nil resolves none.
 	Contacts *ContactRules
-	// Projects tells the project of the call's conversation (ADR 0082):
-	// inside a project, only its notes and memories are searched. Nil: no
-	// projects.
-	Projects ports.ConversationProjects
 }
 
 // NewSearch returns the knowledge.search tool.
@@ -183,10 +179,7 @@ func (h *searchHandler) Run(ctx context.Context, args json.RawMessage) (command.
 	}
 	// The scope is the core's; the arguments only narrow it.
 	active = h.deps.Contacts.Scope(ctx, active)
-	filter, err := ownProject(ctx, h.deps.Projects, exceptCurrent(ctx, scope.Narrow(scope.Filter(active, sources), in.Kinds, from, to)))
-	if err != nil {
-		return command.Output{}, fmt.Errorf("%s: %w", SearchName, err)
-	}
+	filter := exceptCurrent(ctx, scope.Narrow(scope.Filter(active, sources), in.Kinds, from, to))
 	q := ports.KnowledgeQuery{Text: query, Limit: limit, Filter: filter}
 	keywordOnly := false
 	if vector, err := h.embed(ctx, emb, embErr, query); err == nil {

@@ -118,10 +118,6 @@ vi.mock(
 )
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/chatservice', () => backend.chat)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/tasksservice', () => backend.tasks)
-// The user has no project: the Tasks panel reads them for its filter.
-vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/projectservice', () => ({
-  List: () => Promise.resolve([]),
-}))
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/preferencesservice', () => ({
   Language: () => new Promise(() => undefined),
   SetLanguage: vi.fn(),

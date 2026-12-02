@@ -11,8 +11,6 @@ export interface TaskItem {
   /** YYYY-MM-DD, or undefined when the task has none. */
   due?: string
   priority: Priority
-  /** The project the task is attached to, "" for none (the views only). */
-  project?: string
 }
 
 /** The data of a tasks tool: the tasks of the call, or a deleted id. */
@@ -39,9 +37,6 @@ export function parseTask(value: unknown): TaskItem | undefined {
   }
   if (typeof value['due'] === 'string' && value['due'] !== '') {
     task.due = value['due']
-  }
-  if (typeof value['project'] === 'string' && value['project'] !== '') {
-    task.project = value['project']
   }
   return task
 }

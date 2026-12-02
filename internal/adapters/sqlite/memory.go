@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strconv"
 
@@ -11,43 +10,37 @@ import (
 )
 
 // SaveMemory implements ports.MemoryStore. The id is the decimal rowid; an
-// identical text in the same project keeps its first row, whose id is
-// returned.
+// identical text keeps its first row, whose id is returned. The project
+// column of migration 13 is left at its default until a later migration
+// drops it.
 func (store *Store) SaveMemory(ctx context.Context, memory ports.Memory) (ports.MemoryID, error) {
 	// One statement: a concurrent delete cannot slip between the insert and
 	// the read of the id. The no-op update keeps the first row (and its date).
 	var id int64
 	if err := store.database.QueryRowContext(ctx,
-		`INSERT INTO memories (text, created_at, project) VALUES (?, ?, ?)
+		`INSERT INTO memories (text, created_at) VALUES (?, ?)
 ON CONFLICT (project, text) DO UPDATE SET text = excluded.text RETURNING id`,
-		memory.Text, unixNano(memory.CreatedAt), string(memory.Project)).Scan(&id); err != nil {
+		memory.Text, unixNano(memory.CreatedAt)).Scan(&id); err != nil {
 		return "", fmt.Errorf("sqlite: save memory: %w", err)
 	}
 	return ports.MemoryID(strconv.FormatInt(id, 10)), nil
-}
-
-// projectArguments are the arguments of the condition of a filter on the
-// project of m, "(? OR m.project = ?)": every memory, or those of one
-// project.
-func projectArguments(filter ports.ProjectFilter) []any {
-	return []any{filter.All, string(filter.Project)}
 }
 
 // SearchMemories implements ports.MemoryStore: every word of the query must
 // be present, the last one may be the start of a word (as for the
 // conversations); ranked by relevance (BM25). A query without any word, or
 // a limit below 1, finds nothing.
-func (store *Store) SearchMemories(ctx context.Context, query string, limit int, filter ports.ProjectFilter) ([]ports.Memory, error) {
+func (store *Store) SearchMemories(ctx context.Context, query string, limit int) ([]ports.Memory, error) {
 	match := matchExpression(query)
 	if match == "" || limit < 1 {
 		return nil, nil
 	}
 	rows, err := store.database.QueryContext(ctx, `
-SELECT m.id, m.text, m.created_at, m.project
+SELECT m.id, m.text, m.created_at
 FROM memories_fts JOIN memories m ON m.id = memories_fts.rowid
-WHERE memories_fts MATCH ? AND (? OR m.project = ?)
+WHERE memories_fts MATCH ?
 ORDER BY bm25(memories_fts), m.created_at DESC, m.id DESC
-LIMIT ?`, append(append([]any{match}, projectArguments(filter)...), limit)...)
+LIMIT ?`, match, limit)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: search memories: %w", err)
 	}
@@ -55,9 +48,9 @@ LIMIT ?`, append(append([]any{match}, projectArguments(filter)...), limit)...)
 }
 
 // ListMemories implements ports.MemoryStore: the most recent first.
-func (store *Store) ListMemories(ctx context.Context, filter ports.ProjectFilter) ([]ports.Memory, error) {
-	rows, err := store.database.QueryContext(ctx, `SELECT m.id, m.text, m.created_at, m.project FROM memories m WHERE (? OR m.project = ?)
-ORDER BY m.created_at DESC, m.id DESC`, projectArguments(filter)...)
+func (store *Store) ListMemories(ctx context.Context) ([]ports.Memory, error) {
+	rows, err := store.database.QueryContext(ctx, `SELECT id, text, created_at FROM memories
+ORDER BY created_at DESC, id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: list memories: %w", err)
 	}
@@ -80,39 +73,6 @@ func (store *Store) DeleteMemory(ctx context.Context, id ports.MemoryID) error {
 	return nil
 }
 
-// MoveMemory implements ports.MemoryStore: in one transaction, the same
-// text already in the project is deleted (its full-text row with it), then
-// the memory is attached to the project.
-func (store *Store) MoveMemory(ctx context.Context, id ports.MemoryID, project ports.ProjectID) error {
-	number, err := strconv.ParseInt(string(id), 10, 64)
-	if err != nil {
-		return fmt.Errorf("sqlite: memory %q: %w", id, ports.ErrMemoryNotFound)
-	}
-	transaction, err := store.database.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("sqlite: move memory %s: %w", id, err)
-	}
-	defer func() { _ = transaction.Rollback() }()
-	var text string
-	err = transaction.QueryRowContext(ctx, `SELECT text FROM memories WHERE id = ?`, number).Scan(&text)
-	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("sqlite: memory %s: %w", id, ports.ErrMemoryNotFound)
-	}
-	if err != nil {
-		return fmt.Errorf("sqlite: move memory %s: %w", id, err)
-	}
-	if _, err := transaction.ExecContext(ctx, `DELETE FROM memories WHERE project = ? AND text = ? AND id <> ?`, string(project), text, number); err != nil {
-		return fmt.Errorf("sqlite: move memory %s: %w", id, err)
-	}
-	if _, err := transaction.ExecContext(ctx, `UPDATE memories SET project = ? WHERE id = ?`, string(project), number); err != nil {
-		return fmt.Errorf("sqlite: move memory %s: %w", id, err)
-	}
-	if err := transaction.Commit(); err != nil {
-		return fmt.Errorf("sqlite: move memory %s: %w", id, err)
-	}
-	return nil
-}
-
 func scanMemories(rows *sql.Rows) ([]ports.Memory, error) {
 	defer func() { _ = rows.Close() }()
 	var out []ports.Memory
@@ -121,12 +81,11 @@ func scanMemories(rows *sql.Rows) ([]ports.Memory, error) {
 			id      int64
 			memory  ports.Memory
 			created int64
-			project string
 		)
-		if err := rows.Scan(&id, &memory.Text, &created, &project); err != nil {
+		if err := rows.Scan(&id, &memory.Text, &created); err != nil {
 			return nil, fmt.Errorf("sqlite: memory: %w", err)
 		}
-		memory.ID, memory.CreatedAt, memory.Project = ports.MemoryID(strconv.FormatInt(id, 10)), fromUnixNano(created), ports.ProjectID(project)
+		memory.ID, memory.CreatedAt = ports.MemoryID(strconv.FormatInt(id, 10)), fromUnixNano(created)
 		out = append(out, memory)
 	}
 	if err := rows.Err(); err != nil {

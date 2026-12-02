@@ -2,19 +2,9 @@ import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
-import {
-  ALL_PROJECTS,
-  admits,
-  currentFilter,
-  MoveToProjectSelect,
-  ProjectFilterSelect,
-  showsProjectFilter,
-  useProjectChoices,
-} from '@/shared/projects'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/shared/ui/dialog'
 import type { Memory } from '../api/memory'
-import { listProjectChoices, onProjectsChanged } from '../api/projects'
 import { formatSavedOn } from '../model/date'
 import { useMemories } from '../model/useMemories'
 
@@ -24,12 +14,8 @@ import { useMemories } from '../model/useMemories'
  */
 export function MemoryList() {
   const { t, i18n } = useTranslation()
-  const { memories: all, error, remove, move } = useMemories()
+  const { memories, error, remove } = useMemories()
   const [pending, setPending] = useState<Memory | undefined>(undefined)
-  const [filter, setFilter] = useState(ALL_PROJECTS)
-  const { projects, error: projectsError } = useProjectChoices(listProjectChoices, onProjectsChanged)
-  const shownFilter = currentFilter(filter, projects)
-  const memories = all?.filter((m) => admits(shownFilter, m.project, projects))
 
   return (
     <section aria-labelledby="memory-list-title" className="flex flex-col gap-2 border-t pt-3">
@@ -37,16 +23,6 @@ export function MemoryList() {
         {t('memory.title')}
       </h3>
       <p className="text-[12px] text-muted-foreground">{t('memory.hint')}</p>
-      {showsProjectFilter(shownFilter, projects) && (
-        <div>
-          <ProjectFilterSelect projects={projects} value={shownFilter} onChange={setFilter} />
-        </div>
-      )}
-      {projectsError !== undefined && (
-        <p className="text-primary">
-          <ErrorMessage error={projectsError} />
-        </p>
-      )}
       {error !== undefined && (
         <p className="text-primary">
           <ErrorMessage error={error} />
@@ -56,23 +32,13 @@ export function MemoryList() {
       {memories !== undefined && memories.length > 0 && (
         <ul className="flex flex-col divide-y rounded-md border">
           {memories.map((m) => (
-            <li key={m.id} aria-label={m.text} className="flex items-start gap-3 px-3 py-2">
+            <li key={m.id} className="flex items-start gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="break-words">{m.text}</p>
                 <p className="text-[12px] text-muted-foreground">
                   {t('memory.savedOn', { date: formatSavedOn(m.createdAt, i18n.language) })}
                 </p>
               </div>
-              {projects.length > 0 && (
-                <MoveToProjectSelect
-                  projects={projects}
-                  project={m.project}
-                  name={m.text}
-                  onMove={(project) => {
-                    move(m.id, project)
-                  }}
-                />
-              )}
               <Button
                 size="sm"
                 variant="ghost"

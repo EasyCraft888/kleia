@@ -31,7 +31,7 @@ func TestAnIndexOfTheEarlierFingerprintsIsNotEmbeddedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	notes := newMemNotes()
-	note, _ := notes.Create(ctx, "Call the notary", "Ask about the deed.", "")
+	note, _ := notes.Create(ctx, "Call the notary", "Ask about the deed.")
 	mems := &memMemories{}
 	mem, _ := mems.SaveMemory(ctx, ports.Memory{Text: "Claire prefers Monday"})
 	convs := newMemConversations()
@@ -85,7 +85,7 @@ func TestAnIndexOfTheEarlierFingerprintsIsNotEmbeddedAgain(t *testing.T) {
 func TestContentBeforeTheFilesAndTheMailAfter(t *testing.T) {
 	e := newNotesEnv(t, nil)
 	ctx := context.Background()
-	n, _ := e.notes.Create(ctx, "Groceries", "Milk.", "")
+	n, _ := e.notes.Create(ctx, "Groceries", "Milk.")
 	mail := &fakeFeed{
 		listing: ports.KnowledgeListing{Items: []ports.KnowledgeItem{item("work:1", "work")}},
 		texts:   map[string]string{"work:1": "The pelican budget."},

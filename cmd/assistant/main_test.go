@@ -36,7 +36,7 @@ func switchedEmail(on bool) ports.Settings {
 func TestEmailToolsFollowTheSwitch(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	tools := registry.New()
-	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), calendar.Deps{}, contacts.Deps{}, nil)
+	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), calendar.Deps{}, contacts.Deps{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestEmailToolsFollowTheSwitch(t *testing.T) {
 
 func TestCatalogue(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
-	modules, err := builtinModules(env.Core, registry.New(), func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), calendar.Deps{}, contacts.Deps{}, nil)
+	modules, err := builtinModules(env.Core, registry.New(), func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), calendar.Deps{}, contacts.Deps{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +364,7 @@ func TestKnowledgeInputsChangeOnlyWithTheirSettings(t *testing.T) {
 func TestNoToolExposesIncognito(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	tools := registry.New()
-	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), calendar.Deps{}, contacts.Deps{}, nil)
+	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil, email.Deps{}, commandtest.NewHandler("knowledge.search"), calendar.Deps{}, contacts.Deps{})
 	if err != nil {
 		t.Fatal(err)
 	}

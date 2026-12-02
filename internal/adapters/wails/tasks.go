@@ -6,7 +6,6 @@ import (
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/todo"
-	"github.com/easycraft/kleia/internal/ports"
 )
 
 // TasksChangedEvent tells the frontend that the task file changed, through
@@ -26,9 +25,9 @@ func NewTasksService(store *todo.Store) *TasksService {
 }
 
 // List returns the tasks of a status: open (default when empty), done or
-// all, with their project (ADR 0082), in the order of the file.
+// all, in the order of the file.
 func (service *TasksService) List(status string) ([]todo.Task, error) {
-	tasks, err := service.store.List(status, ports.AnyProject)
+	tasks, err := service.store.List(status)
 	if err != nil {
 		return nil, fail(tasksError(err, ""))
 	}
@@ -44,19 +43,19 @@ func (service *TasksService) Add(draft todo.Draft) (todo.Task, error) {
 // SetDone marks a task done, or reopens it. An unknown id is refused with
 // tasks.not_found.
 func (service *TasksService) SetDone(id string, done bool) (todo.Task, error) {
-	task, err := service.store.SetDone(id, done, ports.AnyProject)
+	task, err := service.store.SetDone(id, done)
 	return task, fail(tasksError(err, id))
 }
 
 // Update changes the fields of a task the patch sets.
 func (service *TasksService) Update(id string, patch todo.Patch) (todo.Task, error) {
-	task, err := service.store.Update(id, patch, ports.AnyProject)
+	task, err := service.store.Update(id, patch)
 	return task, fail(tasksError(err, id))
 }
 
 // Delete removes a task.
 func (service *TasksService) Delete(id string) error {
-	_, err := service.store.Delete(id, ports.AnyProject)
+	_, err := service.store.Delete(id)
 	return fail(tasksError(err, id))
 }
 

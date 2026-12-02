@@ -223,6 +223,22 @@ func TestATitleWithACommentSurvivesARoundTrip(t *testing.T) {
 	}
 }
 
+// A task written while projects existed (ADR 0086) keeps its project pair:
+// nothing reads it, and no rewrite of the file drops it.
+func TestATaskKeepsTheProjectPairItWasWrittenWith(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, "- [ ] Call Paul <!-- id=t1 project=4f2a9c project2=x -->\n")
+	res := f.ok(t, ListName, `{}`)
+	if strings.Contains(string(res.Output.Data), "4f2a9c") || strings.Contains(res.Output.Text, "4f2a9c") {
+		t.Fatalf("the model sees the pair: %s %s", res.Output.Data, res.Output.Text)
+	}
+	f.ok(t, UpdateName, `{"id":"t1","title":"Call Paul back","priority":"high"}`)
+	f.ok(t, CompleteName, `{"id":"t1"}`)
+	if got, want := f.read(t), "- [x] Call Paul back <!-- id=t1 priority=high project=4f2a9c project2=x -->\n"; got != want {
+		t.Fatalf("file:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestDeletingTheHighestIdLetsItBeReused(t *testing.T) {
 	f := newFixture(t)
 	f.ok(t, AddName, `{"title":"a"}`)

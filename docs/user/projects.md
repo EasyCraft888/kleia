@@ -2,8 +2,8 @@
 
 A project groups conversations that share the same settings: what the
 assistant may do, where it searches, which folders it works in, extra
-instructions and a model, and the notes, tasks and memories that belong to
-the work. A conversation is in no project or in one, and you can move it.
+instructions and a model. A conversation is in no project or in one, and
+you can move it.
 Only you create and change projects; the assistant never sees them, not
 even their names.
 
@@ -76,9 +76,6 @@ conversations, the dialog asks what becomes of them:
   you had moved each one out;
 - **Delete them too**: they are deleted with the project.
 
-Notes, tasks and memories attached to a deleted project are kept, and count
-as in no project.
-
 ## Permissions
 
 The **Permissions** section sets what the assistant may do in the
@@ -142,17 +139,3 @@ inside it stop counting at once. When none is left, the files tools reach
 no folder at all in the project: they never fall back to all your allowed
 folders. Remove a working folder with its bin; with none, the project does
 not narrow anything.
-
-## Notes, tasks and memory
-
-A note, a task or a memory created in a project conversation is attached to
-that project. In that conversation, the assistant sees only the notes,
-tasks and memories of the project: those of another project, or of none,
-are out of its reach.
-
-The **Notes, tasks and memory** section lists what is attached to the
-project. To attach an item, or move it to another project, use its project
-menu in the [Notes](notes.md#the-notes-panel) and
-[Tasks](tasks.md#the-tasks-panel) panels and in the
-[memory list](memory.md#view-and-delete-memories). These lists have a
-**Project** filter: **All projects**, **No project**, or one project.

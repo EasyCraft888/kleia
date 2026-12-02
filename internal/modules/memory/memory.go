@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
-	"github.com/easycraft/kleia/internal/domain/project"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
@@ -84,15 +83,11 @@ type Conversations interface {
 // New creates the tools memory.save and memory.search on this store; now
 // stamps the saved memories; memory.save stores nothing while incognito is
 // active, nor in a conversation created incognito (ADR 0066), which
-// conversations tells — nil: none is. projects tells the project of the
-// call's conversation (ADR 0082): inside a project, a memory saved gets it
-// and the search finds only its memories; nil: no projects.
-func New(store ports.MemoryStore, now func() time.Time, incognito ports.Incognito, conversations Conversations,
-	projects ports.ConversationProjects,
-) []command.Handler {
+// conversations tells — nil: none is.
+func New(store ports.MemoryStore, now func() time.Time, incognito ports.Incognito, conversations Conversations) []command.Handler {
 	return []command.Handler{
-		&saveHandler{store: store, now: now, incognito: incognito, conversations: conversations, projects: projects},
-		&searchHandler{store: store, projects: projects},
+		&saveHandler{store: store, now: now, incognito: incognito, conversations: conversations},
+		&searchHandler{store: store},
 	}
 }
 
@@ -101,7 +96,6 @@ type saveHandler struct {
 	now           func() time.Time
 	incognito     ports.Incognito
 	conversations Conversations
-	projects      ports.ConversationProjects
 }
 
 // inIncognito tells whether the call runs while incognito is active or in a
@@ -109,7 +103,7 @@ type saveHandler struct {
 // reopened with incognito off. A conversation that cannot be read is
 // refused too.
 func (h *saveHandler) inIncognito(ctx context.Context) (bool, error) {
-	if h.incognito != nil && h.incognito.State().Active {
+	if h.incognito.State().Active {
 		return true, nil
 	}
 	inv, ok := command.InvocationFrom(ctx)
@@ -159,19 +153,14 @@ func (h *saveHandler) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	if incognito {
 		return command.Output{}, fmt.Errorf("no memory is saved during an incognito conversation: %w", errcode.New(errcode.MemoryIncognito))
 	}
-	within, err := project.Items(ctx, h.projects)
-	if err != nil {
-		return command.Output{}, fmt.Errorf("%s: %w", SaveName, err)
-	}
-	if _, err := h.store.SaveMemory(ctx, ports.Memory{Text: text, CreatedAt: h.now(), Project: project.Of(within)}); err != nil {
+	if _, err := h.store.SaveMemory(ctx, ports.Memory{Text: text, CreatedAt: h.now()}); err != nil {
 		return command.Output{}, failure(ctx)
 	}
 	return command.Output{Text: "Saved."}, nil
 }
 
 type searchHandler struct {
-	store    ports.MemoryStore
-	projects ports.ConversationProjects
+	store ports.MemoryStore
 }
 
 func (h *searchHandler) Spec() command.Spec {
@@ -204,11 +193,7 @@ func (h *searchHandler) Run(ctx context.Context, args json.RawMessage) (command.
 		limit = defaultResults
 	}
 	limit = min(limit, maxResults)
-	within, err := project.Items(ctx, h.projects)
-	if err != nil {
-		return command.Output{}, fmt.Errorf("%s: %w", SearchName, err)
-	}
-	found, err := h.store.SearchMemories(ctx, query, limit, within)
+	found, err := h.store.SearchMemories(ctx, query, limit)
 	if err != nil {
 		return command.Output{}, failure(ctx)
 	}

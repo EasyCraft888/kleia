@@ -27,10 +27,6 @@ typed, whatever the case; each result shows an extract of the text.
 Click a note to open it; **New note** starts an empty one. **All notes**
 takes you back to the list.
 
-With projects, **Project** keeps the notes of one project, or of none, and
-each note's project menu moves it (see
-[Projects](projects.md#notes-tasks-and-memory)).
-
 ## Editing a note
 
 A note has a title and a text written in Markdown, shown as is, in a
