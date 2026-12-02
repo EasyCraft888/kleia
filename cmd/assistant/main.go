@@ -632,8 +632,13 @@ func run() error {
 		Knowledge: semantic.service(config, semantic.watchKeys(secrets), desktop.PickFilesAndFolders, mailFeed.Folders, peopleDir),
 		// The Documents section: each change saves and rebuilds the router.
 		Documents: documents.service(config, semantic.settingsSaved),
-		// The Skills section: direct actions of the user on the skills folder.
-		Skills: wails.NewSkillsService(skillStore),
+		// The Skills section: direct actions of the user on the skills
+		// folder, and the import of a skill from a folder or an archive.
+		Skills: wails.NewSkillsService(skillStore, wails.SkillsDeps{
+			Pick: desktop.PickSkillSource,
+			Read: skillfs.ReadSource,
+			Name: skillfs.SourceName,
+		}),
 		// Incognito lives in memory only; no tool exposes it (ADR 0036).
 		Incognito:     wails.NewIncognitoService(convs, desktop.EmitData),
 		Approvals:     approvals,
