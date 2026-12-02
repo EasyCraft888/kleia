@@ -165,6 +165,7 @@ export default withMermaid(
               { text: '0084 – Toolkit gateway over gRPC', link: '/adr/0084-toolkit-gateway-over-grpc' },
               { text: '0085 – Email attachments', link: '/adr/0085-email-attachments' },
               { text: '0086 – Refocus', link: '/adr/0086-refocus' },
+              { text: '0087 – Code execution', link: '/adr/0087-code-execution' },
             ],
           },
         ],
