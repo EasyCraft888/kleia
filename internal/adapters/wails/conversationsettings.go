@@ -78,35 +78,35 @@ type ConversationSettingsDeps struct {
 // the model never reads nor changes these settings (ADR 0069). A change
 // keeps the fields it does not touch.
 type ConversationSettingsService struct {
-	d  ConversationSettingsDeps
-	mu sync.Mutex // one read-modify-write at a time
+	dependencies ConversationSettingsDeps
+	mu           sync.Mutex // one read-modify-write at a time
 }
 
 // NewConversationSettingsService creates the service.
-func NewConversationSettingsService(d ConversationSettingsDeps) *ConversationSettingsService {
-	return &ConversationSettingsService{d: d}
+func NewConversationSettingsService(dependencies ConversationSettingsDeps) *ConversationSettingsService {
+	return &ConversationSettingsService{dependencies: dependencies}
 }
 
 // Get returns the conversation's settings.
-func (s *ConversationSettingsService) Get(ctx context.Context, id string) (ConversationSettingsView, error) {
-	set, found, err := s.d.Store.ConversationSettings(ctx, ports.ConversationID(id))
+func (service *ConversationSettingsService) Get(ctx context.Context, id string) (ConversationSettingsView, error) {
+	set, found, err := service.dependencies.Store.ConversationSettings(ctx, ports.ConversationID(id))
 	if err != nil {
 		return ConversationSettingsView{}, fail(err)
 	}
-	v := ConversationSettingsView{
+	view := ConversationSettingsView{
 		Permissions: []PermissionView{}, ContaminatedGrants: grantViews(set.ContaminatedGrants),
 		Instructions: set.Instructions, Custom: found, Scope: set.Scope,
 	}
-	if err := s.projectScope(ctx, ports.ConversationID(id), &v); err != nil {
+	if err := service.projectScope(ctx, ports.ConversationID(id), &view); err != nil {
 		return ConversationSettingsView{}, err
 	}
-	if v.Scope != "" && s.d.Knowledge != nil {
-		_, v.ScopeMissing = scope.ForConversation(s.d.Knowledge(), v.Scope)
+	if view.Scope != "" && service.dependencies.Knowledge != nil {
+		_, view.ScopeMissing = scope.ForConversation(service.dependencies.Knowledge(), view.Scope)
 	}
-	for _, r := range set.Permissions {
-		v.Permissions = append(v.Permissions, permissionView(r))
+	for _, rule := range set.Permissions {
+		view.Permissions = append(view.Permissions, permissionView(rule))
 	}
-	return v, nil
+	return view, nil
 }
 
 // SetPermissions replaces the conversation's rules. A rule that would make
@@ -114,13 +114,13 @@ func (s *ConversationSettingsService) Get(ctx context.Context, id string) (Conve
 // settings.above_ceiling {pattern, tool}; an invalid one with
 // settings.invalid_pattern. The conversation's session approvals are
 // forgotten.
-func (s *ConversationSettingsService) SetPermissions(ctx context.Context, id string, rules []PermissionView) error {
+func (service *ConversationSettingsService) SetPermissions(ctx context.Context, id string, rules []PermissionView) error {
 	out := permissionRules(rules)
-	return s.setPermissions(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings, ceiling *policy.Policy) ([]ports.PermissionRule, error) {
-		if err := policy.CheckWithin(ceiling, out, s.d.Tools()); err != nil {
+	return service.setPermissions(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings, ceiling *policy.Policy) ([]ports.PermissionRule, error) {
+		if err := policy.CheckWithin(ceiling, out, service.dependencies.Tools()); err != nil {
 			return nil, err //nolint:wrapcheck // a coded error, wrapped by fail
 		}
-		if err := checkKinds(out, set.Permissions, s.kinds()); err != nil {
+		if err := checkKinds(out, set.Permissions, service.kinds()); err != nil {
 			return nil, err
 		}
 		return out, nil
@@ -130,10 +130,10 @@ func (s *ConversationSettingsService) SetPermissions(ctx context.Context, id str
 // ResetPermissions replaces the conversation's rules by a copy of the rules
 // the user wrote now ("reset to my defaults"). The conversation's session
 // approvals are forgotten.
-func (s *ConversationSettingsService) ResetPermissions(ctx context.Context, id string) error {
-	return s.setPermissions(ctx, ports.ConversationID(id), func(_ *ports.ConversationSettings, ceiling *policy.Policy) ([]ports.PermissionRule, error) {
+func (service *ConversationSettingsService) ResetPermissions(ctx context.Context, id string) error {
+	return service.setPermissions(ctx, ports.ConversationID(id), func(_ *ports.ConversationSettings, ceiling *policy.Policy) ([]ports.PermissionRule, error) {
 		// In a project, the copy is clamped under its ceiling (ADR 0082).
-		rules, _ := policy.Clamp(ceiling, s.d.Defaults(), s.d.Tools())
+		rules, _ := policy.Clamp(ceiling, service.dependencies.Defaults(), service.dependencies.Tools())
 		return rules, nil
 	})
 }
@@ -143,24 +143,24 @@ func (s *ConversationSettingsService) ResetPermissions(ctx context.Context, id s
 // contaminated. An invalid grant is refused with settings.invalid_grant
 // {tool}. A conversation without settings starts from a copy of the
 // user's rules.
-func (s *ConversationSettingsService) SetContaminatedGrants(ctx context.Context, id string, grants []GrantView) error {
+func (service *ConversationSettingsService) SetContaminatedGrants(ctx context.Context, id string, grants []GrantView) error {
 	out, err := grantsOf(grants)
 	if err != nil {
 		return err
 	}
-	set, _, err := s.d.Store.ConversationSettings(ctx, ports.ConversationID(id))
+	set, _, err := service.dependencies.Store.ConversationSettings(ctx, ports.ConversationID(id))
 	if err != nil {
 		return fail(err)
 	}
-	if err := refuseUngrantable(out, set.ContaminatedGrants, s.d.Grantable); err != nil {
+	if err := refuseUngrantable(out, set.ContaminatedGrants, service.dependencies.Grantable); err != nil {
 		return err
 	}
-	return s.update(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings) { set.ContaminatedGrants = out })
+	return service.update(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings) { set.ContaminatedGrants = out })
 }
 
 // SetInstructions replaces the conversation's own instructions.
-func (s *ConversationSettingsService) SetInstructions(ctx context.Context, id, text string) error {
-	return s.update(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings) { set.Instructions = text })
+func (service *ConversationSettingsService) SetInstructions(ctx context.Context, id, text string) error {
+	return service.update(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings) { set.Instructions = text })
 }
 
 // SetScope chooses the search scope of the conversation's knowledge search
@@ -168,18 +168,18 @@ func (s *ConversationSettingsService) SetInstructions(ctx context.Context, id, t
 // has is refused with knowledge.scope_not_found {id}; a conversation in a
 // project, whose scope applies, with settings.scope_set_by_project
 // (E30-4). The model never reads nor changes this choice.
-func (s *ConversationSettingsService) SetScope(ctx context.Context, id, scopeID string) error {
+func (service *ConversationSettingsService) SetScope(ctx context.Context, id, scopeID string) error {
 	scopeID = strings.TrimSpace(scopeID)
 	if scopeID != "" {
-		var k ports.KnowledgeSettings
-		if s.d.Knowledge != nil {
-			k = s.d.Knowledge()
+		var knowledgeSettings ports.KnowledgeSettings
+		if service.dependencies.Knowledge != nil {
+			knowledgeSettings = service.dependencies.Knowledge()
 		}
-		if _, ok := scope.Find(k, scopeID); !ok {
+		if _, ok := scope.Find(knowledgeSettings, scopeID); !ok {
 			return fail(errcode.New(errcode.KnowledgeScopeNotFound, "id", scopeID))
 		}
 	}
-	err := s.change(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings, _ bool) error {
+	err := service.change(ctx, ports.ConversationID(id), func(set *ports.ConversationSettings, _ bool) error {
 		if set.Project != "" {
 			return errcode.New(errcode.SettingsScopeSetByProject)
 		}
@@ -189,18 +189,18 @@ func (s *ConversationSettingsService) SetScope(ctx context.Context, id, scopeID 
 	return fail(err)
 }
 
-// projectScope puts the scope of the conversation's project in v, when it
+// projectScope puts the scope of the conversation's project in view, when it
 // is in one: command.project_unavailable when it cannot be looked up.
-func (s *ConversationSettingsService) projectScope(ctx context.Context, id ports.ConversationID, v *ConversationSettingsView) error {
-	if s.d.Projects == nil {
+func (service *ConversationSettingsService) projectScope(ctx context.Context, id ports.ConversationID, view *ConversationSettingsView) error {
+	if service.dependencies.Projects == nil {
 		return nil
 	}
-	p, found, err := s.d.Projects.ProjectOf(ctx, id)
+	project, found, err := service.dependencies.Projects.ProjectOf(ctx, id)
 	if err != nil {
 		return fail(errcode.Wrap(errcode.CommandProjectUnavailable, err))
 	}
 	if found {
-		v.Scope, v.ScopeFromProject = p.Scope, true
+		view.Scope, view.ScopeFromProject = project.Scope, true
 	}
 	return nil
 }
@@ -241,41 +241,41 @@ type ConversationToolView struct {
 // Tools lists every registered tool, forbidden ones included, with its
 // level in the conversation and under the user's current defaults (ADR
 // 0069). A conversation without settings of its own follows the defaults.
-func (s *ConversationSettingsService) Tools(ctx context.Context, id string) ([]ConversationToolView, error) {
-	set, found, err := s.d.Store.ConversationSettings(ctx, ports.ConversationID(id))
+func (service *ConversationSettingsService) Tools(ctx context.Context, id string) ([]ConversationToolView, error) {
+	set, found, err := service.dependencies.Store.ConversationSettings(ctx, ports.ConversationID(id))
 	if err != nil {
 		return nil, fail(err)
 	}
-	ceiling, err := s.ceilingFor(ctx, ports.ConversationID(id))
+	ceiling, err := service.ceilingFor(ctx, ports.ConversationID(id))
 	if err != nil {
 		return nil, fail(err)
 	}
-	levels, err := ceiling.ToolLevels(set.Permissions, found, s.d.Tools())
+	levels, err := ceiling.ToolLevels(set.Permissions, found, service.dependencies.Tools())
 	if err != nil {
 		return nil, fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))
 	}
-	defaults := s.defaults()
+	defaults := service.defaults()
 	base := set.Permissions
 	if !found {
 		base = defaults
 	}
-	kinds := s.kinds()
+	kinds := service.kinds()
 	out := make([]ConversationToolView, 0, len(levels))
-	for _, l := range levels {
-		module, _, ok := strings.Cut(l.Tool, ".")
+	for _, level := range levels {
+		module, _, ok := strings.Cut(level.Tool, ".")
 		if !ok {
 			module = ""
 		}
-		allowed := make([]string, 0, len(l.Allowed))
-		for _, a := range l.Allowed {
-			allowed = append(allowed, string(a))
+		allowed := make([]string, 0, len(level.Allowed))
+		for _, level := range level.Allowed {
+			allowed = append(allowed, string(level))
 		}
 		out = append(out, ConversationToolView{
-			Tool: l.Tool, Module: module, Level: string(l.Level), DefaultLevel: string(l.Default),
-			Differs: l.Differs(), Allowed: allowed,
-			Constraints: constraintsOf(base, l.Tool, kinds[l.Tool]), CeilingConstraints: constraintsOf(defaults, l.Tool, kinds[l.Tool]),
-			Kinds:     kinds[l.Tool],
-			Grantable: l.Level != ports.LevelForbidden && (s.d.Grantable == nil || s.d.Grantable(l.Tool)),
+			Tool: level.Tool, Module: module, Level: string(level.Level), DefaultLevel: string(level.Default),
+			Differs: level.Differs(), Allowed: allowed,
+			Constraints: constraintsOf(base, level.Tool, kinds[level.Tool]), CeilingConstraints: constraintsOf(defaults, level.Tool, kinds[level.Tool]),
+			Kinds:     kinds[level.Tool],
+			Grantable: level.Level != ports.LevelForbidden && (service.dependencies.Grantable == nil || service.dependencies.Grantable(level.Tool)),
 		})
 	}
 	return out, nil
@@ -287,31 +287,31 @@ func (s *ConversationSettingsService) Tools(ctx context.Context, id string) ([]C
 // rules). It is checked like SetPermissions: a level looser than the
 // user's is refused with settings.above_ceiling {pattern, tool}. The
 // conversation's session approvals are forgotten.
-func (s *ConversationSettingsService) SetToolLevel(ctx context.Context, id, tool, level string) error {
-	conv := ports.ConversationID(id)
+func (service *ConversationSettingsService) SetToolLevel(ctx context.Context, id, tool, level string) error {
+	conversation := ports.ConversationID(id)
 	tool = strings.TrimSpace(tool)
-	err := s.change(ctx, conv, func(set *ports.ConversationSettings, found bool) error {
-		ceiling, err := s.ceilingIn(ctx, set.Project)
+	err := service.change(ctx, conversation, func(set *ports.ConversationSettings, found bool) error {
+		ceiling, err := service.ceilingIn(ctx, set.Project)
 		if err != nil {
 			return err
 		}
 		base := set.Permissions
 		if !found {
-			base = ports.ClonePermissions(s.d.Defaults())
+			base = ports.ClonePermissions(service.dependencies.Defaults())
 		}
 		rules := policy.WithLevel(base, tool, ports.PermissionLevel(level))
 		// A new exact rule, or one leaving forbidden (which took none),
 		// gets the constraints of the rule it takes over from (files.* for
 		// files.create), of the kinds the tool declares: changing a level
 		// never widens a tool.
-		i := slices.IndexFunc(base, func(r ports.PermissionRule) bool { return r.Pattern == tool })
+		i := slices.IndexFunc(base, func(rule ports.PermissionRule) bool { return rule.Pattern == tool })
 		if level != string(ports.LevelForbidden) && (i < 0 || base[i].Level == ports.LevelForbidden) {
 			others := slices.Delete(slices.Clone(base), max(i, 0), max(i+1, 0))
 			if from, ok := policy.RuleFor(others, tool); ok {
-				rules = withConstraints(rules, tool, s.projected(from.Constraints, tool))
+				rules = withConstraints(rules, tool, service.projected(from.Constraints, tool))
 			}
 		}
-		if err := policy.CheckWithin(ceiling, rules, s.d.Tools()); err != nil {
+		if err := policy.CheckWithin(ceiling, rules, service.dependencies.Tools()); err != nil {
 			return err //nolint:wrapcheck // a coded error, wrapped by fail
 		}
 		set.Permissions = rules
@@ -320,8 +320,8 @@ func (s *ConversationSettingsService) SetToolLevel(ctx context.Context, id, tool
 	if err != nil {
 		return fail(err)
 	}
-	if s.d.Forget != nil {
-		s.d.Forget(conv)
+	if service.dependencies.Forget != nil {
+		service.dependencies.Forget(conversation)
 	}
 	return nil
 }
@@ -335,20 +335,20 @@ func (s *ConversationSettingsService) SetToolLevel(ctx context.Context, id, tool
 // folders, accounts or recipients outside the user's constraints: a call
 // outside those asks or is refused all the same. The conversation's
 // session approvals are forgotten.
-func (s *ConversationSettingsService) SetToolConstraints(ctx context.Context, id, tool string, constraints *ConstraintsView) error {
-	conv := ports.ConversationID(id)
+func (service *ConversationSettingsService) SetToolConstraints(ctx context.Context, id, tool string, constraints *ConstraintsView) error {
+	conversation := ports.ConversationID(id)
 	tool = strings.TrimSpace(tool)
-	err := s.change(ctx, conv, func(set *ports.ConversationSettings, found bool) error {
-		ceiling, err := s.ceilingIn(ctx, set.Project)
+	err := service.change(ctx, conversation, func(set *ports.ConversationSettings, found bool) error {
+		ceiling, err := service.ceilingIn(ctx, set.Project)
 		if err != nil {
 			return err
 		}
 		base := set.Permissions
 		if !found {
-			base = ports.ClonePermissions(s.d.Defaults())
+			base = ports.ClonePermissions(service.dependencies.Defaults())
 		}
 		rules := slices.Clone(base)
-		if !slices.ContainsFunc(rules, func(r ports.PermissionRule) bool { return r.Pattern == tool }) {
+		if !slices.ContainsFunc(rules, func(rule ports.PermissionRule) bool { return rule.Pattern == tool }) {
 			effective, err := ceiling.Within(base)
 			if err != nil {
 				return errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", "")
@@ -356,10 +356,10 @@ func (s *ConversationSettingsService) SetToolConstraints(ctx context.Context, id
 			rules = append(rules, ports.PermissionRule{Pattern: tool, Level: effective.Level(tool).Level})
 		}
 		next := withConstraints(rules, tool, permissionRules([]PermissionView{{Pattern: tool, Constraints: constraints}})[0].Constraints)
-		if err := policy.CheckWithin(ceiling, next, s.d.Tools()); err != nil {
+		if err := policy.CheckWithin(ceiling, next, service.dependencies.Tools()); err != nil {
 			return err //nolint:wrapcheck // a coded error, wrapped by fail
 		}
-		if err := checkKinds(next, base, s.kinds()); err != nil {
+		if err := checkKinds(next, base, service.kinds()); err != nil {
 			return err
 		}
 		set.Permissions = next
@@ -368,28 +368,28 @@ func (s *ConversationSettingsService) SetToolConstraints(ctx context.Context, id
 	if err != nil {
 		return fail(err)
 	}
-	if s.d.Forget != nil {
-		s.d.Forget(conv)
+	if service.dependencies.Forget != nil {
+		service.dependencies.Forget(conversation)
 	}
 	return nil
 }
 
 // Accounts are the ids of the configured email accounts, to choose an
 // account constraint from.
-func (s *ConversationSettingsService) Accounts() []string {
-	if s.d.Accounts == nil {
+func (service *ConversationSettingsService) Accounts() []string {
+	if service.dependencies.Accounts == nil {
 		return []string{}
 	}
-	return append([]string{}, s.d.Accounts()...)
+	return append([]string{}, service.dependencies.Accounts()...)
 }
 
 // PickFolder opens the native folder picker, to choose a folder
 // constraint: "" when the user cancels or there is no picker.
-func (s *ConversationSettingsService) PickFolder() (string, error) {
-	if s.d.PickFolder == nil {
+func (service *ConversationSettingsService) PickFolder() (string, error) {
+	if service.dependencies.PickFolder == nil {
 		return "", nil
 	}
-	path, err := s.d.PickFolder()
+	path, err := service.dependencies.PickFolder()
 	if err != nil {
 		return "", fail(err)
 	}
@@ -397,48 +397,48 @@ func (s *ConversationSettingsService) PickFolder() (string, error) {
 }
 
 // defaults are the rules the user wrote; none without Defaults.
-func (s *ConversationSettingsService) defaults() []ports.PermissionRule {
-	if s.d.Defaults == nil {
+func (service *ConversationSettingsService) defaults() []ports.PermissionRule {
+	if service.dependencies.Defaults == nil {
 		return nil
 	}
-	return s.d.Defaults()
+	return service.dependencies.Defaults()
 }
 
 // kinds are the kinds of the registered tools; nil without them.
-func (s *ConversationSettingsService) kinds() map[string][]string {
-	if s.d.Kinds == nil {
+func (service *ConversationSettingsService) kinds() map[string][]string {
+	if service.dependencies.Kinds == nil {
 		return nil
 	}
-	return s.d.Kinds()
+	return service.dependencies.Kinds()
 }
 
-// projected keeps of c the kinds tool declares; c whole without kinds.
-func (s *ConversationSettingsService) projected(c *ports.Constraints, tool string) *ports.Constraints {
-	kinds := s.kinds()
+// projected keeps of constraints the kinds tool declares; constraints whole without kinds.
+func (service *ConversationSettingsService) projected(constraints *ports.Constraints, tool string) *ports.Constraints {
+	kinds := service.kinds()
 	if kinds == nil {
-		return c
+		return constraints
 	}
-	return project(c, kinds[tool])
+	return project(constraints, kinds[tool])
 }
 
 // constraintsOf are the constraints of the rule of rules that sets the
 // level of tool, of the kinds it declares, as a view; nil: none.
 func constraintsOf(rules []ports.PermissionRule, tool string, kinds []string) *ConstraintsView {
-	r, ok := policy.RuleFor(rules, tool)
+	rule, ok := policy.RuleFor(rules, tool)
 	if !ok {
 		return nil
 	}
-	r.Constraints = project(r.Constraints, kinds)
-	return permissionView(r).Constraints
+	rule.Constraints = project(rule.Constraints, kinds)
+	return permissionView(rule).Constraints
 }
 
 // withConstraints returns rules with the exact rule of tool given
 // constraints (a copy of them).
-func withConstraints(rules []ports.PermissionRule, tool string, c *ports.Constraints) []ports.PermissionRule {
+func withConstraints(rules []ports.PermissionRule, tool string, constraints *ports.Constraints) []ports.PermissionRule {
 	out := ports.ClonePermissions(rules)
 	for i := range out {
 		if out[i].Pattern == tool {
-			out[i].Constraints = c.Clone()
+			out[i].Constraints = constraints.Clone()
 		}
 	}
 	return out
@@ -455,14 +455,14 @@ type ConversationScopeView struct {
 
 // Scopes lists the named search scopes a conversation may choose (E26-8),
 // the default one flagged.
-func (s *ConversationSettingsService) Scopes() []ConversationScopeView {
+func (service *ConversationSettingsService) Scopes() []ConversationScopeView {
 	out := []ConversationScopeView{}
-	if s.d.Knowledge == nil {
+	if service.dependencies.Knowledge == nil {
 		return out
 	}
-	k := s.d.Knowledge()
-	for _, sc := range k.Scopes {
-		out = append(out, ConversationScopeView{ID: sc.ID, Name: sc.Name, Default: sc.ID == k.DefaultScope})
+	knowledgeSettings := service.dependencies.Knowledge()
+	for _, knowledgeScope := range knowledgeSettings.Scopes {
+		out = append(out, ConversationScopeView{ID: knowledgeScope.ID, Name: knowledgeScope.Name, Default: knowledgeScope.ID == knowledgeSettings.DefaultScope})
 	}
 	return out
 }
@@ -470,11 +470,11 @@ func (s *ConversationSettingsService) Scopes() []ConversationScopeView {
 // setPermissions replaces the conversation's rules by those rules gives,
 // from its settings and its ceiling, in one read-modify-write: the
 // ceiling is the one of the project the settings name.
-func (s *ConversationSettingsService) setPermissions(ctx context.Context, id ports.ConversationID,
+func (service *ConversationSettingsService) setPermissions(ctx context.Context, id ports.ConversationID,
 	rules func(*ports.ConversationSettings, *policy.Policy) ([]ports.PermissionRule, error),
 ) error {
-	err := s.change(ctx, id, func(set *ports.ConversationSettings, _ bool) error {
-		ceiling, err := s.ceilingIn(ctx, set.Project)
+	err := service.change(ctx, id, func(set *ports.ConversationSettings, _ bool) error {
+		ceiling, err := service.ceilingIn(ctx, set.Project)
 		if err != nil {
 			return err
 		}
@@ -488,15 +488,15 @@ func (s *ConversationSettingsService) setPermissions(ctx context.Context, id por
 	if err != nil {
 		return fail(err)
 	}
-	if s.d.Forget != nil {
-		s.d.Forget(id)
+	if service.dependencies.Forget != nil {
+		service.dependencies.Forget(id)
 	}
 	return nil
 }
 
 // update reads the settings, changes them with change and saves them.
-func (s *ConversationSettingsService) update(ctx context.Context, id ports.ConversationID, change func(*ports.ConversationSettings)) error {
-	if err := s.change(ctx, id, func(set *ports.ConversationSettings, _ bool) error { change(set); return nil }); err != nil {
+func (service *ConversationSettingsService) update(ctx context.Context, id ports.ConversationID, change func(*ports.ConversationSettings)) error {
+	if err := service.change(ctx, id, func(set *ports.ConversationSettings, _ bool) error { change(set); return nil }); err != nil {
 		return fail(err)
 	}
 	return nil
@@ -506,20 +506,20 @@ func (s *ConversationSettingsService) update(ctx context.Context, id ports.Conve
 // own serialisation when it has one (the history switch, shared with the
 // permissions the user grants from a request, ADR 0079), under this
 // service's lock otherwise.
-func (s *ConversationSettingsService) change(ctx context.Context, id ports.ConversationID,
+func (service *ConversationSettingsService) change(ctx context.Context, id ports.ConversationID,
 	change func(set *ports.ConversationSettings, found bool) error,
 ) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if u, ok := s.d.Store.(ports.ConversationSettingsUpdater); ok {
-		return u.UpdateConversationSettings(ctx, id, change) //nolint:wrapcheck // wrapped by the callers
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if updater, ok := service.dependencies.Store.(ports.ConversationSettingsUpdater); ok {
+		return updater.UpdateConversationSettings(ctx, id, change) //nolint:wrapcheck // wrapped by the callers
 	}
-	set, found, err := s.d.Store.ConversationSettings(ctx, id)
+	set, found, err := service.dependencies.Store.ConversationSettings(ctx, id)
 	if err != nil {
 		return err //nolint:wrapcheck // wrapped by the callers
 	}
 	if err := change(&set, found); err != nil {
 		return err
 	}
-	return s.d.Store.SetConversationSettings(ctx, id, set) //nolint:wrapcheck // wrapped by the callers
+	return service.dependencies.Store.SetConversationSettings(ctx, id, set) //nolint:wrapcheck // wrapped by the callers
 }

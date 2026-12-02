@@ -37,9 +37,9 @@ type PendingApproval struct {
 }
 
 type pending struct {
-	req    ports.ApprovalRequest
-	at     time.Time
-	answer chan ports.Decision
+	request ports.ApprovalRequest
+	at      time.Time
+	answer  chan ports.Decision
 }
 
 // ApprovalService implements ports.Approver for the interface: a request
@@ -67,57 +67,57 @@ func NewApprovalService(observer ApprovalObserver) *ApprovalService {
 }
 
 // Approve implements ports.Approver: it blocks until Respond or ctx ends.
-func (s *ApprovalService) Approve(ctx context.Context, req ports.ApprovalRequest) (ports.Decision, error) {
-	p := &pending{req: req, at: s.now(), answer: make(chan ports.Decision, 1)}
-	s.mu.Lock()
-	s.pending[req.ID] = p
-	observer := s.observer
-	s.mu.Unlock()
+func (service *ApprovalService) Approve(ctx context.Context, request ports.ApprovalRequest) (ports.Decision, error) {
+	waiting := &pending{request: request, at: service.now(), answer: make(chan ports.Decision, 1)}
+	service.mu.Lock()
+	service.pending[request.ID] = waiting
+	observer := service.observer
+	service.mu.Unlock()
 	if observer != nil {
-		observer.ValidationRequested(pendingOf(p))
+		observer.ValidationRequested(pendingOf(waiting))
 	}
 	defer func() {
-		s.mu.Lock()
-		delete(s.pending, req.ID)
-		s.mu.Unlock()
+		service.mu.Lock()
+		delete(service.pending, request.ID)
+		service.mu.Unlock()
 		if observer != nil {
-			observer.ValidationResolved(string(req.ID))
+			observer.ValidationResolved(string(request.ID))
 		}
 	}()
 	select {
-	case d := <-p.answer:
-		return d, nil
+	case decision := <-waiting.answer:
+		return decision, nil
 	case <-ctx.Done():
 		return ports.Decision{Verdict: ports.VerdictRejected}, fmt.Errorf("approval: %w", context.Cause(ctx))
 	}
 }
 
 // Respond answers a pending validation.
-func (s *ApprovalService) Respond(id string, r ApprovalResponse) error {
-	s.mu.Lock()
-	p, ok := s.pending[ports.ApprovalID(id)]
+func (service *ApprovalService) Respond(id string, response ApprovalResponse) error {
+	service.mu.Lock()
+	waiting, ok := service.pending[ports.ApprovalID(id)]
 	if ok {
-		delete(s.pending, ports.ApprovalID(id))
+		delete(service.pending, ports.ApprovalID(id))
 	}
-	s.mu.Unlock()
+	service.mu.Unlock()
 	if !ok {
 		return fail(errcode.New(errcode.ApprovalNotFound, "id", id))
 	}
-	d := ports.Decision{Verdict: ports.VerdictRejected, Note: r.Note}
-	if r.Verdict == string(ports.VerdictApproved) {
-		d = ports.Decision{Verdict: ports.VerdictApproved, EditedArgs: r.EditedArgs, Scope: ports.ScopeOnce}
-		if s := ports.Scope(r.Scope); s != "" && offers(p.req.Scopes, s) {
-			d.Scope = s
-			d.EvenContaminated = r.EvenContaminated && p.req.Contaminated && s != ports.ScopeOnce
+	decision := ports.Decision{Verdict: ports.VerdictRejected, Note: response.Note}
+	if response.Verdict == string(ports.VerdictApproved) {
+		decision = ports.Decision{Verdict: ports.VerdictApproved, EditedArgs: response.EditedArgs, Scope: ports.ScopeOnce}
+		if scope := ports.Scope(response.Scope); scope != "" && offers(waiting.request.Scopes, scope) {
+			decision.Scope = scope
+			decision.EvenContaminated = response.EvenContaminated && waiting.request.Contaminated && scope != ports.ScopeOnce
 		}
 	}
-	p.answer <- d
+	waiting.answer <- decision
 	return nil
 }
 
-func offers(scopes []ports.Scope, s ports.Scope) bool {
-	for _, x := range scopes {
-		if x == s {
+func offers(scopes []ports.Scope, scope ports.Scope) bool {
+	for _, offered := range scopes {
+		if offered == scope {
 			return true
 		}
 	}
@@ -126,25 +126,25 @@ func offers(scopes []ports.Scope, s ports.Scope) bool {
 
 // Pending lists the validations waiting for the user, oldest first (the
 // dialog's queue, a conversation reopened while one is pending).
-func (s *ApprovalService) Pending() []PendingApproval {
-	s.mu.Lock()
-	list := make([]*pending, 0, len(s.pending))
-	for _, p := range s.pending {
-		list = append(list, p)
+func (service *ApprovalService) Pending() []PendingApproval {
+	service.mu.Lock()
+	list := make([]*pending, 0, len(service.pending))
+	for _, waiting := range service.pending {
+		list = append(list, waiting)
 	}
-	s.mu.Unlock()
-	sort.Slice(list, func(i, j int) bool { return list[i].at.Before(list[j].at) })
+	service.mu.Unlock()
+	sort.Slice(list, func(first, second int) bool { return list[first].at.Before(list[second].at) })
 	out := make([]PendingApproval, 0, len(list))
-	for _, p := range list {
-		out = append(out, pendingOf(p))
+	for _, waiting := range list {
+		out = append(out, pendingOf(waiting))
 	}
 	return out
 }
 
-func pendingOf(p *pending) PendingApproval {
+func pendingOf(waiting *pending) PendingApproval {
 	return PendingApproval{
-		Conversation:  string(p.req.Conversation),
-		ApprovalEvent: approvalEvent(p.req),
-		RequestedAt:   p.at.Format(time.RFC3339),
+		Conversation:  string(waiting.request.Conversation),
+		ApprovalEvent: approvalEvent(waiting.request),
+		RequestedAt:   waiting.at.Format(time.RFC3339),
 	}
 }

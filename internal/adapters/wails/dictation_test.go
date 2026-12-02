@@ -22,18 +22,18 @@ func TestDictationEdges(t *testing.T) {
 		t.Errorf("no transcriber: %v", err)
 	}
 	fake := &transcribertest.Fake{}
-	svc := wails.NewDictationService(fake, nil)
-	text, err := svc.Transcribe(ctx, []byte("sound"))
+	service := wails.NewDictationService(fake, nil)
+	text, err := service.Transcribe(ctx, []byte("sound"))
 	if err != nil || text != "Hello everyone Let us begin" {
 		t.Errorf("no settings: %q %v", text, err)
 	}
-	if r := fake.Requests(); len(r) != 1 || r[0].Language != "" || r[0].MaxDuration == 0 {
-		t.Errorf("request %+v", r)
+	if requests := fake.Requests(); len(requests) != 1 || requests[0].Language != "" || requests[0].MaxDuration == 0 {
+		t.Errorf("request %+v", requests)
 	}
 	// A language detected, not set, has no parameter.
 	fake.Fail(fmt.Errorf("provider: %w", ports.ErrLanguageUnsupported))
-	_, err = svc.Transcribe(ctx, []byte("sound"))
-	if c, ok := errcode.As(err); !ok || c.Code != errcode.TranscriptionLanguageUnsupported || len(c.Params) != 0 {
+	_, err = service.Transcribe(ctx, []byte("sound"))
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.TranscriptionLanguageUnsupported || len(coded.Params) != 0 {
 		t.Errorf("detected language: %v", err)
 	}
 	// A remote transcriber's own codes pass through unchanged.
@@ -44,17 +44,17 @@ func TestDictationEdges(t *testing.T) {
 		errcode.Wrap(errcode.TranscriptionFormatUnsupported, ports.ErrTranscriberUnavailable, "format", "mov"),
 	} {
 		fake.Fail(fmt.Errorf("remote: %w", kept))
-		_, err = svc.Transcribe(ctx, []byte("sound"))
-		if c, ok := errcode.As(err); !ok || c.Code != kept.Code || fmt.Sprint(c.Params) != fmt.Sprint(kept.Params) {
+		_, err = service.Transcribe(ctx, []byte("sound"))
+		if coded, ok := errcode.As(err); !ok || coded.Code != kept.Code || fmt.Sprint(coded.Params) != fmt.Sprint(kept.Params) {
 			t.Errorf("%s: %v", kept.Code, err)
 		}
 	}
 	fake.Fail(errcode.Wrap(errcode.ToolFailed, ports.ErrTranscriberUnavailable))
-	if _, err := svc.Transcribe(ctx, []byte("sound")); !hasCode(err, errcode.TranscriptionUnavailable) {
+	if _, err := service.Transcribe(ctx, []byte("sound")); !hasCode(err, errcode.TranscriptionUnavailable) {
 		t.Errorf("another code: %v", err)
 	}
 	fake.Fail(errors.New("provider crashed"))
-	if _, err := svc.Transcribe(ctx, []byte("sound")); !hasCode(err, errcode.TranscriptionUnavailable) {
+	if _, err := service.Transcribe(ctx, []byte("sound")); !hasCode(err, errcode.TranscriptionUnavailable) {
 		t.Errorf("any failure: %v", err)
 	}
 }
@@ -80,21 +80,21 @@ func TestDictationReady(t *testing.T) {
 }
 
 func hasCode(err error, code errcode.Code) bool {
-	c, ok := errcode.As(err)
-	return ok && c.Code == code
+	coded, ok := errcode.As(err)
+	return ok && coded.Code == code
 }
 
 // The main window allows the microphone only (ADR 0039).
 func TestMainWindowPermissions(t *testing.T) {
-	p := wails.MainWindowPermissions()
-	if p[application.PermissionMicrophone] != application.PermissionAllow {
+	permissions := wails.MainWindowPermissions()
+	if permissions[application.PermissionMicrophone] != application.PermissionAllow {
 		t.Error("the microphone is not allowed")
 	}
 	for _, kind := range []application.PermissionType{
 		application.PermissionCamera, application.PermissionGeolocation,
 		application.PermissionNotifications, application.PermissionClipboardRead,
 	} {
-		if p[kind] != application.PermissionDeny {
+		if permissions[kind] != application.PermissionDeny {
 			t.Errorf("%d is not denied", kind)
 		}
 	}

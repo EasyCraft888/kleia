@@ -34,12 +34,12 @@ type ProjectItemsDeps struct {
 // panels. A user action only: no tool reaches it, the model never sets an
 // item's project.
 type ProjectItemsService struct {
-	d ProjectItemsDeps
+	dependencies ProjectItemsDeps
 }
 
 // NewProjectItemsService creates the service.
-func NewProjectItemsService(d ProjectItemsDeps) *ProjectItemsService {
-	return &ProjectItemsService{d: d}
+func NewProjectItemsService(dependencies ProjectItemsDeps) *ProjectItemsService {
+	return &ProjectItemsService{dependencies: dependencies}
 }
 
 // ProjectItemsView are the items attached to a project.
@@ -52,29 +52,29 @@ type ProjectItemsView struct {
 // Items returns the notes (the most recently updated first), the tasks (in
 // the order of the task file) and the memories (the most recent first) of a
 // project. An unknown project is refused with project.not_found.
-func (s *ProjectItemsService) Items(ctx context.Context, project string) (ProjectItemsView, error) {
-	if err := s.exists(ctx, project); err != nil {
+func (service *ProjectItemsService) Items(ctx context.Context, project string) (ProjectItemsView, error) {
+	if err := service.exists(ctx, project); err != nil {
 		return ProjectItemsView{}, err
 	}
 	only := ports.ProjectFilter{Project: ports.ProjectID(project)}
-	all, err := s.d.Notes.List(ctx, only)
+	all, err := service.dependencies.Notes.List(ctx, only)
 	if err != nil {
 		return ProjectItemsView{}, fail(notesError(err, ""))
 	}
 	out := ProjectItemsView{Notes: make([]notes.Summary, 0, len(all)), Memories: []MemoryView{}}
-	for _, n := range all {
-		out.Notes = append(out.Notes, notes.ViewOf(n))
+	for _, note := range all {
+		out.Notes = append(out.Notes, notes.ViewOf(note))
 	}
-	if out.Tasks, err = s.d.Tasks.List(todo.StatusAll, only); err != nil {
+	if out.Tasks, err = service.dependencies.Tasks.List(todo.StatusAll, only); err != nil {
 		return ProjectItemsView{}, fail(tasksError(err, ""))
 	}
-	memories, err := s.d.Memories.ListMemories(ctx, only)
+	memories, err := service.dependencies.Memories.ListMemories(ctx, only)
 	if err != nil {
 		return ProjectItemsView{}, fail(err)
 	}
-	for _, m := range memories {
+	for _, memory := range memories {
 		out.Memories = append(out.Memories, MemoryView{
-			ID: string(m.ID), Text: m.Text, CreatedAt: m.CreatedAt.UTC().Format(time.RFC3339), Project: string(m.Project),
+			ID: string(memory.ID), Text: memory.Text, CreatedAt: memory.CreatedAt.UTC().Format(time.RFC3339), Project: string(memory.Project),
 		})
 	}
 	return out, nil
@@ -82,38 +82,38 @@ func (s *ProjectItemsService) Items(ctx context.Context, project string) (Projec
 
 // MoveNote attaches a note to a project, "" for none. An unknown project
 // is refused with project.not_found, an unknown note with notes.not_found.
-func (s *ProjectItemsService) MoveNote(ctx context.Context, id, project string) error {
-	if err := s.target(ctx, project); err != nil {
+func (service *ProjectItemsService) MoveNote(ctx context.Context, id, project string) error {
+	if err := service.target(ctx, project); err != nil {
 		return err
 	}
 	to := ports.ProjectID(project)
-	if _, err := s.d.Notes.Update(ctx, id, ports.NoteUpdate{Project: &to}); err != nil {
+	if _, err := service.dependencies.Notes.Update(ctx, id, ports.NoteUpdate{Project: &to}); err != nil {
 		return fail(notesError(err, id))
 	}
-	if s.d.NotesChanged != nil {
-		s.d.NotesChanged()
+	if service.dependencies.NotesChanged != nil {
+		service.dependencies.NotesChanged()
 	}
 	return nil
 }
 
 // MoveTask attaches a task to a project, "" for none. An unknown project
 // is refused with project.not_found, an unknown task with tasks.not_found.
-func (s *ProjectItemsService) MoveTask(ctx context.Context, id, project string) error {
-	if err := s.target(ctx, project); err != nil {
+func (service *ProjectItemsService) MoveTask(ctx context.Context, id, project string) error {
+	if err := service.target(ctx, project); err != nil {
 		return err
 	}
-	_, err := s.d.Tasks.SetProject(id, ports.ProjectID(project))
+	_, err := service.dependencies.Tasks.SetProject(id, ports.ProjectID(project))
 	return fail(tasksError(err, id))
 }
 
 // MoveMemory attaches a memory to a project, "" for none. An unknown
 // project is refused with project.not_found, an unknown memory with
 // memory.not_found.
-func (s *ProjectItemsService) MoveMemory(ctx context.Context, id, project string) error {
-	if err := s.target(ctx, project); err != nil {
+func (service *ProjectItemsService) MoveMemory(ctx context.Context, id, project string) error {
+	if err := service.target(ctx, project); err != nil {
 		return err
 	}
-	if err := s.d.Memories.MoveMemory(ctx, ports.MemoryID(id), ports.ProjectID(project)); err != nil {
+	if err := service.dependencies.Memories.MoveMemory(ctx, ports.MemoryID(id), ports.ProjectID(project)); err != nil {
 		if errors.Is(err, ports.ErrMemoryNotFound) {
 			return errcode.Wrap(errcode.MemoryNotFound, err, "id", id)
 		}
@@ -123,15 +123,15 @@ func (s *ProjectItemsService) MoveMemory(ctx context.Context, id, project string
 }
 
 // target checks the project an item moves to: "" (none) or one that exists.
-func (s *ProjectItemsService) target(ctx context.Context, project string) error {
+func (service *ProjectItemsService) target(ctx context.Context, project string) error {
 	if project == "" {
 		return nil
 	}
-	return s.exists(ctx, project)
+	return service.exists(ctx, project)
 }
 
-func (s *ProjectItemsService) exists(ctx context.Context, project string) error {
-	_, err := s.d.Projects.Project(ctx, ports.ProjectID(project))
+func (service *ProjectItemsService) exists(ctx context.Context, project string) error {
+	_, err := service.dependencies.Projects.Project(ctx, ports.ProjectID(project))
 	if errors.Is(err, ports.ErrProjectNotFound) {
 		return errcode.Wrap(errcode.ProjectNotFound, err, "id", project)
 	}

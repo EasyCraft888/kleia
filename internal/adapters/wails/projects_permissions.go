@@ -25,9 +25,9 @@ type ProjectPermissionsDeps struct {
 
 // WithProjectPermissions gives the project service what its Permissions
 // section needs. A function, not a method: Wails would bind a method.
-func WithProjectPermissions(s *ProjectService, d ProjectPermissionsDeps) *ProjectService {
-	s.perms = d
-	return s
+func WithProjectPermissions(service *ProjectService, dependencies ProjectPermissionsDeps) *ProjectService {
+	service.permissions = dependencies
+	return service
 }
 
 // Tools lists every registered tool, forbidden ones included, with its
@@ -35,32 +35,32 @@ func WithProjectPermissions(s *ProjectService, d ProjectPermissionsDeps) *Projec
 // the user's rules: a project can only restrict them (ADR 0082). Its
 // accounts and folder pickers are the conversation panel's
 // (ConversationSettingsService.Accounts, PickFolder).
-func (s *ProjectService) Tools(ctx context.Context, id string) ([]ConversationToolView, error) {
-	levels, p, err := s.projects.ToolLevels(ctx, ports.ProjectID(id))
+func (service *ProjectService) Tools(ctx context.Context, id string) ([]ConversationToolView, error) {
+	levels, project, err := service.projects.ToolLevels(ctx, ports.ProjectID(id))
 	if err != nil {
 		return nil, fail(err)
 	}
-	kinds := s.projectKinds()
+	kinds := service.projectKinds()
 	var defaults []ports.PermissionRule
-	if s.perms.Defaults != nil {
-		defaults = s.perms.Defaults()
+	if service.permissions.Defaults != nil {
+		defaults = service.permissions.Defaults()
 	}
 	out := make([]ConversationToolView, 0, len(levels))
-	for _, l := range levels {
-		module, _, ok := strings.Cut(l.Tool, ".")
+	for _, level := range levels {
+		module, _, ok := strings.Cut(level.Tool, ".")
 		if !ok {
 			module = ""
 		}
-		allowed := make([]string, 0, len(l.Allowed))
-		for _, a := range l.Allowed {
-			allowed = append(allowed, string(a))
+		allowed := make([]string, 0, len(level.Allowed))
+		for _, level := range level.Allowed {
+			allowed = append(allowed, string(level))
 		}
 		out = append(out, ConversationToolView{
-			Tool: l.Tool, Module: module, Level: string(l.Level), DefaultLevel: string(l.Default),
-			Differs: l.Differs(), Allowed: allowed,
-			Constraints: constraintsOf(p.Permissions, l.Tool, kinds[l.Tool]), CeilingConstraints: constraintsOf(defaults, l.Tool, kinds[l.Tool]),
-			Kinds:     kinds[l.Tool],
-			Grantable: l.Level != ports.LevelForbidden && (s.perms.Grantable == nil || s.perms.Grantable(l.Tool)),
+			Tool: level.Tool, Module: module, Level: string(level.Level), DefaultLevel: string(level.Default),
+			Differs: level.Differs(), Allowed: allowed,
+			Constraints: constraintsOf(project.Permissions, level.Tool, kinds[level.Tool]), CeilingConstraints: constraintsOf(defaults, level.Tool, kinds[level.Tool]),
+			Kinds:     kinds[level.Tool],
+			Grantable: level.Level != ports.LevelForbidden && (service.permissions.Grantable == nil || service.permissions.Grantable(level.Tool)),
 		})
 	}
 	return out, nil
@@ -69,69 +69,69 @@ func (s *ProjectService) Tools(ctx context.Context, id string) ([]ConversationTo
 // ContaminatedGrants are the project's dedicated grants (ADR 0079): the
 // tools that run without asking in its conversations, even once
 // contaminated.
-func (s *ProjectService) ContaminatedGrants(ctx context.Context, id string) ([]GrantView, error) {
-	p, err := s.projects.Get(ctx, ports.ProjectID(id))
+func (service *ProjectService) ContaminatedGrants(ctx context.Context, id string) ([]GrantView, error) {
+	project, err := service.projects.Get(ctx, ports.ProjectID(id))
 	if err != nil {
 		return nil, fail(err)
 	}
-	return grantViews(p.ContaminatedGrants), nil
+	return grantViews(project.ContaminatedGrants), nil
 }
 
 // SetPermissions replaces the project's rules: a rule looser than the
 // user's is refused with settings.above_ceiling {pattern, tool}, an
 // invalid one with settings.invalid_pattern or settings.invalid_constraint.
 // Its conversations' session approvals are forgotten.
-func (s *ProjectService) SetPermissions(ctx context.Context, id string, rules []PermissionView) error {
+func (service *ProjectService) SetPermissions(ctx context.Context, id string, rules []PermissionView) error {
 	out := permissionRules(rules)
-	p, err := s.projects.Get(ctx, ports.ProjectID(id))
+	project, err := service.projects.Get(ctx, ports.ProjectID(id))
 	if err != nil {
 		return fail(err)
 	}
-	if err := checkKinds(out, p.Permissions, s.projectKinds()); err != nil {
+	if err := checkKinds(out, project.Permissions, service.projectKinds()); err != nil {
 		return fail(err)
 	}
-	return s.permsChanged(s.projects.SetPermissions(ctx, ports.ProjectID(id), out))
+	return service.permissionsChanged(service.projects.SetPermissions(ctx, ports.ProjectID(id), out))
 }
 
 // SetToolLevel gives one tool a level in the project, checked as
 // SetPermissions.
-func (s *ProjectService) SetToolLevel(ctx context.Context, id, tool, level string) error {
-	return s.permsChanged(s.projects.SetToolLevel(ctx, ports.ProjectID(id), tool, ports.PermissionLevel(level)))
+func (service *ProjectService) SetToolLevel(ctx context.Context, id, tool, level string) error {
+	return service.permissionsChanged(service.projects.SetToolLevel(ctx, ports.ProjectID(id), tool, ports.PermissionLevel(level)))
 }
 
 // SetToolConstraints gives one tool constraints in the project (ADR 0079),
 // nil to remove them, checked as SetPermissions.
-func (s *ProjectService) SetToolConstraints(ctx context.Context, id, tool string, constraints *ConstraintsView) error {
+func (service *ProjectService) SetToolConstraints(ctx context.Context, id, tool string, constraints *ConstraintsView) error {
 	tool = strings.TrimSpace(tool)
-	c := permissionRules([]PermissionView{{Pattern: tool, Constraints: constraints}})[0].Constraints
-	p, err := s.projects.Get(ctx, ports.ProjectID(id))
+	projected := permissionRules([]PermissionView{{Pattern: tool, Constraints: constraints}})[0].Constraints
+	project, err := service.projects.Get(ctx, ports.ProjectID(id))
 	if err != nil {
 		return fail(err)
 	}
-	next := policy.WithRule(p.Permissions, ports.PermissionRule{Pattern: tool, Level: ports.LevelConfirm, Constraints: c})
-	if err := checkKinds(next, p.Permissions, s.projectKinds()); err != nil {
+	next := policy.WithRule(project.Permissions, ports.PermissionRule{Pattern: tool, Level: ports.LevelConfirm, Constraints: projected})
+	if err := checkKinds(next, project.Permissions, service.projectKinds()); err != nil {
 		return fail(err)
 	}
-	return s.permsChanged(s.projects.SetToolConstraints(ctx, ports.ProjectID(id), tool, c))
+	return service.permissionsChanged(service.projects.SetToolConstraints(ctx, ports.ProjectID(id), tool, projected))
 }
 
 // SetContaminatedGrants replaces the project's dedicated grants: an
 // invalid one is settings.invalid_grant {tool}, so is a new one of a tool
 // the user's or the project's rules forbid, or a once-only one.
-func (s *ProjectService) SetContaminatedGrants(ctx context.Context, id string, grants []GrantView) error {
+func (service *ProjectService) SetContaminatedGrants(ctx context.Context, id string, grants []GrantView) error {
 	out, err := grantsOf(grants)
 	if err != nil {
 		return err
 	}
-	tools, err := s.Tools(ctx, id)
+	tools, err := service.Tools(ctx, id)
 	if err != nil {
 		return err
 	}
 	grantable := make(map[string]bool, len(tools))
-	for _, t := range tools {
-		grantable[t.Tool] = t.Grantable
+	for _, tool := range tools {
+		grantable[tool.Tool] = tool.Grantable
 	}
-	held, err := s.ContaminatedGrants(ctx, id)
+	held, err := service.ContaminatedGrants(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -142,23 +142,23 @@ func (s *ProjectService) SetContaminatedGrants(ctx context.Context, id string, g
 	if err := refuseUngrantable(out, kept, func(tool string) bool { return grantable[tool] }); err != nil {
 		return err
 	}
-	return s.permsChanged(s.projects.SetContaminatedGrants(ctx, ports.ProjectID(id), out))
+	return service.permissionsChanged(service.projects.SetContaminatedGrants(ctx, ports.ProjectID(id), out))
 }
 
-// permsChanged tells the frontend the project changed after a save of
+// permissionsChanged tells the frontend the project changed after a save of
 // its permissions; err is the save's.
-func (s *ProjectService) permsChanged(err error) error {
+func (service *ProjectService) permissionsChanged(err error) error {
 	if err != nil {
 		return fail(err)
 	}
-	s.changed(false)
+	service.changed(false)
 	return nil
 }
 
 // projectKinds are the kinds of the registered tools; nil without them.
-func (s *ProjectService) projectKinds() map[string][]string {
-	if s.perms.Kinds == nil {
+func (service *ProjectService) projectKinds() map[string][]string {
+	if service.permissions.Kinds == nil {
 		return nil
 	}
-	return s.perms.Kinds()
+	return service.permissions.Kinds()
 }

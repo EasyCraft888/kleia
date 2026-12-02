@@ -24,7 +24,7 @@ var (
 )
 
 func TestSafeFileName(t *testing.T) {
-	for _, c := range []struct{ in, mediaType, want string }{
+	for _, testCase := range []struct{ input, mediaType, want string }{
 		{"report.pdf", "application/pdf", "report.pdf"},
 		{"PHOTO.JPEG", "image/jpeg", "PHOTO.JPEG"},
 		{"../../etc/passwd", textType, "passwd.txt"},
@@ -63,8 +63,8 @@ func TestSafeFileName(t *testing.T) {
 		{"com10.txt", textType, "com10.txt"},
 		{"console.txt", textType, "console.txt"},
 	} {
-		if got := wails.SafeFileName(c.in, c.mediaType); got != c.want {
-			t.Errorf("SafeFileName(%q, %s) = %q, want %q", c.in, c.mediaType, got, c.want)
+		if got := wails.SafeFileName(testCase.input, testCase.mediaType); got != testCase.want {
+			t.Errorf("SafeFileName(%q, %s) = %q, want %q", testCase.input, testCase.mediaType, got, testCase.want)
 		}
 	}
 	for _, name := range []string{strings.Repeat("\u00e9", 100) + ".pdf", strings.Repeat("\u00e9", 100) + ".command"} {
@@ -81,21 +81,21 @@ func TestAttachmentCopies(t *testing.T) {
 	if err := copies.Remove(); err != nil {
 		t.Fatalf("remove before any copy: %v", err)
 	}
-	a, err := copies.Write(idA, "same.txt", []byte("a"))
+	first, err := copies.Write(idA, "same.txt", []byte("a"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := copies.Write(idB, "same.txt", []byte("b"))
+	second, err := copies.Write(idB, "same.txt", []byte("b"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a == b || filepath.Base(a) != "same.txt" || filepath.Dir(filepath.Dir(a)) != filepath.Dir(filepath.Dir(b)) {
-		t.Fatalf("copies %s, %s", a, b)
+	if first == second || filepath.Base(first) != "same.txt" || filepath.Dir(filepath.Dir(first)) != filepath.Dir(filepath.Dir(second)) {
+		t.Fatalf("copies %s, %s", first, second)
 	}
-	if data, _ := os.ReadFile(a); string(data) != "a" {
+	if data, _ := os.ReadFile(first); string(data) != "a" {
 		t.Errorf("copy a holds %q", data)
 	}
-	if info, _ := os.Stat(a); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+	if info, _ := os.Stat(first); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("copy mode %o", info.Mode().Perm())
 	}
 	if _, err := copies.Write("../x", "same.txt", nil); err == nil {
@@ -104,10 +104,10 @@ func TestAttachmentCopies(t *testing.T) {
 	// Forget removes the copy of one attachment only.
 	copies.Forget(idA)
 	copies.Forget("../..")
-	if _, err := os.Stat(filepath.Dir(a)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Dir(first)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("forgotten copy: %v", err)
 	}
-	if _, err := os.Stat(b); err != nil {
+	if _, err := os.Stat(second); err != nil {
 		t.Errorf("other copy: %v", err)
 	}
 	if err := copies.Remove(); err != nil {
@@ -159,7 +159,9 @@ func (nopOpener) OpenFile(string) error { return nil }
 
 type pathDialog string
 
-func (d pathDialog) SaveFile(context.Context, string) (string, error) { return string(d), nil }
+func (dialog pathDialog) SaveFile(context.Context, string) (string, error) {
+	return string(dialog), nil
+}
 
 type failingDialog struct{}
 
@@ -181,28 +183,28 @@ type savedStore struct {
 	err  error
 }
 
-func (s savedStore) Load(context.Context, ports.ConversationID) (ports.Conversation, error) {
-	if s.err != nil {
-		return ports.Conversation{}, s.err
+func (store savedStore) Load(context.Context, ports.ConversationID) (ports.Conversation, error) {
+	if store.err != nil {
+		return ports.Conversation{}, store.err
 	}
 	return ports.Conversation{ID: "c", Messages: []ports.Message{
-		{Role: ports.RoleUser, At: time.Now(), Parts: []ports.Part{ports.TextPart{Text: "see"}, s.part, s.part}},
+		{Role: ports.RoleUser, At: time.Now(), Parts: []ports.Part{ports.TextPart{Text: "see"}, store.part, store.part}},
 	}}, nil
 }
 
 func TestAttachmentActionsWithoutTheirDependencies(t *testing.T) {
 	ctx := context.Background()
 	id := strings.Repeat("ab", 32)
-	svc := wails.NewChatService(nil, savedStore{part: ports.AttachmentPart{ID: id}}, nil, nil, nil)
-	if code, _ := sentCodeParams(t, svc.OpenAttachment(ctx, "c", id)); code != "internal" {
+	service := wails.NewChatService(nil, savedStore{part: ports.AttachmentPart{ID: id}}, nil, nil, nil)
+	if code, _ := sentCodeParameters(t, service.OpenAttachment(ctx, "c", id)); code != "internal" {
 		t.Errorf("open without opener: %s", code)
 	}
-	if code, _ := sentCodeParams(t, svc.SaveAttachment(ctx, "c", id)); code != "internal" {
+	if code, _ := sentCodeParameters(t, service.SaveAttachment(ctx, "c", id)); code != "internal" {
 		t.Errorf("save without dialog: %s", code)
 	}
-	svc = wails.NewChatService(nil, savedStore{part: ports.AttachmentPart{ID: id}}, nil, nil, nil,
+	service = wails.NewChatService(nil, savedStore{part: ports.AttachmentPart{ID: id}}, nil, nil, nil,
 		wails.WithOpener(nopOpener{}, wails.NewAttachmentCopies(t.TempDir())))
-	if code, _ := sentCodeParams(t, svc.OpenAttachment(ctx, "c", id)); code != "internal" {
+	if code, _ := sentCodeParameters(t, service.OpenAttachment(ctx, "c", id)); code != "internal" {
 		t.Errorf("open without blobs: %s", code)
 	}
 }
@@ -214,32 +216,32 @@ func TestAttachmentActionFailures(t *testing.T) {
 	part := ports.AttachmentPart{ID: id, Name: "photo.png", Kind: ports.AttachmentImage}
 
 	// A store failure is internal, never not found.
-	svc := wails.NewChatService(nil, savedStore{part: part, err: errors.New("db")}, nil, nil, nil,
+	service := wails.NewChatService(nil, savedStore{part: part, err: errors.New("db")}, nil, nil, nil,
 		wails.WithBlobs(blobs), wails.WithSaveDialog(pathDialog("")))
-	if code, _ := sentCodeParams(t, svc.SaveAttachment(ctx, "c", id)); code != "internal" {
+	if code, _ := sentCodeParameters(t, service.SaveAttachment(ctx, "c", id)); code != "internal" {
 		t.Errorf("store failure: %s", code)
 	}
 	// A blob store failure too.
-	svc = wails.NewChatService(nil, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(brokenBlobs{}), wails.WithSaveDialog(pathDialog("")))
-	if code, _ := sentCodeParams(t, svc.SaveAttachment(ctx, "c", id)); code != "internal" {
+	service = wails.NewChatService(nil, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(brokenBlobs{}), wails.WithSaveDialog(pathDialog("")))
+	if code, _ := sentCodeParameters(t, service.SaveAttachment(ctx, "c", id)); code != "internal" {
 		t.Errorf("blob failure: %s", code)
 	}
 	// A dialog that fails.
-	svc = wails.NewChatService(nil, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(blobs), wails.WithSaveDialog(failingDialog{}))
-	if code, _ := sentCodeParams(t, svc.SaveAttachment(ctx, "c", id)); code != "internal" {
+	service = wails.NewChatService(nil, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(blobs), wails.WithSaveDialog(failingDialog{}))
+	if code, _ := sentCodeParameters(t, service.SaveAttachment(ctx, "c", id)); code != "internal" {
 		t.Errorf("dialog failure: %s", code)
 	}
 	// A destination folder that does not exist: save_failed, with its name.
-	dest := filepath.Join(t.TempDir(), "missing", "copy.png")
-	svc = wails.NewChatService(nil, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(blobs), wails.WithSaveDialog(pathDialog(dest)))
-	if code, params := sentCodeParams(t, svc.SaveAttachment(ctx, "c", id)); code != "attachment.save_failed" || params["name"] != "copy.png" {
-		t.Errorf("unwritable: %s %v", code, params)
+	destination := filepath.Join(t.TempDir(), "missing", "copy.png")
+	service = wails.NewChatService(nil, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(blobs), wails.WithSaveDialog(pathDialog(destination)))
+	if code, parameters := sentCodeParameters(t, service.SaveAttachment(ctx, "c", id)); code != "attachment.save_failed" || parameters["name"] != "copy.png" {
+		t.Errorf("unwritable: %s %v", code, parameters)
 	}
 	// A copy that cannot be written: open_failed.
-	svc = wails.NewChatService(nil, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(blobs),
+	service = wails.NewChatService(nil, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(blobs),
 		wails.WithOpener(nopOpener{}, wails.NewAttachmentCopies(filepath.Join(t.TempDir(), "missing"))))
-	if code, params := sentCodeParams(t, svc.OpenAttachment(ctx, "c", id)); code != "attachment.open_failed" || params["name"] != "photo.png" {
-		t.Errorf("copy failure: %s %v", code, params)
+	if code, parameters := sentCodeParameters(t, service.OpenAttachment(ctx, "c", id)); code != "attachment.open_failed" || parameters["name"] != "photo.png" {
+		t.Errorf("copy failure: %s %v", code, parameters)
 	}
 }
 
@@ -252,8 +254,8 @@ func TestOpenTellsAvailability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := wails.NewChatService(sessions, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(blobs))
-	state, err := svc.Open(ctx, "c")
+	service := wails.NewChatService(sessions, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(blobs))
+	state, err := service.Open(ctx, "c")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,15 +264,15 @@ func TestOpenTellsAvailability(t *testing.T) {
 		t.Fatalf("attachments %+v", got)
 	}
 	_ = blobs.Delete(ctx, id)
-	state, _ = svc.Open(ctx, "c")
-	if a := state.Messages[0].Attachments; a[0].Available || a[1].Available {
-		t.Errorf("after delete %+v", a)
+	state, _ = service.Open(ctx, "c")
+	if attachments := state.Messages[0].Attachments; attachments[0].Available || attachments[1].Available {
+		t.Errorf("after delete %+v", attachments)
 	}
 	// A check that fails leaves the attachment shown available.
-	svc = wails.NewChatService(sessions, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(brokenBlobs{}))
-	state, _ = svc.Open(ctx, "c")
-	if a := state.Messages[0].Attachments; !a[0].Available {
-		t.Errorf("failed check %+v", a)
+	service = wails.NewChatService(sessions, savedStore{part: part}, nil, nil, nil, wails.WithBlobs(brokenBlobs{}))
+	state, _ = service.Open(ctx, "c")
+	if attachments := state.Messages[0].Attachments; !attachments[0].Available {
+		t.Errorf("failed check %+v", attachments)
 	}
 }
 
@@ -281,8 +283,8 @@ func TestAttachmentLookupIsScoped(t *testing.T) {
 	blobs := attachmentfs.New(filepath.Join(t.TempDir(), "attachments"))
 	id, _ := blobs.Put(ctx, pngBytes)
 	part := ports.AttachmentPart{ID: id, Name: "photo.png", MediaType: "image/png", Kind: ports.AttachmentImage}
-	dest := filepath.Join(t.TempDir(), "photo.png")
-	for _, c := range []struct {
+	destination := filepath.Join(t.TempDir(), "photo.png")
+	for _, testCase := range []struct {
 		conversation string
 		store        savedStore
 		want         string
@@ -292,16 +294,16 @@ func TestAttachmentLookupIsScoped(t *testing.T) {
 		{"gone", savedStore{part: part, err: ports.ErrConversationNotFound}, "attachment.not_found"},
 		{"c", savedStore{part: ports.AttachmentPart{ID: strings.Repeat("cd", 32)}}, "attachment.not_found"},
 	} {
-		svc := wails.NewChatService(nil, c.store, nil, nil, nil, wails.WithBlobs(blobs), wails.WithSaveDialog(pathDialog(dest)))
-		err := svc.SaveAttachment(ctx, c.conversation, id)
-		if c.want == "" {
+		service := wails.NewChatService(nil, testCase.store, nil, nil, nil, wails.WithBlobs(blobs), wails.WithSaveDialog(pathDialog(destination)))
+		err := service.SaveAttachment(ctx, testCase.conversation, id)
+		if testCase.want == "" {
 			if err != nil {
-				t.Errorf("%s: %v", c.conversation, err)
+				t.Errorf("%s: %v", testCase.conversation, err)
 			}
 			continue
 		}
-		if code, _ := sentCodeParams(t, err); code != c.want {
-			t.Errorf("%s: %s", c.conversation, code)
+		if code, _ := sentCodeParameters(t, err); code != testCase.want {
+			t.Errorf("%s: %s", testCase.conversation, code)
 		}
 	}
 }

@@ -45,31 +45,31 @@ func NewPluginService(store SettingsStore, install *installer.Service, choose fu
 }
 
 // List returns the installed plugins, ordered by id.
-func (s *PluginService) List() []InstalledPlugin {
-	cur := s.store.Current()
-	ids := make([]string, 0, len(cur.Plugins))
-	for id := range cur.Plugins {
+func (service *PluginService) List() []InstalledPlugin {
+	current := service.store.Current()
+	ids := make([]string, 0, len(current.Plugins))
+	for id := range current.Plugins {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 	out := make([]InstalledPlugin, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, InstalledPlugin{ID: id, Enabled: cur.Plugins[id].Enabled})
+		out = append(out, InstalledPlugin{ID: id, Enabled: current.Plugins[id].Enabled})
 	}
 	return out
 }
 
 // Preview asks for a zip and returns the installer's preview. A dismissed
 // dialog returns an empty id and does not read a file.
-func (s *PluginService) Preview(ctx context.Context) (PluginPreview, error) {
-	path, err := s.choose()
+func (service *PluginService) Preview(ctx context.Context) (PluginPreview, error) {
+	path, err := service.choose()
 	if err != nil {
 		return PluginPreview{}, fail(err)
 	}
 	if path == "" {
 		return PluginPreview{}, nil
 	}
-	got, err := s.install.Preview(ctx, path, s.store.Current())
+	got, err := service.install.Preview(ctx, path, service.store.Current())
 	if err != nil {
 		return PluginPreview{}, fail(err)
 	}
@@ -83,29 +83,29 @@ func (s *PluginService) Preview(ctx context.Context) (PluginPreview, error) {
 }
 
 // Accept installs the previewed archive and saves the settings.
-func (s *PluginService) Accept(ctx context.Context) error {
-	next, err := s.install.Accept(ctx, s.store.Current())
+func (service *PluginService) Accept(ctx context.Context) error {
+	next, err := service.install.Accept(ctx, service.store.Current())
 	if err != nil {
 		return fail(err)
 	}
-	if err := s.store.Save(next); err != nil {
+	if err := service.store.Save(next); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
-	s.applied(next)
+	service.applied(next)
 	return nil
 }
 
 // Cancel drops the preview and registers nothing.
-func (s *PluginService) Cancel() error {
-	if err := s.install.Cancel(); err != nil {
+func (service *PluginService) Cancel() error {
+	if err := service.install.Cancel(); err != nil {
 		return fail(err)
 	}
 	return nil
 }
 
-func copyStrings(in []string) []string {
-	if len(in) == 0 {
+func copyStrings(values []string) []string {
+	if len(values) == 0 {
 		return []string{}
 	}
-	return append([]string(nil), in...)
+	return append([]string(nil), values...)
 }

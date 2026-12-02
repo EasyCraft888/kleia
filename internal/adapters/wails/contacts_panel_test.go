@@ -23,24 +23,24 @@ type panelBook struct {
 	groupErr error
 }
 
-func (b *panelBook) Groups(context.Context) ([]contacts.Group, error) {
-	if b.groupErr != nil {
-		return nil, b.groupErr
+func (book *panelBook) Groups(context.Context) ([]contacts.Group, error) {
+	if book.groupErr != nil {
+		return nil, book.groupErr
 	}
-	return b.groups, b.err
+	return book.groups, book.err
 }
 
-func (b *panelBook) List(_ context.Context, q contacts.Query) (contacts.Page, error) {
-	if b.err != nil {
-		return contacts.Page{}, b.err
+func (book *panelBook) List(_ context.Context, query contacts.Query) (contacts.Page, error) {
+	if book.err != nil {
+		return contacts.Page{}, book.err
 	}
-	return contacts.Select(b.contacts, q, false), nil
+	return contacts.Select(book.contacts, query, false), nil
 }
 
-func (b *panelBook) Get(_ context.Context, id contacts.ContactID) (contacts.Contact, error) {
-	for _, c := range b.contacts {
-		if c.ID == id {
-			return c, nil
+func (book *panelBook) Get(_ context.Context, id contacts.ContactID) (contacts.Contact, error) {
+	for _, contact := range book.contacts {
+		if contact.ID == id {
+			return contact, nil
 		}
 	}
 	return contacts.Contact{}, contacts.ErrContactNotFound
@@ -52,17 +52,17 @@ const panelStamp = "00000000000000aa"
 func newPanel(books map[string]*panelBook) *wails.ContactsService {
 	accounts := map[string]ports.AccountConfig{}
 	for id := range books {
-		cfg := fmt.Sprintf(`{"mailAccount":%q,"address":"%s@example.test"}`, id, id)
-		accounts[id] = ports.AccountConfig{Kind: contacts.KindGoogle, Stamp: panelStamp, Config: json.RawMessage(cfg)}
+		config := fmt.Sprintf(`{"mailAccount":%q,"address":"%s@example.test"}`, id, id)
+		accounts[id] = ports.AccountConfig{Kind: contacts.KindGoogle, Stamp: panelStamp, Config: json.RawMessage(config)}
 	}
 	settings := ports.Settings{Modules: map[string]ports.ModuleConfig{contacts.ID: {Accounts: accounts}}}
-	d := contacts.Deps{
+	dependencies := contacts.Deps{
 		Settings: func() ports.Settings { return settings },
 		Open: map[string]func(contacts.Account) (contacts.ContactBook, error){
-			contacts.KindGoogle: func(a contacts.Account) (contacts.ContactBook, error) { return books[a.ID], nil },
+			contacts.KindGoogle: func(account contacts.Account) (contacts.ContactBook, error) { return books[account.ID], nil },
 		},
 	}
-	return wails.NewContactsService(nil, nil, contacts.NewDirectory(d))
+	return wails.NewContactsService(nil, nil, contacts.NewDirectory(dependencies))
 }
 
 func ada() contacts.Contact {
@@ -88,19 +88,19 @@ func coded(t *testing.T, err error) *errcode.Error {
 func TestTheContactsPanelListsTheContactsOfEveryAccountWithTheirGroups(t *testing.T) {
 	home := &panelBook{contacts: []contacts.Contact{ada(), {ID: "c2", GivenName: "Charles", FamilyName: "Babbage"}}, groups: []contacts.Group{{ID: "g1", Name: "Family"}}}
 	work := &panelBook{contacts: []contacts.Contact{{ID: "c3", Organization: "Bletchley"}}, groups: []contacts.Group{{ID: "g9"}}}
-	svc := newPanel(map[string]*panelBook{"home": home, "work": work})
+	service := newPanel(map[string]*panelBook{"home": home, "work": work})
 
-	sources, err := svc.Sources(context.Background())
+	sources, err := service.Sources(context.Background())
 	if err != nil || len(sources) != 2 || sources[0] != (wails.ContactsSourceView{ID: "home", Kind: contacts.KindGoogle, Address: "home@example.test"}) {
 		t.Fatalf("sources = %+v, %v", sources, err)
 	}
-	page, err := svc.List(context.Background(), "", "", "")
+	page, err := service.List(context.Background(), "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var names []string
-	for _, c := range page.Contacts {
-		names = append(names, c.Name)
+	for _, contact := range page.Contacts {
+		names = append(names, contact.Name)
 	}
 	if got := strings.Join(names, ","); got != "Ada Lovelace,Bletchley,Charles Babbage" {
 		t.Errorf("names = %s", got)
@@ -113,40 +113,40 @@ func TestTheContactsPanelListsTheContactsOfEveryAccountWithTheirGroups(t *testin
 		t.Errorf("groups = %+v", page.Groups)
 	}
 
-	byGroup, err := svc.List(context.Background(), "", page.Groups[0].Ref, "")
+	byGroup, err := service.List(context.Background(), "", page.Groups[0].Ref, "")
 	if err != nil || len(byGroup.Contacts) != 1 || byGroup.Contacts[0].Name != "Ada Lovelace" {
 		t.Errorf("by group = %+v, %v", byGroup, err)
 	}
-	byText, err := svc.List(context.Background(), "", "", "babb")
+	byText, err := service.List(context.Background(), "", "", "babb")
 	if err != nil || len(byText.Contacts) != 1 || byText.Contacts[0].Name != "Charles Babbage" {
 		t.Errorf("by text = %+v, %v", byText, err)
 	}
-	byAccount, err := svc.List(context.Background(), "work", "", "")
+	byAccount, err := service.List(context.Background(), "work", "", "")
 	if err != nil || len(byAccount.Contacts) != 1 || byAccount.Contacts[0].Account != "work" {
 		t.Errorf("by account = %+v, %v", byAccount, err)
 	}
 }
 
 func TestTheContactsPanelShowsAFailingAccountBesideTheOthers(t *testing.T) {
-	svc := newPanel(map[string]*panelBook{
+	service := newPanel(map[string]*panelBook{
 		"home": {contacts: []contacts.Contact{ada()}},
 		"work": {err: fmt.Errorf("refused: %w", contacts.ErrAuthFailed)},
 	})
-	page, err := svc.List(context.Background(), "", "", "")
+	page, err := service.List(context.Background(), "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(page.Contacts) != 1 || len(page.Errors) != 1 {
 		t.Fatalf("page = %+v", page)
 	}
-	if f := page.Errors[0]; f.Account != "work" || f.Error.Code != errcode.ContactsAuthFailed || f.Error.Params["account"] != "work" {
-		t.Errorf("failure = %+v", f)
+	if failure := page.Errors[0]; failure.Account != "work" || failure.Error.Code != errcode.ContactsAuthFailed || failure.Error.Params["account"] != "work" {
+		t.Errorf("failure = %+v", failure)
 	}
 }
 
 func TestTheContactCardShowsEveryFieldButTheNotes(t *testing.T) {
-	svc := newPanel(map[string]*panelBook{"home": {contacts: []contacts.Contact{ada()}, groups: []contacts.Group{{ID: "g1", Name: "Family"}}}})
-	card, err := svc.Get(context.Background(), "home."+panelStamp+":c1")
+	service := newPanel(map[string]*panelBook{"home": {contacts: []contacts.Contact{ada()}, groups: []contacts.Group{{ID: "g1", Name: "Family"}}}})
+	card, err := service.Get(context.Background(), "home."+panelStamp+":c1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,28 +173,28 @@ func TestTheContactCardShowsEveryFieldButTheNotes(t *testing.T) {
 }
 
 func TestTheContactCardKeepsTheGroupIdsWhenTheGroupsDoNotAnswer(t *testing.T) {
-	svc := newPanel(map[string]*panelBook{"home": {contacts: []contacts.Contact{ada()}, groupErr: errors.New("down")}})
-	card, err := svc.Get(context.Background(), "home."+panelStamp+":c1")
+	service := newPanel(map[string]*panelBook{"home": {contacts: []contacts.Contact{ada()}, groupErr: errors.New("down")}})
+	card, err := service.Get(context.Background(), "home."+panelStamp+":c1")
 	if err != nil || strings.Join(card.Groups, ",") != "g1,gone" {
 		t.Errorf("card = %+v, %v", card, err)
 	}
 }
 
 func TestTheContactsPanelAnswersWithCodes(t *testing.T) {
-	svc := newPanel(map[string]*panelBook{"home": {contacts: []contacts.Contact{ada()}}})
+	service := newPanel(map[string]*panelBook{"home": {contacts: []contacts.Contact{ada()}}})
 	ctx := context.Background()
-	for ref, want := range map[string]errcode.Code{
+	for reference, want := range map[string]errcode.Code{
 		"not a ref":                 errcode.ContactsContactNotFound,
 		"home." + panelStamp + ":x": errcode.ContactsContactNotFound,
 		"home.ffffffffffffffff:c1":  errcode.ContactsUnknownAccount,
 		"nobody:c1":                 errcode.ContactsUnknownAccount,
 	} {
-		_, err := svc.Get(ctx, ref)
+		_, err := service.Get(ctx, reference)
 		if got := coded(t, err); got.Code != want {
-			t.Errorf("Get(%q) = %s, want %s", ref, got.Code, want)
+			t.Errorf("Get(%q) = %s, want %s", reference, got.Code, want)
 		}
 	}
-	_, err := svc.List(ctx, "nobody", "", "")
+	_, err := service.List(ctx, "nobody", "", "")
 	if got := coded(t, err); got.Code != errcode.ContactsUnknownAccount || got.Params["account"] != "nobody" {
 		t.Errorf("List(nobody) = %+v", got)
 	}

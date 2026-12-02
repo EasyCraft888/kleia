@@ -21,28 +21,28 @@ func sentCode(t *testing.T, err error) string {
 
 func TestTasksServiceRoundTrip(t *testing.T) {
 	changes := 0
-	s := wails.NewTasksService(todo.NewStore(todo.Deps{
+	service := wails.NewTasksService(todo.NewStore(todo.Deps{
 		Path:    filepath.Join(t.TempDir(), todo.FileName),
 		Changed: func() { changes++ },
 	}))
-	added, err := s.Add(todo.Draft{Title: "Call", Due: "2026-11-30"})
+	added, err := service.Add(todo.Draft{Title: "Call", Due: "2026-11-30"})
 	if err != nil || added != (todo.Task{ID: "t1", Title: "Call", Due: "2026-11-30", Priority: todo.PriorityNormal}) {
 		t.Fatalf("Add = %+v, %v", added, err)
 	}
 	high := todo.PriorityHigh
-	if got, err := s.Update("t1", todo.Patch{Priority: &high}); err != nil || got.Priority != high {
+	if got, err := service.Update("t1", todo.Patch{Priority: &high}); err != nil || got.Priority != high {
 		t.Fatalf("Update = %+v, %v", got, err)
 	}
-	if got, err := s.SetDone("t1", true); err != nil || !got.Done {
+	if got, err := service.SetDone("t1", true); err != nil || !got.Done {
 		t.Fatalf("SetDone = %+v, %v", got, err)
 	}
-	if got, err := s.List("done"); err != nil || len(got) != 1 {
+	if got, err := service.List("done"); err != nil || len(got) != 1 {
 		t.Fatalf("List = %+v, %v", got, err)
 	}
-	if err := s.Delete("t1"); err != nil {
+	if err := service.Delete("t1"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.List(""); err != nil || len(got) != 0 {
+	if got, err := service.List(""); err != nil || len(got) != 0 {
 		t.Fatalf("List = %+v, %v", got, err)
 	}
 	if changes != 4 {
@@ -51,15 +51,15 @@ func TestTasksServiceRoundTrip(t *testing.T) {
 }
 
 func TestTasksServiceRefusals(t *testing.T) {
-	s := wails.NewTasksService(todo.NewStore(todo.Deps{Path: filepath.Join(t.TempDir(), todo.FileName)}))
-	if _, err := s.List("later"); sentCode(t, err) != "tasks.invalid" {
+	service := wails.NewTasksService(todo.NewStore(todo.Deps{Path: filepath.Join(t.TempDir(), todo.FileName)}))
+	if _, err := service.List("later"); sentCode(t, err) != "tasks.invalid" {
 		t.Fatalf("List: %v", err)
 	}
-	if _, err := s.Update("t1", todo.Patch{}); sentCode(t, err) != "tasks.invalid" {
+	if _, err := service.Update("t1", todo.Patch{}); sentCode(t, err) != "tasks.invalid" {
 		t.Fatalf("Update: %v", err)
 	}
 	title := "x"
-	if _, err := s.Update("t1", todo.Patch{Title: &title}); sentCode(t, err) != "tasks.not_found" {
+	if _, err := service.Update("t1", todo.Patch{Title: &title}); sentCode(t, err) != "tasks.not_found" {
 		t.Fatalf("Update: %v", err)
 	}
 }
@@ -71,11 +71,11 @@ func TestTasksServiceUnexpectedError(t *testing.T) {
 	if err := os.MkdirAll(path, 0o700); err != nil { // a folder where the file should be
 		t.Fatal(err)
 	}
-	s := wails.NewTasksService(todo.NewStore(todo.Deps{Path: path}))
-	if _, err := s.List("all"); sentCode(t, err) != "internal" {
+	service := wails.NewTasksService(todo.NewStore(todo.Deps{Path: path}))
+	if _, err := service.List("all"); sentCode(t, err) != "internal" {
 		t.Fatalf("List: %v", err)
 	}
-	if _, err := s.Add(todo.Draft{Title: "x"}); sentCode(t, err) != "internal" {
+	if _, err := service.Add(todo.Draft{Title: "x"}); sentCode(t, err) != "internal" {
 		t.Fatalf("Add: %v", err)
 	}
 }

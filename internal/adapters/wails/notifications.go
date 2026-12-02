@@ -70,115 +70,115 @@ func NewNotificationCenter(emit func(event string, data any), native NativeNotif
 }
 
 func newID() string {
-	var b [8]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
+	var random [8]byte
+	_, _ = rand.Read(random[:])
+	return hex.EncodeToString(random[:])
 }
 
-func (c *NotificationCenter) add(e NotificationEntry) {
-	e.ID, e.At = newID(), c.now().Format(time.RFC3339)
-	c.mu.Lock()
-	c.entries = append(c.entries, e)
-	c.mu.Unlock()
-	c.emit(NotificationAddedEvent, e)
-	c.emit(NotificationsChangedEvent, nil)
+func (center *NotificationCenter) add(entry NotificationEntry) {
+	entry.ID, entry.At = newID(), center.now().Format(time.RFC3339)
+	center.mu.Lock()
+	center.entries = append(center.entries, entry)
+	center.mu.Unlock()
+	center.emit(NotificationAddedEvent, entry)
+	center.emit(NotificationsChangedEvent, nil)
 }
 
 // Notify implements ports.Notifier. A source muted in the settings is
 // ignored.
-func (c *NotificationCenter) Notify(_ context.Context, n ports.Notification) error {
-	if c.settings != nil {
-		if on, set := c.settings().Notifications.Sources[n.Source]; set && !on {
+func (center *NotificationCenter) Notify(_ context.Context, notification ports.Notification) error {
+	if center.settings != nil {
+		if on, set := center.settings().Notifications.Sources[notification.Source]; set && !on {
 			return nil
 		}
 	}
-	c.add(NotificationEntry{
-		Source: n.Source, Code: n.Code, Params: n.Params,
-		Conversation: string(n.Target.Conversation), View: n.Target.View,
+	center.add(NotificationEntry{
+		Source: notification.Source, Code: notification.Code, Params: notification.Params,
+		Conversation: string(notification.Target.Conversation), View: notification.Target.View,
 	})
 	return nil
 }
 
 // ValidationRequested adds the notification of a pending validation.
-func (c *NotificationCenter) ValidationRequested(p PendingApproval) {
-	c.add(NotificationEntry{
-		Source: "validation", Code: ports.NotifyValidationPending, Params: map[string]string{"tool": p.Tool},
-		Conversation: p.Conversation, Validation: p.ID,
+func (center *NotificationCenter) ValidationRequested(pending PendingApproval) {
+	center.add(NotificationEntry{
+		Source: "validation", Code: ports.NotifyValidationPending, Params: map[string]string{"tool": pending.Tool},
+		Conversation: pending.Conversation, Validation: pending.ID,
 	})
 }
 
 // ValidationResolved removes the notification of an answered validation.
-func (c *NotificationCenter) ValidationResolved(id string) {
-	c.mu.Lock()
-	kept := c.entries[:0]
-	for _, e := range c.entries {
-		if e.Validation != id {
-			kept = append(kept, e)
+func (center *NotificationCenter) ValidationResolved(id string) {
+	center.mu.Lock()
+	kept := center.entries[:0]
+	for _, entry := range center.entries {
+		if entry.Validation != id {
+			kept = append(kept, entry)
 		}
 	}
-	c.entries = kept
-	c.mu.Unlock()
-	c.emit(NotificationsChangedEvent, nil)
+	center.entries = kept
+	center.mu.Unlock()
+	center.emit(NotificationsChangedEvent, nil)
 }
 
 // List returns the notifications, most recent first.
-func (c *NotificationCenter) List() []NotificationEntry {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	out := make([]NotificationEntry, 0, len(c.entries))
-	for i := len(c.entries) - 1; i >= 0; i-- {
-		out = append(out, c.entries[i])
+func (center *NotificationCenter) List() []NotificationEntry {
+	center.mu.Lock()
+	defer center.mu.Unlock()
+	out := make([]NotificationEntry, 0, len(center.entries))
+	for i := len(center.entries) - 1; i >= 0; i-- {
+		out = append(out, center.entries[i])
 	}
 	return out
 }
 
-func (c *NotificationCenter) mark(match func(NotificationEntry) bool) {
-	c.mu.Lock()
-	for i := range c.entries {
-		if match(c.entries[i]) {
-			c.entries[i].Read = true
+func (center *NotificationCenter) mark(match func(NotificationEntry) bool) {
+	center.mu.Lock()
+	for i := range center.entries {
+		if match(center.entries[i]) {
+			center.entries[i].Read = true
 		}
 	}
-	c.mu.Unlock()
-	c.emit(NotificationsChangedEvent, nil)
+	center.mu.Unlock()
+	center.emit(NotificationsChangedEvent, nil)
 }
 
 // MarkRead marks a notification as read.
-func (c *NotificationCenter) MarkRead(id string) {
-	c.mark(func(e NotificationEntry) bool { return e.ID == id })
+func (center *NotificationCenter) MarkRead(id string) {
+	center.mark(func(entry NotificationEntry) bool { return entry.ID == id })
 }
 
 // MarkAllRead marks every notification as read.
-func (c *NotificationCenter) MarkAllRead() {
-	c.mark(func(NotificationEntry) bool { return true })
+func (center *NotificationCenter) MarkAllRead() {
+	center.mark(func(NotificationEntry) bool { return true })
 }
 
 // ShowNative shows a system notification for an entry, with the title and
 // body written by the frontend in the user's language. Nothing is shown
 // when native notifications are off in the settings.
-func (c *NotificationCenter) ShowNative(id, title, body string) {
-	if c.native == nil || (c.settings != nil && !c.settings().Notifications.Native) {
+func (center *NotificationCenter) ShowNative(id, title, body string) {
+	if center.native == nil || (center.settings != nil && !center.settings().Notifications.Native) {
 		return
 	}
-	if err := c.native.Show(id, title, body); err != nil {
+	if err := center.native.Show(id, title, body); err != nil {
 		slog.Warn("native notification", "err", err)
 	}
 }
 
 // Opened is called when the user clicks a native notification.
-func (c *NotificationCenter) Opened(id string) {
-	c.mu.Lock()
+func (center *NotificationCenter) Opened(id string) {
+	center.mu.Lock()
 	var found *NotificationEntry
-	for i := range c.entries {
-		if c.entries[i].ID == id {
-			c.entries[i].Read = true
-			e := c.entries[i]
-			found = &e
+	for i := range center.entries {
+		if center.entries[i].ID == id {
+			center.entries[i].Read = true
+			entry := center.entries[i]
+			found = &entry
 		}
 	}
-	c.mu.Unlock()
+	center.mu.Unlock()
 	if found != nil {
-		c.emit(NotificationOpenedEvent, *found)
-		c.emit(NotificationsChangedEvent, nil)
+		center.emit(NotificationOpenedEvent, *found)
+		center.emit(NotificationsChangedEvent, nil)
 	}
 }

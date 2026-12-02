@@ -16,7 +16,7 @@ type SettingsProjects interface {
 	ports.ConversationProjects
 	// Project returns the project of that id; found false: none (an empty
 	// or dangling id).
-	Project(ctx context.Context, id ports.ProjectID) (p ports.Project, found bool, err error)
+	Project(ctx context.Context, id ports.ProjectID) (project ports.Project, found bool, err error)
 }
 
 // ceilingFor is the ceiling of a conversation's own rules (ADR 0082): the
@@ -25,48 +25,48 @@ type SettingsProjects interface {
 // command.project_unavailable: the save is refused rather than checked
 // against a looser ceiling. For display only: a change computes its
 // ceiling inside its read-modify-write (ceilingIn).
-func (s *ConversationSettingsService) ceilingFor(ctx context.Context, conv ports.ConversationID) (*policy.Policy, error) {
-	if s.d.Projects == nil {
-		return s.ceilingOf(nil)
+func (service *ConversationSettingsService) ceilingFor(ctx context.Context, conversation ports.ConversationID) (*policy.Policy, error) {
+	if service.dependencies.Projects == nil {
+		return service.ceilingOf(nil)
 	}
-	p, found, err := s.d.Projects.ProjectOf(ctx, conv)
+	project, found, err := service.dependencies.Projects.ProjectOf(ctx, conversation)
 	if err != nil {
 		return nil, fmt.Errorf("conversation settings: %w", errcode.Wrap(errcode.CommandProjectUnavailable, err))
 	}
 	if !found {
-		return s.ceilingOf(nil)
+		return service.ceilingOf(nil)
 	}
-	return s.ceilingOf(&p)
+	return service.ceilingOf(&project)
 }
 
 // ceilingIn is the ceiling of a conversation in the project of that id
 // ("" for none), as the settings being changed name it: a move into a
 // stricter project meanwhile cannot let a rule be saved against the old
 // ceiling. command.project_unavailable when it cannot be looked up.
-func (s *ConversationSettingsService) ceilingIn(ctx context.Context, id ports.ProjectID) (*policy.Policy, error) {
-	if s.d.Projects == nil || id == "" {
-		return s.ceilingOf(nil)
+func (service *ConversationSettingsService) ceilingIn(ctx context.Context, id ports.ProjectID) (*policy.Policy, error) {
+	if service.dependencies.Projects == nil || id == "" {
+		return service.ceilingOf(nil)
 	}
-	p, found, err := s.d.Projects.Project(ctx, id)
+	project, found, err := service.dependencies.Projects.Project(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("conversation settings: %w", errcode.Wrap(errcode.CommandProjectUnavailable, err))
 	}
 	if !found {
-		return s.ceilingOf(nil)
+		return service.ceilingOf(nil)
 	}
-	return s.ceilingOf(&p)
+	return service.ceilingOf(&project)
 }
 
-// ceilingOf is the user's policy with the project p folded in (nil: none).
-func (s *ConversationSettingsService) ceilingOf(p *ports.Project) (*policy.Policy, error) {
+// ceilingOf is the user's policy with the project folded in (nil: none).
+func (service *ConversationSettingsService) ceilingOf(project *ports.Project) (*policy.Policy, error) {
 	var user *policy.Policy // no ceiling given: the default levels
-	if s.d.Ceiling != nil {
-		user = s.d.Ceiling()
+	if service.dependencies.Ceiling != nil {
+		user = service.dependencies.Ceiling()
 	}
-	if p == nil {
+	if project == nil {
 		return user, nil
 	}
-	ceiling, err := user.WithProject(p.Permissions, p.ContaminatedGrants)
+	ceiling, err := user.WithProject(project.Permissions, project.ContaminatedGrants)
 	if err != nil {
 		return nil, fmt.Errorf("conversation settings: %w", errcode.Wrap(errcode.CommandProjectUnavailable, err))
 	}

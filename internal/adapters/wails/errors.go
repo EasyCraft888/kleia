@@ -75,9 +75,9 @@ func fail(err error) error {
 // MarshalError is the application's Options.MarshalError: the cause of a
 // failed call is the ErrorPayload.
 func MarshalError(err error) []byte {
-	b, mErr := json.Marshal(payload(err))
-	if mErr != nil {
+	encoded, marshalErr := json.Marshal(payload(err))
+	if marshalErr != nil {
 		return []byte(`{"code":"internal"}`)
 	}
-	return b
+	return encoded
 }

@@ -34,17 +34,17 @@ type userAgents struct {
 // against the tools the assistant has now (read at each call) and the
 // tools a sub-agent never gets. A function, not a method: Wails would bind
 // a method.
-func WithUserAgents(s *SettingsService, store ports.AgentStore, tools func() []ports.ToolSpec, forbidden []string) *SettingsService {
-	s.users = &userAgents{store: store, tools: tools, forbidden: slices.Clone(forbidden)}
-	return s
+func WithUserAgents(service *SettingsService, store ports.AgentStore, tools func() []ports.ToolSpec, forbidden []string) *SettingsService {
+	service.users = &userAgents{store: store, tools: tools, forbidden: slices.Clone(forbidden)}
+	return service
 }
 
 // entries are the user's agent files now; none when they cannot be read.
-func (s *SettingsService) entries() []ports.AgentEntry {
-	if s.users == nil {
+func (service *SettingsService) entries() []ports.AgentEntry {
+	if service.users == nil {
 		return nil
 	}
-	entries, err := s.users.store.List(context.Background())
+	entries, err := service.users.store.List(context.Background())
 	if err != nil {
 		_ = Classify(err) // logged
 		return nil
@@ -55,116 +55,116 @@ func (s *SettingsService) entries() []ports.AgentEntry {
 // userAgentsView adds the user's agents after the standard ones, and the
 // tools one may get. A file named as a standard agent is in error: the
 // standard agent wins.
-func (s *SettingsService) userAgentsView(v *SubAgentsView, cur ports.SubAgentSettings) {
-	if s.users == nil {
+func (service *SettingsService) userAgentsView(view *SubAgentsView, current ports.SubAgentSettings) {
+	if service.users == nil {
 		return
 	}
-	for _, e := range s.entries() {
-		on, set := cur.Agents[e.Name]
-		a := AgentView{Name: e.Name, Enabled: on || !set}
-		err := e.Err
-		if err == nil && s.isStandard(e.Profile.Name) {
-			err = errcode.New(errcode.AgentProfileDuplicateName, "name", e.Profile.Name)
+	for _, entry := range service.entries() {
+		on, set := current.Agents[entry.Name]
+		agent := AgentView{Name: entry.Name, Enabled: on || !set}
+		err := entry.Err
+		if err == nil && service.isStandard(entry.Profile.Name) {
+			err = errcode.New(errcode.AgentProfileDuplicateName, "name", entry.Profile.Name)
 		}
 		if err != nil {
-			a.Error = payload(err)
+			agent.Error = payload(err)
 		} else {
-			p := e.Profile
-			a.Description, a.Tools, a.Model, a.Prompt = p.Description, slices.Clone(p.Tools), p.Model, p.Prompt
+			profile := entry.Profile
+			agent.Description, agent.Tools, agent.Model, agent.Prompt = profile.Description, slices.Clone(profile.Tools), profile.Model, profile.Prompt
 		}
-		v.Agents = append(v.Agents, a)
+		view.Agents = append(view.Agents, agent)
 	}
-	for _, t := range s.users.tools() {
-		if !slices.Contains(s.users.forbidden, t.Name) {
-			v.Tools = append(v.Tools, ToolView{Name: t.Name, Description: t.Description})
+	for _, spec := range service.users.tools() {
+		if !slices.Contains(service.users.forbidden, spec.Name) {
+			view.Tools = append(view.Tools, ToolView{Name: spec.Name, Description: spec.Description})
 		}
 	}
 }
 
 // isUserAgent: name is the file name of one of the user's agents.
-func (s *SettingsService) isUserAgent(name string) bool {
-	return slices.ContainsFunc(s.entries(), func(e ports.AgentEntry) bool { return e.Name == name })
+func (service *SettingsService) isUserAgent(name string) bool {
+	return slices.ContainsFunc(service.entries(), func(entry ports.AgentEntry) bool { return entry.Name == name })
 }
 
-// checked is the profile of v once checked on save: its tools are among
+// checked is the profile of view once checked on save: its tools are among
 // the assistant's now and never a forbidden one, its name is not a
 // standard agent's.
-func (s *SettingsService) checked(v AgentProfileView) (agentprofile.Profile, error) {
-	if s.users == nil {
-		return agentprofile.Profile{}, fail(errcode.New(errcode.AgentProfileNotFound, "name", v.Name))
+func (service *SettingsService) checked(view AgentProfileView) (agentprofile.Profile, error) {
+	if service.users == nil {
+		return agentprofile.Profile{}, fail(errcode.New(errcode.AgentProfileNotFound, "name", view.Name))
 	}
-	p := agentprofile.Profile{Name: v.Name, Description: v.Description, Tools: slices.Clone(v.Tools), Model: v.Model, Prompt: v.Prompt}
-	tools := s.users.tools()
+	profile := agentprofile.Profile{Name: view.Name, Description: view.Description, Tools: slices.Clone(view.Tools), Model: view.Model, Prompt: view.Prompt}
+	tools := service.users.tools()
 	known := func(name string) bool {
-		return slices.ContainsFunc(tools, func(t ports.ToolSpec) bool { return t.Name == name })
+		return slices.ContainsFunc(tools, func(spec ports.ToolSpec) bool { return spec.Name == name })
 	}
-	if err := agentprofile.Validate(p, known, s.users.forbidden); err != nil {
-		return p, err //nolint:wrapcheck // already coded
+	if err := agentprofile.Validate(profile, known, service.users.forbidden); err != nil {
+		return profile, err //nolint:wrapcheck // already coded
 	}
-	if s.isStandard(p.Name) {
-		return p, fail(errcode.New(errcode.AgentProfileDuplicateName, "name", p.Name))
+	if service.isStandard(profile.Name) {
+		return profile, fail(errcode.New(errcode.AgentProfileDuplicateName, "name", profile.Name))
 	}
-	return p, nil
+	return profile, nil
 }
 
 // CreateSubAgent saves a new agent of the user's; it is on, from the next
 // message. A refusal carries its code: agent_profile.duplicate_name, the
 // codes of the format, unknown_tool for a tool the assistant lacks now.
-func (s *SettingsService) CreateSubAgent(v AgentProfileView) error {
-	p, err := s.checked(v)
+func (service *SettingsService) CreateSubAgent(view AgentProfileView) error {
+	profile, err := service.checked(view)
 	if err != nil {
 		return fail(err)
 	}
-	return fail(s.users.store.Create(context.Background(), p))
+	return fail(service.users.store.Create(context.Background(), profile))
 }
 
 // UpdateSubAgent replaces the user's agent of the file name, a file in
 // error included; a new name must be free, and the agent's switch follows
 // it.
-func (s *SettingsService) UpdateSubAgent(name string, v AgentProfileView) error {
-	p, err := s.checked(v)
+func (service *SettingsService) UpdateSubAgent(name string, view AgentProfileView) error {
+	profile, err := service.checked(view)
 	if err != nil {
 		return fail(err)
 	}
-	if err := s.users.store.Update(context.Background(), name, p); err != nil {
+	if err := service.users.store.Update(context.Background(), name, profile); err != nil {
 		return fail(err)
 	}
-	if p.Name == name {
+	if profile.Name == name {
 		return nil
 	}
-	return s.moveSwitch(name, p.Name, true)
+	return service.moveSwitch(name, profile.Name, true)
 }
 
 // DeleteSubAgent removes the user's agent of the file name, and its
 // switch.
-func (s *SettingsService) DeleteSubAgent(name string) error {
-	if s.users == nil {
+func (service *SettingsService) DeleteSubAgent(name string) error {
+	if service.users == nil {
 		return fail(errcode.New(errcode.AgentProfileNotFound, "name", name))
 	}
-	if err := s.users.store.Delete(context.Background(), name); err != nil {
+	if err := service.users.store.Delete(context.Background(), name); err != nil {
 		return fail(err)
 	}
-	return s.moveSwitch(name, "", false)
+	return service.moveSwitch(name, "", false)
 }
 
 // moveSwitch moves the switch of from to to (keep), or drops it; nothing
 // is saved when from has none.
-func (s *SettingsService) moveSwitch(from, to string, keep bool) error {
-	settings := s.store.Current()
-	on, set := settings.SubAgents.Agents[from]
+func (service *SettingsService) moveSwitch(from, to string, keep bool) error {
+	settings := service.store.Current()
+	enabled, set := settings.SubAgents.Agents[from]
 	if !set {
 		return nil
 	}
 	agents := maps.Clone(settings.SubAgents.Agents)
 	delete(agents, from)
 	if keep {
-		agents[to] = on
+		agents[to] = enabled
 	}
 	if len(agents) == 0 {
 		agents = nil
 	}
 	settings.SubAgents.Agents = agents
-	return s.save(settings)
+	return service.save(settings)
 }
 
 // AgentDrafter writes the draft of a user's agent from its description
@@ -175,9 +175,9 @@ type AgentDrafter interface {
 
 // WithAgentDrafter lets the editor of a new agent draft it with a model's
 // help (E39-4). A function, not a method: Wails would bind a method.
-func WithAgentDrafter(s *SettingsService, d AgentDrafter) *SettingsService {
-	s.drafter = d
-	return s
+func WithAgentDrafter(service *SettingsService, drafter AgentDrafter) *SettingsService {
+	service.drafter = drafter
+	return service
 }
 
 // DraftSubAgent is "Write with help" in the editor of a new agent: the
@@ -185,17 +185,17 @@ func WithAgentDrafter(s *SettingsService, d AgentDrafter) *SettingsService {
 // user saves it with CreateSubAgent. A refusal carries its code:
 // command.invalid_arguments for a blank description, model.not_configured,
 // subagent.draft_failed for an answer that is not an agent.
-func (s *SettingsService) DraftSubAgent(ctx context.Context, description string) (AgentProfileView, error) {
-	if s.drafter == nil {
+func (service *SettingsService) DraftSubAgent(ctx context.Context, description string) (AgentProfileView, error) {
+	if service.drafter == nil {
 		return AgentProfileView{}, fail(errcode.New(errcode.ModelNotConfigured))
 	}
-	p, err := s.drafter.Draft(ctx, description)
+	profile, err := service.drafter.Draft(ctx, description)
 	if err != nil {
 		return AgentProfileView{}, fail(err)
 	}
-	tools := slices.Clone(p.Tools)
+	tools := slices.Clone(profile.Tools)
 	if tools == nil {
 		tools = []string{}
 	}
-	return AgentProfileView{Name: p.Name, Description: p.Description, Tools: tools, Model: p.Model, Prompt: p.Prompt}, nil
+	return AgentProfileView{Name: profile.Name, Description: profile.Description, Tools: tools, Model: profile.Model, Prompt: profile.Prompt}, nil
 }

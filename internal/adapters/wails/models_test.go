@@ -50,39 +50,39 @@ func TestModelService(t *testing.T) {
 	}
 	tracker, _ := cost.NewTracker(store, settings)
 	sessions, _ := session.New(session.Deps{Store: store, Models: staticModels{}})
-	svc := wails.NewModelService(sessions, staticModels{}, tracker, settings)
+	service := wails.NewModelService(sessions, staticModels{}, tracker, settings)
 
-	got := svc.List(ctx)
+	got := service.List(ctx)
 	if len(got) != 2 || !got[1].Local {
 		t.Fatalf("list %+v", got)
 	}
-	if c := got[0].Capabilities; fmt.Sprint(c.Reads) != "[image pdf]" || c.MaxImageBytes != 5<<20 || c.MaxImages != 100 {
-		t.Errorf("capabilities %+v", c)
+	if capabilities := got[0].Capabilities; fmt.Sprint(capabilities.Reads) != "[image pdf]" || capabilities.MaxImageBytes != 5<<20 || capabilities.MaxImages != 100 {
+		t.Errorf("capabilities %+v", capabilities)
 	}
-	if b, _ := json.Marshal(got[1].Capabilities); string(b) != `{"reads":[],"maxImageBytes":0,"maxImages":0}` {
-		t.Errorf("no capability: %s", b)
+	if encoded, _ := json.Marshal(got[1].Capabilities); string(encoded) != `{"reads":[],"maxImageBytes":0,"maxImages":0}` {
+		t.Errorf("no capability: %s", encoded)
 	}
-	if err := svc.SetModel(ctx, "c", "lmstudio", "qwen3-32b"); err != nil {
+	if err := service.SetModel(ctx, "c", "lmstudio", "qwen3-32b"); err != nil {
 		t.Fatal(err)
 	}
-	sel, err := svc.Selection(ctx, "c")
-	if err != nil || sel == nil || sel.Model != "qwen3-32b" || !sel.Local {
-		t.Fatalf("selection %+v %v", sel, err)
+	selected, err := service.Selection(ctx, "c")
+	if err != nil || selected == nil || selected.Model != "qwen3-32b" || !selected.Local {
+		t.Fatalf("selection %+v %v", selected, err)
 	}
-	if err := svc.SetModel(ctx, "c", "nope", "x"); err == nil {
+	if err := service.SetModel(ctx, "c", "nope", "x"); err == nil {
 		t.Error("unknown model accepted")
 	}
-	if _, err := svc.Selection(ctx, "missing"); err == nil {
+	if _, err := service.Selection(ctx, "missing"); err == nil {
 		t.Error("missing conversation")
-	} else if c, _ := errcode.As(err); c.Code != errcode.ConversationNotFound {
+	} else if coded, _ := errcode.As(err); coded.Code != errcode.ConversationNotFound {
 		t.Errorf("%v", err)
 	}
 	if err := tracker.Record(ctx, "c", "anthropic", "claude-sonnet-5-5", ports.Usage{InputTokens: 2, OutputTokens: 3}); err != nil {
 		t.Fatal(err)
 	}
-	u, err := svc.Usage(ctx, "c")
-	if err != nil || u.Tokens != 5 || u.Cost != 5 || u.Currency != "USD" {
-		t.Errorf("usage %+v %v", u, err)
+	usage, err := service.Usage(ctx, "c")
+	if err != nil || usage.Tokens != 5 || usage.Cost != 5 || usage.Currency != "USD" {
+		t.Errorf("usage %+v %v", usage, err)
 	}
 }
 
@@ -92,9 +92,9 @@ type discovering struct {
 	asked *bool
 }
 
-func (d discovering) Discover(context.Context, session.Model) { *d.asked = true }
-func (d discovering) Available() []session.ModelInfo {
-	return []session.ModelInfo{{Model: session.Model{Provider: "anthropic", Model: "claude-sonnet-5-5"}, Capabilities: ports.Capabilities{Images: *d.asked}}}
+func (discovery discovering) Discover(context.Context, session.Model) { *discovery.asked = true }
+func (discovery discovering) Available() []session.ModelInfo {
+	return []session.ModelInfo{{Model: session.Model{Provider: "anthropic", Model: "claude-sonnet-5-5"}, Capabilities: ports.Capabilities{Images: *discovery.asked}}}
 }
 
 // Selection gives the capabilities as discovered, for the composer (E17-4).
@@ -107,9 +107,9 @@ func TestSelectionDiscovers(t *testing.T) {
 	defer func() { _ = store.Close() }()
 	models := discovering{asked: new(bool)}
 	sessions, _ := session.New(session.Deps{Store: store, Models: models})
-	svc := wails.NewModelService(sessions, models, nil, func() ports.Settings { return ports.Settings{} })
-	sel, err := svc.Selection(ctx, "")
-	if err != nil || sel == nil || fmt.Sprint(sel.Capabilities.Reads) != "[image]" {
-		t.Fatalf("selection %+v %v", sel, err)
+	service := wails.NewModelService(sessions, models, nil, func() ports.Settings { return ports.Settings{} })
+	selected, err := service.Selection(ctx, "")
+	if err != nil || selected == nil || fmt.Sprint(selected.Capabilities.Reads) != "[image]" {
+		t.Fatalf("selection %+v %v", selected, err)
 	}
 }

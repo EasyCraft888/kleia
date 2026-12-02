@@ -29,18 +29,18 @@ type TranscriptionDeps struct {
 // (E38-3): who transcribes the recordings attached to a message and the
 // dictation, one choice for both (ADR 0057), and the language.
 type TranscriptionService struct {
-	deps TranscriptionDeps
+	dependencies TranscriptionDeps
 }
 
 // NewTranscriptionService creates the service.
-func NewTranscriptionService(d TranscriptionDeps) *TranscriptionService {
-	if d.Applied == nil {
-		d.Applied = func(ports.Settings) {}
+func NewTranscriptionService(dependencies TranscriptionDeps) *TranscriptionService {
+	if dependencies.Applied == nil {
+		dependencies.Applied = func(ports.Settings) {}
 	}
-	if d.Now == nil {
-		d.Now = time.Now
+	if dependencies.Now == nil {
+		dependencies.Now = time.Now
 	}
-	return &TranscriptionService{deps: d}
+	return &TranscriptionService{dependencies: dependencies}
 }
 
 // TranscriptionProviderView is a provider that can transcribe: an
@@ -80,27 +80,27 @@ type TranscriptionChoiceView struct {
 }
 
 // View returns the section.
-func (s *TranscriptionService) View(context.Context) (TranscriptionView, error) {
-	settings := s.deps.Store.Current()
-	t := settings.Transcription
-	v := TranscriptionView{
-		Provider: t.Provider, Model: t.Model, Language: t.Language,
-		Providers: []TranscriptionProviderView{}, MaxUploadMiB: t.UploadLimitMiB(),
+func (service *TranscriptionService) View(context.Context) (TranscriptionView, error) {
+	settings := service.dependencies.Store.Current()
+	transcription := settings.Transcription
+	view := TranscriptionView{
+		Provider: transcription.Provider, Model: transcription.Model, Language: transcription.Language,
+		Providers: []TranscriptionProviderView{}, MaxUploadMiB: transcription.UploadLimitMiB(),
 		Toolkit: &TranscriptionProviderView{ID: ports.KleiaToolkit, Remote: settings.Toolkit.LeavesMachine()},
 	}
-	if s.deps.Locator != nil {
-		path, err := s.deps.Locator.Locate("ffmpeg")
-		v.FFmpeg = err == nil && path != ""
+	if service.dependencies.Locator != nil {
+		path, err := service.dependencies.Locator.Locate("ffmpeg")
+		view.FFmpeg = err == nil && path != ""
 	}
 	if coded, ok := errcode.As(remotetranscriber.Check(settings)); ok {
-		v.Unavailable = string(coded.Code)
+		view.Unavailable = string(coded.Code)
 	}
-	for _, p := range settings.Providers {
-		if p.Kind == "openai" && p.BaseURL != "" {
-			v.Providers = append(v.Providers, TranscriptionProviderView{ID: p.ID, Remote: ports.LeavesMachine(p.BaseURL, p.Trusted)})
+	for _, provider := range settings.Providers {
+		if provider.Kind == "openai" && provider.BaseURL != "" {
+			view.Providers = append(view.Providers, TranscriptionProviderView{ID: provider.ID, Remote: ports.LeavesMachine(provider.BaseURL, provider.Trusted)})
 		}
 	}
-	return v, nil
+	return view, nil
 }
 
 // SetProvider chooses the transcription provider: no provider leaves
@@ -113,36 +113,36 @@ func (s *TranscriptionService) View(context.Context) (TranscriptionView, error) 
 // while the same provider and model are saved again at the same address.
 // A change of provider writes one line to the application log, "none"
 // naming no choice. Nothing is sent to the provider.
-func (s *TranscriptionService) SetProvider(c TranscriptionChoiceView) error {
-	settings := s.deps.Store.Current()
+func (service *TranscriptionService) SetProvider(choice TranscriptionChoiceView) error {
+	settings := service.dependencies.Store.Current()
 	previous := settings.Transcription
 	next := previous
 	next.CapabilityChoice, next.ConsentedAt, next.ConsentedTo = ports.CapabilityChoice{}, time.Time{}, ""
-	if c.Provider != "" {
-		baseURL, trusted, err := endpointOf(settings, c.Provider)
+	if choice.Provider != "" {
+		baseURL, trusted, err := endpointOf(settings, choice.Provider)
 		if err != nil {
 			return err
 		}
-		model := strings.TrimSpace(c.Model)
-		if model == "" && c.Provider != ports.KleiaToolkit {
+		model := strings.TrimSpace(choice.Model)
+		if model == "" && choice.Provider != ports.KleiaToolkit {
 			return fail(errcode.New(errcode.SettingsInvalid).WithFields(
 				[]errcode.FieldError{{InstancePath: "/model", Keyword: "required"}}))
 		}
-		if c.Provider == ports.KleiaToolkit {
+		if choice.Provider == ports.KleiaToolkit {
 			model = ""
 		}
-		next.CapabilityChoice = ports.CapabilityChoice{Provider: c.Provider, Model: model}
+		next.CapabilityChoice = ports.CapabilityChoice{Provider: choice.Provider, Model: model}
 		if ports.LeavesMachine(baseURL, trusted) {
 			// The consent holds for the same choice at the same address
 			// (the toolkit's: its BaseURL()).
 			next.ConsentedAt, next.ConsentedTo = previous.ConsentedAt, baseURL
 			if previous.CapabilityChoice != next.CapabilityChoice || previous.ConsentMissing(baseURL, trusted) {
-				next.ConsentedAt = s.deps.Now().UTC().Truncate(time.Second)
+				next.ConsentedAt = service.dependencies.Now().UTC().Truncate(time.Second)
 			}
 		}
 	}
 	settings.Transcription = next
-	if err := s.save(settings); err != nil {
+	if err := service.save(settings); err != nil {
 		return err
 	}
 	if previous.Provider != next.Provider {
@@ -155,32 +155,32 @@ func (s *TranscriptionService) SetProvider(c TranscriptionChoiceView) error {
 // transcriptionChoiceID names a transcription choice in the application
 // log: its provider, "none" for no choice (there is no local runtime any
 // more, E38-16).
-func transcriptionChoiceID(c ports.CapabilityChoice) string {
-	if !c.Chosen() {
+func transcriptionChoiceID(choice ports.CapabilityChoice) string {
+	if !choice.Chosen() {
 		return "none"
 	}
-	return c.Provider
+	return choice.Provider
 }
 
 var isoLanguage = regexp.MustCompile(`^[a-z]{2}$`)
 
 // SetLanguage sets the language of the speech, an ISO 639-1 code; ""
 // detects it.
-func (s *TranscriptionService) SetLanguage(language string) error {
+func (service *TranscriptionService) SetLanguage(language string) error {
 	language = strings.TrimSpace(language)
 	if language != "" && !isoLanguage.MatchString(language) {
 		return fail(errcode.New(errcode.SettingsInvalid).WithFields(
 			[]errcode.FieldError{{InstancePath: "/language", Keyword: "pattern"}}))
 	}
-	settings := s.deps.Store.Current()
+	settings := service.dependencies.Store.Current()
 	settings.Transcription.Language = language
-	return s.save(settings)
+	return service.save(settings)
 }
 
-func (s *TranscriptionService) save(settings ports.Settings) error {
-	if err := s.deps.Store.Save(settings); err != nil {
+func (service *TranscriptionService) save(settings ports.Settings) error {
+	if err := service.dependencies.Store.Save(settings); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
-	s.deps.Applied(settings)
+	service.dependencies.Applied(settings)
 	return nil
 }

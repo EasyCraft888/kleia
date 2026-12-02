@@ -24,22 +24,24 @@ type peopleBook struct {
 	err    error
 }
 
-func (b *peopleBook) Groups(context.Context) ([]contacts.Group, error) { return b.groups, b.err }
-
-func (b *peopleBook) List(_ context.Context, q contacts.Query) (contacts.Page, error) {
-	if b.err != nil {
-		return contacts.Page{}, b.err
-	}
-	return contacts.Select(b.people, q, false), nil
+func (book *peopleBook) Groups(context.Context) ([]contacts.Group, error) {
+	return book.groups, book.err
 }
 
-func (b *peopleBook) Get(_ context.Context, id contacts.ContactID) (contacts.Contact, error) {
-	if b.err != nil {
-		return contacts.Contact{}, b.err
+func (book *peopleBook) List(_ context.Context, query contacts.Query) (contacts.Page, error) {
+	if book.err != nil {
+		return contacts.Page{}, book.err
 	}
-	for _, c := range b.people {
-		if c.ID == id {
-			return c, nil
+	return contacts.Select(book.people, query, false), nil
+}
+
+func (book *peopleBook) Get(_ context.Context, id contacts.ContactID) (contacts.Contact, error) {
+	if book.err != nil {
+		return contacts.Contact{}, book.err
+	}
+	for _, contact := range book.people {
+		if contact.ID == id {
+			return contact, nil
 		}
 	}
 	return contacts.Contact{}, contacts.ErrContactNotFound
@@ -57,7 +59,7 @@ func peopleService(t *testing.T, book *peopleBook) *wails.KnowledgeService {
 		Kind: contacts.KindGoogle, Stamp: peopleStamp, Config: json.RawMessage(`{"mailAccount":"people","address":"me@example.test"}`),
 	}}
 	settings := ports.Settings{Modules: map[string]ports.ModuleConfig{contacts.ID: {Accounts: accounts}}}
-	dir := contacts.NewDirectory(contacts.Deps{
+	directory := contacts.NewDirectory(contacts.Deps{
 		Settings: func() ports.Settings { return settings },
 		Open: map[string]func(contacts.Account) (contacts.ContactBook, error){
 			contacts.KindGoogle: func(contacts.Account) (contacts.ContactBook, error) { return book, nil },
@@ -67,7 +69,7 @@ func peopleService(t *testing.T, book *peopleBook) *wails.KnowledgeService {
 		Store:    store,
 		Indexed:  func(context.Context) ([]ports.KnowledgeSource, error) { return nil, nil },
 		Progress: func() knowledge.Progress { return knowledge.Progress{} },
-		Contacts: dir,
+		Contacts: directory,
 	})
 }
 
@@ -82,16 +84,16 @@ func people() *peopleBook {
 }
 
 func TestKnowledgeContactAccountsAndGroups(t *testing.T) {
-	svc := peopleService(t, people())
-	accounts, err := svc.ContactAccounts()
+	service := peopleService(t, people())
+	accounts, err := service.ContactAccounts()
 	if err != nil || !reflect.DeepEqual(accounts, []wails.KnowledgeContactAccountView{{ID: "people", Kind: contacts.KindGoogle}}) {
 		t.Errorf("accounts %+v, %v", accounts, err)
 	}
-	groups, err := svc.ContactGroups(context.Background(), "people")
+	groups, err := service.ContactGroups(context.Background(), "people")
 	if err != nil || len(groups) != 2 || groups[0].Ref != "people."+peopleStamp+":fam" || groups[0].Name != "Family" || groups[0].Kind != "group" {
 		t.Errorf("groups %+v, %v", groups, err)
 	}
-	if _, err := svc.ContactGroups(context.Background(), "nobody"); knowledgeCode(err) != errcode.ContactsUnknownAccount {
+	if _, err := service.ContactGroups(context.Background(), "nobody"); knowledgeCode(err) != errcode.ContactsUnknownAccount {
 		t.Errorf("an unknown account: %v", err)
 	}
 	down := peopleService(t, &peopleBook{err: contacts.ErrUnreachable})
@@ -115,9 +117,9 @@ func TestKnowledgeContactAccountsAndGroups(t *testing.T) {
 }
 
 func TestKnowledgeContactLookupAndLabels(t *testing.T) {
-	svc := peopleService(t, people())
+	service := peopleService(t, people())
 	ctx := context.Background()
-	got, err := svc.ContactLookup(ctx, "  li ")
+	got, err := service.ContactLookup(ctx, "  li ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,10 +130,10 @@ func TestKnowledgeContactLookupAndLabels(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("lookup %+v", got)
 	}
-	if got, _ := svc.ContactLookup(ctx, " "); len(got) != 0 {
+	if got, _ := service.ContactLookup(ctx, " "); len(got) != 0 {
 		t.Errorf("an empty lookup: %+v", got)
 	}
-	labels := svc.ContactLabels(ctx, []wails.KnowledgeRuleView{
+	labels := service.ContactLabels(ctx, []wails.KnowledgeRuleView{
 		{Dimension: "contact", Value: "people." + peopleStamp + ":ana"},
 		{Dimension: "contact_group", Value: "people." + peopleStamp + ":fam"},
 		{Dimension: "group", Value: "people." + peopleStamp + ":cli"},
@@ -150,7 +152,7 @@ func TestKnowledgeContactLookupAndLabels(t *testing.T) {
 	if !reflect.DeepEqual(labels, wantLabels) {
 		t.Errorf("labels %+v", labels)
 	}
-	if got := svc.ContactLabels(ctx, []wails.KnowledgeRuleView{{Dimension: "group", Value: "people." + peopleStamp + ":none"}}); !reflect.DeepEqual(got, []wails.KnowledgeContactLabelView{{Status: wails.LabelGone}}) {
+	if got := service.ContactLabels(ctx, []wails.KnowledgeRuleView{{Dimension: "group", Value: "people." + peopleStamp + ":none"}}); !reflect.DeepEqual(got, []wails.KnowledgeContactLabelView{{Status: wails.LabelGone}}) {
 		t.Errorf("a deleted group: %+v", got)
 	}
 }
@@ -168,49 +170,49 @@ func TestKnowledgeContactLabelsUnreadable(t *testing.T) {
 	if !reflect.DeepEqual(got, []wails.KnowledgeContactLabelView{unreadable, unreadable, unreadable}) {
 		t.Errorf("an unreachable account: %+v", got)
 	}
-	auth := peopleService(t, &peopleBook{err: contacts.ErrAuthFailed})
-	if got := auth.ContactLabels(context.Background(), []wails.KnowledgeRuleView{{Dimension: "group", Value: "people." + peopleStamp + ":fam"}}); !reflect.DeepEqual(got, []wails.KnowledgeContactLabelView{unreadable}) {
+	unauthorized := peopleService(t, &peopleBook{err: contacts.ErrAuthFailed})
+	if got := unauthorized.ContactLabels(context.Background(), []wails.KnowledgeRuleView{{Dimension: "group", Value: "people." + peopleStamp + ":fam"}}); !reflect.DeepEqual(got, []wails.KnowledgeContactLabelView{unreadable}) {
 		t.Errorf("a failed sign-in: %+v", got)
 	}
 }
 
 func TestKnowledgeContactSources(t *testing.T) {
-	svc := peopleService(t, people())
+	service := peopleService(t, people())
 	ctx := context.Background()
 	family := ports.KnowledgeRule{Dimension: ports.RuleGroup, Value: "people." + peopleStamp + ":fam"}
-	src := ports.KnowledgeScopeSource{Kind: ports.KnowledgeContact, Ref: "people", Include: []ports.KnowledgeRule{family}}
-	if err := svc.AddContactSource("default", src); err != nil {
+	source := ports.KnowledgeScopeSource{Kind: ports.KnowledgeContact, Ref: "people", Include: []ports.KnowledgeRule{family}}
+	if err := service.AddContactSource("default", source); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.AddContactSource("default", src); err != nil {
+	if err := service.AddContactSource("default", source); err != nil {
 		t.Fatal(err)
 	}
-	v, _ := svc.Get(ctx)
+	view, _ := service.Get(ctx)
 	want := []wails.KnowledgeEmailSourceView{{Account: "people", Include: []wails.KnowledgeRuleView{{Dimension: "group", Value: family.Value}}, Exclude: []wails.KnowledgeRuleView{}}}
-	if !reflect.DeepEqual(v.Scopes[0].Contacts, want) || len(v.Scopes[0].Emails) != 0 {
-		t.Errorf("contacts %+v", v.Scopes[0].Contacts)
+	if !reflect.DeepEqual(view.Scopes[0].Contacts, want) || len(view.Scopes[0].Emails) != 0 {
+		t.Errorf("contacts %+v", view.Scopes[0].Contacts)
 	}
 	next := ports.KnowledgeScopeSource{Kind: ports.KnowledgeContact, Ref: "people", Exclude: []ports.KnowledgeRule{family}}
-	if err := svc.ReplaceContactSource("default", src, next); err != nil {
+	if err := service.ReplaceContactSource("default", source, next); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.ReplaceContactSource("default", src, next); knowledgeCode(err) != errcode.KnowledgeSourceNotFound {
+	if err := service.ReplaceContactSource("default", source, next); knowledgeCode(err) != errcode.KnowledgeSourceNotFound {
 		t.Errorf("a source replaced twice: %v", err)
 	}
-	if err := svc.AddContactSource("default", ports.KnowledgeScopeSource{Kind: ports.KnowledgeEmail, Ref: "people"}); knowledgeCode(err) != errcode.KnowledgeInvalidSourceRef {
+	if err := service.AddContactSource("default", ports.KnowledgeScopeSource{Kind: ports.KnowledgeEmail, Ref: "people"}); knowledgeCode(err) != errcode.KnowledgeInvalidSourceRef {
 		t.Errorf("an email source added as contacts: %v", err)
 	}
 	bad := ports.KnowledgeScopeSource{Kind: ports.KnowledgeContact, Ref: "people", Include: []ports.KnowledgeRule{{Dimension: ports.RuleGroup, Value: "other:fam"}}}
-	if err := svc.AddContactSource("default", bad); knowledgeCode(err) != errcode.KnowledgeInvalidRuleValue {
+	if err := service.AddContactSource("default", bad); knowledgeCode(err) != errcode.KnowledgeInvalidRuleValue {
 		t.Errorf("a group of another account: %v", err)
 	}
-	if err := svc.RemoveContactSource("default", next); err != nil {
+	if err := service.RemoveContactSource("default", next); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RemoveContactSource("default", next); knowledgeCode(err) != errcode.KnowledgeSourceNotFound {
+	if err := service.RemoveContactSource("default", next); knowledgeCode(err) != errcode.KnowledgeSourceNotFound {
 		t.Errorf("a source removed twice: %v", err)
 	}
-	if v, _ := svc.Get(ctx); len(v.Scopes[0].Contacts) != 0 {
-		t.Errorf("contacts %+v", v.Scopes[0].Contacts)
+	if view, _ := service.Get(ctx); len(view.Scopes[0].Contacts) != 0 {
+		t.Errorf("contacts %+v", view.Scopes[0].Contacts)
 	}
 }

@@ -31,24 +31,24 @@ func TestPluginListIsOrdered(t *testing.T) {
 	if err := store.Save(settings); err != nil {
 		t.Fatal(err)
 	}
-	svc := wails.NewPluginService(store, nil, func() (string, error) { return "", nil }, nil)
-	got := svc.List()
+	service := wails.NewPluginService(store, nil, func() (string, error) { return "", nil }, nil)
+	got := service.List()
 	if len(got) != 2 || got[0].ID != "echo" || !got[0].Enabled || got[1].ID != "zeta" || got[1].Enabled {
 		t.Fatalf("list %+v", got)
 	}
 }
 
 func TestPluginPreviewDismissed(t *testing.T) {
-	svc, _, _ := newPlugins(t, func() (string, error) { return "", nil })
-	got, err := svc.Preview(context.Background())
+	service, _, _ := newPlugins(t, func() (string, error) { return "", nil })
+	got, err := service.Preview(context.Background())
 	if err != nil || got.ID != "" {
 		t.Fatalf("preview %+v %v", got, err)
 	}
 }
 
 func TestPluginPreviewChooseError(t *testing.T) {
-	svc, _, _ := newPlugins(t, func() (string, error) { return "", errors.New("dialog") })
-	_, err := svc.Preview(context.Background())
+	service, _, _ := newPlugins(t, func() (string, error) { return "", errors.New("dialog") })
+	_, err := service.Preview(context.Background())
 	coded, ok := errcode.As(err)
 	if !ok || coded.Code != errcode.Internal {
 		t.Fatalf("error %v", err)
@@ -57,33 +57,33 @@ func TestPluginPreviewChooseError(t *testing.T) {
 
 func TestPluginPreviewAcceptAndCancel(t *testing.T) {
 	var path string
-	svc, reg, root := newPlugins(t, func() (string, error) { return path, nil })
+	service, toolRegistry, root := newPlugins(t, func() (string, error) { return path, nil })
 	path = writePluginZip(t, root, "echo")
 
-	preview, err := svc.Preview(context.Background())
+	preview, err := service.Preview(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if preview.ID != "echo" || preview.Class != "local" || !preview.Accepted || len(preview.Tools) != 1 || preview.Tools[0] != "local.echo.echo" {
 		t.Fatalf("preview %+v", preview)
 	}
-	if err := svc.Cancel(); err != nil {
+	if err := service.Cancel(); err != nil {
 		t.Fatal(err)
 	}
-	if len(reg.Names()) != 0 {
-		t.Fatalf("cancel registered %v", reg.Names())
+	if len(toolRegistry.Names()) != 0 {
+		t.Fatalf("cancel registered %v", toolRegistry.Names())
 	}
 
-	if _, err := svc.Preview(context.Background()); err != nil {
+	if _, err := service.Preview(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Accept(context.Background()); err != nil {
+	if err := service.Accept(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if !regHas(reg, "local.echo.echo") {
-		t.Fatalf("registry %v", reg.Names())
+	if !registryHas(toolRegistry, "local.echo.echo") {
+		t.Fatalf("registry %v", toolRegistry.Names())
 	}
-	saved := svc.List()
+	saved := service.List()
 	if len(saved) != 1 || saved[0].ID != "echo" || !saved[0].Enabled {
 		t.Fatalf("saved %+v", saved)
 	}
@@ -94,32 +94,32 @@ func TestPluginAcceptNotifies(t *testing.T) {
 	var applied int
 	root := t.TempDir()
 	store := yamlconfig.New(filepath.Join(root, "config.yaml"))
-	reg := registry.New()
-	inst := newInstaller(t, root, reg)
-	svc := wails.NewPluginService(store, inst, func() (string, error) { return path, nil }, func(ports.Settings) { applied++ })
+	toolRegistry := registry.New()
+	pluginInstaller := newInstaller(t, root, toolRegistry)
+	service := wails.NewPluginService(store, pluginInstaller, func() (string, error) { return path, nil }, func(ports.Settings) { applied++ })
 	path = writePluginZip(t, root, "echo")
-	if _, err := svc.Preview(context.Background()); err != nil {
+	if _, err := service.Preview(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Accept(context.Background()); err != nil {
+	if err := service.Accept(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if applied != 1 {
 		t.Fatalf("applied %d", applied)
 	}
-	if err := svc.Accept(context.Background()); err == nil {
+	if err := service.Accept(context.Background()); err == nil {
 		t.Fatal("second accept succeeded")
 	}
 }
 
 func TestPluginPreviewBadArchive(t *testing.T) {
 	var path string
-	svc, _, root := newPlugins(t, func() (string, error) { return path, nil })
+	service, _, root := newPlugins(t, func() (string, error) { return path, nil })
 	path = filepath.Join(root, "bad.zip")
 	if err := os.WriteFile(path, []byte("nope"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := svc.Preview(context.Background())
+	_, err := service.Preview(context.Background())
 	coded, ok := errcode.As(err)
 	if !ok || coded.Code != errcode.PluginInvalidArchive {
 		t.Fatalf("error %v", err)
@@ -130,40 +130,40 @@ func newPlugins(t *testing.T, choose func() (string, error)) (*wails.PluginServi
 	t.Helper()
 	root := t.TempDir()
 	store := yamlconfig.New(filepath.Join(root, "config.yaml"))
-	reg := registry.New()
-	return wails.NewPluginService(store, newInstaller(t, root, reg), choose, nil), reg, root
+	toolRegistry := registry.New()
+	return wails.NewPluginService(store, newInstaller(t, root, toolRegistry), choose, nil), toolRegistry, root
 }
 
-func newInstaller(t *testing.T, root string, reg *registry.Registry) *installer.Service {
+func newInstaller(t *testing.T, root string, toolRegistry *registry.Registry) *installer.Service {
 	t.Helper()
-	pol, err := policy.New(nil)
+	toolPolicy, err := policy.New(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	log := &commandtest.Log{}
 	core, err := command.NewCore(command.Deps{
-		Policy:   pol,
+		Policy:   toolPolicy,
 		Approver: &commandtest.Approver{Log: log},
 		Journal:  &commandtest.Journal{Log: log},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, err := installer.New(installer.Deps{
+	pluginInstaller, err := installer.New(installer.Deps{
 		Dirs:     appdirs.In(root),
-		Keys:     make(memSecrets),
+		Keys:     make(memorySecrets),
 		Host:     toolHost{tool: "echo"},
-		Registry: reg,
+		Registry: toolRegistry,
 		Core:     core,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return svc
+	return pluginInstaller
 }
 
-func regHas(reg *registry.Registry, name string) bool {
-	for _, got := range reg.Names() {
+func registryHas(toolRegistry *registry.Registry, name string) bool {
+	for _, got := range toolRegistry.Names() {
 		if got == name {
 			return true
 		}
@@ -174,29 +174,29 @@ func regHas(reg *registry.Registry, name string) bool {
 func writePluginZip(t *testing.T, root, id string) string {
 	t.Helper()
 	body := "id: \"" + id + "\"\nversion: \"0.1.0\"\ndescription: \"Echo\"\nauthor: \"kleia\"\ntype: \"wasm\"\ncapabilities: []\ndomains: []\nmodule_tools: []\nconfig_schema: {\"type\": \"object\"}\n"
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
+	var buffer bytes.Buffer
+	archive := zip.NewWriter(&buffer)
 	for name, payload := range map[string][]byte{
 		"plugin.yaml":     []byte(body),
 		"bin/plugin.wasm": []byte("wasm"),
 	} {
-		w, err := zw.Create(name)
+		writer, err := archive.Create(name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.Write(payload); err != nil {
+		if _, err := writer.Write(payload); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := zw.Close(); err != nil {
+	if err := archive.Close(); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(root, "picked")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	directory := filepath.Join(root, "picked")
+	if err := os.MkdirAll(directory, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "plugin.zip")
-	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+	path := filepath.Join(directory, "plugin.zip")
+	if err := os.WriteFile(path, buffer.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -204,37 +204,37 @@ func writePluginZip(t *testing.T, root, id string) string {
 
 type toolHost struct{ tool string }
 
-func (h toolHost) Compile(context.Context, []byte, uint64) (ports.WasmHostModule, error) {
-	return toolModule(h), nil
+func (host toolHost) Compile(context.Context, []byte, uint64) (ports.WasmHostModule, error) {
+	return toolModule(host), nil
 }
 
 type toolModule struct{ tool string }
 
-func (m toolModule) Instantiate(context.Context, ports.WasmGuestSpec) (ports.WasmGuest, error) {
-	return toolGuest(m), nil
+func (fake toolModule) Instantiate(context.Context, ports.WasmGuestSpec) (ports.WasmGuest, error) {
+	return toolGuest(fake), nil
 }
 
-func (m toolModule) Close(context.Context) error { return nil }
+func (fake toolModule) Close(context.Context) error { return nil }
 
 type toolGuest struct{ tool string }
 
-func (g toolGuest) Close(context.Context) error { return nil }
+func (guest toolGuest) Close(context.Context) error { return nil }
 
-func (g toolGuest) Exchange(_ context.Context, request []byte) ([]byte, error) {
-	var req struct {
+func (guest toolGuest) Exchange(_ context.Context, request []byte) ([]byte, error) {
+	var message struct {
 		ID     json.RawMessage `json:"id"`
 		Method string          `json:"method"`
 	}
-	if err := json.Unmarshal(request, &req); err != nil {
+	if err := json.Unmarshal(request, &message); err != nil {
 		return nil, err
 	}
 	var result any
-	switch req.Method {
+	switch message.Method {
 	case "initialize":
 		result = map[string]any{"ok": true}
 	case "tools/list":
 		result = map[string]any{"tools": []any{map[string]any{
-			"name": g.tool, "description": g.tool, "inputSchema": json.RawMessage(`{"type":"object"}`),
+			"name": guest.tool, "description": guest.tool, "inputSchema": json.RawMessage(`{"type":"object"}`),
 		}}}
 	default:
 		return nil, errors.New("method")
@@ -247,5 +247,5 @@ func (g toolGuest) Exchange(_ context.Context, request []byte) ([]byte, error) {
 		JSONRPC string          `json:"jsonrpc"`
 		ID      json.RawMessage `json:"id"`
 		Result  json.RawMessage `json:"result"`
-	}{JSONRPC: "2.0", ID: req.ID, Result: raw})
+	}{JSONRPC: "2.0", ID: message.ID, Result: raw})
 }

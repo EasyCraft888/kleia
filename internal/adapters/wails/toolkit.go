@@ -33,19 +33,19 @@ type ToolkitDeps struct {
 	Applied func(ports.Settings)
 	// Now dates the consents; nil is time.Now.
 	Now func() time.Time
-	// Health tells whether the toolkit's gateway at t answers
+	// Health tells whether the gateway of toolkit answers
 	// grpc.health.v1 (toolkitgrpc.Client.Health, ADR 0084); nil never
 	// answers.
-	Health func(ctx context.Context, t ports.ToolkitSettings) bool
-	// Info tells whether the gateway at t serves the API revision this
+	Health func(ctx context.Context, toolkit ports.ToolkitSettings) bool
+	// Info tells whether the gateway of toolkit serves the API revision this
 	// Kleia needs (toolkitgrpc.Client.CheckRevision, E45-6): its version,
 	// and settings.toolkit_outdated {id, required, found} when it is older;
 	// nil takes every gateway as current.
-	Info func(ctx context.Context, t ports.ToolkitSettings) (version string, err error)
-	// CheckKey tells whether the gateway at t accepts the saved key
+	Info func(ctx context.Context, toolkit ports.ToolkitSettings) (version string, err error)
+	// CheckKey tells whether the gateway of toolkit accepts the saved key
 	// (toolkitgrpc.Client.CheckKey): settings.provider_unauthorized when it
 	// refuses it; nil accepts every key.
-	CheckKey func(ctx context.Context, t ports.ToolkitSettings) error
+	CheckKey func(ctx context.Context, toolkit ports.ToolkitSettings) error
 	// Secrets is the keychain the toolkit's key is written to; nil refuses
 	// a key with settings.keychain_unavailable.
 	Secrets SecretStore
@@ -55,21 +55,21 @@ type ToolkitDeps struct {
 // ADR 0065): the toolkit's base URL, whether it is trusted, its API key,
 // the state of its gateway (ADR 0084), and the capabilities that use it.
 type ToolkitService struct {
-	deps ToolkitDeps
+	dependencies ToolkitDeps
 }
 
 // NewToolkitService creates the service.
-func NewToolkitService(d ToolkitDeps) *ToolkitService {
-	if d.Applied == nil {
-		d.Applied = func(ports.Settings) {}
+func NewToolkitService(dependencies ToolkitDeps) *ToolkitService {
+	if dependencies.Applied == nil {
+		dependencies.Applied = func(ports.Settings) {}
 	}
-	if d.Now == nil {
-		d.Now = time.Now
+	if dependencies.Now == nil {
+		dependencies.Now = time.Now
 	}
-	if d.Health == nil {
-		d.Health = func(context.Context, ports.ToolkitSettings) bool { return false }
+	if dependencies.Health == nil {
+		dependencies.Health = func(context.Context, ports.ToolkitSettings) bool { return false }
 	}
-	return &ToolkitService{deps: d}
+	return &ToolkitService{dependencies: dependencies}
 }
 
 // ToolkitView is the section: the saved URL ("" is DefaultURL), whether the
@@ -109,17 +109,17 @@ type ToolkitHealthView struct {
 }
 
 // View returns the section; it sends nothing to the toolkit.
-func (s *ToolkitService) View() ToolkitView {
-	settings := s.deps.Store.Current()
-	t := settings.Toolkit
-	v := ToolkitView{
-		URL: t.URL, DefaultURL: ports.DefaultToolkitURL, Trusted: t.Trusted, Remote: t.LeavesMachine(),
-		Capabilities: []string{}, HasKey: t.KeyFits(),
+func (service *ToolkitService) View() ToolkitView {
+	settings := service.dependencies.Store.Current()
+	toolkit := settings.Toolkit
+	view := ToolkitView{
+		URL: toolkit.URL, DefaultURL: ports.DefaultToolkitURL, Trusted: toolkit.Trusted, Remote: toolkit.LeavesMachine(),
+		Capabilities: []string{}, HasKey: toolkit.KeyFits(),
 	}
-	for _, c := range ports.ToolkitUsers(settings) {
-		v.Capabilities = append(v.Capabilities, string(c))
+	for _, capability := range ports.ToolkitUsers(settings) {
+		view.Capabilities = append(view.Capabilities, string(capability))
 	}
-	return v
+	return view
 }
 
 // Health tells the saved toolkit's state, bounded to a few seconds: its
@@ -128,20 +128,20 @@ func (s *ToolkitService) View() ToolkitView {
 // Info other than an outdated gateway does not decide the state; any other
 // failure of the key check is unreachable, its code logged. The interface
 // calls it after showing the section, which never waits for it.
-func (s *ToolkitService) Health(ctx context.Context) ToolkitHealthView {
+func (service *ToolkitService) Health(ctx context.Context) ToolkitHealthView {
 	ctx, cancel := context.WithTimeout(ctx, toolkitHealthTimeout)
 	defer cancel()
-	t := s.deps.Store.Current().Toolkit
-	if !s.deps.Health(ctx, t) {
+	toolkit := service.dependencies.Store.Current().Toolkit
+	if !service.dependencies.Health(ctx, toolkit) {
 		return ToolkitHealthView{State: ToolkitUnreachable}
 	}
-	if v, outdated := s.outdated(ctx, t); outdated {
-		return v
+	if view, outdated := service.outdated(ctx, toolkit); outdated {
+		return view
 	}
-	if s.deps.CheckKey == nil {
+	if service.dependencies.CheckKey == nil {
 		return ToolkitHealthView{State: ToolkitReady}
 	}
-	err := s.deps.CheckKey(ctx, t)
+	err := service.dependencies.CheckKey(ctx, toolkit)
 	if err == nil {
 		return ToolkitHealthView{State: ToolkitReady}
 	}
@@ -156,12 +156,12 @@ func (s *ToolkitService) Health(ctx context.Context) ToolkitHealthView {
 	return ToolkitHealthView{State: ToolkitUnreachable}
 }
 
-// outdated is the outdated state of the gateway at t, when Info says so.
-func (s *ToolkitService) outdated(ctx context.Context, t ports.ToolkitSettings) (ToolkitHealthView, bool) {
-	if s.deps.Info == nil {
+// outdated is the outdated state of the gateway of toolkit, when Info says so.
+func (service *ToolkitService) outdated(ctx context.Context, toolkit ports.ToolkitSettings) (ToolkitHealthView, bool) {
+	if service.dependencies.Info == nil {
 		return ToolkitHealthView{}, false
 	}
-	version, err := s.deps.Info(ctx, t)
+	version, err := service.dependencies.Info(ctx, toolkit)
 	coded, ok := errcode.As(err)
 	if !ok || coded.Code != errcode.SettingsToolkitOutdated {
 		return ToolkitHealthView{}, false
@@ -199,27 +199,27 @@ func (s *ToolkitService) outdated(ctx context.Context, t ports.ToolkitSettings) 
 // cannot be deleted after the save is logged. A change writes one line to
 // the application log, with the capabilities' names and neither address
 // nor key. Nothing is sent to the toolkit.
-func (s *ToolkitService) Set(c ToolkitChoiceView) error {
-	if c.APIKey != "" && c.ClearKey {
+func (service *ToolkitService) Set(choice ToolkitChoiceView) error {
+	if choice.APIKey != "" && choice.ClearKey {
 		return fail(errcode.New(errcode.SettingsInvalid))
 	}
-	url, err := normalizeBaseURL(c.URL)
+	url, err := normalizeBaseURL(choice.URL)
 	if err != nil {
 		return fail(err)
 	}
-	key := strings.TrimSpace(c.APIKey)
-	settings := s.deps.Store.Current()
+	key := strings.TrimSpace(choice.APIKey)
+	settings := service.dependencies.Store.Current()
 	previous := settings.Toolkit
-	next := ports.ToolkitSettings{URL: url, Trusted: c.Trusted, APIKey: previous.APIKey, APIKeyFor: previous.APIKeyFor}
+	next := ports.ToolkitSettings{URL: url, Trusted: choice.Trusted, APIKey: previous.APIKey, APIKeyFor: previous.APIKeyFor}
 	moved := !ports.SameEndpoint(previous.URL, next.URL)
 	endpointChanged := moved || previous.Trusted != next.Trusted
-	if !endpointChanged && key == "" && !c.ClearKey {
+	if !endpointChanged && key == "" && !choice.ClearKey {
 		return nil
 	}
-	if err := s.checkToolkitSave(settings, next, c, key, moved, endpointChanged); err != nil {
+	if err := service.checkToolkitSave(settings, next, choice, key, moved, endpointChanged); err != nil {
 		return err
 	}
-	written, err := s.writeToolkitKey(&next, previous, key, c.ClearKey || moved)
+	written, err := service.writeToolkitKey(&next, previous, key, choice.ClearKey || moved)
 	if err != nil {
 		return err
 	}
@@ -229,19 +229,19 @@ func (s *ToolkitService) Set(c ToolkitChoiceView) error {
 	if endpointChanged {
 		withdrawToolkitConsents(&settings)
 		if leaves {
-			s.consent(&settings, users)
+			service.consent(&settings, users)
 		}
 	}
-	if err := s.deps.Store.Save(settings); err != nil {
+	if err := service.dependencies.Store.Save(settings); err != nil {
 		if written != "" && written != previous.APIKey {
-			s.deleteToolkitKey(written)
+			service.deleteToolkitKey(written)
 		}
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
 	if previous.APIKey != "" && previous.APIKey != next.APIKey {
-		s.deleteToolkitKey(previous.APIKey)
+		service.deleteToolkitKey(previous.APIKey)
 	}
-	s.deps.Applied(settings)
+	service.dependencies.Applied(settings)
 	if endpointChanged {
 		slog.Info("toolkit endpoint changed", "kind", ports.KleiaToolkit, "leaves_machine", leaves, "capabilities", users)
 	}
@@ -255,12 +255,12 @@ func (s *ToolkitService) Set(c ToolkitChoiceView) error {
 // would remain (typed, or kept and fitting the next address) over plain
 // http off loopback, then a new endpoint off the computer, used by a
 // capability, without the user's consent.
-func (s *ToolkitService) checkToolkitSave(settings ports.Settings, next ports.ToolkitSettings, c ToolkitChoiceView, key string, moved, endpointChanged bool) error {
-	keeps := key != "" || (!c.ClearKey && !moved && next.KeyFits())
+func (service *ToolkitService) checkToolkitSave(settings ports.Settings, next ports.ToolkitSettings, choice ToolkitChoiceView, key string, moved, endpointChanged bool) error {
+	keeps := key != "" || (!choice.ClearKey && !moved && next.KeyFits())
 	if keeps && !next.KeyTransportAllowed() {
 		return fail(errcode.New(errcode.SettingsInsecureTransport, "id", ports.KleiaToolkit))
 	}
-	if endpointChanged && next.LeavesMachine() && len(ports.ToolkitUsers(settings)) > 0 && !c.Consent {
+	if endpointChanged && next.LeavesMachine() && len(ports.ToolkitUsers(settings)) > 0 && !choice.Consent {
 		return fail(errcode.New(errcode.SettingsConsentRequired, "id", ports.KleiaToolkit))
 	}
 	return nil
@@ -271,20 +271,20 @@ func (s *ToolkitService) checkToolkitSave(settings ports.Settings, next ports.To
 // it clears next's reference, the saved key being deleted after the save.
 // A keychain missing for either, or failing to write, is
 // settings.keychain_unavailable.
-func (s *ToolkitService) writeToolkitKey(next *ports.ToolkitSettings, previous ports.ToolkitSettings, key string, drop bool) (ports.SecretRef, error) {
+func (service *ToolkitService) writeToolkitKey(next *ports.ToolkitSettings, previous ports.ToolkitSettings, key string, drop bool) (ports.SecretRef, error) {
 	switch {
 	case key != "":
-		ref := ports.ToolkitKeyRef(next.BaseURL())
-		if s.deps.Secrets == nil || ref == "" {
+		reference := ports.ToolkitKeyRef(next.BaseURL())
+		if service.dependencies.Secrets == nil || reference == "" {
 			return "", fail(errcode.New(errcode.SettingsKeychainUnavailable))
 		}
-		if err := s.deps.Secrets.Set(context.Background(), ref, key); err != nil {
+		if err := service.dependencies.Secrets.Set(context.Background(), reference, key); err != nil {
 			return "", fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 		}
-		next.APIKey, next.APIKeyFor = ref, next.BaseURL()
-		return ref, nil
+		next.APIKey, next.APIKeyFor = reference, next.BaseURL()
+		return reference, nil
 	case drop:
-		if previous.APIKey != "" && s.deps.Secrets == nil {
+		if previous.APIKey != "" && service.dependencies.Secrets == nil {
 			return "", fail(errcode.New(errcode.SettingsKeychainUnavailable))
 		}
 		next.APIKey, next.APIKeyFor = "", ""
@@ -295,11 +295,11 @@ func (s *ToolkitService) writeToolkitKey(next *ports.ToolkitSettings, previous p
 // deleteToolkitKey deletes a toolkit key reference, best effort: a key
 // already gone is fine, another failure is logged without the reference's
 // host. A reference outside ports.ToolkitKeyRefPrefix is never touched.
-func (s *ToolkitService) deleteToolkitKey(ref ports.SecretRef) {
-	if s.deps.Secrets == nil || !ports.IsToolkitKeyRef(ref) {
+func (service *ToolkitService) deleteToolkitKey(reference ports.SecretRef) {
+	if service.dependencies.Secrets == nil || !ports.IsToolkitKeyRef(reference) {
 		return
 	}
-	err := s.deps.Secrets.Delete(context.Background(), ref)
+	err := service.dependencies.Secrets.Delete(context.Background(), reference)
 	if err != nil && !errors.Is(err, ports.ErrSecretNotFound) {
 		slog.Warn("toolkit key not deleted", "kind", ports.KleiaToolkit, "code", string(errcode.SettingsKeychainUnavailable))
 	}
@@ -307,28 +307,28 @@ func (s *ToolkitService) deleteToolkitKey(ref ports.SecretRef) {
 
 // withdrawToolkitConsents removes the consents given for the toolkit's
 // previous endpoint.
-func withdrawToolkitConsents(s *ports.Settings) {
-	if s.Transcription.Provider == ports.KleiaToolkit {
-		s.Transcription.ConsentedAt, s.Transcription.ConsentedTo = time.Time{}, ""
+func withdrawToolkitConsents(settings *ports.Settings) {
+	if settings.Transcription.Provider == ports.KleiaToolkit {
+		settings.Transcription.ConsentedAt, settings.Transcription.ConsentedTo = time.Time{}, ""
 	}
-	if s.Knowledge.Embedder.Provider == ports.KleiaToolkit {
-		s.Knowledge.Embedder.ConsentedAt = time.Time{}
+	if settings.Knowledge.Embedder.Provider == ports.KleiaToolkit {
+		settings.Knowledge.Embedder.ConsentedAt = time.Time{}
 	}
-	if s.Knowledge.Store.Provider == ports.KleiaToolkit {
-		s.Knowledge.Store.ConsentedAt = time.Time{}
+	if settings.Knowledge.Store.Provider == ports.KleiaToolkit {
+		settings.Knowledge.Store.ConsentedAt = time.Time{}
 	}
-	if _, given := s.Documents.ConsentedAt[ports.KleiaToolkit]; given {
-		s.Documents = s.Documents.Clone()
-		delete(s.Documents.ConsentedAt, ports.KleiaToolkit)
+	if _, given := settings.Documents.ConsentedAt[ports.KleiaToolkit]; given {
+		settings.Documents = settings.Documents.Clone()
+		delete(settings.Documents.ConsentedAt, ports.KleiaToolkit)
 	}
 }
 
 // consent records the user's consent, dated, for each capability that uses
 // the toolkit at its new endpoint.
-func (s *ToolkitService) consent(settings *ports.Settings, users []ports.Capability) {
-	now := s.deps.Now().UTC().Truncate(time.Second)
-	for _, c := range users {
-		switch c {
+func (service *ToolkitService) consent(settings *ports.Settings, users []ports.Capability) {
+	now := service.dependencies.Now().UTC().Truncate(time.Second)
+	for _, capability := range users {
+		switch capability {
 		case ports.CapabilityTranscription:
 			settings.Transcription.ConsentedAt = now
 			settings.Transcription.ConsentedTo = settings.Toolkit.BaseURL()

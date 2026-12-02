@@ -13,7 +13,7 @@ import (
 
 type manifests []module.Manifest
 
-func (m manifests) Manifests() []module.Manifest { return m }
+func (catalog manifests) Manifests() []module.Manifest { return catalog }
 
 func (manifests) Tester(string) module.AccountTester { return nil }
 
@@ -29,34 +29,34 @@ var docker = module.Manifest{
 
 func TestModuleSettings(t *testing.T) {
 	ctx := context.Background()
-	svc, store, secrets, _ := newSettingsWith(t, manifests{docker})
+	service, store, secrets, _ := newSettingsWith(t, manifests{docker})
 
-	pages := svc.Modules(ctx)
+	pages := service.Modules(ctx)
 	if len(pages) != 1 || pages[0].ID != "docker" || pages[0].Secrets["/token"] {
 		t.Fatalf("pages %+v", pages)
 	}
 
-	err := svc.SaveModuleConfig(ctx, "docker", json.RawMessage(`{"host":"","retention":0}`), true)
+	err := service.SaveModuleConfig(ctx, "docker", json.RawMessage(`{"host":"","retention":0}`), true)
 	coded, ok := errcode.As(err)
 	if !ok || coded.Code != errcode.SettingsInvalidConfig || len(coded.Fields) < 3 {
 		t.Fatalf("errors %v", err)
 	}
 
-	if err := svc.SaveModuleConfig(ctx, "docker", json.RawMessage(`{"host":"tcp://x","retention":30,"token":"s3cr3t-value"}`), true); err != nil {
+	if err := service.SaveModuleConfig(ctx, "docker", json.RawMessage(`{"host":"tcp://x","retention":30,"token":"s3cr3t-value"}`), true); err != nil {
 		t.Fatal(err)
 	}
 	if secrets["module/docker/token"] != "s3cr3t-value" {
 		t.Errorf("keychain %v", secrets)
 	}
-	cfg := string(store.Current().Modules["docker"].Config)
-	if strings.Contains(cfg, "s3cr3t") || !strings.Contains(cfg, "tcp://x") {
-		t.Errorf("config file holds %s", cfg)
+	config := string(store.Current().Modules["docker"].Config)
+	if strings.Contains(config, "s3cr3t") || !strings.Contains(config, "tcp://x") {
+		t.Errorf("config file holds %s", config)
 	}
 	// An empty secret keeps the stored one.
-	if err := svc.SaveModuleConfig(ctx, "docker", json.RawMessage(`{"host":"tcp://y","token":""}`), false); err != nil {
+	if err := service.SaveModuleConfig(ctx, "docker", json.RawMessage(`{"host":"tcp://y","token":""}`), false); err != nil {
 		t.Fatal(err)
 	}
-	pages = svc.Modules(ctx)
+	pages = service.Modules(ctx)
 	if !pages[0].Secrets["/token"] || pages[0].Enabled || strings.Contains(string(pages[0].Config), "s3cr3t") {
 		t.Errorf("page %+v", pages[0])
 	}
@@ -70,15 +70,15 @@ func TestSavingAModuleKeepsItsAccounts(t *testing.T) {
 		ID: "email", ConfigSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
 		AccountKinds: map[string]json.RawMessage{"imap_smtp": json.RawMessage(`{"type":"object"}`)},
 	}
-	svc, store, _, _ := newSettingsWith(t, manifests{mail})
-	s := store.Current()
-	s.Modules = map[string]ports.ModuleConfig{"email": {Enabled: true, Accounts: map[string]ports.AccountConfig{
+	service, store, _, _ := newSettingsWith(t, manifests{mail})
+	settings := store.Current()
+	settings.Modules = map[string]ports.ModuleConfig{"email": {Enabled: true, Accounts: map[string]ports.AccountConfig{
 		"work": {Kind: "imap_smtp", Config: json.RawMessage(`{"username":"a"}`)},
 	}}}
-	if err := store.Save(s); err != nil {
+	if err := store.Save(settings); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.SaveModuleConfig(ctx, "email", json.RawMessage(`{}`), false); err != nil {
+	if err := service.SaveModuleConfig(ctx, "email", json.RawMessage(`{}`), false); err != nil {
 		t.Fatal(err)
 	}
 	got := store.Current().Modules["email"]
@@ -91,14 +91,14 @@ func TestSavingAModuleKeepsItsAccounts(t *testing.T) {
 // config.yaml never reaches the webview.
 func TestModuleViewHidesHandWrittenSecrets(t *testing.T) {
 	ctx := context.Background()
-	svc, store, _, _ := newSettingsWith(t, manifests{docker})
-	s := store.Current()
-	s.Modules = map[string]ports.ModuleConfig{"docker": {Enabled: true, Config: json.RawMessage(`{"host":"tcp://x","token":"hand-written"}`)}}
-	if err := store.Save(s); err != nil {
+	service, store, _, _ := newSettingsWith(t, manifests{docker})
+	settings := store.Current()
+	settings.Modules = map[string]ports.ModuleConfig{"docker": {Enabled: true, Config: json.RawMessage(`{"host":"tcp://x","token":"hand-written"}`)}}
+	if err := store.Save(settings); err != nil {
 		t.Fatal(err)
 	}
-	cfg := string(svc.Modules(ctx)[0].Config)
-	if strings.Contains(cfg, "hand-written") || !strings.Contains(cfg, "tcp://x") {
-		t.Errorf("module config sent to the webview: %s", cfg)
+	config := string(service.Modules(ctx)[0].Config)
+	if strings.Contains(config, "hand-written") || !strings.Contains(config, "tcp://x") {
+		t.Errorf("module config sent to the webview: %s", config)
 	}
 }

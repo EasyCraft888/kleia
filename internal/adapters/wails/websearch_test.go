@@ -22,25 +22,25 @@ type toolRuns struct {
 	limit int
 }
 
-func (h *toolRuns) ToolRuns(_ context.Context, tool string, limit int) ([]ports.ToolRun, error) {
-	h.tool, h.limit = tool, limit
-	return h.runs, h.err
+func (history *toolRuns) ToolRuns(_ context.Context, tool string, limit int) ([]ports.ToolRun, error) {
+	history.tool, history.limit = tool, limit
+	return history.runs, history.err
 }
 
 func TestWebSearchHistory(t *testing.T) {
-	at := time.Date(2026, 11, 21, 10, 0, 0, 0, time.FixedZone("CET", 3600))
+	date := time.Date(2026, 11, 21, 10, 0, 0, 0, time.FixedZone("CET", 3600))
 	runs := &toolRuns{runs: []ports.ToolRun{
 		{ConversationID: "trip", ConversationTitle: "Trip to Lyon", CallID: "call-2",
-			Args: json.RawMessage(`{"query":"hotels lyon","max_results":3}`), Data: json.RawMessage(`{"results":[]}`), At: at},
-		{ConversationID: "trip", CallID: "call-1", Args: json.RawMessage(`{"query":"  "}`), Data: json.RawMessage(`{}`), At: at},
-		{ConversationID: "trip", CallID: "call-0", Args: json.RawMessage(`not json`), Data: json.RawMessage(`{}`), At: at},
-		{ConversationID: "trip", CallID: "call-9", Args: json.RawMessage(`{"query":42}`), Data: json.RawMessage(`{}`), At: at},
+			Args: json.RawMessage(`{"query":"hotels lyon","max_results":3}`), Data: json.RawMessage(`{"results":[]}`), At: date},
+		{ConversationID: "trip", CallID: "call-1", Args: json.RawMessage(`{"query":"  "}`), Data: json.RawMessage(`{}`), At: date},
+		{ConversationID: "trip", CallID: "call-0", Args: json.RawMessage(`not json`), Data: json.RawMessage(`{}`), At: date},
+		{ConversationID: "trip", CallID: "call-9", Args: json.RawMessage(`{"query":42}`), Data: json.RawMessage(`{}`), At: date},
 		{ConversationID: "old", ConversationTitle: "", CallID: "call-1",
 			Args: json.RawMessage(`{"query":"old search"}`), Data: json.RawMessage(`{"results":[{"title":"a"}]}`)},
 	}}
 	enabled := false
-	svc := wails.NewWebSearchService(runs, func() bool { return enabled })
-	got, err := svc.History(context.Background())
+	service := wails.NewWebSearchService(runs, func() bool { return enabled })
+	got, err := service.History(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestWebSearchHistory(t *testing.T) {
 		t.Errorf("an entry without a time = %s, want %s", raw, want)
 	}
 	enabled = true
-	if got, err := svc.History(context.Background()); err != nil || !got.Enabled {
+	if got, err := service.History(context.Background()); err != nil || !got.Enabled {
 		t.Errorf("module on: %+v, %v", got, err)
 	}
 }
@@ -80,8 +80,8 @@ func TestWebSearchHistoryEmpty(t *testing.T) {
 }
 
 func TestWebSearchHistoryFailureIsACode(t *testing.T) {
-	svc := wails.NewWebSearchService(&toolRuns{err: errors.New("disk full")}, func() bool { return true })
-	if _, err := svc.History(context.Background()); wails.Classify(err).Code != errcode.Internal || err.Error() != "internal" {
+	service := wails.NewWebSearchService(&toolRuns{err: errors.New("disk full")}, func() bool { return true })
+	if _, err := service.History(context.Background()); wails.Classify(err).Code != errcode.Internal || err.Error() != "internal" {
 		t.Errorf("history: %v", err)
 	}
 }

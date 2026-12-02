@@ -23,9 +23,9 @@ import (
 
 // SecretStore reads and writes the system keychain (keyring.Store).
 type SecretStore interface {
-	Get(ctx context.Context, ref ports.SecretRef) (string, error)
-	Set(ctx context.Context, ref ports.SecretRef, value string) error
-	Delete(ctx context.Context, ref ports.SecretRef) error
+	Get(ctx context.Context, reference ports.SecretRef) (string, error)
+	Set(ctx context.Context, reference ports.SecretRef, value string) error
+	Delete(ctx context.Context, reference ports.SecretRef) error
 }
 
 // ProviderView is a provider card of the settings.
@@ -68,13 +68,13 @@ type ConstraintsView struct {
 }
 
 // permissionView is the view of a rule.
-func permissionView(r ports.PermissionRule) PermissionView {
-	v := PermissionView{Pattern: r.Pattern, Level: string(r.Level)}
-	if c := r.Constraints; c != nil {
-		v.Constraints = &ConstraintsView{Folders: slices.Clone(c.Folders), Accounts: slices.Clone(c.Accounts),
-			Recipients: slices.Clone(c.Recipients), Outside: string(c.Outside)}
+func permissionView(rule ports.PermissionRule) PermissionView {
+	view := PermissionView{Pattern: rule.Pattern, Level: string(rule.Level)}
+	if constraints := rule.Constraints; constraints != nil {
+		view.Constraints = &ConstraintsView{Folders: slices.Clone(constraints.Folders), Accounts: slices.Clone(constraints.Accounts),
+			Recipients: slices.Clone(constraints.Recipients), Outside: string(constraints.Outside)}
 	}
-	return v
+	return view
 }
 
 // permissionRules are the rules of views as they are saved: patterns
@@ -84,12 +84,12 @@ func permissionView(r ports.PermissionRule) PermissionView {
 // Forbidden).
 func permissionRules(views []PermissionView) []ports.PermissionRule {
 	out := make([]ports.PermissionRule, 0, len(views))
-	for _, v := range views {
-		r := ports.PermissionRule{Pattern: strings.TrimSpace(v.Pattern), Level: ports.PermissionLevel(v.Level)}
-		if c := v.Constraints; c != nil && r.Level != ports.LevelForbidden {
-			r.Constraints = &ports.Constraints{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients, Outside: ports.PermissionLevel(c.Outside)}
+	for _, view := range views {
+		rule := ports.PermissionRule{Pattern: strings.TrimSpace(view.Pattern), Level: ports.PermissionLevel(view.Level)}
+		if constraints := view.Constraints; constraints != nil && rule.Level != ports.LevelForbidden {
+			rule.Constraints = &ports.Constraints{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Outside: ports.PermissionLevel(constraints.Outside)}
 		}
-		out = append(out, r)
+		out = append(out, rule)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -206,7 +206,7 @@ var knownProviders = []ports.ProviderConfig{
 // ModelLister asks a provider's server which models it offers
 // (catalog.Catalog).
 type ModelLister interface {
-	ListModels(ctx context.Context, p ports.ProviderConfig) ([]string, error)
+	ListModels(ctx context.Context, provider ports.ProviderConfig) ([]string, error)
 }
 
 // SettingsService is the only way to change the settings from the
@@ -251,42 +251,42 @@ func NewSettingsService(store SettingsStore, secrets SecretStore, applied func(p
 
 // WithModelLister lets the service list the models of a provider's server
 // (ProviderModels). A function, not a method: Wails would bind a method.
-func WithModelLister(s *SettingsService, l ModelLister) *SettingsService {
-	s.lister = l
-	return s
+func WithModelLister(service *SettingsService, lister ModelLister) *SettingsService {
+	service.lister = lister
+	return service
 }
 
 // WithFolderPicker lets Settings › Permissions choose a folder constraint
 // with the native folder picker (ADR 0079). A function, not a method: Wails
 // would bind a method.
-func WithFolderPicker(s *SettingsService, pick func() (string, error)) *SettingsService {
-	s.pickFolder = pick
-	return s
+func WithFolderPicker(service *SettingsService, pick func() (string, error)) *SettingsService {
+	service.pickFolder = pick
+	return service
 }
 
 // WithTargetKinds lets Settings › Permissions offer, and check at save,
 // the kinds of constraints the registered tools declare (ADR 0079). A
 // function, not a method: Wails would bind a method.
-func WithTargetKinds(s *SettingsService, kinds ToolKinds) *SettingsService {
-	s.kinds = kinds
-	return s
+func WithTargetKinds(service *SettingsService, kinds ToolKinds) *SettingsService {
+	service.kinds = kinds
+	return service
 }
 
 // toolKinds are the kinds of the registered tools; nil without them.
-func (s *SettingsService) toolKinds() map[string][]string {
-	if s.kinds == nil {
+func (service *SettingsService) toolKinds() map[string][]string {
+	if service.kinds == nil {
 		return nil
 	}
-	return s.kinds()
+	return service.kinds()
 }
 
 // PickFolder opens the native folder picker, to choose a folder constraint
 // of a rule: "" when the user cancels or there is no picker.
-func (s *SettingsService) PickFolder() (string, error) {
-	if s.pickFolder == nil {
+func (service *SettingsService) PickFolder() (string, error) {
+	if service.pickFolder == nil {
 		return "", nil
 	}
-	path, err := s.pickFolder()
+	path, err := service.pickFolder()
 	if err != nil {
 		return "", fail(err)
 	}
@@ -296,24 +296,24 @@ func (s *SettingsService) PickFolder() (string, error) {
 // WithStandardAgents lets the Sub-agents section list and switch the
 // standard agents of the catalog (E39-2). A function, not a method: Wails
 // would bind a method.
-func WithStandardAgents(s *SettingsService, c AgentCatalog) *SettingsService {
-	s.standard = c
-	return s
+func WithStandardAgents(service *SettingsService, agents AgentCatalog) *SettingsService {
+	service.standard = agents
+	return service
 }
 
 // ProviderModels returns the models the server of a provider offers, for the
 // user to pick: a provider not enabled yet is asked at its known address.
 // A failure carries its code (settings.provider_unreachable…).
-func (s *SettingsService) ProviderModels(ctx context.Context, id string) ([]string, error) {
-	settings := s.store.Current()
-	p, err := s.provider(&settings, id)
+func (service *SettingsService) ProviderModels(ctx context.Context, id string) ([]string, error) {
+	settings := service.store.Current()
+	provider, err := service.provider(&settings, id)
 	if err != nil {
 		return nil, err
 	}
-	if s.lister == nil {
+	if service.lister == nil {
 		return nil, fail(errcode.New(errcode.SettingsProviderUnreachable, "id", id))
 	}
-	models, err := s.lister.ListModels(ctx, *p)
+	models, err := service.lister.ListModels(ctx, *provider)
 	if err != nil {
 		return nil, fail(err)
 	}
@@ -333,78 +333,78 @@ func Mask(secret string) string {
 }
 
 // Get returns the settings, keys masked.
-func (s *SettingsService) Get(ctx context.Context) SettingsView {
-	cur := s.store.Current()
-	v := SettingsView{
-		DefaultModel:       effectiveDefault(cur),
-		AllowedFolders:     append([]string{}, cur.AllowedFolders...),
-		Notifications:      NotificationsView{Native: cur.Notifications.Native, Sources: map[string]bool{}},
-		Language:           cur.Language,
-		ExplainCommands:    cur.ExplainsCommands(),
-		Incognito:          IncognitoView(cur.Incognito),
-		Contamination:      contaminationView(cur.Contamination),
-		SubAgents:          s.subAgentsView(cur.SubAgents),
-		SafeMode:           cur.SafeMode,
+func (service *SettingsService) Get(ctx context.Context) SettingsView {
+	current := service.store.Current()
+	settingsView := SettingsView{
+		DefaultModel:       effectiveDefault(current),
+		AllowedFolders:     append([]string{}, current.AllowedFolders...),
+		Notifications:      NotificationsView{Native: current.Notifications.Native, Sources: map[string]bool{}},
+		Language:           current.Language,
+		ExplainCommands:    current.ExplainsCommands(),
+		Incognito:          IncognitoView(current.Incognito),
+		Contamination:      contaminationView(current.Contamination),
+		SubAgents:          service.subAgentsView(current.SubAgents),
+		SafeMode:           current.SafeMode,
 		Permissions:        []PermissionView{},
-		ContaminatedGrants: grantViews(cur.ContaminatedGrants),
+		ContaminatedGrants: grantViews(current.ContaminatedGrants),
 		Tools:              []string{},
 	}
-	if s.tools != nil {
-		v.Tools = append(v.Tools, s.tools()...)
+	if service.tools != nil {
+		settingsView.Tools = append(settingsView.Tools, service.tools()...)
 	}
-	for k, on := range cur.Notifications.Sources {
-		v.Notifications.Sources[k] = on
+	for key, on := range current.Notifications.Sources {
+		settingsView.Notifications.Sources[key] = on
 	}
-	if b := cur.Budget; b != nil {
-		v.Budget = BudgetView{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
+	if budget := current.Budget; budget != nil {
+		settingsView.Budget = BudgetView{MonthlyLimit: budget.MonthlyLimit, Currency: budget.Currency}
 	}
-	if v.Budget.Currency == "" {
-		v.Budget.Currency = DefaultCurrency
+	if settingsView.Budget.Currency == "" {
+		settingsView.Budget.Currency = DefaultCurrency
 	}
-	kinds := s.toolKinds()
-	for _, r := range cur.Permissions {
-		view := permissionView(r)
-		view.Kinds, view.PartialKinds, _ = patternKinds(r.Pattern, kinds)
-		v.Permissions = append(v.Permissions, view)
+	kinds := service.toolKinds()
+	for _, rule := range current.Permissions {
+		view := permissionView(rule)
+		view.Kinds, view.PartialKinds, _ = patternKinds(rule.Pattern, kinds)
+		settingsView.Permissions = append(settingsView.Permissions, view)
 	}
 	seen := map[string]bool{}
-	for _, p := range cur.Providers {
-		seen[p.ID] = true
-		v.Providers = append(v.Providers, s.providerView(ctx, p, true))
+	for _, provider := range current.Providers {
+		seen[provider.ID] = true
+		settingsView.Providers = append(settingsView.Providers, service.providerView(ctx, provider, true))
 	}
-	for _, p := range knownProviders {
-		if !seen[p.ID] {
-			v.Providers = append(v.Providers, s.providerView(ctx, p, false))
+	for _, provider := range knownProviders {
+		if !seen[provider.ID] {
+			settingsView.Providers = append(settingsView.Providers, service.providerView(ctx, provider, false))
 		}
 	}
-	return v
+	return settingsView
 }
 
-func (s *SettingsService) providerView(ctx context.Context, p ports.ProviderConfig, configured bool) ProviderView {
-	v := ProviderView{
-		ID: p.ID, Kind: p.Kind, BaseURL: p.BaseURL, Local: cost.IsLocal(p), Models: append([]string{}, p.Models...),
-		Configured: configured, KeyRequired: p.APIKey != "",
+func (service *SettingsService) providerView(ctx context.Context, provider ports.ProviderConfig, configured bool) ProviderView {
+	view := ProviderView{
+		ID: provider.ID, Kind: provider.Kind, BaseURL: provider.BaseURL, Local: cost.IsLocal(provider), Models: append([]string{}, provider.Models...),
+		Configured: configured, KeyRequired: provider.APIKey != "",
 	}
-	if configured && p.APIKey != "" && s.secrets != nil {
-		if key, err := s.secrets.Get(ctx, p.APIKey); err == nil && key != "" {
-			v.KeyMasked = Mask(key)
+	if configured && provider.APIKey != "" && service.secrets != nil {
+		if key, err := service.secrets.Get(ctx, provider.APIKey); err == nil && key != "" {
+			view.KeyMasked = Mask(key)
 		}
 	}
-	return v
+	return view
 }
 
-func (s *SettingsService) save(settings ports.Settings) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.saveLocked(settings)
+func (service *SettingsService) save(settings ports.Settings) error {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	return service.saveLocked(settings)
 }
 
-// saveLocked saves and applies the settings, s.mu held.
-func (s *SettingsService) saveLocked(settings ports.Settings) error {
-	if err := s.store.Save(settings); err != nil {
+// saveLocked saves and applies the settings, service.mu held.
+func (service *SettingsService) saveLocked(settings ports.Settings) error {
+	if err := service.store.Save(settings); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
-	s.applied(settings)
+	service.applied(settings)
 	return nil
 }
 
@@ -412,7 +412,7 @@ func (s *SettingsService) saveLocked(settings ports.Settings) error {
 // wins; an invalid pattern is refused with its code, invalid constraints
 // with settings.invalid_constraint {pattern, kind}, a kind no registered
 // tool of the pattern declares too.
-func (s *SettingsService) SavePermissions(rules []PermissionView) error {
+func (service *SettingsService) SavePermissions(rules []PermissionView) error {
 	out := permissionRules(rules)
 	for i, rule := range out {
 		if _, err := policy.New([]ports.PermissionRule{rule}); err != nil {
@@ -422,66 +422,66 @@ func (s *SettingsService) SavePermissions(rules []PermissionView) error {
 	if _, err := policy.New(out); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", ""))
 	}
-	settings := s.store.Current()
-	if err := checkKinds(out, settings.Permissions, s.toolKinds()); err != nil {
+	settings := service.store.Current()
+	if err := checkKinds(out, settings.Permissions, service.toolKinds()); err != nil {
 		return fail(err)
 	}
 	settings.Permissions = out
-	return s.save(settings)
+	return service.save(settings)
 }
 
 // SaveFolders replaces the folders the files module may access.
-func (s *SettingsService) SaveFolders(folders []string) error {
+func (service *SettingsService) SaveFolders(folders []string) error {
 	clean := make([]string, 0, len(folders))
-	for _, f := range folders {
-		if strings.TrimSpace(f) == "" {
+	for _, folder := range folders {
+		if strings.TrimSpace(folder) == "" {
 			return fail(errcode.New(errcode.SettingsInvalidFolder))
 		}
-		if !slices.Contains(clean, strings.TrimSpace(f)) {
-			clean = append(clean, strings.TrimSpace(f))
+		if !slices.Contains(clean, strings.TrimSpace(folder)) {
+			clean = append(clean, strings.TrimSpace(folder))
 		}
 	}
-	settings := s.store.Current()
+	settings := service.store.Current()
 	settings.AllowedFolders = clean
-	return s.save(settings)
+	return service.save(settings)
 }
 
 // SaveNotifications saves the notification settings.
-func (s *SettingsService) SaveNotifications(n NotificationsView) error {
-	settings := s.store.Current()
-	settings.Notifications = ports.NotificationSettings{Native: n.Native, Sources: map[string]bool{}}
-	for k, on := range n.Sources {
-		settings.Notifications.Sources[k] = on
+func (service *SettingsService) SaveNotifications(notifications NotificationsView) error {
+	settings := service.store.Current()
+	settings.Notifications = ports.NotificationSettings{Native: notifications.Native, Sources: map[string]bool{}}
+	for key, on := range notifications.Sources {
+		settings.Notifications.Sources[key] = on
 	}
-	return s.save(settings)
+	return service.save(settings)
 }
 
 // SaveExplainCommands turns on or off the summary of the commands to
 // confirm (Settings › General, ADR 0070); it applies to the next request.
-func (s *SettingsService) SaveExplainCommands(on bool) error {
-	settings := s.store.Current()
-	settings.ExplainCommands = &on
-	return s.save(settings)
+func (service *SettingsService) SaveExplainCommands(enabled bool) error {
+	settings := service.store.Current()
+	settings.ExplainCommands = &enabled
+	return service.save(settings)
 }
 
 // SaveIncognito saves the switches of the incognito mode and nothing else.
 // The running mode is not touched: its switches were frozen at activation.
-func (s *SettingsService) SaveIncognito(v IncognitoView) error {
-	settings := s.store.Current()
-	settings.Incognito = ports.IncognitoSettings(v)
-	return s.save(settings)
+func (service *SettingsService) SaveIncognito(view IncognitoView) error {
+	settings := service.store.Current()
+	settings.Incognito = ports.IncognitoSettings(view)
+	return service.save(settings)
 }
 
-func contaminationView(c ports.ContaminationSettings) ContaminationView {
-	v := ContaminationView{
+func contaminationView(contamination ports.ContaminationSettings) ContaminationView {
+	view := ContaminationView{
 		Sources:         map[string]bool{},
-		Exceptions:      append([]string{}, c.Exceptions...),
-		SessionApproval: !c.StrictSession,
+		Exceptions:      append([]string{}, contamination.Exceptions...),
+		SessionApproval: !contamination.StrictSession,
 	}
-	for _, src := range ports.TaintSources() {
-		v.Sources[string(src)] = !slices.Contains(c.Ignored, src)
+	for _, source := range ports.TaintSources() {
+		view.Sources[string(source)] = !slices.Contains(contamination.Ignored, source)
 	}
-	return v
+	return view
 }
 
 // SaveContamination saves what contaminates a conversation and whether a
@@ -489,76 +489,76 @@ func contaminationView(c ports.ContaminationSettings) ContaminationView {
 // view leaves out keeps contaminating; an invalid exception is refused with
 // its code. The session approvals already given are forgotten, as with any
 // change of the policy.
-func (s *SettingsService) SaveContamination(v ContaminationView) error {
-	out := ports.ContaminationSettings{StrictSession: !v.SessionApproval}
-	for _, src := range ports.TaintSources() {
-		if on, ok := v.Sources[string(src)]; ok && !on {
-			out.Ignored = append(out.Ignored, src)
+func (service *SettingsService) SaveContamination(view ContaminationView) error {
+	out := ports.ContaminationSettings{StrictSession: !view.SessionApproval}
+	for _, source := range ports.TaintSources() {
+		if on, ok := view.Sources[string(source)]; ok && !on {
+			out.Ignored = append(out.Ignored, source)
 		}
 	}
-	for _, e := range v.Exceptions {
-		e = strings.TrimSpace(e)
-		if _, err := policy.New([]ports.PermissionRule{{Pattern: e, Level: ports.LevelAuto}}); err != nil {
-			return fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", e))
+	for _, exception := range view.Exceptions {
+		exception = strings.TrimSpace(exception)
+		if _, err := policy.New([]ports.PermissionRule{{Pattern: exception, Level: ports.LevelAuto}}); err != nil {
+			return fail(errcode.Wrap(errcode.SettingsInvalidPattern, err, "pattern", exception))
 		}
-		if !slices.Contains(out.Exceptions, e) {
-			out.Exceptions = append(out.Exceptions, e)
+		if !slices.Contains(out.Exceptions, exception) {
+			out.Exceptions = append(out.Exceptions, exception)
 		}
 	}
-	settings := s.store.Current()
+	settings := service.store.Current()
 	settings.Contamination = out
-	return s.save(settings)
+	return service.save(settings)
 }
 
 // SaveBudget saves the monthly budget; a zero limit removes it.
-func (s *SettingsService) SaveBudget(b BudgetView) error {
-	if b.MonthlyLimit < 0 {
+func (service *SettingsService) SaveBudget(budget BudgetView) error {
+	if budget.MonthlyLimit < 0 {
 		return fail(errcode.New(errcode.SettingsInvalidBudget))
 	}
-	settings := s.store.Current()
+	settings := service.store.Current()
 	settings.Budget = nil
-	if b.MonthlyLimit > 0 {
-		settings.Budget = &ports.BudgetConfig{MonthlyLimit: b.MonthlyLimit, Currency: b.Currency}
+	if budget.MonthlyLimit > 0 {
+		settings.Budget = &ports.BudgetConfig{MonthlyLimit: budget.MonthlyLimit, Currency: budget.Currency}
 	}
-	return s.save(settings)
+	return service.save(settings)
 }
 
 // SaveSubAgents saves how many sub-agents work at once in a conversation,
 // 1 to ports.MaxSubAgentsParallel; it applies from the next delegation.
-func (s *SettingsService) SaveSubAgents(v SubAgentsView) error {
-	if v.MaxParallel < 1 || v.MaxParallel > ports.MaxSubAgentsParallel {
+func (service *SettingsService) SaveSubAgents(view SubAgentsView) error {
+	if view.MaxParallel < 1 || view.MaxParallel > ports.MaxSubAgentsParallel {
 		return fail(errcode.New(errcode.SettingsInvalidSubAgents, "max", strconv.Itoa(ports.MaxSubAgentsParallel)))
 	}
-	settings := s.store.Current()
-	settings.SubAgents.MaxParallel = v.MaxParallel
-	return s.save(settings)
+	settings := service.store.Current()
+	settings.SubAgents.MaxParallel = view.MaxParallel
+	return service.save(settings)
 }
 
 // subAgentsView is the Sub-agents section: an agent the user never
 // switched is on.
-func (s *SettingsService) subAgentsView(cur ports.SubAgentSettings) SubAgentsView {
-	v := SubAgentsView{MaxParallel: cur.MaxParallel}
-	if s.standard == nil {
-		return v
+func (service *SettingsService) subAgentsView(current ports.SubAgentSettings) SubAgentsView {
+	view := SubAgentsView{MaxParallel: current.MaxParallel}
+	if service.standard == nil {
+		return view
 	}
-	for _, p := range s.standard.Agents() {
-		on, set := cur.Agents[p.Name]
-		v.Agents = append(v.Agents, AgentView{Name: p.Name, Description: p.Description, Standard: true, Enabled: on || !set})
+	for _, profile := range service.standard.Agents() {
+		on, set := current.Agents[profile.Name]
+		view.Agents = append(view.Agents, AgentView{Name: profile.Name, Description: profile.Description, Standard: true, Enabled: on || !set})
 	}
-	s.userAgentsView(&v, cur)
-	return v
+	service.userAgentsView(&view, current)
+	return view
 }
 
 // SetSubAgentEnabled turns an agent of the catalog on or off; it applies
 // from the next message. Only a switch that differs from the default (on)
 // is kept; a name outside the catalog is refused with
 // subagent.unknown_agent.
-func (s *SettingsService) SetSubAgentEnabled(name string, enabled bool) error {
-	known := s.isStandard(name) || s.isUserAgent(name)
+func (service *SettingsService) SetSubAgentEnabled(name string, enabled bool) error {
+	known := service.isStandard(name) || service.isUserAgent(name)
 	if !known {
 		return fail(errcode.New(errcode.SubagentUnknownAgent, "agent", name))
 	}
-	settings := s.store.Current()
+	settings := service.store.Current()
 	agents := maps.Clone(settings.SubAgents.Agents)
 	if enabled {
 		delete(agents, name)
@@ -572,41 +572,41 @@ func (s *SettingsService) SetSubAgentEnabled(name string, enabled bool) error {
 		agents = nil
 	}
 	settings.SubAgents.Agents = agents
-	return s.save(settings)
+	return service.save(settings)
 }
 
 // isStandard: name is an agent Kleia ships.
-func (s *SettingsService) isStandard(name string) bool {
-	return s.standard != nil &&
-		slices.ContainsFunc(s.standard.Agents(), func(p agentprofile.Profile) bool { return p.Name == name })
+func (service *SettingsService) isStandard(name string) bool {
+	return service.standard != nil &&
+		slices.ContainsFunc(service.standard.Agents(), func(profile agentprofile.Profile) bool { return profile.Name == name })
 }
 
 // effectiveDefault is the model a new conversation gets, as
 // "provider/model"; "" when there is none.
-func effectiveDefault(s ports.Settings) string {
-	m, ok := catalog.EffectiveDefault(s)
+func effectiveDefault(settings ports.Settings) string {
+	model, ok := catalog.EffectiveDefault(settings)
 	if !ok {
 		return ""
 	}
-	return m.Provider + "/" + m.Model
+	return model.Provider + "/" + model.Model
 }
 
 // SaveDefaultModel sets the default model ("provider/model" or a model).
-func (s *SettingsService) SaveDefaultModel(name string) error {
-	settings := s.store.Current()
+func (service *SettingsService) SaveDefaultModel(name string) error {
+	settings := service.store.Current()
 	settings.DefaultModel = strings.TrimSpace(name)
-	return s.save(settings)
+	return service.save(settings)
 }
 
-func (s *SettingsService) provider(settings *ports.Settings, id string) (*ports.ProviderConfig, error) {
+func (service *SettingsService) provider(settings *ports.Settings, id string) (*ports.ProviderConfig, error) {
 	for i := range settings.Providers {
 		if settings.Providers[i].ID == id {
 			return &settings.Providers[i], nil
 		}
 	}
-	for _, p := range knownProviders {
-		if p.ID == id {
-			settings.Providers = append(settings.Providers, p)
+	for _, provider := range knownProviders {
+		if provider.ID == id {
+			settings.Providers = append(settings.Providers, provider)
 			return &settings.Providers[len(settings.Providers)-1], nil
 		}
 	}
@@ -615,38 +615,38 @@ func (s *SettingsService) provider(settings *ports.Settings, id string) (*ports.
 
 // SaveProviderModels enables a provider with the given models (a local
 // provider needs no key).
-func (s *SettingsService) SaveProviderModels(id string, models []string) error {
-	settings := s.store.Current()
-	p, err := s.provider(&settings, id)
+func (service *SettingsService) SaveProviderModels(id string, models []string) error {
+	settings := service.store.Current()
+	provider, err := service.provider(&settings, id)
 	if err != nil {
 		return err
 	}
-	previous := p.Models
-	p.Models = nil
-	for _, m := range models {
-		if m = strings.TrimSpace(m); m != "" && !slices.Contains(p.Models, m) {
-			p.Models = append(p.Models, m)
+	previous := provider.Models
+	provider.Models = nil
+	for _, model := range models {
+		if model = strings.TrimSpace(model); model != "" && !slices.Contains(provider.Models, model) {
+			provider.Models = append(provider.Models, model)
 		}
 	}
 	// An unticked default model is no longer the default.
-	if m, ok := catalog.Resolve(settings, settings.DefaultModel); ok && m.Provider == p.ID &&
-		slices.Contains(previous, m.Model) && !slices.Contains(p.Models, m.Model) {
+	if model, ok := catalog.Resolve(settings, settings.DefaultModel); ok && model.Provider == provider.ID &&
+		slices.Contains(previous, model.Model) && !slices.Contains(provider.Models, model.Model) {
 		settings.DefaultModel = ""
 	}
 	// The first models the user picks become the default: a provider listed
 	// earlier must not answer instead.
-	if _, ok := catalog.Resolve(settings, settings.DefaultModel); !ok && len(p.Models) > 0 {
-		settings.DefaultModel = p.ID + "/" + p.Models[0]
+	if _, ok := catalog.Resolve(settings, settings.DefaultModel); !ok && len(provider.Models) > 0 {
+		settings.DefaultModel = provider.ID + "/" + provider.Models[0]
 	}
-	return s.save(settings)
+	return service.save(settings)
 }
 
 // SaveProviderURL replaces a provider's address. An OpenAI-compatible
 // provider needs one; an empty address clears an Anthropic override.
 // The provider is enabled.
-func (s *SettingsService) SaveProviderURL(id, raw string) error {
-	settings := s.store.Current()
-	p, err := s.provider(&settings, id)
+func (service *SettingsService) SaveProviderURL(id, raw string) error {
+	settings := service.store.Current()
+	provider, err := service.provider(&settings, id)
 	if err != nil {
 		return err
 	}
@@ -654,11 +654,11 @@ func (s *SettingsService) SaveProviderURL(id, raw string) error {
 	if err != nil {
 		return fail(err)
 	}
-	if p.Kind == "openai" && base == "" {
+	if provider.Kind == "openai" && base == "" {
 		return fail(errcode.New(errcode.SettingsInvalidURL))
 	}
-	p.BaseURL = base
-	return s.save(settings)
+	provider.BaseURL = base
+	return service.save(settings)
 }
 
 // normalizeBaseURL accepts an absolute http or https URL, or an empty
@@ -669,31 +669,31 @@ func normalizeBaseURL(raw string) (string, error) {
 	if raw == "" {
 		return "", nil
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil {
 		return "", fmt.Errorf("settings: %w", errcode.New(errcode.SettingsInvalidURL))
 	}
-	u.Fragment = ""
-	u.Path = strings.TrimRight(u.Path, "/")
-	return u.String(), nil
+	parsed.Fragment = ""
+	parsed.Path = strings.TrimRight(parsed.Path, "/")
+	return parsed.String(), nil
 }
 
 // SaveProviderKey writes a provider's API key to the system keychain; the
 // configuration only keeps its reference. The provider is enabled.
-func (s *SettingsService) SaveProviderKey(ctx context.Context, id, key string) error {
-	settings := s.store.Current()
-	p, err := s.provider(&settings, id)
+func (service *SettingsService) SaveProviderKey(ctx context.Context, id, key string) error {
+	settings := service.store.Current()
+	provider, err := service.provider(&settings, id)
 	if err != nil {
 		return err
 	}
-	if p.APIKey == "" {
-		p.APIKey = ports.SecretRef("provider/" + id)
+	if provider.APIKey == "" {
+		provider.APIKey = ports.SecretRef("provider/" + id)
 	}
-	if s.secrets == nil || strings.TrimSpace(key) == "" {
+	if service.secrets == nil || strings.TrimSpace(key) == "" {
 		return fail(errcode.New(errcode.SettingsKeychainUnavailable))
 	}
-	if err := s.secrets.Set(ctx, p.APIKey, strings.TrimSpace(key)); err != nil {
+	if err := service.secrets.Set(ctx, provider.APIKey, strings.TrimSpace(key)); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 	}
-	return s.save(settings)
+	return service.save(settings)
 }

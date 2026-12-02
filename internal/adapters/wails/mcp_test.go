@@ -26,36 +26,38 @@ type fakeMCPManager struct {
 	signedOut []string
 }
 
-func (f *fakeMCPManager) SignIn(_ context.Context, id string) error {
-	f.signedIn = append(f.signedIn, id)
-	return f.signIn
+func (fake *fakeMCPManager) SignIn(_ context.Context, id string) error {
+	fake.signedIn = append(fake.signedIn, id)
+	return fake.signIn
 }
 
-func (f *fakeMCPManager) CancelSignIn(id string) { f.cancelled = append(f.cancelled, id) }
+func (fake *fakeMCPManager) CancelSignIn(id string) { fake.cancelled = append(fake.cancelled, id) }
 
-func (f *fakeMCPManager) SignOut(_ context.Context, id string) error {
-	f.signedOut = append(f.signedOut, id)
-	return f.signOut
+func (fake *fakeMCPManager) SignOut(_ context.Context, id string) error {
+	fake.signedOut = append(fake.signedOut, id)
+	return fake.signOut
 }
 
-func (f *fakeMCPManager) Servers() []mcpclient.Status { return f.status }
+func (fake *fakeMCPManager) Servers() []mcpclient.Status { return fake.status }
 
-func (f *fakeMCPManager) Apply(s []ports.MCPServerConfig) { f.applied = append(f.applied, s) }
+func (fake *fakeMCPManager) Apply(servers []ports.MCPServerConfig) {
+	fake.applied = append(fake.applied, servers)
+}
 
-func newMCP(t *testing.T) (*wails.MCPService, *yamlconfig.Store, memSecrets, *fakeMCPManager) {
+func newMCP(t *testing.T) (*wails.MCPService, *yamlconfig.Store, memorySecrets, *fakeMCPManager) {
 	t.Helper()
 	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
 	if _, err := store.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	secrets, manager := memSecrets{}, &fakeMCPManager{}
+	secrets, manager := memorySecrets{}, &fakeMCPManager{}
 	return wails.NewMCPService(store, secrets, manager), store, secrets, manager
 }
 
 func TestMCPAddKeepsSecretsInTheKeychain(t *testing.T) {
-	svc, store, secrets, manager := newMCP(t)
+	service, store, secrets, manager := newMCP(t)
 	ctx := context.Background()
-	err := svc.Add(ctx, wails.MCPServerDraft{
+	err := service.Add(ctx, wails.MCPServerDraft{
 		ID: "github", Name: "GitHub", Transport: ports.MCPStdio, Command: "github-mcp", Args: []string{"serve"}, Enabled: true,
 		Env: []wails.MCPVariableView{{Name: "GITHUB_TOKEN", Value: "ghp_secret", Secret: true}, {Name: "LOG", Value: "debug"}, {}},
 	})
@@ -79,22 +81,22 @@ func TestMCPAddKeepsSecretsInTheKeychain(t *testing.T) {
 		Config: store.Current().MCPServers[0], State: mcpclient.StateFailed, Error: errcode.New(errcode.MCPCrashed, "id", "github"),
 		Tools: []mcpclient.Tool{{Server: "x", Name: "github.x", Error: errcode.New(errcode.MCPInvalidSchema, "tool", "x")}, {Server: "y", Name: "github.y"}},
 	}}
-	list := svc.List(ctx)
+	list := service.List(ctx)
 	if len(list) != 1 {
 		t.Fatalf("list %+v", list)
 	}
-	v := list[0]
-	if v.State != "failed" || v.Error.Code != errcode.MCPCrashed || v.Remote || len(v.Tools) != 2 || v.Tools[0].Error.Code != errcode.MCPInvalidSchema || v.Tools[1].Error != nil {
-		t.Errorf("view %+v", v)
+	view := list[0]
+	if view.State != "failed" || view.Error.Code != errcode.MCPCrashed || view.Remote || len(view.Tools) != 2 || view.Tools[0].Error.Code != errcode.MCPInvalidSchema || view.Tools[1].Error != nil {
+		t.Errorf("view %+v", view)
 	}
-	if v.Env[0].Value != "" || !v.Env[0].Stored || v.Env[1].Value != "debug" {
-		t.Errorf("env %+v", v.Env)
+	if view.Env[0].Value != "" || !view.Env[0].Stored || view.Env[1].Value != "debug" {
+		t.Errorf("env %+v", view.Env)
 	}
 
-	if err := svc.SetEnabled("github", false); err != nil || store.Current().MCPServers[0].Enabled {
+	if err := service.SetEnabled("github", false); err != nil || store.Current().MCPServers[0].Enabled {
 		t.Errorf("disable: %v", err)
 	}
-	if err := svc.Remove(ctx, "github"); err != nil {
+	if err := service.Remove(ctx, "github"); err != nil {
 		t.Fatal(err)
 	}
 	if len(store.Current().MCPServers) != 0 || len(secrets) != 0 {
@@ -103,13 +105,13 @@ func TestMCPAddKeepsSecretsInTheKeychain(t *testing.T) {
 }
 
 func TestMCPRefusals(t *testing.T) {
-	svc, _, _, _ := newMCP(t)
+	service, _, _, _ := newMCP(t)
 	ctx := context.Background()
 	remote := wails.MCPServerDraft{ID: "linear", Transport: ports.MCPHTTP, URL: "https://mcp.linear.app/mcp", Enabled: true}
-	if err := svc.Add(ctx, remote); err != nil {
+	if err := service.Add(ctx, remote); err != nil {
 		t.Fatal(err)
 	}
-	if list := svc.List(ctx); !list[0].Remote || list[0].State != "disabled" {
+	if list := service.List(ctx); !list[0].Remote || list[0].State != "disabled" {
 		t.Errorf("a server without status is shown disabled, remote: %+v", list[0])
 	}
 	cases := map[string]struct {
@@ -125,16 +127,16 @@ func TestMCPRefusals(t *testing.T) {
 		"missing secret": {wails.MCPServerDraft{ID: "a", Transport: ports.MCPHTTP, URL: "https://x", Headers: []wails.MCPVariableView{{Name: "Authorization", Secret: true}}}, errcode.MCPMissingSecret, ""},
 		"missing env":    {wails.MCPServerDraft{ID: "a", Transport: ports.MCPStdio, Command: "x", Env: []wails.MCPVariableView{{Name: "T", Secret: true}}}, errcode.MCPMissingSecret, ""},
 	}
-	for name, c := range cases {
+	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			err := svc.Add(ctx, c.draft)
+			err := service.Add(ctx, testCase.draft)
 			coded, ok := errcode.As(err)
-			if !ok || coded.Code != c.code || (c.field != "" && coded.Params["field"] != c.field) {
-				t.Errorf("error %v, want %s %s", err, c.code, c.field)
+			if !ok || coded.Code != testCase.code || (testCase.field != "" && coded.Params["field"] != testCase.field) {
+				t.Errorf("error %v, want %s %s", err, testCase.code, testCase.field)
 			}
 		})
 	}
-	if code(svc.SetEnabled("nope", true)) != errcode.MCPUnknownServer || code(svc.Remove(ctx, "nope")) != errcode.MCPUnknownServer {
+	if code(service.SetEnabled("nope", true)) != errcode.MCPUnknownServer || code(service.Remove(ctx, "nope")) != errcode.MCPUnknownServer {
 		t.Error("an unknown server is refused")
 	}
 }
@@ -144,8 +146,8 @@ func TestMCPWithoutKeychain(t *testing.T) {
 	if _, err := store.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	svc := wails.NewMCPService(store, nil, &fakeMCPManager{})
-	err := svc.Add(context.Background(), wails.MCPServerDraft{
+	service := wails.NewMCPService(store, nil, &fakeMCPManager{})
+	err := service.Add(context.Background(), wails.MCPServerDraft{
 		ID: "a", Transport: ports.MCPHTTP, URL: "https://x", Headers: []wails.MCPVariableView{{Name: "Authorization", Value: "t", Secret: true}},
 	})
 	if code(err) != errcode.SettingsKeychainUnavailable {
@@ -160,21 +162,21 @@ func TestMCPPresets(t *testing.T) {
 	if _, err := store.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	secrets := memSecrets{}
-	svc := wails.NewMCPService(store, secrets, &fakeMCPManager{}, wails.WithLookPath(func(name string) (string, error) {
+	secrets := memorySecrets{}
+	service := wails.NewMCPService(store, secrets, &fakeMCPManager{}, wails.WithLookPath(func(name string) (string, error) {
 		if name == "npx" {
 			return "/usr/local/bin/npx", nil
 		}
 		return noRuntime(name)
 	}))
 	ctx := context.Background()
-	if err := svc.AddPreset(ctx, "github_token", map[string]string{"Authorization": " ghp_1 "}); err != nil {
+	if err := service.AddPreset(ctx, "github_token", map[string]string{"Authorization": " ghp_1 "}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.AddPreset(ctx, "linear", nil); err != nil {
+	if err := service.AddPreset(ctx, "linear", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.AddPreset(ctx, "asana", map[string]string{"clientId": " app-1 ", "clientSecret": "shh"}); err != nil {
+	if err := service.AddPreset(ctx, "asana", map[string]string{"clientId": " app-1 ", "clientSecret": "shh"}); err != nil {
 		t.Fatal(err)
 	}
 	if secrets["mcp/github_token/header/authorization"] != "Bearer ghp_1" || secrets["mcp/asana/oauth/clientsecret"] != "shh" {
@@ -186,33 +188,33 @@ func TestMCPPresets(t *testing.T) {
 		t.Errorf("oauth servers %+v", servers[1:])
 	}
 	got := map[string]wails.MCPPresetView{}
-	for _, p := range svc.Presets() {
-		got[p.ID] = p
+	for _, preset := range service.Presets() {
+		got[preset.ID] = preset
 	}
-	if gh := got["github_token"]; !gh.Added || got["notion"].Added || !gh.Remote || gh.RuntimeMissing || gh.OAuth {
-		t.Errorf("github_token %+v, notion %+v", gh, got["notion"])
+	if github := got["github_token"]; !github.Added || got["notion"].Added || !github.Remote || github.RuntimeMissing || github.OAuth {
+		t.Errorf("github_token %+v, notion %+v", github, got["notion"])
 	}
 	if _, ok := got["github"]; ok {
 		t.Error("a build without Kleia's GitHub app offers github")
 	}
-	if code(svc.AddPreset(ctx, "github", nil)) != errcode.MCPUnknownPreset {
+	if code(service.AddPreset(ctx, "github", nil)) != errcode.MCPUnknownPreset {
 		t.Error("a build without Kleia's GitHub app adds github")
 	}
 	withApp := wails.NewMCPService(store, secrets, &fakeMCPManager{},
 		wails.WithKleiaClients(mcpclient.KleiaClients{mcpcatalog.GitHubURL: {ID: "kleia-gh"}}))
-	for _, p := range withApp.Presets() {
-		if p.ID == "github" && (!p.OAuth || p.NeedsClient || len(p.Inputs) != 0) {
-			t.Errorf("github %+v", p)
+	for _, preset := range withApp.Presets() {
+		if preset.ID == "github" && (!preset.OAuth || preset.NeedsClient || len(preset.Inputs) != 0) {
+			t.Errorf("github %+v", preset)
 		}
 	}
 	if got["notion_local"].RuntimeMissing || !got["time"].RuntimeMissing || got["time"].Runtime != "uvx" {
 		t.Errorf("runtimes: notion %+v, time %+v", got["notion_local"], got["time"])
 	}
-	if n := got["notion"]; !n.OAuth || n.NeedsClient || len(n.Inputs) != 0 || n.Draft.Auth != ports.MCPAuthOAuth {
-		t.Errorf("notion %+v", n)
+	if notion := got["notion"]; !notion.OAuth || notion.NeedsClient || len(notion.Inputs) != 0 || notion.Draft.Auth != ports.MCPAuthOAuth {
+		t.Errorf("notion %+v", notion)
 	}
-	if a := got["asana"]; !a.OAuth || !a.NeedsClient || a.Redirect != "http://127.0.0.1:53134" || len(a.Inputs) != 2 {
-		t.Errorf("asana %+v", a)
+	if preset := got["asana"]; !preset.OAuth || !preset.NeedsClient || preset.Redirect != "http://127.0.0.1:53134" || len(preset.Inputs) != 2 {
+		t.Errorf("asana %+v", preset)
 	}
 	notion := got["notion_local"]
 	if len(notion.Inputs) != 1 || notion.Inputs[0] != (wails.MCPPresetInputView{Kind: "env", Name: "NOTION_TOKEN", Secret: true}) {
@@ -221,87 +223,87 @@ func TestMCPPresets(t *testing.T) {
 	if notion.Draft.Command != "npx" || len(notion.Draft.Env) != 1 || notion.Draft.Env[0].Value != "" || !notion.Draft.Enabled {
 		t.Errorf("draft %+v", notion.Draft)
 	}
-	if code(svc.AddPreset(ctx, "notion_local", nil)) != errcode.MCPMissingSecret {
+	if code(service.AddPreset(ctx, "notion_local", nil)) != errcode.MCPMissingSecret {
 		t.Error("a preset without its token is refused")
 	}
-	if code(svc.AddPreset(ctx, "github_token", map[string]string{"Authorization": "x"})) != errcode.MCPDuplicateServer {
+	if code(service.AddPreset(ctx, "github_token", map[string]string{"Authorization": "x"})) != errcode.MCPDuplicateServer {
 		t.Error("a preset added twice is refused")
 	}
-	if code(svc.AddPreset(ctx, "nope", nil)) != errcode.MCPUnknownPreset {
+	if code(service.AddPreset(ctx, "nope", nil)) != errcode.MCPUnknownPreset {
 		t.Error("an unknown preset is refused")
 	}
-	if err := svc.AddPreset(ctx, "playwright", nil); err != nil {
+	if err := service.AddPreset(ctx, "playwright", nil); err != nil {
 		t.Errorf("a preset without input: %v", err)
 	}
 }
 
 func TestMCPOAuthServer(t *testing.T) {
-	svc, store, secrets, manager := newMCP(t)
+	service, store, secrets, manager := newMCP(t)
 	ctx := context.Background()
 	oauth := wails.MCPServerDraft{
 		ID: "slack", Transport: ports.MCPHTTP, URL: "https://mcp.slack.com/mcp", Auth: ports.MCPAuthOAuth,
 		OAuthClientID: " 123.456 ", OAuthClientSecret: "shh", Enabled: true,
 	}
-	if err := svc.Add(ctx, oauth); err != nil {
+	if err := service.Add(ctx, oauth); err != nil {
 		t.Fatal(err)
 	}
-	cfg := store.Current().MCPServers[0]
-	if cfg.Auth != ports.MCPAuthOAuth || cfg.OAuthClientID != "123.456" {
-		t.Errorf("config %+v", cfg)
+	server := store.Current().MCPServers[0]
+	if server.Auth != ports.MCPAuthOAuth || server.OAuthClientID != "123.456" {
+		t.Errorf("config %+v", server)
 	}
 	if secrets["mcp/slack/oauth/clientsecret"] != "shh" {
 		t.Errorf("client secret not in the keychain: %v", secrets)
 	}
-	views := svc.List(ctx)
+	views := service.List(ctx)
 	if views[0].SignedIn || !views[0].OAuthClientSecretStored || views[0].OAuthClientSecret != "" {
 		t.Errorf("view %+v", views[0])
 	}
 	secrets["mcp/slack/oauth/token"] = `{"access_token":"a"}`
 	secrets["mcp/slack/oauth/client"] = `{}`
-	if !svc.List(ctx)[0].SignedIn {
+	if !service.List(ctx)[0].SignedIn {
 		t.Error("a stored session is signed in")
 	}
 
-	if err := svc.SignIn(ctx, "slack"); err != nil || len(manager.signedIn) != 1 {
+	if err := service.SignIn(ctx, "slack"); err != nil || len(manager.signedIn) != 1 {
 		t.Errorf("sign in: %v %v", err, manager.signedIn)
 	}
 	manager.signIn = errcode.New(errcode.MCPSignInDenied, "id", "slack")
-	if c := code(svc.SignIn(ctx, "slack")); c != errcode.MCPSignInDenied {
-		t.Errorf("got %s, want %s", c, errcode.MCPSignInDenied)
+	if got := code(service.SignIn(ctx, "slack")); got != errcode.MCPSignInDenied {
+		t.Errorf("got %s, want %s", got, errcode.MCPSignInDenied)
 	}
-	if c := code(svc.SignIn(ctx, "nope")); c != errcode.MCPUnknownServer {
-		t.Errorf("got %s, want %s", c, errcode.MCPUnknownServer)
+	if got := code(service.SignIn(ctx, "nope")); got != errcode.MCPUnknownServer {
+		t.Errorf("got %s, want %s", got, errcode.MCPUnknownServer)
 	}
-	if svc.OAuthRedirect() != "http://127.0.0.1:53134" {
-		t.Errorf("redirect %s", svc.OAuthRedirect())
+	if service.OAuthRedirect() != "http://127.0.0.1:53134" {
+		t.Errorf("redirect %s", service.OAuthRedirect())
 	}
-	svc.CancelSignIn("slack")
+	service.CancelSignIn("slack")
 	if len(manager.cancelled) != 1 {
 		t.Error("cancel not passed on")
 	}
-	if err := svc.SignOut(ctx, "slack"); err != nil || len(manager.signedOut) != 1 {
+	if err := service.SignOut(ctx, "slack"); err != nil || len(manager.signedOut) != 1 {
 		t.Errorf("sign out: %v", err)
 	}
 	manager.signOut = errors.New("locked")
-	if c := code(svc.SignOut(ctx, "slack")); c != errcode.SettingsKeychainUnavailable {
-		t.Errorf("got %s, want %s", c, errcode.SettingsKeychainUnavailable)
+	if got := code(service.SignOut(ctx, "slack")); got != errcode.SettingsKeychainUnavailable {
+		t.Errorf("got %s, want %s", got, errcode.SettingsKeychainUnavailable)
 	}
-	if c := code(svc.SignOut(ctx, "nope")); c != errcode.MCPUnknownServer {
-		t.Errorf("got %s, want %s", c, errcode.MCPUnknownServer)
+	if got := code(service.SignOut(ctx, "nope")); got != errcode.MCPUnknownServer {
+		t.Errorf("got %s, want %s", got, errcode.MCPUnknownServer)
 	}
 
-	if err := svc.Remove(ctx, "slack"); err != nil {
+	if err := service.Remove(ctx, "slack"); err != nil {
 		t.Fatal(err)
 	}
-	for ref := range secrets {
-		if strings.HasPrefix(string(ref), "mcp/slack/") {
-			t.Errorf("%s left in the keychain", ref)
+	for reference := range secrets {
+		if strings.HasPrefix(string(reference), "mcp/slack/") {
+			t.Errorf("%s left in the keychain", reference)
 		}
 	}
 
 	stray := oauth
 	stray.ID, stray.Auth = "stray", ""
-	if c := code(svc.Add(ctx, stray)); c != errcode.MCPInvalidServer {
-		t.Errorf("got %s, want %s", c, errcode.MCPInvalidServer)
+	if got := code(service.Add(ctx, stray)); got != errcode.MCPInvalidServer {
+		t.Errorf("got %s, want %s", got, errcode.MCPInvalidServer)
 	}
 }

@@ -12,9 +12,9 @@ import (
 // A text over the text budget of the settings says so when it is
 // registered; a text within it, or another kind, does not.
 func TestRegisteredTextOverflow(t *testing.T) {
-	svc, _ := chatWithAttachments(t, ports.AttachmentLimits{MaxTextBytes: 1024})
+	service, _ := chatWithAttachments(t, ports.AttachmentLimits{MaxTextBytes: 1024})
 	ctx := context.Background()
-	info, err := pasted(ctx, svc, "a.log", "", []byte(strings.Repeat("line 0001\n", 300)))
+	info, err := pasted(ctx, service, "a.log", "", []byte(strings.Repeat("line 0001\n", 300)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,27 +22,27 @@ func TestRegisteredTextOverflow(t *testing.T) {
 	if info.Lines != 300 || info.Overflow == nil || *info.Overflow != want {
 		t.Errorf("over: %+v (%+v)", info, info.Overflow)
 	}
-	info, err = pasted(ctx, svc, "b.txt", "", []byte("short\n"))
+	info, err = pasted(ctx, service, "b.txt", "", []byte("short\n"))
 	if err != nil || info.Lines != 1 || info.Overflow != nil {
 		t.Errorf("within: %+v, %v", info, err)
 	}
-	info, err = pasted(ctx, svc, "", "image/png", pngBytes)
+	info, err = pasted(ctx, service, "", "image/png", pngBytes)
 	if err != nil || info.Lines != 0 || info.Overflow != nil {
 		t.Errorf("image: %+v, %v", info, err)
 	}
 }
 
 func TestSendRefusesAnUnknownChoice(t *testing.T) {
-	svc := wails.NewChatService(nil, nil, nil, nil, nil)
-	err := svc.Send(context.Background(), "c", "hi", "", []wails.AttachmentRef{{ID: "a", Name: "a.txt", Overflow: "half"}})
-	if code, _ := sentCodeParams(t, err); code != "command.invalid_arguments" {
+	service := wails.NewChatService(nil, nil, nil, nil, nil)
+	err := service.Send(context.Background(), "c", "hi", "", []wails.AttachmentRef{{ID: "a", Name: "a.txt", Overflow: "half"}})
+	if code, _ := sentCodeParameters(t, err); code != "command.invalid_arguments" {
 		t.Errorf("code %s", code)
 	}
 }
 
 func TestSummarizeNeedsAnEmitter(t *testing.T) {
-	svc := wails.NewChatService(nil, nil, nil, nil, nil)
-	if code, _ := sentCodeParams(t, svc.Summarize(context.Background(), "", "a", "a.txt", false)); code != "internal" {
+	service := wails.NewChatService(nil, nil, nil, nil, nil)
+	if code, _ := sentCodeParameters(t, service.Summarize(context.Background(), "", "a", "a.txt", false)); code != "internal" {
 		t.Errorf("code %s", code)
 	}
 }

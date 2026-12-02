@@ -35,61 +35,61 @@ type Blobs interface {
 // with the media type detected from the bytes. Anything but a well-formed
 // id of a stored blob is not found: a path is never read.
 func AttachmentHandler(blobs Blobs) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet && request.Method != http.MethodHead {
+			writer.Header().Set("Allow", "GET, HEAD")
+			http.Error(writer, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 			return
 		}
-		id, ok := strings.CutPrefix(r.URL.Path, AttachmentRoute)
+		id, ok := strings.CutPrefix(request.URL.Path, AttachmentRoute)
 		if !ok || !attachment.IsID(id) {
-			http.NotFound(w, r)
+			http.NotFound(writer, request)
 			return
 		}
-		data, err := blobs.Get(r.Context(), id)
+		data, err := blobs.Get(request.Context(), id)
 		if errors.Is(err, ports.ErrAttachmentNotFound) {
-			http.NotFound(w, r)
+			http.NotFound(writer, request)
 			return
 		}
 		if err != nil {
 			slog.Error("attachment asset", "id", id, "err", err)
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			http.Error(writer, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 			return
 		}
 		mediaType, kind, known := attachment.Detect(data)
 		if !known {
 			mediaType = "application/octet-stream"
 		}
-		name := r.URL.Query().Get("name")
+		name := request.URL.Query().Get("name")
 		if name == "" {
 			name = id
 		}
-		h := w.Header()
-		h.Set("Content-Type", mediaType)
-		h.Set("Content-Disposition", "inline; filename*=UTF-8''"+extValue(name))
-		h.Set("X-Content-Type-Options", "nosniff")
+		header := writer.Header()
+		header.Set("Content-Type", mediaType)
+		header.Set("Content-Disposition", "inline; filename*=UTF-8''"+extendedValue(name))
+		header.Set("X-Content-Type-Options", "nosniff")
 		// Content-addressed: the bytes of an id never change.
-		h.Set("Cache-Control", "private, max-age=31536000, immutable")
+		header.Set("Cache-Control", "private, max-age=31536000, immutable")
 		if kind != ports.AttachmentImage {
-			h.Set("Content-Security-Policy", attachmentCSP)
+			header.Set("Content-Security-Policy", attachmentCSP)
 		}
-		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+		http.ServeContent(writer, request, "", time.Time{}, bytes.NewReader(data))
 	})
 }
 
-// extValue encodes a file name for filename* (RFC 8187): every byte but
+// extendedValue encodes a file name for filename* (RFC 8187): every byte but
 // the attr-char ones is percent-encoded, so the name never ends the header
 // parameter.
-func extValue(name string) string {
-	var b strings.Builder
-	for _, c := range []byte(name) {
-		if c < 0x80 && (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("!#$&+-.^_`|~", c) >= 0) {
-			b.WriteByte(c)
+func extendedValue(name string) string {
+	var builder strings.Builder
+	for _, character := range []byte(name) {
+		if character < 0x80 && (character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' || strings.IndexByte("!#$&+-.^_`|~", character) >= 0) {
+			builder.WriteByte(character)
 			continue
 		}
-		fmt.Fprintf(&b, "%%%02X", c)
+		fmt.Fprintf(&builder, "%%%02X", character)
 	}
-	return b.String()
+	return builder.String()
 }
 
 // AssetMiddleware routes AttachmentRoute to the attachment handler, and
@@ -100,12 +100,12 @@ func AssetMiddleware(attachments http.Handler) application.Middleware {
 		return nil
 	}
 	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, AttachmentRoute) {
-				attachments.ServeHTTP(w, r)
+		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			if strings.HasPrefix(request.URL.Path, AttachmentRoute) {
+				attachments.ServeHTTP(writer, request)
 				return
 			}
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(writer, request)
 		})
 	}
 }

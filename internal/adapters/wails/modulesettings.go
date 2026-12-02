@@ -87,93 +87,93 @@ type CheckerCatalog interface {
 	Checker(moduleID string) module.AccountChecker
 }
 
-func (s *SettingsService) checker(moduleID string) module.AccountChecker {
-	c, ok := s.modules.(CheckerCatalog)
+func (service *SettingsService) checker(moduleID string) module.AccountChecker {
+	catalog, ok := service.modules.(CheckerCatalog)
 	if !ok {
 		return nil
 	}
-	return c.Checker(moduleID)
+	return catalog.Checker(moduleID)
 }
 
-func (s *SettingsService) manifests() []module.Manifest {
-	if s.modules == nil {
+func (service *SettingsService) manifests() []module.Manifest {
+	if service.modules == nil {
 		return nil
 	}
-	return s.modules.Manifests()
+	return service.modules.Manifests()
 }
 
-func (s *SettingsService) kindAvailable(moduleID string) func(kind string) bool {
-	c, ok := s.modules.(KindCatalog)
+func (service *SettingsService) kindAvailable(moduleID string) func(kind string) bool {
+	catalog, ok := service.modules.(KindCatalog)
 	if !ok {
 		return nil
 	}
-	return c.KindAvailable(moduleID)
+	return catalog.KindAvailable(moduleID)
 }
 
-func (s *SettingsService) programViews(names []string) []ProgramView {
-	c, ok := s.modules.(ProgramCatalog)
+func (service *SettingsService) programViews(names []string) []ProgramView {
+	catalog, ok := service.modules.(ProgramCatalog)
 	if !ok || len(names) == 0 {
 		return nil
 	}
 	out := make([]ProgramView, 0, len(names))
-	for _, n := range names {
-		out = append(out, ProgramView{Name: n, Installed: c.ProgramInstalled(n)})
+	for _, name := range names {
+		out = append(out, ProgramView{Name: name, Installed: catalog.ProgramInstalled(name)})
 	}
 	return out
 }
 
-func (s *SettingsService) tester(moduleID string) module.AccountTester {
-	c, ok := s.modules.(TesterCatalog)
+func (service *SettingsService) tester(moduleID string) module.AccountTester {
+	catalog, ok := service.modules.(TesterCatalog)
 	if !ok {
 		return nil
 	}
-	return c.Tester(moduleID)
+	return catalog.Tester(moduleID)
 }
 
-type mod struct{ m module.Manifest }
+type manifestModule struct{ manifest module.Manifest }
 
-func (x mod) Manifest() module.Manifest { return x.m }
+func (entry manifestModule) Manifest() module.Manifest { return entry.manifest }
 
 // Modules returns the settings pages of the built-in modules.
-func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
-	settings := s.store.Current()
+func (service *SettingsService) Modules(ctx context.Context) []ModuleView {
+	settings := service.store.Current()
 	var out []ModuleView
-	for _, man := range s.manifests() {
-		st := module.Resolve([]module.Module{mod{man}}, settings)[0]
-		cfg := settings.Modules[man.ID].Config
-		if len(bytes.TrimSpace(cfg)) == 0 {
-			cfg = man.DefaultConfig
+	for _, manifest := range service.manifests() {
+		status := module.Resolve([]module.Module{manifestModule{manifest}}, settings)[0]
+		config := settings.Modules[manifest.ID].Config
+		if len(bytes.TrimSpace(config)) == 0 {
+			config = manifest.DefaultConfig
 		}
-		cfg = withoutSecrets(cfg, schemaform.Secrets(man.ConfigSchema))
-		v := ModuleView{
-			ID: man.ID, Version: man.Version, Description: man.Description, Schema: man.ConfigSchema,
-			UISchema: man.UISchema, Config: cfg, Enabled: st.Enabled,
+		config = withoutSecrets(config, schemaform.Secrets(manifest.ConfigSchema))
+		view := ModuleView{
+			ID: manifest.ID, Version: manifest.Version, Description: manifest.Description, Schema: manifest.ConfigSchema,
+			UISchema: manifest.UISchema, Config: config, Enabled: status.Enabled,
 		}
-		if user, set := settings.Modules[man.ID]; set {
-			v.Enabled = user.Enabled
+		if user, set := settings.Modules[manifest.ID]; set {
+			view.Enabled = user.Enabled
 		} else {
-			v.Enabled = man.EnabledByDefault
+			view.Enabled = manifest.EnabledByDefault
 		}
-		if st.Error != nil {
-			v.Error = payload(st.Error)
+		if status.Error != nil {
+			view.Error = payload(status.Error)
 		}
-		v.Privileged = man.Privileged
-		v.Programs = s.programViews(man.Programs)
-		v.AccountKinds = accountKindViews(man, s.kindAvailable(man.ID))
-		v.Accounts = s.accountViews(ctx, man, st, settings.Modules[man.ID].Accounts)
-		for _, p := range schemaform.Secrets(man.ConfigSchema) {
-			if v.Secrets == nil {
-				v.Secrets = map[string]bool{}
+		view.Privileged = manifest.Privileged
+		view.Programs = service.programViews(manifest.Programs)
+		view.AccountKinds = accountKindViews(manifest, service.kindAvailable(manifest.ID))
+		view.Accounts = service.accountViews(ctx, manifest, status, settings.Modules[manifest.ID].Accounts)
+		for _, pointer := range schemaform.Secrets(manifest.ConfigSchema) {
+			if view.Secrets == nil {
+				view.Secrets = map[string]bool{}
 			}
 			stored := false
-			if s.secrets != nil {
-				if val, err := s.secrets.Get(ctx, module.SecretRef(man.ID, p)); err == nil && val != "" {
+			if service.secrets != nil {
+				if value, err := service.secrets.Get(ctx, module.SecretRef(manifest.ID, pointer)); err == nil && value != "" {
 					stored = true
 				}
 			}
-			v.Secrets[p] = stored
+			view.Secrets[pointer] = stored
 		}
-		out = append(out, v)
+		out = append(out, view)
 	}
 	return out
 }
@@ -181,23 +181,23 @@ func (s *SettingsService) Modules(ctx context.Context) []ModuleView {
 // pointerGet / pointerSet / pointerDelete work on one or two levels.
 func split(pointer string) []string { return strings.Split(strings.Trim(pointer, "/"), "/") }
 
-func pointerGet(m map[string]any, pointer string) (any, bool) {
-	var node any = m
+func pointerGet(document map[string]any, pointer string) (any, bool) {
+	var node any = document
 	for _, part := range split(pointer) {
-		obj, ok := node.(map[string]any)
+		object, ok := node.(map[string]any)
 		if !ok {
 			return nil, false
 		}
-		if node, ok = obj[part]; !ok {
+		if node, ok = object[part]; !ok {
 			return nil, false
 		}
 	}
 	return node, true
 }
 
-func pointerSet(m map[string]any, pointer string, value any) {
+func pointerSet(document map[string]any, pointer string, value any) {
 	parts := split(pointer)
-	node := m
+	node := document
 	for _, part := range parts[:len(parts)-1] {
 		next, ok := node[part].(map[string]any)
 		if !ok {
@@ -209,9 +209,9 @@ func pointerSet(m map[string]any, pointer string, value any) {
 	node[parts[len(parts)-1]] = value
 }
 
-func pointerDelete(m map[string]any, pointer string) {
+func pointerDelete(document map[string]any, pointer string) {
 	parts := split(pointer)
-	node := m
+	node := document
 	for _, part := range parts[:len(parts)-1] {
 		next, ok := node[part].(map[string]any)
 		if !ok {
@@ -226,14 +226,14 @@ func pointerDelete(m map[string]any, pointer string) {
 // fields go to the system keychain and never to the configuration file; an
 // empty secret keeps the stored one. Errors are per field
 // (settings.invalid_config).
-func (s *SettingsService) SaveModuleConfig(ctx context.Context, id string, config json.RawMessage, enabled bool) error {
-	var man *module.Manifest
-	for _, m := range s.manifests() {
-		if m.ID == id {
-			man = &m
+func (service *SettingsService) SaveModuleConfig(ctx context.Context, id string, config json.RawMessage, enabled bool) error {
+	var found *module.Manifest
+	for _, manifest := range service.manifests() {
+		if manifest.ID == id {
+			found = &manifest
 		}
 	}
-	if man == nil {
+	if found == nil {
 		return fail(errcode.New(errcode.SettingsUnknownModule, "id", id))
 	}
 	values := map[string]any{}
@@ -242,55 +242,55 @@ func (s *SettingsService) SaveModuleConfig(ctx context.Context, id string, confi
 			return fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
 		}
 	}
-	secrets := schemaform.Secrets(man.ConfigSchema)
+	secrets := schemaform.Secrets(found.ConfigSchema)
 	// Validation sees the secrets: the new ones, or the stored ones.
 	toWrite := map[string]string{}
-	for _, p := range secrets {
-		if v, ok := pointerGet(values, p); ok {
-			if str, _ := v.(string); str != "" {
-				toWrite[p] = str
+	for _, pointer := range secrets {
+		if value, ok := pointerGet(values, pointer); ok {
+			if secret, _ := value.(string); secret != "" {
+				toWrite[pointer] = secret
 				continue
 			}
 		}
-		if s.secrets != nil {
-			if stored, err := s.secrets.Get(ctx, module.SecretRef(id, p)); err == nil && stored != "" {
-				pointerSet(values, p, stored)
+		if service.secrets != nil {
+			if stored, err := service.secrets.Get(ctx, module.SecretRef(id, pointer)); err == nil && stored != "" {
+				pointerSet(values, pointer, stored)
 				continue
 			}
 		}
-		pointerDelete(values, p)
+		pointerDelete(values, pointer)
 	}
 	full, err := json.Marshal(values)
 	if err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
 	}
-	fields, err := module.Validate(*man, full)
+	fields, err := module.Validate(*found, full)
 	if err != nil {
 		return fail(err)
 	}
 	if fields != nil {
 		return fail(errcode.New(errcode.SettingsInvalidConfig).WithFields(fields))
 	}
-	for p, v := range toWrite {
-		if s.secrets == nil {
+	for pointer, value := range toWrite {
+		if service.secrets == nil {
 			return fail(errcode.New(errcode.SettingsKeychainUnavailable))
 		}
-		if err := s.secrets.Set(ctx, module.SecretRef(id, p), v); err != nil {
+		if err := service.secrets.Set(ctx, module.SecretRef(id, pointer), value); err != nil {
 			return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 		}
 	}
-	for _, p := range secrets {
-		pointerDelete(values, p)
+	for _, pointer := range secrets {
+		pointerDelete(values, pointer)
 	}
 	clean, err := json.Marshal(values)
 	if err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
 	}
-	settings := s.store.Current()
+	settings := service.store.Current()
 	if settings.Modules == nil {
 		settings.Modules = map[string]ports.ModuleConfig{}
 	}
 	// The accounts have their own settings (ADR 0019): kept as they are.
 	settings.Modules[id] = ports.ModuleConfig{Enabled: enabled, Config: clean, Accounts: settings.Modules[id].Accounts}
-	return s.save(settings)
+	return service.save(settings)
 }

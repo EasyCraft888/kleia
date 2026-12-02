@@ -44,26 +44,26 @@ type AttachmentEstimate struct {
 // the message, the choices or the model change. An unknown choice is
 // command.invalid_arguments, an attachment registered by no one
 // attachment.not_found.
-func (s *ChatService) EstimateMessage(ctx context.Context, id, text string, attachments []AttachmentRef) (MessageEstimate, error) {
-	refs := make([]ports.AttachmentRef, len(attachments))
-	for i, a := range attachments {
-		choice, ok := overflowChoices[a.Overflow]
+func (service *ChatService) EstimateMessage(ctx context.Context, id, text string, attachments []AttachmentRef) (MessageEstimate, error) {
+	references := make([]ports.AttachmentRef, len(attachments))
+	for i, reference := range attachments {
+		choice, ok := overflowChoices[reference.Overflow]
 		if !ok {
 			return MessageEstimate{}, fail(errcode.New(errcode.CommandInvalidArguments))
 		}
-		refs[i] = ports.AttachmentRef{ID: a.ID, Name: a.Name, Overflow: choice}
+		references[i] = ports.AttachmentRef{ID: reference.ID, Name: reference.Name, Overflow: choice}
 	}
-	e, err := s.sessions.EstimateMessage(ctx, ports.ConversationID(id), text, refs)
+	estimate, err := service.sessions.EstimateMessage(ctx, ports.ConversationID(id), text, references)
 	if err != nil {
 		return MessageEstimate{}, fail(withID(err, id))
 	}
 	out := MessageEstimate{
-		Tokens: e.Tokens, ContextTokens: e.Context, Window: e.Window, ExceedsWindow: e.ExceedsWindow(),
-		Cost: e.Cost, Priced: e.Priced, Local: e.Local, Currency: s.currency(),
-		Attachments: make([]AttachmentEstimate, len(refs)),
+		Tokens: estimate.Tokens, ContextTokens: estimate.Context, Window: estimate.Window, ExceedsWindow: estimate.ExceedsWindow(),
+		Cost: estimate.Cost, Priced: estimate.Priced, Local: estimate.Local, Currency: service.currency(),
+		Attachments: make([]AttachmentEstimate, len(references)),
 	}
-	for i, r := range refs {
-		out.Attachments[i] = AttachmentEstimate{ID: r.ID, Name: r.Name, Tokens: e.Attachments[i]}
+	for i, reference := range references {
+		out.Attachments[i] = AttachmentEstimate{ID: reference.ID, Name: reference.Name, Tokens: estimate.Attachments[i]}
 	}
 	return out, nil
 }

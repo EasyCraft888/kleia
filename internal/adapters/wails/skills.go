@@ -35,8 +35,8 @@ type SkillView struct {
 // outside the agent loop, and are not journaled. Refusals are error codes
 // (skills.not_found, skills.invalid_name…).
 type SkillsService struct {
-	store ports.SkillStore
-	deps  SkillsDeps
+	store        ports.SkillStore
+	dependencies SkillsDeps
 
 	mu      sync.Mutex
 	pending map[string]pendingImport
@@ -61,15 +61,15 @@ type pendingImport struct {
 }
 
 // NewSkillsService creates the service.
-func NewSkillsService(store ports.SkillStore, deps ...SkillsDeps) *SkillsService {
-	s := &SkillsService{store: store, pending: map[string]pendingImport{}}
-	if len(deps) > 0 {
-		s.deps = deps[0]
+func NewSkillsService(store ports.SkillStore, dependencies ...SkillsDeps) *SkillsService {
+	service := &SkillsService{store: store, pending: map[string]pendingImport{}}
+	if len(dependencies) > 0 {
+		service.dependencies = dependencies[0]
 	}
-	if s.deps.Now == nil {
-		s.deps.Now = time.Now
+	if service.dependencies.Now == nil {
+		service.dependencies.Now = time.Now
 	}
-	return s
+	return service
 }
 
 // SkillImport is the review of a skill before it is imported: what it
@@ -89,57 +89,57 @@ type SkillImport struct {
 // Review opens the native picker, reads the chosen folder or archive and
 // checks it, without writing anything. An invalid or oversized skill is
 // refused with its error code; a name already taken with skills.duplicate.
-func (s *SkillsService) Review(ctx context.Context) (SkillImport, error) {
-	if s.deps.Pick == nil || s.deps.Read == nil {
+func (service *SkillsService) Review(ctx context.Context) (SkillImport, error) {
+	if service.dependencies.Pick == nil || service.dependencies.Read == nil {
 		return SkillImport{}, fail(errcode.New(errcode.Internal))
 	}
-	path, err := s.deps.Pick()
+	path, err := service.dependencies.Pick()
 	if err != nil {
 		return SkillImport{}, fail(err)
 	}
 	if path == "" {
 		return SkillImport{}, nil
 	}
-	files, err := s.deps.Read(path)
+	files, err := service.dependencies.Read(path)
 	if err != nil {
 		return SkillImport{}, fail(err)
 	}
-	pkg, err := skill.Parse(files)
+	skillPackage, err := skill.Parse(files)
 	if err != nil {
 		return SkillImport{}, fail(err)
 	}
-	if _, err := s.store.Get(ctx, pkg.Manifest.Name); err == nil {
-		return SkillImport{}, fail(errcode.New(errcode.SkillsDuplicate, "name", pkg.Manifest.Name))
+	if _, err := service.store.Get(ctx, skillPackage.Manifest.Name); err == nil {
+		return SkillImport{}, fail(errcode.New(errcode.SkillsDuplicate, "name", skillPackage.Manifest.Name))
 	}
 	source := path
-	if s.deps.Name != nil {
-		source = s.deps.Name(path)
+	if service.dependencies.Name != nil {
+		source = service.dependencies.Name(path)
 	}
 	token := newToken()
-	s.mu.Lock()
-	s.pending[token] = pendingImport{files: files, source: source}
-	s.mu.Unlock()
+	service.mu.Lock()
+	service.pending[token] = pendingImport{files: files, source: source}
+	service.mu.Unlock()
 	return SkillImport{
 		Token: token, Source: source,
-		Name: pkg.Manifest.Name, Description: pkg.Manifest.Description, Version: pkg.Manifest.Version,
-		AllowedTools: append([]string{}, pkg.Manifest.AllowedTools...),
-		Instructions: pkg.Instructions,
-		Files:        append([]string{skill.ManifestFile}, pkg.Paths()...),
+		Name: skillPackage.Manifest.Name, Description: skillPackage.Manifest.Description, Version: skillPackage.Manifest.Version,
+		AllowedTools: append([]string{}, skillPackage.Manifest.AllowedTools...),
+		Instructions: skillPackage.Instructions,
+		Files:        append([]string{skill.ManifestFile}, skillPackage.Paths()...),
 	}, nil
 }
 
 // Import adds the reviewed skill, disabled, with the imported origin, its
 // source and today's date. A token is used once.
-func (s *SkillsService) Import(ctx context.Context, token string) (SkillView, error) {
-	s.mu.Lock()
-	p, ok := s.pending[token]
-	delete(s.pending, token)
-	s.mu.Unlock()
+func (service *SkillsService) Import(ctx context.Context, token string) (SkillView, error) {
+	service.mu.Lock()
+	pending, ok := service.pending[token]
+	delete(service.pending, token)
+	service.mu.Unlock()
 	if !ok {
 		return SkillView{}, fail(errcode.New(errcode.SkillsNotFound, "name", ""))
 	}
-	info, err := s.store.Create(ctx, ports.NewSkill{
-		Files: p.files, Origin: ports.SkillImported, Source: p.source, ImportedAt: s.deps.Now(), Enabled: false,
+	info, err := service.store.Create(ctx, ports.NewSkill{
+		Files: pending.files, Origin: ports.SkillImported, Source: pending.source, ImportedAt: service.dependencies.Now(), Enabled: false,
 	})
 	if err != nil {
 		return SkillView{}, fail(err)
@@ -148,39 +148,39 @@ func (s *SkillsService) Import(ctx context.Context, token string) (SkillView, er
 }
 
 // Discard drops a reviewed skill the user did not import.
-func (s *SkillsService) Discard(token string) {
-	s.mu.Lock()
-	delete(s.pending, token)
-	s.mu.Unlock()
+func (service *SkillsService) Discard(token string) {
+	service.mu.Lock()
+	delete(service.pending, token)
+	service.mu.Unlock()
 }
 
 func newToken() string {
-	var b [12]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
+	var random [12]byte
+	_, _ = rand.Read(random[:])
+	return hex.EncodeToString(random[:])
 }
 
 // List returns every skill, by name.
-func (s *SkillsService) List(ctx context.Context) ([]SkillView, error) {
-	list, err := s.store.List(ctx)
+func (service *SkillsService) List(ctx context.Context) ([]SkillView, error) {
+	list, err := service.store.List(ctx)
 	if err != nil {
 		return nil, fail(err)
 	}
 	out := make([]SkillView, 0, len(list))
-	for _, i := range list {
-		out = append(out, skillView(i))
+	for _, info := range list {
+		out = append(out, skillView(info))
 	}
 	return out, nil
 }
 
 // SetEnabled enables or disables a skill, from the next message.
-func (s *SkillsService) SetEnabled(ctx context.Context, name string, enabled bool) error {
-	return fail(s.store.SetEnabled(ctx, name, enabled))
+func (service *SkillsService) SetEnabled(ctx context.Context, name string, enabled bool) error {
+	return fail(service.store.SetEnabled(ctx, name, enabled))
 }
 
 // Delete removes a skill for good.
-func (s *SkillsService) Delete(ctx context.Context, name string) error {
-	return fail(s.store.Delete(ctx, name))
+func (service *SkillsService) Delete(ctx context.Context, name string) error {
+	return fail(service.store.Delete(ctx, name))
 }
 
 // SkillFileText is a resource file of a skill, as text.
@@ -207,16 +207,16 @@ type SkillDraft struct {
 }
 
 // Get returns a skill with its instructions and resources, for the editor.
-func (s *SkillsService) Get(ctx context.Context, name string) (SkillDetail, error) {
-	sk, err := s.store.Get(ctx, name)
+func (service *SkillsService) Get(ctx context.Context, name string) (SkillDetail, error) {
+	stored, err := service.store.Get(ctx, name)
 	if err != nil {
 		return SkillDetail{}, fail(err)
 	}
-	d := SkillDetail{SkillView: skillView(sk.SkillInfo), Instructions: sk.Instructions, Files: []SkillFileText{}}
-	for _, f := range sk.Files {
-		d.Files = append(d.Files, SkillFileText{Path: f.Path, Content: string(f.Content)})
+	detail := SkillDetail{SkillView: skillView(stored.SkillInfo), Instructions: stored.Instructions, Files: []SkillFileText{}}
+	for _, file := range stored.Files {
+		detail.Files = append(detail.Files, SkillFileText{Path: file.Path, Content: string(file.Content)})
 	}
-	return d, nil
+	return detail, nil
 }
 
 // Save creates a skill (original "") or replaces the skill original with
@@ -224,28 +224,28 @@ func (s *SkillsService) Get(ctx context.Context, name string) (SkillDetail, erro
 // enabled at once; an edited one keeps its origin, its state and the other
 // keys of its front matter. Refusals are the store's codes, whose
 // parameters name the field at fault.
-func (s *SkillsService) Save(ctx context.Context, original string, draft SkillDraft) (SkillView, error) {
+func (service *SkillsService) Save(ctx context.Context, original string, draft SkillDraft) (SkillView, error) {
 	previous := ""
 	if original != "" {
-		sk, err := s.store.Get(ctx, original)
+		stored, err := service.store.Get(ctx, original)
 		if err != nil {
 			return SkillView{}, fail(err)
 		}
-		previous = sk.ManifestFile
+		previous = stored.ManifestFile
 	}
 	manifest, err := skill.Compose(previous, draft.Name, draft.Description, draft.Version, draft.Instructions)
 	if err != nil {
 		return SkillView{}, fail(err)
 	}
 	files := []ports.SkillFile{{Path: skill.ManifestFile, Content: manifest}}
-	for _, f := range draft.Files {
-		files = append(files, ports.SkillFile{Path: f.Path, Content: []byte(f.Content)})
+	for _, file := range draft.Files {
+		files = append(files, ports.SkillFile{Path: file.Path, Content: []byte(file.Content)})
 	}
 	var info ports.SkillInfo
 	if original == "" {
-		info, err = s.store.Create(ctx, ports.NewSkill{Files: files, Origin: ports.SkillCreated, Enabled: true})
+		info, err = service.store.Create(ctx, ports.NewSkill{Files: files, Origin: ports.SkillCreated, Enabled: true})
 	} else {
-		info, err = s.store.Update(ctx, original, files)
+		info, err = service.store.Update(ctx, original, files)
 	}
 	if err != nil {
 		return SkillView{}, fail(err)
@@ -253,19 +253,19 @@ func (s *SkillsService) Save(ctx context.Context, original string, draft SkillDr
 	return skillView(info), nil
 }
 
-func skillView(i ports.SkillInfo) SkillView {
-	v := SkillView{
-		Name:         i.Manifest.Name,
-		Description:  i.Manifest.Description,
-		Version:      i.Manifest.Version,
-		Enabled:      i.Enabled,
-		Origin:       string(i.Origin),
-		Source:       i.Source,
-		AllowedTools: append([]string{}, i.Manifest.AllowedTools...),
-		Resources:    append([]string{}, i.Resources...),
+func skillView(info ports.SkillInfo) SkillView {
+	view := SkillView{
+		Name:         info.Manifest.Name,
+		Description:  info.Manifest.Description,
+		Version:      info.Manifest.Version,
+		Enabled:      info.Enabled,
+		Origin:       string(info.Origin),
+		Source:       info.Source,
+		AllowedTools: append([]string{}, info.Manifest.AllowedTools...),
+		Resources:    append([]string{}, info.Resources...),
 	}
-	if !i.ImportedAt.IsZero() {
-		v.ImportedAt = i.ImportedAt.UTC().Format(time.RFC3339)
+	if !info.ImportedAt.IsZero() {
+		view.ImportedAt = info.ImportedAt.UTC().Format(time.RFC3339)
 	}
-	return v
+	return view
 }

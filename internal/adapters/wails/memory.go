@@ -26,27 +26,27 @@ type notifyingMemories struct {
 	changed func()
 }
 
-func (s notifyingMemories) SaveMemory(ctx context.Context, m ports.Memory) (ports.MemoryID, error) {
-	id, err := s.MemoryStore.SaveMemory(ctx, m)
-	s.notify(err)
+func (memories notifyingMemories) SaveMemory(ctx context.Context, memory ports.Memory) (ports.MemoryID, error) {
+	id, err := memories.MemoryStore.SaveMemory(ctx, memory)
+	memories.notify(err)
 	return id, err //nolint:wrapcheck // a pass-through: the caller wraps
 }
 
-func (s notifyingMemories) DeleteMemory(ctx context.Context, id ports.MemoryID) error {
-	err := s.MemoryStore.DeleteMemory(ctx, id)
-	s.notify(err)
+func (memories notifyingMemories) DeleteMemory(ctx context.Context, id ports.MemoryID) error {
+	err := memories.MemoryStore.DeleteMemory(ctx, id)
+	memories.notify(err)
 	return err //nolint:wrapcheck // a pass-through: the caller wraps
 }
 
-func (s notifyingMemories) MoveMemory(ctx context.Context, id ports.MemoryID, project ports.ProjectID) error {
-	err := s.MemoryStore.MoveMemory(ctx, id, project)
-	s.notify(err)
+func (memories notifyingMemories) MoveMemory(ctx context.Context, id ports.MemoryID, project ports.ProjectID) error {
+	err := memories.MemoryStore.MoveMemory(ctx, id, project)
+	memories.notify(err)
 	return err //nolint:wrapcheck // a pass-through: the caller wraps
 }
 
-func (s notifyingMemories) notify(err error) {
-	if err == nil && s.changed != nil {
-		s.changed()
+func (memories notifyingMemories) notify(err error) {
+	if err == nil && memories.changed != nil {
+		memories.changed()
 	}
 }
 
@@ -75,21 +75,21 @@ func NewMemoryService(store ports.MemoryStore) *MemoryService {
 }
 
 // List returns every memory, the most recent first.
-func (s *MemoryService) List(ctx context.Context) ([]MemoryView, error) {
-	list, err := s.store.ListMemories(ctx, ports.AnyProject)
+func (service *MemoryService) List(ctx context.Context) ([]MemoryView, error) {
+	list, err := service.store.ListMemories(ctx, ports.AnyProject)
 	if err != nil {
 		return nil, fail(err)
 	}
 	out := make([]MemoryView, 0, len(list))
-	for _, m := range list {
-		out = append(out, MemoryView{ID: string(m.ID), Text: m.Text, CreatedAt: m.CreatedAt.UTC().Format(time.RFC3339), Project: string(m.Project)})
+	for _, memory := range list {
+		out = append(out, MemoryView{ID: string(memory.ID), Text: memory.Text, CreatedAt: memory.CreatedAt.UTC().Format(time.RFC3339), Project: string(memory.Project)})
 	}
 	return out, nil
 }
 
 // Delete deletes a memory for good.
-func (s *MemoryService) Delete(ctx context.Context, id string) error {
-	if err := s.store.DeleteMemory(ctx, ports.MemoryID(id)); err != nil {
+func (service *MemoryService) Delete(ctx context.Context, id string) error {
+	if err := service.store.DeleteMemory(ctx, ports.MemoryID(id)); err != nil {
 		if coded := Classify(err); coded.Code == errcode.MemoryNotFound {
 			return errcode.Wrap(errcode.MemoryNotFound, err, "id", id)
 		}

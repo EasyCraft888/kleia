@@ -62,8 +62,8 @@ func sheetCuts(cuts []ports.SheetCut) []SheetCutInfo {
 		return nil
 	}
 	out := make([]SheetCutInfo, len(cuts))
-	for i, c := range cuts {
-		out[i] = SheetCutInfo{Sheet: c.Sheet, Shown: c.Shown, Total: c.Total}
+	for i, cut := range cuts {
+		out[i] = SheetCutInfo{Sheet: cut.Sheet, Shown: cut.Shown, Total: cut.Total}
 	}
 	return out
 }
@@ -101,53 +101,53 @@ var pastedExtensions = map[string]string{
 	"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "text/plain": ".txt",
 }
 
-func attachmentInfo(p ports.AttachmentPart) AttachmentInfo {
+func attachmentInfo(part ports.AttachmentPart) AttachmentInfo {
 	return AttachmentInfo{
-		ID: p.ID, Name: p.Name, MediaType: p.MediaType, Size: p.Size, Kind: string(p.Kind), Available: true,
-		Pages: p.Pages, DurationSeconds: p.Duration.Seconds(), Lines: p.Lines, Derived: derivedInfo(p.Derived),
-		Sheets: sheetCuts(p.Sheets),
+		ID: part.ID, Name: part.Name, MediaType: part.MediaType, Size: part.Size, Kind: string(part.Kind), Available: true,
+		Pages: part.Pages, DurationSeconds: part.Duration.Seconds(), Lines: part.Lines, Derived: derivedInfo(part.Derived),
+		Sheets: sheetCuts(part.Sheets),
 	}
 }
 
-func derivedInfo(d *ports.AttachmentDerived) *DerivedInfo {
-	if d == nil {
+func derivedInfo(derived *ports.AttachmentDerived) *DerivedInfo {
+	if derived == nil {
 		return nil
 	}
-	return &DerivedInfo{Mode: string(d.Mode), Lines: d.Lines, Chunks: d.Chunks}
+	return &DerivedInfo{Mode: string(derived.Mode), Lines: derived.Lines, Chunks: derived.Chunks}
 }
 
 // registeredInfo is a file just registered, with its overflow when it is a
 // document whose text is over the text budget of the settings (the model's
 // window is checked at Send), and, for a PDF, whether it has no text, for a
 // spreadsheet the sheets cut to the row limit.
-func (s *ChatService) registeredInfo(ctx context.Context, p ports.AttachmentPart, data []byte) AttachmentInfo {
-	info := attachmentInfo(p)
-	if !attachment.IsDocument(p.Kind) || attachment.IsTranscribed(p.Kind) {
+func (service *ChatService) registeredInfo(ctx context.Context, part ports.AttachmentPart, data []byte) AttachmentInfo {
+	info := attachmentInfo(part)
+	if !attachment.IsDocument(part.Kind) || attachment.IsTranscribed(part.Kind) {
 		// An audio or a video is measured once transcribed (Transcribe).
 		return info
 	}
-	doc, err := attachment.ReadDocument(ctx, s.extractor, s.limits(), p, data)
+	document, err := attachment.ReadDocument(ctx, service.extractor, service.limits(), part, data)
 	// A scan, or a PDF kept for a model that reads PDFs while no module
 	// reads its type (E38-9): its chip warns that its text is not read.
 	if coded, ok := errcode.As(err); ok && (coded.Code == errcode.AttachmentNoTextLayer ||
-		coded.Code == errcode.DocumentAnalysisNotConfigured && p.Kind == ports.AttachmentPDF) {
+		coded.Code == errcode.DocumentAnalysisNotConfigured && part.Kind == ports.AttachmentPDF) {
 		info.NoText = true
 	}
 	if err != nil {
 		return info
 	}
-	info.Sheets = sheetCuts(doc.Sheets)
-	if over, isOver := attachment.CheckText(doc.Text, attachment.TextBudget(s.limits(), 0)); isOver {
+	info.Sheets = sheetCuts(document.Sheets)
+	if over, isOver := attachment.CheckText(document.Text, attachment.TextBudget(service.limits(), 0)); isOver {
 		info.Overflow = &TextOverflow{Size: over.Size, Limit: over.Limit, Lines: over.Lines, KeptLines: over.KeptLines}
 	}
 	return info
 }
 
-func (s *ChatService) limits() ports.AttachmentLimits {
-	if s.settings == nil {
+func (service *ChatService) limits() ports.AttachmentLimits {
+	if service.settings == nil {
 		return ports.AttachmentLimits{}
 	}
-	return s.settings().Attachments
+	return service.settings().Attachments
 }
 
 // AttachResult is the outcome of one file the user attached: its metadata
@@ -174,50 +174,50 @@ type AttachResult struct {
 // files.protected_zone. The count and the sizes are checked before the file
 // is read. The user chose these paths, so the allowed folders of the files
 // module do not apply. The ids of the kept files go to Send.
-func (s *ChatService) attachPaths(ctx context.Context, paths, accepted []string) ([]AttachResult, error) {
-	if s.attachments == nil {
+func (service *ChatService) attachPaths(ctx context.Context, paths, accepted []string) ([]AttachResult, error) {
+	if service.attachments == nil {
 		return nil, fail(errors.New("chat: no attachment registrar"))
 	}
-	limits := attachment.EffectiveLimits(s.limits())
-	held := s.attachments.Held(accepted)
+	limits := attachment.EffectiveLimits(service.limits())
+	held := service.attachments.Held(accepted)
 	results := make([]AttachResult, 0, len(paths))
 	for _, path := range paths {
-		part, info, err := s.attachPath(ctx, limits, held, path)
-		r := AttachResult{Name: filepath.Base(path)}
+		part, info, err := service.attachPath(ctx, limits, held, path)
+		result := AttachResult{Name: filepath.Base(path)}
 		if err != nil {
-			r.Error = payload(err)
+			result.Error = payload(err)
 		} else {
-			r.Attachment, r.Name = &info, part.Name
+			result.Attachment, result.Name = &info, part.Name
 			held = append(held, part)
 		}
-		results = append(results, r)
+		results = append(results, result)
 	}
 	return results, nil
 }
 
 // attachPath registers one path, checked against the attachments the
 // message holds.
-func (s *ChatService) attachPath(ctx context.Context, limits ports.AttachmentLimits, held []ports.AttachmentPart, path string) (ports.AttachmentPart, AttachmentInfo, error) {
-	p, err := s.pick(path)
+func (service *ChatService) attachPath(ctx context.Context, limits ports.AttachmentLimits, held []ports.AttachmentPart, path string) (ports.AttachmentPart, AttachmentInfo, error) {
+	picked, err := service.pick(path)
 	if err != nil {
 		return ports.AttachmentPart{}, AttachmentInfo{}, err
 	}
-	if err := checkWith(limits, held, p.name, p.size); err != nil {
+	if err := checkWith(limits, held, picked.name, picked.size); err != nil {
 		return ports.AttachmentPart{}, AttachmentInfo{}, err
 	}
-	f, err := readPicked(p, limits)
+	file, err := readPicked(picked, limits)
 	if err != nil {
 		return ports.AttachmentPart{}, AttachmentInfo{}, err
 	}
 	// The file grew since its Stat.
-	if err := checkWith(limits, held, f.Name, int64(len(f.Data))); err != nil {
+	if err := checkWith(limits, held, file.Name, int64(len(file.Data))); err != nil {
 		return ports.AttachmentPart{}, AttachmentInfo{}, err
 	}
-	parts, err := s.attachments.Register(ctx, f)
+	parts, err := service.attachments.Register(ctx, file)
 	if err != nil {
 		return ports.AttachmentPart{}, AttachmentInfo{}, fmt.Errorf("chat: %w", err)
 	}
-	return parts[0], s.registeredInfo(ctx, parts[0], f.Data), nil
+	return parts[0], service.registeredInfo(ctx, parts[0], file.Data), nil
 }
 
 // checkWith checks a file of size bytes added to the held attachments.
@@ -250,36 +250,36 @@ type Picking struct {
 // order, against the accepted ids. The WebView never supplies the paths.
 // batch names the call in the PickingEvent emitted once the dialog closes.
 // A cancelled dialog returns no result.
-func (s *ChatService) PickFiles(ctx context.Context, batch string, accepted []string) ([]AttachResult, error) {
-	if s.picker == nil {
+func (service *ChatService) PickFiles(ctx context.Context, batch string, accepted []string) ([]AttachResult, error) {
+	if service.picker == nil {
 		return nil, fail(errors.New("chat: no file picker"))
 	}
-	paths, err := s.picker.PickFiles(ctx)
+	paths, err := service.picker.PickFiles(ctx)
 	if err != nil {
 		return nil, fail(fmt.Errorf("chat: file dialog: %w", err))
 	}
 	if len(paths) == 0 {
 		return []AttachResult{}, nil
 	}
-	if s.emit != nil {
+	if service.emit != nil {
 		names := make([]string, len(paths))
-		for i, p := range paths {
-			names[i] = filepath.Base(p)
+		for i, path := range paths {
+			names[i] = filepath.Base(path)
 		}
-		s.emit(PickingEvent, Picking{Batch: batch, Names: names})
+		service.emit(PickingEvent, Picking{Batch: batch, Names: names})
 	}
-	return s.attachPaths(ctx, paths, accepted)
+	return service.attachPaths(ctx, paths, accepted)
 }
 
 // RemoveAttachment frees the attachment the user removed from the
 // composer before sending, by its id and its file name (the same bytes may
 // be attached as two files): its bytes are deleted once nothing holds or
 // references them. An id or a name registered by no one is a no-op.
-func (s *ChatService) RemoveAttachment(ctx context.Context, id, name string) error {
-	if s.attachments == nil {
+func (service *ChatService) RemoveAttachment(ctx context.Context, id, name string) error {
+	if service.attachments == nil {
 		return fail(errors.New("chat: no attachment registrar"))
 	}
-	if err := s.attachments.Unregister(ctx, id, name); err != nil {
+	if err := service.attachments.Unregister(ctx, id, name); err != nil {
 		return fail(fmt.Errorf("chat: %w", err))
 	}
 	return nil
@@ -297,9 +297,9 @@ func unreadable(name string, err error) error {
 
 // pick resolves a picked path and checks what it is, without opening it: a
 // FIFO or a device is never opened.
-func (s *ChatService) pick(path string) (pickedFile, error) {
+func (service *ChatService) pick(path string) (pickedFile, error) {
 	name := filepath.Base(path)
-	resolved, err := fsguard.OutsideProtected(path, s.protected)
+	resolved, err := fsguard.OutsideProtected(path, service.protected)
 	if errors.Is(err, fsguard.ErrProtected) {
 		return pickedFile{}, fmt.Errorf("chat: %w", errcode.Wrap(errcode.FilesProtectedZone, err, "name", name))
 	}
@@ -321,31 +321,31 @@ func (s *ChatService) pick(path string) (pickedFile, error) {
 
 // readPicked reads a picked file through one handle: what is read is what
 // was checked, and never more than the per-file limit.
-func readPicked(p pickedFile, limits ports.AttachmentLimits) (attachment.File, error) {
-	f, err := os.Open(p.path) //nolint:gosec // G304: a path the user picked or dropped, outside Kleia's protected zones
+func readPicked(picked pickedFile, limits ports.AttachmentLimits) (attachment.File, error) {
+	file, err := os.Open(picked.path) //nolint:gosec // G304: a path the user picked or dropped, outside Kleia's protected zones
 	if err != nil {
-		return attachment.File{}, unreadable(p.name, err)
+		return attachment.File{}, unreadable(picked.name, err)
 	}
-	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
 	if err != nil {
-		return attachment.File{}, unreadable(p.name, err)
+		return attachment.File{}, unreadable(picked.name, err)
 	}
 	if !info.Mode().IsRegular() {
-		return attachment.File{}, unreadable(p.name, errors.New("not a regular file"))
+		return attachment.File{}, unreadable(picked.name, errors.New("not a regular file"))
 	}
-	if err := attachment.CheckSize(limits, p.name, info.Size()); err != nil {
+	if err := attachment.CheckSize(limits, picked.name, info.Size()); err != nil {
 		return attachment.File{}, fmt.Errorf("chat: %w", err)
 	}
-	data, err := io.ReadAll(io.LimitReader(f, limits.MaxFileBytes+1))
+	data, err := io.ReadAll(io.LimitReader(file, limits.MaxFileBytes+1))
 	if err != nil {
-		return attachment.File{}, unreadable(p.name, err)
+		return attachment.File{}, unreadable(picked.name, err)
 	}
 	// The file grew since its Stat.
-	if err := attachment.CheckSize(limits, p.name, int64(len(data))); err != nil {
+	if err := attachment.CheckSize(limits, picked.name, int64(len(data))); err != nil {
 		return attachment.File{}, fmt.Errorf("chat: %w", err)
 	}
-	return attachment.File{Name: p.name, Data: data}, nil
+	return attachment.File{Name: picked.name, Data: data}, nil
 }
 
 // AttachBytes registers bytes the interface holds, a paste (E17-6), with
@@ -357,8 +357,8 @@ func readPicked(p pickedFile, limits ports.AttachmentLimits) (attachment.File, e
 // the content decides the media type and the kind (ADR 0030); the declared
 // type only names bytes that come without a name ("pasted.png"). The
 // interface names what it pastes ("Pasted image 14:05.png").
-func (s *ChatService) AttachBytes(ctx context.Context, name, mediaType string, data []byte, accepted []string) (AttachResult, error) {
-	if s.attachments == nil {
+func (service *ChatService) AttachBytes(ctx context.Context, name, mediaType string, data []byte, accepted []string) (AttachResult, error) {
+	if service.attachments == nil {
 		return AttachResult{}, fail(errors.New("chat: no attachment registrar"))
 	}
 	if name == "" {
@@ -366,20 +366,20 @@ func (s *ChatService) AttachBytes(ctx context.Context, name, mediaType string, d
 		name = pastedName + pastedExtensions[base]
 	}
 	name = filepath.Base(name)
-	r := AttachResult{Name: name}
-	limits := attachment.EffectiveLimits(s.limits())
-	err := checkWith(limits, s.attachments.Held(accepted), name, int64(len(data)))
+	result := AttachResult{Name: name}
+	limits := attachment.EffectiveLimits(service.limits())
+	err := checkWith(limits, service.attachments.Held(accepted), name, int64(len(data)))
 	var parts []ports.AttachmentPart
 	if err == nil {
-		parts, err = s.attachments.Register(ctx, attachment.File{Name: name, Data: data})
+		parts, err = service.attachments.Register(ctx, attachment.File{Name: name, Data: data})
 	}
 	if err != nil {
-		r.Error = payload(fmt.Errorf("chat: %w", err))
-		return r, nil
+		result.Error = payload(fmt.Errorf("chat: %w", err))
+		return result, nil
 	}
-	info := s.registeredInfo(ctx, parts[0], data)
-	r.Attachment, r.Name = &info, parts[0].Name
-	return r, nil
+	info := service.registeredInfo(ctx, parts[0], data)
+	result.Attachment, result.Name = &info, parts[0].Name
+	return result, nil
 }
 
 // AttachmentLimitsView is what the composer needs of the attachment
@@ -396,10 +396,10 @@ type AttachmentLimitsView struct {
 
 // AttachmentLimits returns the attachment settings the composer applies
 // itself, the defaults filled in.
-func (s *ChatService) AttachmentLimits() AttachmentLimitsView {
-	l := attachment.EffectiveLimits(s.limits())
+func (service *ChatService) AttachmentLimits() AttachmentLimitsView {
+	limits := attachment.EffectiveLimits(service.limits())
 	return AttachmentLimitsView{
-		PasteTextChars: l.PasteTextChars, MaxFileBytes: l.MaxFileBytes, MaxMessageBytes: l.MaxMessageBytes,
-		MaxAudioSeconds: int64(l.MaxAudioDuration / time.Second),
+		PasteTextChars: limits.PasteTextChars, MaxFileBytes: limits.MaxFileBytes, MaxMessageBytes: limits.MaxMessageBytes,
+		MaxAudioSeconds: int64(limits.MaxAudioDuration / time.Second),
 	}
 }

@@ -14,40 +14,40 @@ import (
 
 func TestProjectServiceSetScope(t *testing.T) {
 	ctx := context.Background()
-	s, events := newProjectService(t)
-	p, err := s.Create(ctx, "Acme")
+	service, events := newProjectService(t)
+	project, err := service.Create(ctx, "Acme")
 	if err != nil {
 		t.Fatal(err)
 	}
 	*events = nil
-	if err := s.SetScope(ctx, p.ID, ""); err != nil || !slices.Equal(*events, []string{wails.ProjectsChangedEvent}) {
+	if err := service.SetScope(ctx, project.ID, ""); err != nil || !slices.Equal(*events, []string{wails.ProjectsChangedEvent}) {
 		t.Fatalf("set: %v, events %v", err, *events)
 	}
 	// The service of the tests has no search settings: no scope to name.
-	if c, ok := errcode.As(s.SetScope(ctx, p.ID, "apollo")); !ok || c.Code != errcode.KnowledgeScopeNotFound {
-		t.Fatalf("unknown scope: %v", c)
+	if coded, ok := errcode.As(service.SetScope(ctx, project.ID, "apollo")); !ok || coded.Code != errcode.KnowledgeScopeNotFound {
+		t.Fatalf("unknown scope: %v", coded)
 	}
 }
 
 // scopeProjects is a ConversationProjects with one project per
 // conversation.
 type scopeProjects struct {
-	of  map[ports.ConversationID]ports.Project
-	err error
+	projects map[ports.ConversationID]ports.Project
+	err      error
 }
 
-func (p scopeProjects) ProjectOf(_ context.Context, id ports.ConversationID) (ports.Project, bool, error) {
-	pr, ok := p.of[id]
-	return pr, ok, p.err
+func (fake scopeProjects) ProjectOf(_ context.Context, id ports.ConversationID) (ports.Project, bool, error) {
+	project, ok := fake.projects[id]
+	return project, ok, fake.err
 }
 
-func (p scopeProjects) Project(_ context.Context, id ports.ProjectID) (ports.Project, bool, error) {
-	for _, pr := range p.of {
-		if pr.ID == id {
-			return pr, true, p.err
+func (fake scopeProjects) Project(_ context.Context, id ports.ProjectID) (ports.Project, bool, error) {
+	for _, project := range fake.projects {
+		if project.ID == id {
+			return project, true, fake.err
 		}
 	}
-	return ports.Project{}, false, p.err
+	return ports.Project{}, false, fake.err
 }
 
 // A project conversation shows its project's scope, read-only (E30-4).
@@ -62,30 +62,30 @@ func TestConversationSettingsScopeOfAProject(t *testing.T) {
 	if err := store.SetConversationSettings(ctx, "in", ports.ConversationSettings{Project: "p1", Scope: "default"}); err != nil {
 		t.Fatal(err)
 	}
-	k := ports.KnowledgeSettings{DefaultScope: "default", Scopes: []ports.KnowledgeScope{{ID: "default"}, {ID: "apollo"}}}
-	projects := &scopeProjects{of: map[ports.ConversationID]ports.Project{"in": {ID: "p1", Scope: "gone"}}}
-	svc := wails.NewConversationSettingsService(wails.ConversationSettingsDeps{
-		Store: store, Knowledge: func() ports.KnowledgeSettings { return k }, Projects: projects,
+	knowledgeSettings := ports.KnowledgeSettings{DefaultScope: "default", Scopes: []ports.KnowledgeScope{{ID: "default"}, {ID: "apollo"}}}
+	projects := &scopeProjects{projects: map[ports.ConversationID]ports.Project{"in": {ID: "p1", Scope: "gone"}}}
+	service := wails.NewConversationSettingsService(wails.ConversationSettingsDeps{
+		Store: store, Knowledge: func() ports.KnowledgeSettings { return knowledgeSettings }, Projects: projects,
 	})
-	if v, err := svc.Get(ctx, "in"); err != nil || v.Scope != "gone" || !v.ScopeFromProject || !v.ScopeMissing {
-		t.Fatalf("in a project: %+v, %v", v, err)
+	if view, err := service.Get(ctx, "in"); err != nil || view.Scope != "gone" || !view.ScopeFromProject || !view.ScopeMissing {
+		t.Fatalf("in a project: %+v, %v", view, err)
 	}
-	if c, ok := errcode.As(svc.SetScope(ctx, "in", "apollo")); !ok || c.Code != errcode.SettingsScopeSetByProject {
-		t.Fatalf("choice in a project: %v", c)
+	if coded, ok := errcode.As(service.SetScope(ctx, "in", "apollo")); !ok || coded.Code != errcode.SettingsScopeSetByProject {
+		t.Fatalf("choice in a project: %v", coded)
 	}
 	if set, _, _ := store.ConversationSettings(ctx, "in"); set.Scope != "default" {
 		t.Fatalf("the refused choice was saved: %+v", set)
 	}
-	if err := svc.SetScope(ctx, "out", "apollo"); err != nil {
+	if err := service.SetScope(ctx, "out", "apollo"); err != nil {
 		t.Fatal(err)
 	}
-	if v, err := svc.Get(ctx, "out"); err != nil || v.Scope != "apollo" || v.ScopeFromProject {
-		t.Fatalf("in no project: %+v, %v", v, err)
+	if view, err := service.Get(ctx, "out"); err != nil || view.Scope != "apollo" || view.ScopeFromProject {
+		t.Fatalf("in no project: %+v, %v", view, err)
 	}
 	projects.err = errors.New("disk")
-	if _, err := svc.Get(ctx, "in"); err == nil {
+	if _, err := service.Get(ctx, "in"); err == nil {
 		t.Fatal("an unreadable project fails the view")
-	} else if c, ok := errcode.As(err); !ok || c.Code != errcode.CommandProjectUnavailable {
+	} else if coded, ok := errcode.As(err); !ok || coded.Code != errcode.CommandProjectUnavailable {
 		t.Fatalf("unreadable project: %v", err)
 	}
 }

@@ -59,28 +59,28 @@ func NewQuestionService(emit func(event string)) *QuestionService {
 
 // Ask implements ports.Questioner: it waits for Answer, or for the end of
 // the agent run (Stop, Esc), which cancels the question.
-func (s *QuestionService) Ask(ctx context.Context, q ports.Question) (ports.QuestionAnswer, error) {
-	v := QuestionView{
-		ID: q.ID, Conversation: string(q.Conversation), Tainted: q.Contaminated,
-		Message: q.Message, Schema: q.Schema, UI: q.UI, AskedAt: s.now().Format(time.RFC3339),
+func (service *QuestionService) Ask(ctx context.Context, request ports.Question) (ports.QuestionAnswer, error) {
+	view := QuestionView{
+		ID: request.ID, Conversation: string(request.Conversation), Tainted: request.Contaminated,
+		Message: request.Message, Schema: request.Schema, UI: request.UI, AskedAt: service.now().Format(time.RFC3339),
 	}
-	for _, c := range q.Chain {
-		v.Chain = append(v.Chain, string(c.Kind)+":"+c.ID)
+	for _, caller := range request.Chain {
+		view.Chain = append(view.Chain, string(caller.Kind)+":"+caller.ID)
 	}
-	p := &question{view: v, at: s.now(), answer: make(chan ports.QuestionAnswer, 1)}
-	s.mu.Lock()
-	s.pending[q.ID] = p
-	s.mu.Unlock()
-	s.emit(QuestionsChangedEvent)
+	asked := &question{view: view, at: service.now(), answer: make(chan ports.QuestionAnswer, 1)}
+	service.mu.Lock()
+	service.pending[request.ID] = asked
+	service.mu.Unlock()
+	service.emit(QuestionsChangedEvent)
 	defer func() {
-		s.mu.Lock()
-		delete(s.pending, q.ID)
-		s.mu.Unlock()
-		s.emit(QuestionsChangedEvent)
+		service.mu.Lock()
+		delete(service.pending, request.ID)
+		service.mu.Unlock()
+		service.emit(QuestionsChangedEvent)
 	}()
 	select {
-	case a := <-p.answer:
-		return a, nil
+	case answer := <-asked.answer:
+		return answer, nil
 	case <-ctx.Done():
 		return ports.QuestionAnswer{Action: ports.QuestionCancel}, fmt.Errorf("question: %w", context.Cause(ctx))
 	}
@@ -88,35 +88,35 @@ func (s *QuestionService) Ask(ctx context.Context, q ports.Question) (ports.Ques
 
 // Pending returns the pending questions of a conversation, oldest first: a
 // question still pending when the conversation is reopened is shown again.
-func (s *QuestionService) Pending(conversation string) []QuestionView {
-	s.mu.Lock()
-	list := make([]*question, 0, len(s.pending))
-	for _, p := range s.pending {
-		if p.view.Conversation == conversation {
-			list = append(list, p)
+func (service *QuestionService) Pending(conversation string) []QuestionView {
+	service.mu.Lock()
+	list := make([]*question, 0, len(service.pending))
+	for _, asked := range service.pending {
+		if asked.view.Conversation == conversation {
+			list = append(list, asked)
 		}
 	}
-	s.mu.Unlock()
-	sort.Slice(list, func(i, j int) bool { return list[i].at.Before(list[j].at) })
+	service.mu.Unlock()
+	sort.Slice(list, func(first, second int) bool { return list[first].at.Before(list[second].at) })
 	out := make([]QuestionView, 0, len(list))
-	for _, p := range list {
-		out = append(out, p.view)
+	for _, asked := range list {
+		out = append(out, asked.view)
 	}
 	return out
 }
 
 // Answer answers a question: accept with the content (validated against the
 // question's schema, errors per field), or decline.
-func (s *QuestionService) Answer(id, action string, content json.RawMessage) error {
-	s.mu.Lock()
-	p, ok := s.pending[id]
-	s.mu.Unlock()
+func (service *QuestionService) Answer(id, action string, content json.RawMessage) error {
+	service.mu.Lock()
+	asked, ok := service.pending[id]
+	service.mu.Unlock()
 	if !ok {
 		return fail(errcode.New(errcode.QuestionNotFound, "id", id))
 	}
-	a := ports.QuestionAnswer{Action: ports.QuestionDecline}
+	answer := ports.QuestionAnswer{Action: ports.QuestionDecline}
 	if action == string(ports.QuestionAccept) {
-		schema, err := schemaform.Compile("question", p.view.Schema)
+		schema, err := schemaform.Compile("question", asked.view.Schema)
 		if err != nil {
 			return fail(err)
 		}
@@ -127,17 +127,17 @@ func (s *QuestionService) Answer(id, action string, content json.RawMessage) err
 		if fields != nil {
 			return fail(errcode.New(errcode.QuestionInvalidAnswer).WithFields(fields))
 		}
-		a = ports.QuestionAnswer{Action: ports.QuestionAccept, Content: content}
+		answer = ports.QuestionAnswer{Action: ports.QuestionAccept, Content: content}
 	}
-	s.mu.Lock()
-	_, still := s.pending[id]
+	service.mu.Lock()
+	_, still := service.pending[id]
 	if still {
-		delete(s.pending, id)
+		delete(service.pending, id)
 	}
-	s.mu.Unlock()
+	service.mu.Unlock()
 	if !still {
 		return fail(errcode.New(errcode.QuestionNotFound, "id", id))
 	}
-	p.answer <- a
+	asked.answer <- answer
 	return nil
 }

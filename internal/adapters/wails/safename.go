@@ -77,27 +77,27 @@ func reservedOnWindows(name string) bool {
 		return true
 	}
 	for _, device := range []string{"COM", "LPT"} {
-		if n, ok := strings.CutPrefix(stem, device); ok && portDigits[n] {
+		if digits, ok := strings.CutPrefix(stem, device); ok && portDigits[digits] {
 			return true
 		}
 	}
 	return false
 }
 
-// allowedExtension tells whether ext (lower case) is one an attachment of
+// allowedExtension tells whether extension (lower case) is one an attachment of
 // mediaType keeps, and gives the one to append otherwise.
-func allowedExtension(mediaType, ext string) (bool, string) {
+func allowedExtension(mediaType, extension string) (bool, string) {
 	base, _, _ := strings.Cut(mediaType, ";")
-	exts := typeExtensions[strings.ToLower(strings.TrimSpace(base))]
-	if len(exts) == 0 {
+	extensions := typeExtensions[strings.ToLower(strings.TrimSpace(base))]
+	if len(extensions) == 0 {
 		return false, unknownExtension
 	}
-	for _, e := range exts {
-		if e == ext {
+	for _, candidate := range extensions {
+		if candidate == extension {
 			return true, ""
 		}
 	}
-	return false, exts[0]
+	return false, extensions[0]
 }
 
 // SafeFileName turns the original name of an attachment of mediaType (the
@@ -116,11 +116,11 @@ func SafeFileName(name, mediaType string) string {
 		name = name[i+1:]
 	}
 	name = timeColons(name)
-	name = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || strings.ContainsRune(`<>:"|?*`, r) || r == utf8.RuneError {
+	name = strings.Map(func(character rune) rune {
+		if unicode.IsControl(character) || unicode.Is(unicode.Cf, character) || strings.ContainsRune(`<>:"|?*`, character) || character == utf8.RuneError {
 			return -1
 		}
-		return r
+		return character
 	}, name)
 	name = strings.TrimRight(strings.TrimLeft(name, ". "), ". ")
 	if name == "" {
@@ -129,41 +129,41 @@ func SafeFileName(name, mediaType string) string {
 	if reservedOnWindows(name) {
 		name = "_" + name
 	}
-	ext := strings.ToLower(filepath.Ext(name))
+	extension := strings.ToLower(filepath.Ext(name))
 	stem := name
-	if ok, add := allowedExtension(mediaType, ext); ok {
+	if ok, add := allowedExtension(mediaType, extension); ok {
 		stem = strings.TrimSuffix(name, filepath.Ext(name))
-		ext = filepath.Ext(name)
+		extension = filepath.Ext(name)
 	} else {
-		ext = add
+		extension = add
 	}
-	stem = strings.TrimRight(truncateUTF8(stem, maxFileName-len(ext)), ". ")
+	stem = strings.TrimRight(truncateUTF8(stem, maxFileName-len(extension)), ". ")
 	if stem == "" {
 		stem = fallbackName
 	}
-	return stem + ext
+	return stem + extension
 }
 
 // timeColons turns each colon between two digits into a dot.
 func timeColons(name string) string {
-	b := []byte(name)
-	for i := 1; i+1 < len(b); i++ {
-		if b[i] == ':' && isDigit(b[i-1]) && isDigit(b[i+1]) {
-			b[i] = '.'
+	raw := []byte(name)
+	for i := 1; i+1 < len(raw); i++ {
+		if raw[i] == ':' && isDigit(raw[i-1]) && isDigit(raw[i+1]) {
+			raw[i] = '.'
 		}
 	}
-	return string(b)
+	return string(raw)
 }
 
-func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+func isDigit(character byte) bool { return character >= '0' && character <= '9' }
 
-// truncateUTF8 cuts s to at most n bytes, on a character boundary.
-func truncateUTF8(s string, n int) string {
-	if len(s) <= n {
-		return s
+// truncateUTF8 cuts text to at most limit bytes, on a character boundary.
+func truncateUTF8(text string, limit int) string {
+	if len(text) <= limit {
+		return text
 	}
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
+	for limit > 0 && !utf8.RuneStart(text[limit]) {
+		limit--
 	}
-	return s[:n]
+	return text[:limit]
 }

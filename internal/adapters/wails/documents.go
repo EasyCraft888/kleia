@@ -49,21 +49,21 @@ type DocumentsDeps struct {
 // ordered modules that read each document type. Every change is saved to
 // the configuration file and rebuilds the router.
 type DocumentsService struct {
-	deps DocumentsDeps
+	dependencies DocumentsDeps
 }
 
 // NewDocumentsService creates the service.
-func NewDocumentsService(d DocumentsDeps) *DocumentsService {
-	if d.Modules == nil {
-		d.Modules = func() []DocumentModule { return nil }
+func NewDocumentsService(dependencies DocumentsDeps) *DocumentsService {
+	if dependencies.Modules == nil {
+		dependencies.Modules = func() []DocumentModule { return nil }
 	}
-	if d.Applied == nil {
-		d.Applied = func(ports.Settings) {}
+	if dependencies.Applied == nil {
+		dependencies.Applied = func(ports.Settings) {}
 	}
-	if d.Now == nil {
-		d.Now = time.Now
+	if dependencies.Now == nil {
+		dependencies.Now = time.Now
 	}
-	return &DocumentsService{deps: d}
+	return &DocumentsService{dependencies: dependencies}
 }
 
 // DocumentTypeView is a document type and the ids of its modules, in the
@@ -91,22 +91,22 @@ type DocumentsView struct {
 // View returns the section: the effective table — the default one when the
 // settings hold none, without the ids that are no registered module, as
 // the router reads it — and the registered modules.
-func (s *DocumentsService) View() DocumentsView {
-	settings := s.deps.Store.Current().Documents
+func (service *DocumentsService) View() DocumentsView {
+	settings := service.dependencies.Store.Current().Documents
 	table := settings.Table()
-	modules := s.deps.Modules()
+	modules := service.dependencies.Modules()
 	registered := make(map[string]bool, len(modules))
-	v := DocumentsView{Types: []DocumentTypeView{}, Modules: []DocumentModuleView{}}
-	for _, m := range modules {
-		registered[m.ID] = true
-		_, consented := settings.ConsentedAt[m.ID]
-		v.Modules = append(v.Modules, DocumentModuleView{ID: m.ID, Remote: m.Remote, State: m.State, Consented: consented})
+	view := DocumentsView{Types: []DocumentTypeView{}, Modules: []DocumentModuleView{}}
+	for _, documentModule := range modules {
+		registered[documentModule.ID] = true
+		_, consented := settings.ConsentedAt[documentModule.ID]
+		view.Modules = append(view.Modules, DocumentModuleView{ID: documentModule.ID, Remote: documentModule.Remote, State: documentModule.State, Consented: consented})
 	}
-	for _, t := range ports.DocumentTypes() {
-		ids := slices.DeleteFunc(slices.Clone(table[t]), func(id string) bool { return !registered[id] })
-		v.Types = append(v.Types, DocumentTypeView{Type: string(t), Modules: append([]string{}, ids...)})
+	for _, documentType := range ports.DocumentTypes() {
+		ids := slices.DeleteFunc(slices.Clone(table[documentType]), func(id string) bool { return !registered[id] })
+		view.Types = append(view.Types, DocumentTypeView{Type: string(documentType), Modules: append([]string{}, ids...)})
 	}
-	return v
+	return view
 }
 
 // Consent records the user's consent to send documents to the remote
@@ -114,13 +114,13 @@ func (s *DocumentsService) View() DocumentsView {
 // "Documents leave this computer". A consent given before keeps its date;
 // a local module needs none. A module not registered is
 // settings.unknown_module {id}. The router reads the module from then on.
-func (s *DocumentsService) Consent(id string) error {
-	modules := s.deps.Modules()
-	i := slices.IndexFunc(modules, func(m DocumentModule) bool { return m.ID == id })
+func (service *DocumentsService) Consent(id string) error {
+	modules := service.dependencies.Modules()
+	i := slices.IndexFunc(modules, func(documentModule DocumentModule) bool { return documentModule.ID == id })
 	if i < 0 {
 		return fail(errcode.New(errcode.SettingsUnknownModule, "id", id))
 	}
-	settings := s.deps.Store.Current()
+	settings := service.dependencies.Store.Current()
 	if _, given := settings.Documents.ConsentedAt[id]; given || !modules[i].Remote {
 		return nil
 	}
@@ -128,8 +128,8 @@ func (s *DocumentsService) Consent(id string) error {
 	if next.ConsentedAt == nil {
 		next.ConsentedAt = map[string]time.Time{}
 	}
-	next.ConsentedAt[id] = s.deps.Now().UTC().Truncate(time.Second)
-	return s.save(settings, next)
+	next.ConsentedAt[id] = service.dependencies.Now().UTC().Truncate(time.Second)
+	return service.save(settings, next)
 }
 
 // SetRoutes saves the table: each document type and the ids of its
@@ -138,18 +138,18 @@ func (s *DocumentsService) Consent(id string) error {
 // settings.unknown_module {id}. It never records a consent (Consent
 // does): a remote module listed without one reads nothing. A change writes
 // one line to the application log, module ids only.
-func (s *DocumentsService) SetRoutes(routes map[string][]string) error {
+func (service *DocumentsService) SetRoutes(routes map[string][]string) error {
 	registered := map[string]bool{}
-	for _, m := range s.deps.Modules() {
-		registered[m.ID] = true
+	for _, documentModule := range service.dependencies.Modules() {
+		registered[documentModule.ID] = true
 	}
 	table := make(map[ports.DocumentType][]string, len(ports.DocumentTypes()))
-	for _, t := range ports.DocumentTypes() {
-		table[t] = []string{}
+	for _, documentType := range ports.DocumentTypes() {
+		table[documentType] = []string{}
 	}
 	for kind, ids := range routes {
-		t := ports.DocumentType(kind)
-		if _, known := table[t]; !known {
+		documentType := ports.DocumentType(kind)
+		if _, known := table[documentType]; !known {
 			return fail(errcode.New(errcode.SettingsInvalid))
 		}
 		for i, id := range ids {
@@ -160,29 +160,29 @@ func (s *DocumentsService) SetRoutes(routes map[string][]string) error {
 				return fail(errcode.New(errcode.SettingsInvalid))
 			}
 		}
-		table[t] = slices.Clone(ids)
+		table[documentType] = slices.Clone(ids)
 	}
-	settings := s.deps.Store.Current()
+	settings := service.dependencies.Store.Current()
 	next := settings.Documents.Clone()
 	next.Routes = table
-	return s.save(settings, next)
+	return service.save(settings, next)
 }
 
 // Reset restores the default table; the consents are kept.
-func (s *DocumentsService) Reset() error {
-	settings := s.deps.Store.Current()
+func (service *DocumentsService) Reset() error {
+	settings := service.dependencies.Store.Current()
 	next := settings.Documents.Clone()
 	next.Routes = nil
-	return s.save(settings, next)
+	return service.save(settings, next)
 }
 
-func (s *DocumentsService) save(settings ports.Settings, next ports.DocumentAnalysisSettings) error {
+func (service *DocumentsService) save(settings ports.Settings, next ports.DocumentAnalysisSettings) error {
 	from, to := loggedRoutes(settings.Documents), loggedRoutes(next)
 	settings.Documents = next
-	if err := s.deps.Store.Save(settings); err != nil {
+	if err := service.dependencies.Store.Save(settings); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
-	s.deps.Applied(settings)
+	service.dependencies.Applied(settings)
 	if !maps.EqualFunc(from, to, slices.Equal) {
 		slog.Info("provider choice changed", "capability", string(ports.CapabilityDocumentAnalysis), "from", from, "to", to)
 	}
@@ -191,11 +191,11 @@ func (s *DocumentsService) save(settings ports.Settings, next ports.DocumentAnal
 
 // loggedRoutes is the effective table as the application log writes it:
 // type → module ids, the types with no module left out.
-func loggedRoutes(d ports.DocumentAnalysisSettings) map[string][]string {
+func loggedRoutes(analysis ports.DocumentAnalysisSettings) map[string][]string {
 	out := map[string][]string{}
-	for t, ids := range d.Table() {
+	for documentType, ids := range analysis.Table() {
 		if len(ids) > 0 {
-			out[string(t)] = ids
+			out[string(documentType)] = ids
 		}
 	}
 	return out

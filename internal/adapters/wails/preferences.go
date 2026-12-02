@@ -29,21 +29,21 @@ func NewPreferencesService(store SettingsStore) *PreferencesService {
 
 // Language returns the interface language override: "" follows the system
 // language, otherwise "en" or "fr".
-func (s *PreferencesService) Language() string {
-	return s.store.Current().Language
+func (service *PreferencesService) Language() string {
+	return service.store.Current().Language
 }
 
 // SetLanguage stores the interface language override ("" for the system
 // language).
-func (s *PreferencesService) SetLanguage(language string) error {
+func (service *PreferencesService) SetLanguage(language string) error {
 	switch language {
 	case "", "en", "fr":
 	default:
 		return fail(errcode.New(errcode.SettingsUnsupportedLanguage, "language", language))
 	}
-	settings := s.store.Current()
+	settings := service.store.Current()
 	settings.Language = language
-	if err := s.store.Save(settings); err != nil {
+	if err := service.store.Save(settings); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
 	return nil
@@ -52,26 +52,26 @@ func (s *PreferencesService) SetLanguage(language string) error {
 // SetShownLanguage tells the backend the language the interface shows now
 // ("en" or "fr"), for what a model writes to the user (the summary of a
 // command to confirm, ADR 0070). Anything else is ignored.
-func (s *PreferencesService) SetShownLanguage(language string) {
+func (service *PreferencesService) SetShownLanguage(language string) {
 	if language != "en" && language != "fr" {
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.shown = language
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	service.shown = language
 }
 
 // ShownLanguage is the language the interface shows: as the frontend last
 // told it, otherwise the override of the settings, otherwise English.
-func (s *PreferencesService) ShownLanguage() string {
-	s.mu.Lock()
-	shown := s.shown
-	s.mu.Unlock()
+func (service *PreferencesService) ShownLanguage() string {
+	service.mu.Lock()
+	shown := service.shown
+	service.mu.Unlock()
 	if shown != "" {
 		return shown
 	}
-	if l := s.store.Current().Language; l != "" {
-		return l
+	if language := service.store.Current().Language; language != "" {
+		return language
 	}
 	return "en"
 }

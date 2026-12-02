@@ -21,28 +21,28 @@ type mailbox struct {
 	err       error
 }
 
-func (b mailbox) List(context.Context, email.Query) ([]email.Summary, error) {
-	return b.summaries, b.err
+func (mailbox mailbox) List(context.Context, email.Query) ([]email.Summary, error) {
+	return mailbox.summaries, mailbox.err
 }
 
-func (b mailbox) Search(context.Context, email.SearchQuery) ([]email.Summary, error) {
-	return b.summaries, b.err
+func (mailbox mailbox) Search(context.Context, email.SearchQuery) ([]email.Summary, error) {
+	return mailbox.summaries, mailbox.err
 }
 
-func (b mailbox) Get(ctx context.Context, id email.MessageID) (email.Message, error) {
+func (mailbox mailbox) Get(ctx context.Context, id email.MessageID) (email.Message, error) {
 	if err := ctx.Err(); err != nil {
 		return email.Message{}, err
 	}
-	if b.err != nil {
-		return email.Message{}, b.err
+	if mailbox.err != nil {
+		return email.Message{}, mailbox.err
 	}
-	if id != b.message.ID {
+	if id != mailbox.message.ID {
 		return email.Message{}, fmt.Errorf("imap: %w", email.ErrMessageNotFound)
 	}
-	return b.message, nil
+	return mailbox.message, nil
 }
 
-func (b mailbox) Headers(context.Context, email.MessageID) (email.Headers, error) {
+func (mailbox mailbox) Headers(context.Context, email.MessageID) (email.Headers, error) {
 	return email.Headers{}, errors.New("the panel never reads headers")
 }
 
@@ -50,27 +50,27 @@ func (b mailbox) Headers(context.Context, email.MessageID) (email.Headers, error
 func emailService(boxes map[string]mailbox) *wails.EmailService {
 	accounts := map[string]ports.AccountConfig{}
 	for id := range boxes {
-		cfg, _ := json.Marshal(map[string]any{
+		config, _ := json.Marshal(map[string]any{
 			"username": id + "@test", "address": id + "@mail.test",
 			"imap": map[string]any{"host": id}, "smtp": map[string]any{"host": "smtp." + id},
 		})
-		accounts[id] = ports.AccountConfig{Kind: email.KindIMAPSMTP, Config: cfg}
+		accounts[id] = ports.AccountConfig{Kind: email.KindIMAPSMTP, Config: config}
 	}
 	settings := ports.Settings{Modules: map[string]ports.ModuleConfig{email.ID: {Enabled: true, Accounts: accounts}}}
 	return wails.NewEmailService(email.NewInbox(email.Deps{
 		Settings: func() ports.Settings { return settings },
 		Open: map[string]func(email.Account) (email.Mailbox, error){
-			email.KindIMAPSMTP: func(acc email.Account) (email.Mailbox, error) { return boxes[acc.Host], nil },
+			email.KindIMAPSMTP: func(account email.Account) (email.Mailbox, error) { return boxes[account.Host], nil },
 		},
 	}))
 }
 
 func TestEmailListReportsEveryFailingAccountWithoutRefusing(t *testing.T) {
-	s := emailService(map[string]mailbox{
+	service := emailService(map[string]mailbox{
 		"home": {err: fmt.Errorf("imap: %w", email.ErrUnreachable)},
 		"work": {err: fmt.Errorf("imap: %w", email.ErrAuthFailed)},
 	})
-	page, err := s.List(context.Background(), 50)
+	page, err := service.List(context.Background(), 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,26 +84,26 @@ func TestEmailListReportsEveryFailingAccountWithoutRefusing(t *testing.T) {
 }
 
 func TestEmailListRefusesAnInvalidLimitAsInternal(t *testing.T) {
-	s := emailService(map[string]mailbox{"work": {}})
-	_, err := s.List(context.Background(), email.MaxLimit+1)
+	service := emailService(map[string]mailbox{"work": {}})
+	_, err := service.List(context.Background(), email.MaxLimit+1)
 	if got := code(err); got != errcode.Internal {
 		t.Errorf("code = %s", got)
 	}
 }
 
 func TestEmailGetReturnsTheMessageView(t *testing.T) {
-	at := time.Date(2026, 11, 20, 10, 0, 0, 0, time.FixedZone("CET", 3600))
-	s := emailService(map[string]mailbox{"work": {message: email.Message{
+	date := time.Date(2026, 11, 20, 10, 0, 0, 0, time.FixedZone("CET", 3600))
+	service := emailService(map[string]mailbox{"work": {message: email.Message{
 		ID: "7", From: email.Address{Name: "Bob", Email: "bob@work.test"},
 		Cc:      []email.Address{{Email: "carol@work.test"}},
-		Subject: "Report", Date: at, Text: "Hi", Truncated: true,
+		Subject: "Report", Date: date, Text: "Hi", Truncated: true,
 		Attachments: []email.Attachment{{Name: "a.pdf", ContentType: "application/pdf", Size: 3}},
 	}}})
-	m, err := s.Get(context.Background(), "work:7")
+	message, err := service.Get(context.Background(), "work:7")
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(m)
+	raw, _ := json.Marshal(message)
 	want := `{"id":"work:7","account":"work","from":{"name":"Bob","email":"bob@work.test"},"to":[],` +
 		`"cc":[{"name":"","email":"carol@work.test"}],"subject":"Report","date":"2026-11-20T09:00:00Z",` +
 		`"text":"Hi","html":"","truncated":true,"attachments":[{"name":"a.pdf","contentType":"application/pdf","size":3}]}`
@@ -113,12 +113,12 @@ func TestEmailGetReturnsTheMessageView(t *testing.T) {
 }
 
 func TestEmailGetRefusesWithTheEmailCodes(t *testing.T) {
-	s := emailService(map[string]mailbox{"work": {}})
+	service := emailService(map[string]mailbox{"work": {}})
 	for id, want := range map[string]errcode.Code{
 		"no-colon": errcode.EmailInvalidMessageID,
 		"work:404": errcode.EmailMessageNotFound,
 	} {
-		_, err := s.Get(context.Background(), id)
+		_, err := service.Get(context.Background(), id)
 		if got := code(err); got != want {
 			t.Errorf("Get(%q) code = %s, want %s", id, got, want)
 		}
@@ -126,10 +126,10 @@ func TestEmailGetRefusesWithTheEmailCodes(t *testing.T) {
 }
 
 func TestEmailGetCancelledIsCancelled(t *testing.T) {
-	s := emailService(map[string]mailbox{"work": {}})
+	service := emailService(map[string]mailbox{"work": {}})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := s.Get(ctx, "work:1")
+	_, err := service.Get(ctx, "work:1")
 	if got := code(err); got != errcode.Cancelled {
 		t.Errorf("code = %s", got)
 	}

@@ -56,14 +56,14 @@ const indexTimeout = 3 * time.Second
 // indexed lists the indexed sources. A remote store that fails shows no
 // counts and its code with the store (storeErr): the section stays usable
 // to choose another store. A failure of the local index fails the section.
-func (s *KnowledgeService) indexed(ctx context.Context, store ports.KnowledgeStore) ([]ports.KnowledgeSource, string, error) {
+func (service *KnowledgeService) indexed(ctx context.Context, store ports.KnowledgeStore) ([]ports.KnowledgeSource, string, error) {
 	if store.Local() {
-		indexed, err := s.deps.Indexed(ctx)
+		indexed, err := service.dependencies.Indexed(ctx)
 		return indexed, "", fail(err)
 	}
 	bounded, cancel := context.WithTimeout(ctx, indexTimeout)
 	defer cancel()
-	indexed, err := s.deps.Indexed(bounded)
+	indexed, err := service.dependencies.Indexed(bounded)
 	switch {
 	case err == nil:
 		return indexed, "", nil
@@ -80,39 +80,39 @@ func (s *KnowledgeService) indexed(ctx context.Context, store ports.KnowledgeSto
 
 // storeState is the chosen store and its failure: a key saved for another
 // address first, then the listing of Get, then the last pass's.
-func storeState(s ports.KnowledgeStore, p knowledge.Progress, listing string) KnowledgeStoreStateView {
-	v := KnowledgeStoreStateView{
-		Kind: s.Provider, URL: s.URL, Collection: s.Collection, Trusted: s.Trusted, ConsentedAt: s.ConsentedAt,
-		Remote: !s.Local() && ports.LeavesMachine(s.URL, s.Trusted),
+func storeState(store ports.KnowledgeStore, progress knowledge.Progress, listing string) KnowledgeStoreStateView {
+	view := KnowledgeStoreStateView{
+		Kind: store.Provider, URL: store.URL, Collection: store.Collection, Trusted: store.Trusted, ConsentedAt: store.ConsentedAt,
+		Remote: !store.Local() && ports.LeavesMachine(store.URL, store.Trusted),
 	}
 	switch {
-	case s.Local():
-	case s.APIKey != "" && !s.KeyFits(s.URL):
-		v.Error = string(errcode.SettingsProviderKeyMissing)
+	case store.Local():
+	case store.APIKey != "" && !store.KeyFits(store.URL):
+		view.Error = string(errcode.SettingsProviderKeyMissing)
 	case listing != "":
-		v.Error = listing
-	case p.State == knowledge.Failed && knowledge.StoreCode(p.Error):
-		v.Error = string(p.Error)
+		view.Error = listing
+	case progress.State == knowledge.Failed && knowledge.StoreCode(progress.Error):
+		view.Error = string(progress.Error)
 	}
-	return v
+	return view
 }
 
 // storeOf validates the form: a Qdrant store needs an http or https
 // address with no path or query (qdrant.CheckAddress: the index would
 // refuse it); an empty collection is the default one.
-func storeOf(v KnowledgeStoreView) (ports.KnowledgeStore, error) {
-	switch v.Kind {
+func storeOf(view KnowledgeStoreView) (ports.KnowledgeStore, error) {
+	switch view.Kind {
 	case "":
 		return ports.KnowledgeStore{}, nil
 	case ports.KleiaToolkit:
 		// The toolkit's index uses the toolkit's address and trust: the
 		// form's are ignored.
-		return ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: v.Kind}}, nil
+		return ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: view.Kind}}, nil
 	case ports.KnowledgeStoreQdrant:
 	default:
-		return ports.KnowledgeStore{}, fail(errcode.New(errcode.SettingsUnknownProvider, "id", v.Kind))
+		return ports.KnowledgeStore{}, fail(errcode.New(errcode.SettingsUnknownProvider, "id", view.Kind))
 	}
-	url, err := normalizeBaseURL(v.URL)
+	url, err := normalizeBaseURL(view.URL)
 	if err == nil && url == "" {
 		err = errcode.New(errcode.SettingsInvalidURL)
 	}
@@ -122,12 +122,12 @@ func storeOf(v KnowledgeStoreView) (ports.KnowledgeStore, error) {
 	if err != nil {
 		return ports.KnowledgeStore{}, fail(err)
 	}
-	collection := strings.TrimSpace(v.Collection)
+	collection := strings.TrimSpace(view.Collection)
 	if collection == "" {
 		collection = defaultStoreCollection
 	}
 	return ports.KnowledgeStore{
-		CapabilityChoice: ports.CapabilityChoice{Provider: v.Kind}, URL: url, Collection: collection, Trusted: v.Trusted,
+		CapabilityChoice: ports.CapabilityChoice{Provider: view.Kind}, URL: url, Collection: collection, Trusted: view.Trusted,
 	}, nil
 }
 
@@ -138,12 +138,12 @@ func storeOf(v KnowledgeStoreView) (ports.KnowledgeStore, error) {
 // while the same kind, address and collection are saved again. A change of
 // kind writes one line to the application log. Nothing is sent to the
 // store: saving does not test.
-func (s *KnowledgeService) SetStore(v KnowledgeStoreView) error {
-	choice, err := storeOf(v)
+func (service *KnowledgeService) SetStore(view KnowledgeStoreView) error {
+	choice, err := storeOf(view)
 	if err != nil {
 		return err
 	}
-	settings := s.deps.Store.Current()
+	settings := service.dependencies.Store.Current()
 	previous := settings.Knowledge.Store
 	// The key stays bound to the address it was typed for: another host
 	// needs it typed again (SetStoreKey). A key typed before any address
@@ -153,16 +153,16 @@ func (s *KnowledgeService) SetStore(v KnowledgeStoreView) error {
 		choice.APIKeyFor = choice.URL
 	}
 	if choice.Provider == ports.KleiaToolkit {
-		toolkitStoreConsent(&choice, previous, settings.Toolkit, s.deps.Now())
+		toolkitStoreConsent(&choice, previous, settings.Toolkit, service.dependencies.Now())
 	} else if !choice.Local() && ports.LeavesMachine(choice.URL, choice.Trusted) {
 		same := previous.Provider == choice.Provider && previous.URL == choice.URL && previous.Collection == choice.Collection
 		choice.ConsentedAt = previous.ConsentedAt
 		if !same || choice.ConsentedAt.IsZero() {
-			choice.ConsentedAt = s.deps.Now().UTC().Truncate(time.Second)
+			choice.ConsentedAt = service.dependencies.Now().UTC().Truncate(time.Second)
 		}
 	}
 	settings.Knowledge.Store = choice
-	if err := s.save(settings); err != nil {
+	if err := service.save(settings); err != nil {
 		return err
 	}
 	if previous.Provider != choice.Provider {
@@ -176,54 +176,54 @@ func (s *KnowledgeService) SetStore(v KnowledgeStoreView) error {
 // address of the chosen store: it is sent to that host only. The
 // configuration keeps its reference, provider/qdrant, and that address. An
 // empty key deletes the saved one: the store is reached without a key.
-func (s *KnowledgeService) SetStoreKey(ctx context.Context, key string) error {
+func (service *KnowledgeService) SetStoreKey(ctx context.Context, key string) error {
 	key = strings.TrimSpace(key)
-	if s.deps.Secrets == nil {
+	if service.dependencies.Secrets == nil {
 		return fail(errcode.New(errcode.SettingsKeychainUnavailable))
 	}
-	settings := s.deps.Store.Current()
+	settings := service.dependencies.Store.Current()
 	store := &settings.Knowledge.Store
 	if key == "" {
 		if store.APIKey != "" {
-			if err := s.deps.Secrets.Delete(ctx, store.APIKey); err != nil && !errors.Is(err, ports.ErrSecretNotFound) {
+			if err := service.dependencies.Secrets.Delete(ctx, store.APIKey); err != nil && !errors.Is(err, ports.ErrSecretNotFound) {
 				return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 			}
 		}
 		store.APIKey, store.APIKeyFor = "", ""
-		return s.save(settings)
+		return service.save(settings)
 	}
 	if store.APIKey == "" {
 		store.APIKey = storeKeyRef
 	}
-	if err := s.deps.Secrets.Set(ctx, store.APIKey, key); err != nil {
+	if err := service.dependencies.Secrets.Set(ctx, store.APIKey, key); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 	}
 	store.APIKeyFor = ""
 	if !store.Local() {
 		store.APIKeyFor = store.URL
 	}
-	return s.save(settings)
+	return service.save(settings)
 }
 
 // TestStore tests the store of the form, reading only: the server's
 // version, the key, and that the collection, if it exists, is Kleia's. The
 // key typed in the form is used when given, else the keychain's, only for
 // the address it was saved for. It saves nothing.
-func (s *KnowledgeService) TestStore(ctx context.Context, v KnowledgeStoreView) error {
-	store, err := storeOf(v)
+func (service *KnowledgeService) TestStore(ctx context.Context, view KnowledgeStoreView) error {
+	store, err := storeOf(view)
 	if err != nil || store.Local() {
 		return err
 	}
-	if s.deps.CheckStore == nil {
+	if service.dependencies.CheckStore == nil {
 		return fail(errcode.New(errcode.KnowledgeStoreUnreachable))
 	}
 	if store.Provider == ports.KleiaToolkit {
 		// The toolkit's key is the toolkit's: no store key to read.
-		return fail(s.deps.CheckStore(ctx, store))
+		return fail(service.dependencies.CheckStore(ctx, store))
 	}
-	saved := s.deps.Store.Current().Knowledge.Store
+	saved := service.dependencies.Store.Current().Knowledge.Store
 	store.APIKey, store.APIKeyFor = saved.APIKey, saved.APIKeyFor
-	if key := strings.TrimSpace(v.APIKey); key != "" {
+	if key := strings.TrimSpace(view.APIKey); key != "" {
 		if store.APIKey == "" {
 			store.APIKey = storeKeyRef
 		}
@@ -233,7 +233,7 @@ func (s *KnowledgeService) TestStore(ctx context.Context, v KnowledgeStoreView) 
 		// The saved key is for another address: it is not sent here.
 		return fail(errcode.Wrap(errcode.SettingsProviderKeyMissing, ports.ErrKnowledgeStoreKey, "id", ports.KnowledgeStoreQdrant))
 	}
-	return fail(s.deps.CheckStore(ctx, store))
+	return fail(service.dependencies.CheckStore(ctx, store))
 }
 
 type typedStoreKey struct{}
@@ -247,10 +247,10 @@ func TypedStoreKey(ctx context.Context) (string, bool) {
 }
 
 // toolkitStoreConsent records the consent to the toolkit's index when the
-// toolkit at t leaves the machine: kept while the toolkit's index stays
+// toolkit's address leaves the machine: kept while the toolkit's index stays
 // chosen, dated now otherwise.
-func toolkitStoreConsent(choice *ports.KnowledgeStore, previous ports.KnowledgeStore, t ports.ToolkitSettings, now time.Time) {
-	if !t.LeavesMachine() {
+func toolkitStoreConsent(choice *ports.KnowledgeStore, previous ports.KnowledgeStore, toolkit ports.ToolkitSettings, now time.Time) {
+	if !toolkit.LeavesMachine() {
 		return
 	}
 	choice.ConsentedAt = previous.ConsentedAt
@@ -262,15 +262,15 @@ func toolkitStoreConsent(choice *ports.KnowledgeStore, previous ports.KnowledgeS
 // toolkitStoreState is the toolkit's index as the section shows it: the
 // toolkit's address, remote when content leaves the machine for it, and
 // its failure; there is no store key to check.
-func toolkitStoreState(t ports.ToolkitSettings, s ports.KnowledgeStore, p knowledge.Progress, listing string) KnowledgeStoreStateView {
-	v := KnowledgeStoreStateView{
-		Kind: s.Provider, URL: t.BaseURL(), Trusted: t.Trusted, Remote: t.LeavesMachine(), ConsentedAt: s.ConsentedAt,
+func toolkitStoreState(toolkit ports.ToolkitSettings, store ports.KnowledgeStore, progress knowledge.Progress, listing string) KnowledgeStoreStateView {
+	view := KnowledgeStoreStateView{
+		Kind: store.Provider, URL: toolkit.BaseURL(), Trusted: toolkit.Trusted, Remote: toolkit.LeavesMachine(), ConsentedAt: store.ConsentedAt,
 	}
 	switch {
 	case listing != "":
-		v.Error = listing
-	case p.State == knowledge.Failed && knowledge.StoreCode(p.Error):
-		v.Error = string(p.Error)
+		view.Error = listing
+	case progress.State == knowledge.Failed && knowledge.StoreCode(progress.Error):
+		view.Error = string(progress.Error)
 	}
-	return v
+	return view
 }

@@ -10,9 +10,9 @@ import (
 )
 
 func TestTranscript(t *testing.T) {
-	at := time.Date(2026, 11, 21, 9, 18, 0, 0, time.UTC)
-	msgs := []ports.Message{
-		{Role: ports.RoleUser, Parts: []ports.Part{ports.TextPart{Text: "List my tasks"}}, At: at},
+	date := time.Date(2026, 11, 21, 9, 18, 0, 0, time.UTC)
+	messages := []ports.Message{
+		{Role: ports.RoleUser, Parts: []ports.Part{ports.TextPart{Text: "List my tasks"}}, At: date},
 		{Role: ports.RoleAssistant, Parts: []ports.Part{
 			ports.TextPart{Text: "Looking."},
 			ports.ToolCallPart{ID: "1", Name: "tasks.list", Args: json.RawMessage(`{}`)},
@@ -24,9 +24,9 @@ func TestTranscript(t *testing.T) {
 		}},
 		{Role: ports.RoleAssistant, Parts: []ports.Part{ports.TextPart{Text: "You have 4 tasks."}}},
 	}
-	msgs[1].Usage = &ports.MessageUsage{InputTokens: 1240, OutputTokens: 380, Cost: 0.02, Priced: true}
-	msgs[3].Usage = &ports.MessageUsage{InputTokens: 1500, OutputTokens: 60, Cost: 0.01, Priced: true}
-	got := wails.Transcript(msgs)
+	messages[1].Usage = &ports.MessageUsage{InputTokens: 1240, OutputTokens: 380, Cost: 0.02, Priced: true}
+	messages[3].Usage = &ports.MessageUsage{InputTokens: 1500, OutputTokens: 60, Cost: 0.01, Priced: true}
+	got := wails.Transcript(messages)
 	if len(got) != 2 || got[0].At != "2026-11-21T09:18:00Z" || got[1].Text != "Looking.\n\nYou have 4 tasks." {
 		t.Fatalf("%+v", got)
 	}
@@ -43,7 +43,7 @@ func TestTranscript(t *testing.T) {
 // The model calls of a delegation's sub-agent join the answer's usage, in
 // order, tagged with the delegate call (ADR 0060).
 func TestTranscriptCarriesToolUsage(t *testing.T) {
-	msgs := []ports.Message{
+	messages := []ports.Message{
 		{Role: ports.RoleUser, Parts: []ports.Part{ports.TextPart{Text: "Compare"}}},
 		{Role: ports.RoleAssistant, Parts: []ports.Part{ports.ToolCallPart{ID: "d1", Name: "core.delegate", Args: json.RawMessage(`{}`)}},
 			Usage: &ports.MessageUsage{Provider: "anthropic", Model: "claude", InputTokens: 100, Priced: true}},
@@ -54,7 +54,7 @@ func TestTranscriptCarriesToolUsage(t *testing.T) {
 		{Role: ports.RoleAssistant, Parts: []ports.Part{ports.TextPart{Text: "Here."}},
 			Usage: &ports.MessageUsage{Provider: "anthropic", Model: "claude", InputTokens: 200, Priced: true}},
 	}
-	got := wails.Transcript(msgs)
+	got := wails.Transcript(messages)
 	if len(got) != 2 {
 		t.Fatalf("%+v", got)
 	}

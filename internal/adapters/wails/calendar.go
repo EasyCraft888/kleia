@@ -46,20 +46,20 @@ func NewCalendarService(settings *SettingsService, connected func() []calendar.I
 	return &CalendarService{settings: settings, connected: connected, agenda: agenda}
 }
 
-func (s *CalendarService) candidates() []linkedCandidate {
-	if s.connected == nil {
+func (service *CalendarService) candidates() []linkedCandidate {
+	if service.connected == nil {
 		return nil
 	}
 	var out []linkedCandidate
-	for _, c := range s.connected() {
-		out = append(out, linkedCandidate{MailAccount: c.MailAccount, Address: c.Address, Kind: c.Kind})
+	for _, identity := range service.connected() {
+		out = append(out, linkedCandidate{MailAccount: identity.MailAccount, Address: identity.Address, Kind: identity.Kind})
 	}
 	return out
 }
 
-func (s *CalendarService) linked() linkedAccounts {
+func (service *CalendarService) linked() linkedAccounts {
 	return linkedAccounts{
-		settings: s.settings, module: calendar.Module{}, oauthKind: calendar.OAuthKind,
+		settings: service.settings, module: calendar.Module{}, oauthKind: calendar.OAuthKind,
 		unknown: errcode.CalendarUnknownAccount, idTaken: errcode.CalendarAccountIDTaken, mismatch: errcode.CalendarAccountMismatch,
 	}
 }
@@ -68,10 +68,10 @@ func (s *CalendarService) linked() linkedAccounts {
 // and whether the calendar of each is on. A calendar account turned on
 // for another address than the email account's is off, with
 // calendar.account_mismatch.
-func (s *CalendarService) Accounts(context.Context) []CalendarAccountView {
+func (service *CalendarService) Accounts(context.Context) []CalendarAccountView {
 	out := []CalendarAccountView{}
-	for _, v := range s.linked().views(s.candidates()) {
-		out = append(out, CalendarAccountView{MailAccount: v.MailAccount, Address: v.Address, Kind: v.Kind, On: v.On, Error: v.Error})
+	for _, view := range service.linked().views(service.candidates()) {
+		out = append(out, CalendarAccountView{MailAccount: view.MailAccount, Address: view.Address, Kind: view.Kind, On: view.On, Error: view.Error})
 	}
 	return out
 }
@@ -82,15 +82,15 @@ func (s *CalendarService) Accounts(context.Context) []CalendarAccountView {
 // stays as it is. A calendar account held for another address is replaced
 // once the new sign-in succeeds. Closing the section cancels ctx, hence
 // the sign-in.
-func (s *CalendarService) TurnOn(ctx context.Context, mailAccount string) error {
-	return s.linked().turnOn(ctx, s.candidates(), mailAccount)
+func (service *CalendarService) TurnOn(ctx context.Context, mailAccount string) error {
+	return service.linked().turnOn(ctx, service.candidates(), mailAccount)
 }
 
 // TurnOff turns the calendar of an email account off: the calendar
 // account and its token are deleted; the email account stays. A calendar
 // already off, or an account of another kind, is left as it is.
-func (s *CalendarService) TurnOff(ctx context.Context, mailAccount string) error {
-	return s.linked().turnOff(ctx, mailAccount)
+func (service *CalendarService) TurnOff(ctx context.Context, mailAccount string) error {
+	return service.linked().turnOff(ctx, mailAccount)
 }
 
 // CalendarEventItem is an occurrence as the agenda panel lists it: no
@@ -135,8 +135,8 @@ type CalendarAgendaPage struct {
 // the start of today in the user's zone, an empty to seven days after
 // from. An account that fails is reported in the page, beside the others'
 // events; no account turned on is calendar.no_account.
-func (s *CalendarService) Events(ctx context.Context, from, to string) (CalendarAgendaPage, error) {
-	if s.agenda == nil {
+func (service *CalendarService) Events(ctx context.Context, from, to string) (CalendarAgendaPage, error) {
+	if service.agenda == nil {
 		return CalendarAgendaPage{}, fail(calendarError(calendar.ErrNoAccount))
 	}
 	start, err := agendaTime(from)
@@ -149,7 +149,7 @@ func (s *CalendarService) Events(ctx context.Context, from, to string) (Calendar
 	}
 	ctx, cancel := context.WithTimeout(ctx, command.DefaultTimeout)
 	defer cancel()
-	page, err := s.agenda.Events(ctx, calendar.AgendaQuery{From: start, To: end})
+	page, err := service.agenda.Events(ctx, calendar.AgendaQuery{From: start, To: end})
 	if err != nil {
 		return CalendarAgendaPage{}, fail(calendarError(err))
 	}
@@ -161,35 +161,35 @@ func (s *CalendarService) Events(ctx context.Context, from, to string) (Calendar
 		Errors:    make([]AccountFailure, 0, len(page.Errors)),
 		Truncated: page.Truncated,
 	}
-	for _, e := range page.Events {
-		name := e.CalendarName
+	for _, event := range page.Events {
+		name := event.CalendarName
 		if name == "" {
-			name = e.Calendar
+			name = event.Calendar
 		}
 		out.Events = append(out.Events, CalendarEventItem{
-			Ref:   e.Ref(),
-			Start: calendar.FormatTime(e.Start, e.AllDay, zone), End: calendar.FormatTime(e.End, e.AllDay, zone),
-			TimeZone: e.Zone, AllDay: e.AllDay,
-			Title: calendar.PlainText(e.Title), Location: calendar.PlainText(e.Location),
-			Calendar: calendar.PlainText(name), Account: e.Account, Availability: string(e.Availability),
+			Ref:   event.Ref(),
+			Start: calendar.FormatTime(event.Start, event.AllDay, zone), End: calendar.FormatTime(event.End, event.AllDay, zone),
+			TimeZone: event.Zone, AllDay: event.AllDay,
+			Title: calendar.PlainText(event.Title), Location: calendar.PlainText(event.Location),
+			Calendar: calendar.PlainText(name), Account: event.Account, Availability: string(event.Availability),
 		})
 	}
-	for _, f := range page.Errors {
-		out.Errors = append(out.Errors, AccountFailure{Account: f.Account, Error: *payload(f.Code())})
+	for _, failure := range page.Errors {
+		out.Errors = append(out.Errors, AccountFailure{Account: failure.Account, Error: *payload(failure.Code())})
 	}
 	return out, nil
 }
 
 // agendaTime is a bound of the window: RFC 3339, or zero when empty.
-func agendaTime(s string) (time.Time, error) {
-	if s == "" {
+func agendaTime(value string) (time.Time, error) {
+	if value == "" {
 		return time.Time{}, nil
 	}
-	t, err := time.Parse(time.RFC3339, s)
+	instant, err := time.Parse(time.RFC3339, value)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("%w: %q is not an RFC 3339 time", calendar.ErrInvalidQuery, s)
+		return time.Time{}, fmt.Errorf("%w: %q is not an RFC 3339 time", calendar.ErrInvalidQuery, value)
 	}
-	return t, nil
+	return instant, nil
 }
 
 // calendarError gives a calendar error its code; any other error is left

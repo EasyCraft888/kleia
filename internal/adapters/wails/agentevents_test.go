@@ -67,13 +67,13 @@ func TestNewAgentEvent(t *testing.T) {
 		{agent.Finished{Err: &agent.TurnLimitError{Max: 20}},
 			`{"conversation":"c","kind":"finished","usage":{"inputTokens":0,"outputTokens":0},"error":{"code":"agent.turn_limit","params":{"max":"20"}}}`},
 	}
-	for _, c := range cases {
-		b, err := json.Marshal(wails.NewAgentEvent("c", c.event))
+	for _, testCase := range cases {
+		encoded, err := json.Marshal(wails.NewAgentEvent("c", testCase.event))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(b) != c.want {
-			t.Errorf("%T :\n%s\nattendu :\n%s", c.event, b, c.want)
+		if string(encoded) != testCase.want {
+			t.Errorf("%T :\n%s\nattendu :\n%s", testCase.event, encoded, testCase.want)
 		}
 	}
 }

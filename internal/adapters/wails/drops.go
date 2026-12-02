@@ -49,42 +49,42 @@ const maxPendingDrops = 8
 // pendingDrops holds the paths of the drops until the composer claims
 // them, by handle, oldest first.
 type pendingDrops struct {
-	mu    sync.Mutex
-	seq   int
-	order []string
-	paths map[string][]string
+	mu       sync.Mutex
+	sequence int
+	order    []string
+	paths    map[string][]string
 }
 
-func (p *pendingDrops) add(paths []string) string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.paths == nil {
-		p.paths = map[string][]string{}
+func (drops *pendingDrops) add(paths []string) string {
+	drops.mu.Lock()
+	defer drops.mu.Unlock()
+	if drops.paths == nil {
+		drops.paths = map[string][]string{}
 	}
-	p.seq++
-	handle := "drop-" + strconv.Itoa(p.seq)
-	p.paths[handle] = paths
-	p.order = append(p.order, handle)
-	if len(p.order) > maxPendingDrops {
-		delete(p.paths, p.order[0])
-		p.order = p.order[1:]
+	drops.sequence++
+	handle := "drop-" + strconv.Itoa(drops.sequence)
+	drops.paths[handle] = paths
+	drops.order = append(drops.order, handle)
+	if len(drops.order) > maxPendingDrops {
+		delete(drops.paths, drops.order[0])
+		drops.order = drops.order[1:]
 	}
 	return handle
 }
 
 // take returns the paths of a drop once: a handle claimed or forgotten
 // gives none.
-func (p *pendingDrops) take(handle string) []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	paths, ok := p.paths[handle]
+func (drops *pendingDrops) take(handle string) []string {
+	drops.mu.Lock()
+	defer drops.mu.Unlock()
+	paths, ok := drops.paths[handle]
 	if !ok {
 		return nil
 	}
-	delete(p.paths, handle)
-	for i, h := range p.order {
-		if h == handle {
-			p.order = append(p.order[:i], p.order[i+1:]...)
+	delete(drops.paths, handle)
+	for i, queued := range drops.order {
+		if queued == handle {
+			drops.order = append(drops.order[:i], drops.order[i+1:]...)
 			break
 		}
 	}
@@ -94,23 +94,23 @@ func (p *pendingDrops) take(handle string) []string {
 // WithFileDrops attaches the files the user drops on the chat: drops
 // delivers them, emit tells the interface (DroppedEvent).
 func WithFileDrops(drops FileDrops, emit func(name string, data any)) ChatOption {
-	return func(s *ChatService) {
-		s.dropEmit = emit
-		drops.OnFilesDropped(s.dropped)
+	return func(service *ChatService) {
+		service.dropEmit = emit
+		drops.OnFilesDropped(service.dropped)
 	}
 }
 
 // dropped keeps the paths of a drop on the chat and tells the interface
 // their names; a drop elsewhere, or with no file, is ignored.
-func (s *ChatService) dropped(d FileDrop) {
-	if d.Target != DropTargetChat || len(d.Paths) == 0 || s.dropEmit == nil {
+func (service *ChatService) dropped(drops FileDrop) {
+	if drops.Target != DropTargetChat || len(drops.Paths) == 0 || service.dropEmit == nil {
 		return
 	}
-	names := make([]string, len(d.Paths))
-	for i, p := range d.Paths {
-		names[i] = filepath.Base(p)
+	names := make([]string, len(drops.Paths))
+	for i, path := range drops.Paths {
+		names[i] = filepath.Base(path)
 	}
-	s.dropEmit(DroppedEvent, Dropped{Drop: s.drops.add(d.Paths), Names: names})
+	service.dropEmit(DroppedEvent, Dropped{Drop: service.drops.add(drops.Paths), Names: names})
 }
 
 // AttachDropped registers the files of a drop on the chat, named by the
@@ -122,10 +122,10 @@ func (s *ChatService) dropped(d FileDrop) {
 // protected-zone refusal and limits as any registration by path; the drop
 // target only filters where the user may drop. A drop is claimed once: a
 // handle claimed already, or unknown, gives no result.
-func (s *ChatService) AttachDropped(ctx context.Context, drop string, accepted []string) ([]AttachResult, error) {
-	paths := s.drops.take(drop)
+func (service *ChatService) AttachDropped(ctx context.Context, drop string, accepted []string) ([]AttachResult, error) {
+	paths := service.drops.take(drop)
 	if len(paths) == 0 {
 		return []AttachResult{}, nil
 	}
-	return s.attachPaths(ctx, paths, accepted)
+	return service.attachPaths(ctx, paths, accepted)
 }

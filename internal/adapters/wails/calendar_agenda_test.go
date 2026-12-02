@@ -21,14 +21,16 @@ type agendaSource struct {
 	asked  *calendar.Query
 }
 
-func (s *agendaSource) Calendars(context.Context) ([]calendar.Info, error) { return s.infos, s.err }
-
-func (s *agendaSource) Events(_ context.Context, q calendar.Query) ([]calendar.Event, error) {
-	s.asked = &q
-	return s.events, nil
+func (source *agendaSource) Calendars(context.Context) ([]calendar.Info, error) {
+	return source.infos, source.err
 }
 
-func (s *agendaSource) Get(context.Context, calendar.EventID) (calendar.Event, error) {
+func (source *agendaSource) Events(_ context.Context, query calendar.Query) ([]calendar.Event, error) {
+	source.asked = &query
+	return source.events, nil
+}
+
+func (source *agendaSource) Get(context.Context, calendar.EventID) (calendar.Event, error) {
 	return calendar.Event{}, calendar.ErrEventNotFound
 }
 
@@ -46,17 +48,17 @@ func newAgenda(t *testing.T, sources map[string]*agendaSource) *wails.CalendarSe
 	for id := range sources {
 		accounts[id] = ports.AccountConfig{Kind: calendar.KindICS, Stamp: stamps[id], Config: json.RawMessage(`{"path":"/cal/` + id + `.ics"}`)}
 	}
-	d := calendar.Deps{
+	dependencies := calendar.Deps{
 		Settings: func() ports.Settings {
 			return ports.Settings{Modules: map[string]ports.ModuleConfig{calendar.ID: {Accounts: accounts}}}
 		},
 		Open: map[string]func(calendar.Account) (calendar.Calendar, error){
-			calendar.KindICS: func(a calendar.Account) (calendar.Calendar, error) { return sources[a.ID], nil },
+			calendar.KindICS: func(account calendar.Account) (calendar.Calendar, error) { return sources[account.ID], nil },
 		},
 		Now:  func() time.Time { return time.Date(2026, 11, 27, 9, 30, 0, 0, time.UTC) },
 		Zone: func() *time.Location { return paris },
 	}
-	return wails.NewCalendarService(nil, nil, calendar.NewAgenda(d))
+	return wails.NewCalendarService(nil, nil, calendar.NewAgenda(dependencies))
 }
 
 func TestTheAgendaListsTheNextSevenDaysOfEverySourceInTheUsersZone(t *testing.T) {
@@ -76,8 +78,8 @@ func TestTheAgendaListsTheNextSevenDaysOfEverySourceInTheUsersZone(t *testing.T)
 			{ID: "e2", Calendar: "w", AllDay: true, Start: time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC), Title: "Offsite"},
 		},
 	}
-	svc := newAgenda(t, map[string]*agendaSource{"home": home, "work": work})
-	page, err := svc.Events(context.Background(), "", "")
+	service := newAgenda(t, map[string]*agendaSource{"home": home, "work": work})
+	page, err := service.Events(context.Background(), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +90,8 @@ func TestTheAgendaListsTheNextSevenDaysOfEverySourceInTheUsersZone(t *testing.T)
 	if len(page.Events) != 2 {
 		t.Fatalf("events %+v", page.Events)
 	}
-	if e := page.Events[0]; e.Start != "2026-11-27" || e.End != "2026-11-28" || !e.AllDay || e.Calendar != "w" || e.Account != "work" || e.Title != "Offsite" {
-		t.Errorf("all day %+v", e)
+	if event := page.Events[0]; event.Start != "2026-11-27" || event.End != "2026-11-28" || !event.AllDay || event.Calendar != "w" || event.Account != "work" || event.Title != "Offsite" {
+		t.Errorf("all day %+v", event)
 	}
 	want := wails.CalendarEventItem{
 		Ref: calendar.Ref("home", stamps["home"], "e1"), Start: "2026-11-28T15:00:00+01:00", End: "2026-11-28T16:00:00+01:00",
@@ -118,16 +120,16 @@ func TestAFailingSourceIsACodeBesideTheOthersEvents(t *testing.T) {
 }
 
 func TestTheAgendaWindowIsGivenOrRefused(t *testing.T) {
-	src := &agendaSource{infos: []calendar.Info{{ID: "h"}}}
-	svc := newAgenda(t, map[string]*agendaSource{"home": src})
+	agenda := &agendaSource{infos: []calendar.Info{{ID: "h"}}}
+	service := newAgenda(t, map[string]*agendaSource{"home": agenda})
 	ctx := context.Background()
-	page, err := svc.Events(ctx, "2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z")
+	page, err := service.Events(ctx, "2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z")
 	if err != nil || page.From != "2026-12-01T01:00:00+01:00" || page.To != "2026-12-02T01:00:00+01:00" {
 		t.Errorf("given: %+v %v", page, err)
 	}
-	for _, w := range [][2]string{{"tomorrow", ""}, {"", "soon"}, {"2026-12-02T00:00:00Z", "2026-12-01T00:00:00Z"}} {
-		if _, err := svc.Events(ctx, w[0], w[1]); code(err) != errcode.Internal {
-			t.Errorf("%v: %v", w, err)
+	for _, bounds := range [][2]string{{"tomorrow", ""}, {"", "soon"}, {"2026-12-02T00:00:00Z", "2026-12-01T00:00:00Z"}} {
+		if _, err := service.Events(ctx, bounds[0], bounds[1]); code(err) != errcode.Internal {
+			t.Errorf("%v: %v", bounds, err)
 		}
 	}
 }

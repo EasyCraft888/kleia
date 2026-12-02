@@ -7,16 +7,18 @@ import (
 
 // AttachPaths gives the tests of the package the per-file registration of
 // PickFiles and AttachDropped, which is not bound to the interface.
-func (s *ChatService) AttachPaths(ctx context.Context, paths, accepted []string) ([]AttachResult, error) {
-	return s.attachPaths(ctx, paths, accepted)
+func (service *ChatService) AttachPaths(ctx context.Context, paths, accepted []string) ([]AttachResult, error) {
+	return service.attachPaths(ctx, paths, accepted)
 }
 
 // SetConnectionClock sets the clock of the pending sign-ins (tests only).
-func SetConnectionClock(s *SettingsService, now func() time.Time) { s.connections.now = now }
+func SetConnectionClock(service *SettingsService, now func() time.Time) {
+	service.connections.now = now
+}
 
 // PendingConnections is the number of sign-ins held in memory (tests only).
-func PendingConnections(s *SettingsService) int {
-	s.connections.mu.Lock()
-	defer s.connections.mu.Unlock()
-	return len(s.connections.pending)
+func PendingConnections(service *SettingsService) int {
+	service.connections.mu.Lock()
+	defer service.connections.mu.Unlock()
+	return len(service.connections.pending)
 }

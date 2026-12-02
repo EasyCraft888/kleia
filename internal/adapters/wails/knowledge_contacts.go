@@ -46,20 +46,20 @@ const (
 
 // ContactAccounts lists the enabled contacts accounts, sorted by id; none
 // when no contacts account is on.
-func (s *KnowledgeService) ContactAccounts() ([]KnowledgeContactAccountView, error) {
+func (service *KnowledgeService) ContactAccounts() ([]KnowledgeContactAccountView, error) {
 	out := []KnowledgeContactAccountView{}
-	if s.deps.Contacts == nil {
+	if service.dependencies.Contacts == nil {
 		return out, nil
 	}
-	all, err := s.deps.Contacts.Accounts()
+	all, err := service.dependencies.Contacts.Accounts()
 	if errors.Is(err, contacts.ErrNoAccount) {
 		return out, nil
 	}
 	if err != nil {
 		return nil, fail(contactsCode("", err))
 	}
-	for _, a := range all {
-		out = append(out, KnowledgeContactAccountView{ID: a.ID, Kind: a.Kind})
+	for _, account := range all {
+		out = append(out, KnowledgeContactAccountView{ID: account.ID, Kind: account.Kind})
 	}
 	return out, nil
 }
@@ -67,17 +67,17 @@ func (s *KnowledgeService) ContactAccounts() ([]KnowledgeContactAccountView, err
 // ContactGroups lists the groups of a contacts account, read from its
 // source, as picks. Its failures carry the contacts codes
 // (contacts.auth_failed, contacts.unreachable…).
-func (s *KnowledgeService) ContactGroups(ctx context.Context, account string) ([]KnowledgeContactPickView, error) {
-	if s.deps.Contacts == nil {
+func (service *KnowledgeService) ContactGroups(ctx context.Context, account string) ([]KnowledgeContactPickView, error) {
+	if service.dependencies.Contacts == nil {
 		return nil, fail(errcode.New(errcode.ContactsNoAccount))
 	}
-	groups, err := s.deps.Contacts.Groups(ctx, account)
+	groups, err := service.dependencies.Contacts.Groups(ctx, account)
 	if err != nil {
 		return nil, fail(contactsCode(account, err))
 	}
 	out := make([]KnowledgeContactPickView, 0, len(groups))
-	for _, g := range groups {
-		out = append(out, groupPick(g))
+	for _, group := range groups {
+		out = append(out, groupPick(group))
 	}
 	return out, nil
 }
@@ -85,20 +85,20 @@ func (s *KnowledgeService) ContactGroups(ctx context.Context, account string) ([
 // AddContactSource adds a contact source to the scope id (ADR 0081): the
 // contacts of an account, with its group rules. The same source twice is
 // added once.
-func (s *KnowledgeService) AddContactSource(id string, src ports.KnowledgeScopeSource) error {
-	return s.addSource(ports.KnowledgeContact, id, src)
+func (service *KnowledgeService) AddContactSource(id string, source ports.KnowledgeScopeSource) error {
+	return service.addSource(ports.KnowledgeContact, id, source)
 }
 
 // ReplaceContactSource replaces the contact source old of the scope id
 // with next, in place (knowledge.source_not_found without old).
-func (s *KnowledgeService) ReplaceContactSource(id string, old, next ports.KnowledgeScopeSource) error {
-	return s.replaceSource(ports.KnowledgeContact, id, old, next)
+func (service *KnowledgeService) ReplaceContactSource(id string, old, next ports.KnowledgeScopeSource) error {
+	return service.replaceSource(ports.KnowledgeContact, id, old, next)
 }
 
-// RemoveContactSource removes the contact source src from the scope id;
+// RemoveContactSource removes the contact source from the scope id;
 // the next pass forgets its contacts unless another source keeps them.
-func (s *KnowledgeService) RemoveContactSource(id string, src ports.KnowledgeScopeSource) error {
-	return s.removeSource(ports.KnowledgeContact, id, src)
+func (service *KnowledgeService) RemoveContactSource(id string, source ports.KnowledgeScopeSource) error {
+	return service.removeSource(ports.KnowledgeContact, id, source)
 }
 
 // ContactLookup lists the contacts whose name, address, phone or
@@ -106,26 +106,26 @@ func (s *KnowledgeService) RemoveContactSource(id string, src ports.KnowledgeSco
 // MaxContactLookup, then the groups whose name holds it, of every enabled
 // account: what an email rule may name. An account that fails is left
 // out; empty text lists nothing.
-func (s *KnowledgeService) ContactLookup(ctx context.Context, text string) ([]KnowledgeContactPickView, error) {
+func (service *KnowledgeService) ContactLookup(ctx context.Context, text string) ([]KnowledgeContactPickView, error) {
 	out := []KnowledgeContactPickView{}
 	text = strings.TrimSpace(text)
-	if s.deps.Contacts == nil || text == "" {
+	if service.dependencies.Contacts == nil || text == "" {
 		return out, nil
 	}
-	listing, err := s.deps.Contacts.List(ctx, contacts.ListQuery{Text: text, Limit: MaxContactLookup, Groups: true})
+	listing, err := service.dependencies.Contacts.List(ctx, contacts.ListQuery{Text: text, Limit: MaxContactLookup, Groups: true})
 	if errors.Is(err, contacts.ErrNoAccount) {
 		return out, nil
 	}
 	if err != nil {
 		return nil, fail(contactsCode("", err))
 	}
-	for _, l := range listing.Contacts {
-		out = append(out, contactPick(l))
+	for _, listed := range listing.Contacts {
+		out = append(out, contactPick(listed))
 	}
 	folded := contacts.Fold(text)
-	for _, g := range listing.Groups {
-		if strings.Contains(contacts.Fold(g.Name), folded) {
-			out = append(out, groupPick(g))
+	for _, group := range listing.Groups {
+		if strings.Contains(contacts.Fold(group.Name), folded) {
+			out = append(out, groupPick(group))
 		}
 	}
 	return out, nil
@@ -155,15 +155,15 @@ type KnowledgeContactLabelView struct {
 // in order. Only a reference that no longer resolves (account removed or
 // replaced, contact or group deleted) is LabelGone; a read that fails or
 // times out is LabelUnreadable, and its account is not asked again.
-func (s *KnowledgeService) ContactLabels(ctx context.Context, rules []KnowledgeRuleView) []KnowledgeContactLabelView {
+func (service *KnowledgeService) ContactLabels(ctx context.Context, rules []KnowledgeRuleView) []KnowledgeContactLabelView {
 	out := make([]KnowledgeContactLabelView, len(rules))
-	l := labeler{dir: s.deps.Contacts, groups: map[string][]contacts.AccountGroup{}, failed: map[string]bool{}}
-	for i, r := range rules {
-		switch r.Dimension {
+	labels := labeler{directory: service.dependencies.Contacts, groups: map[string][]contacts.AccountGroup{}, failed: map[string]bool{}}
+	for i, rule := range rules {
+		switch rule.Dimension {
 		case ports.RuleContact:
-			out[i] = l.contact(ctx, r.Value)
+			out[i] = labels.contact(ctx, rule.Value)
 		case ports.RuleContactGroup, ports.RuleGroup:
-			out[i] = l.group(ctx, r.Value)
+			out[i] = labels.group(ctx, rule.Value)
 		}
 	}
 	return out
@@ -172,59 +172,59 @@ func (s *KnowledgeService) ContactLabels(ctx context.Context, rules []KnowledgeR
 // labeler reads the labels of ContactLabels: the groups of an account
 // once, and nothing more of an account that failed.
 type labeler struct {
-	dir    *contacts.Directory
-	groups map[string][]contacts.AccountGroup
-	failed map[string]bool
+	directory *contacts.Directory
+	groups    map[string][]contacts.AccountGroup
+	failed    map[string]bool
 }
 
-func (l labeler) contact(ctx context.Context, ref string) KnowledgeContactLabelView {
-	if l.dir == nil {
+func (labeler labeler) contact(ctx context.Context, reference string) KnowledgeContactLabelView {
+	if labeler.directory == nil {
 		return KnowledgeContactLabelView{Status: LabelUnreadable}
 	}
-	acc, _, err := l.dir.Resolve(ref)
+	account, _, err := labeler.directory.Resolve(reference)
 	if err != nil {
 		return KnowledgeContactLabelView{Status: labelStatus(err)}
 	}
-	if l.failed[acc.ID] {
+	if labeler.failed[account.ID] {
 		return KnowledgeContactLabelView{Status: LabelUnreadable}
 	}
 	bounded, cancel := context.WithTimeout(ctx, contactLabelTimeout)
 	defer cancel()
-	got, err := l.dir.Get(bounded, ref)
+	got, err := labeler.directory.Get(bounded, reference)
 	if err != nil {
 		status := labelStatus(err)
 		if status == LabelUnreadable {
-			l.failed[acc.ID] = true
+			labeler.failed[account.ID] = true
 		}
 		return KnowledgeContactLabelView{Status: status}
 	}
 	return KnowledgeContactLabelView{Name: contacts.Name(got.Contact), Status: LabelFound}
 }
 
-func (l labeler) group(ctx context.Context, ref string) KnowledgeContactLabelView {
-	if l.dir == nil {
+func (labeler labeler) group(ctx context.Context, reference string) KnowledgeContactLabelView {
+	if labeler.directory == nil {
 		return KnowledgeContactLabelView{Status: LabelUnreadable}
 	}
-	acc, _, err := l.dir.ResolveGroup(ref)
+	account, _, err := labeler.directory.ResolveGroup(reference)
 	if err != nil {
 		return KnowledgeContactLabelView{Status: labelStatus(err)}
 	}
-	if l.failed[acc.ID] {
+	if labeler.failed[account.ID] {
 		return KnowledgeContactLabelView{Status: LabelUnreadable}
 	}
-	gs, ok := l.groups[acc.ID]
+	groups, ok := labeler.groups[account.ID]
 	if !ok {
 		bounded, cancel := context.WithTimeout(ctx, contactLabelTimeout)
-		gs, err = l.dir.Groups(bounded, acc.ID)
+		groups, err = labeler.directory.Groups(bounded, account.ID)
 		cancel()
 		if err != nil {
-			l.failed[acc.ID] = true
+			labeler.failed[account.ID] = true
 			return KnowledgeContactLabelView{Status: LabelUnreadable}
 		}
-		l.groups[acc.ID] = gs
+		labeler.groups[account.ID] = groups
 	}
-	if j := slices.IndexFunc(gs, func(g contacts.AccountGroup) bool { return g.Ref() == ref }); j >= 0 {
-		return KnowledgeContactLabelView{Name: gs[j].Name, Status: LabelFound}
+	if index := slices.IndexFunc(groups, func(group contacts.AccountGroup) bool { return group.Ref() == reference }); index >= 0 {
+		return KnowledgeContactLabelView{Name: groups[index].Name, Status: LabelFound}
 	}
 	return KnowledgeContactLabelView{Status: LabelGone}
 }
@@ -240,16 +240,16 @@ func labelStatus(err error) string {
 	return LabelUnreadable
 }
 
-func contactPick(l contacts.Listed) KnowledgeContactPickView {
-	v := KnowledgeContactPickView{Kind: pickContact, Ref: l.Ref(), Name: contacts.Name(l.Contact), Account: l.Account, Addresses: []string{}}
-	for _, e := range l.Emails {
-		v.Addresses = append(v.Addresses, e.Address)
+func contactPick(listed contacts.Listed) KnowledgeContactPickView {
+	view := KnowledgeContactPickView{Kind: pickContact, Ref: listed.Ref(), Name: contacts.Name(listed.Contact), Account: listed.Account, Addresses: []string{}}
+	for _, email := range listed.Emails {
+		view.Addresses = append(view.Addresses, email.Address)
 	}
-	return v
+	return view
 }
 
-func groupPick(g contacts.AccountGroup) KnowledgeContactPickView {
-	return KnowledgeContactPickView{Kind: pickGroup, Ref: g.Ref(), Name: g.Name, Account: g.Account, Addresses: []string{}}
+func groupPick(group contacts.AccountGroup) KnowledgeContactPickView {
+	return KnowledgeContactPickView{Kind: pickGroup, Ref: group.Ref(), Name: group.Name, Account: group.Account, Addresses: []string{}}
 }
 
 // contactsCode is a failure of the contacts as its code.

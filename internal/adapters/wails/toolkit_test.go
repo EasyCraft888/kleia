@@ -20,11 +20,11 @@ func newToolkitService(t *testing.T, change func(*ports.Settings)) (*wails.Toolk
 	if _, err := store.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	s := store.Current()
+	settings := store.Current()
 	if change != nil {
-		change(&s)
+		change(&settings)
 	}
-	if err := store.Save(s); err != nil {
+	if err := store.Save(settings); err != nil {
 		t.Fatal(err)
 	}
 	applied := 0
@@ -36,34 +36,34 @@ func newToolkitService(t *testing.T, change func(*ports.Settings)) (*wails.Toolk
 
 // usingTheToolkit makes every capability choose the toolkit, each with a
 // consent for the previous endpoint.
-func usingTheToolkit(s *ports.Settings) {
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	s.Toolkit = ports.ToolkitSettings{URL: "https://old.example.com"}
-	s.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: ports.KleiaToolkit}
-	s.Transcription.ConsentedAt, s.Transcription.ConsentedTo = at, "https://old.example.com/v1"
-	s.Knowledge.Embedder = ports.KnowledgeEmbedder{
-		CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}, Dimensions: 8, ConsentedAt: at,
+func usingTheToolkit(settings *ports.Settings) {
+	date := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	settings.Toolkit = ports.ToolkitSettings{URL: "https://old.example.com"}
+	settings.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: ports.KleiaToolkit}
+	settings.Transcription.ConsentedAt, settings.Transcription.ConsentedTo = date, "https://old.example.com/v1"
+	settings.Knowledge.Embedder = ports.KnowledgeEmbedder{
+		CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}, Dimensions: 8, ConsentedAt: date,
 	}
-	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {ports.KleiaToolkit}}
-	s.Documents.ConsentedAt = map[string]time.Time{ports.KleiaToolkit: at}
+	settings.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {ports.KleiaToolkit}}
+	settings.Documents.ConsentedAt = map[string]time.Time{ports.KleiaToolkit: date}
 }
 
 func TestToolkitViewDefaults(t *testing.T) {
-	svc, _, _ := newToolkitService(t, nil)
-	v := svc.View()
-	if v.URL != "" || v.DefaultURL != ports.DefaultToolkitURL || v.Trusted || v.Remote || len(v.Capabilities) != 0 {
-		t.Fatalf("view %+v", v)
+	service, _, _ := newToolkitService(t, nil)
+	view := service.View()
+	if view.URL != "" || view.DefaultURL != ports.DefaultToolkitURL || view.Trusted || view.Remote || len(view.Capabilities) != 0 {
+		t.Fatalf("view %+v", view)
 	}
-	svc, _, _ = newToolkitService(t, usingTheToolkit)
-	v = svc.View()
-	if !v.Remote || !slices.Equal(v.Capabilities, []string{"transcription", "document_analysis", "embedding"}) {
-		t.Fatalf("view %+v", v)
+	service, _, _ = newToolkitService(t, usingTheToolkit)
+	view = service.View()
+	if !view.Remote || !slices.Equal(view.Capabilities, []string{"transcription", "document_analysis", "embedding"}) {
+		t.Fatalf("view %+v", view)
 	}
 }
 
 func TestToolkitHealth(t *testing.T) {
-	svc, _, _ := newToolkitService(t, func(s *ports.Settings) { s.Toolkit.URL = "http://localhost:9000" })
-	if got := svc.Health(context.Background()).State; got != wails.ToolkitUnreachable {
+	service, _, _ := newToolkitService(t, func(settings *ports.Settings) { settings.Toolkit.URL = "http://localhost:9000" })
+	if got := service.Health(context.Background()).State; got != wails.ToolkitUnreachable {
 		t.Errorf("a toolkit without health check: %s", got)
 	}
 	var asked []string
@@ -71,20 +71,20 @@ func TestToolkitHealth(t *testing.T) {
 	if _, err := store.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	s := store.Current()
-	s.Toolkit.URL = "http://localhost:9000"
-	if err := store.Save(s); err != nil {
+	settings := store.Current()
+	settings.Toolkit.URL = "http://localhost:9000"
+	if err := store.Save(settings); err != nil {
 		t.Fatal(err)
 	}
-	health := func(ctx context.Context, tk ports.ToolkitSettings) bool {
+	health := func(ctx context.Context, toolkit ports.ToolkitSettings) bool {
 		if _, ok := ctx.Deadline(); !ok {
 			t.Error("the health check is not bounded")
 		}
-		asked = append(asked, tk.BaseURL())
+		asked = append(asked, toolkit.BaseURL())
 		return true
 	}
-	svc = wails.NewToolkitService(wails.ToolkitDeps{Store: store, Health: health})
-	if got := svc.Health(context.Background()).State; got != wails.ToolkitReady || !slices.Equal(asked, []string{"http://localhost:9000"}) {
+	service = wails.NewToolkitService(wails.ToolkitDeps{Store: store, Health: health})
+	if got := service.Health(context.Background()).State; got != wails.ToolkitReady || !slices.Equal(asked, []string{"http://localhost:9000"}) {
 		t.Errorf("answering toolkit: %s, asked %v", got, asked)
 	}
 	for err, want := range map[error]string{
@@ -93,71 +93,71 @@ func TestToolkitHealth(t *testing.T) {
 		errcode.New(errcode.SettingsInsecureTransport, "id", ports.KleiaToolkit):    wails.ToolkitUnreachable,
 		errors.New("down"): wails.ToolkitUnreachable,
 	} {
-		svc = wails.NewToolkitService(wails.ToolkitDeps{Store: store, Health: health,
+		service = wails.NewToolkitService(wails.ToolkitDeps{Store: store, Health: health,
 			CheckKey: func(context.Context, ports.ToolkitSettings) error { return err }})
-		if got := svc.Health(context.Background()).State; got != want {
+		if got := service.Health(context.Background()).State; got != want {
 			t.Errorf("check key %v: %s, want %s", err, got, want)
 		}
 	}
 }
 
 func TestToolkitSetValidatesTheURL(t *testing.T) {
-	svc, store, applied := newToolkitService(t, nil)
-	err := svc.Set(wails.ToolkitChoiceView{URL: "ftp://toolkit.example.com"})
-	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsInvalidURL {
+	service, store, applied := newToolkitService(t, nil)
+	err := service.Set(wails.ToolkitChoiceView{URL: "ftp://toolkit.example.com"})
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsInvalidURL {
 		t.Fatalf("ftp: %v", err)
 	}
-	if err := svc.Set(wails.ToolkitChoiceView{URL: "http://localhost:9000/"}); err != nil {
+	if err := service.Set(wails.ToolkitChoiceView{URL: "http://localhost:9000/"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.Current().Toolkit; got.URL != "http://localhost:9000" || *applied != 1 {
 		t.Fatalf("saved %+v, applied %d", got, *applied)
 	}
 	// The same endpoint again saves nothing.
-	if err := svc.Set(wails.ToolkitChoiceView{URL: "http://localhost:9000"}); err != nil || *applied != 1 {
+	if err := service.Set(wails.ToolkitChoiceView{URL: "http://localhost:9000"}); err != nil || *applied != 1 {
 		t.Fatalf("same endpoint: %v, applied %d", err, *applied)
 	}
 }
 
 func TestToolkitSetNeedsAConsentOffLoopback(t *testing.T) {
-	svc, store, applied := newToolkitService(t, usingTheToolkit)
-	err := svc.Set(wails.ToolkitChoiceView{URL: "https://new.example.com"})
-	if c, ok := errcode.As(err); !ok || c.Code != errcode.SettingsConsentRequired || c.Params["id"] != ports.KleiaToolkit {
+	service, store, applied := newToolkitService(t, usingTheToolkit)
+	err := service.Set(wails.ToolkitChoiceView{URL: "https://new.example.com"})
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.SettingsConsentRequired || coded.Params["id"] != ports.KleiaToolkit {
 		t.Fatalf("no consent: %v", err)
 	}
 	if store.Current().Toolkit.URL != "https://old.example.com" || *applied != 0 {
 		t.Fatal("saved without consent")
 	}
-	if err := svc.Set(wails.ToolkitChoiceView{URL: "https://new.example.com", Consent: true}); err != nil {
+	if err := service.Set(wails.ToolkitChoiceView{URL: "https://new.example.com", Consent: true}); err != nil {
 		t.Fatal(err)
 	}
-	s := store.Current()
+	settings := store.Current()
 	want := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
-	if !s.Transcription.ConsentedAt.Equal(want) || s.Transcription.ConsentedTo != "https://new.example.com" {
-		t.Errorf("transcription %+v", s.Transcription)
+	if !settings.Transcription.ConsentedAt.Equal(want) || settings.Transcription.ConsentedTo != "https://new.example.com" {
+		t.Errorf("transcription %+v", settings.Transcription)
 	}
-	if !s.Knowledge.Embedder.ConsentedAt.Equal(want) {
-		t.Errorf("embedder %+v", s.Knowledge.Embedder)
+	if !settings.Knowledge.Embedder.ConsentedAt.Equal(want) {
+		t.Errorf("embedder %+v", settings.Knowledge.Embedder)
 	}
-	if !s.Documents.ConsentedAt[ports.KleiaToolkit].Equal(want) {
-		t.Errorf("documents %+v", s.Documents.ConsentedAt)
+	if !settings.Documents.ConsentedAt[ports.KleiaToolkit].Equal(want) {
+		t.Errorf("documents %+v", settings.Documents.ConsentedAt)
 	}
 }
 
 func TestToolkitSetOnLoopbackWithdrawsTheConsents(t *testing.T) {
-	svc, store, _ := newToolkitService(t, usingTheToolkit)
-	if err := svc.Set(wails.ToolkitChoiceView{URL: ""}); err != nil {
+	service, store, _ := newToolkitService(t, usingTheToolkit)
+	if err := service.Set(wails.ToolkitChoiceView{URL: ""}); err != nil {
 		t.Fatal(err)
 	}
-	s := store.Current()
-	if !s.Transcription.ConsentedAt.IsZero() || s.Transcription.ConsentedTo != "" || !s.Knowledge.Embedder.ConsentedAt.IsZero() {
-		t.Errorf("consents kept: %+v %+v", s.Transcription, s.Knowledge.Embedder)
+	settings := store.Current()
+	if !settings.Transcription.ConsentedAt.IsZero() || settings.Transcription.ConsentedTo != "" || !settings.Knowledge.Embedder.ConsentedAt.IsZero() {
+		t.Errorf("consents kept: %+v %+v", settings.Transcription, settings.Knowledge.Embedder)
 	}
-	if _, kept := s.Documents.ConsentedAt[ports.KleiaToolkit]; kept {
-		t.Errorf("documents consent kept: %+v", s.Documents.ConsentedAt)
+	if _, kept := settings.Documents.ConsentedAt[ports.KleiaToolkit]; kept {
+		t.Errorf("documents consent kept: %+v", settings.Documents.ConsentedAt)
 	}
 	// Trusted off loopback asks no consent either.
-	if err := svc.Set(wails.ToolkitChoiceView{URL: "https://lan.example.com", Trusted: true}); err != nil {
+	if err := service.Set(wails.ToolkitChoiceView{URL: "https://lan.example.com", Trusted: true}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -168,7 +168,7 @@ func TestToolkitHealthOutdated(t *testing.T) {
 	refused := func(context.Context, ports.ToolkitSettings) error {
 		return errcode.New(errcode.SettingsProviderUnauthorized, "id", ports.KleiaToolkit)
 	}
-	for _, c := range []struct {
+	for _, testCase := range []struct {
 		name   string
 		health bool
 		info   error
@@ -179,14 +179,14 @@ func TestToolkitHealthOutdated(t *testing.T) {
 		{"an Info failure does not decide", true, errors.New("down"), wails.ToolkitHealthView{State: wails.ToolkitUnauthorized}},
 		{"current", true, nil, wails.ToolkitHealthView{State: wails.ToolkitUnauthorized}},
 	} {
-		svc := wails.NewToolkitService(wails.ToolkitDeps{
+		service := wails.NewToolkitService(wails.ToolkitDeps{
 			Store:    store,
-			Health:   func(context.Context, ports.ToolkitSettings) bool { return c.health },
-			Info:     func(context.Context, ports.ToolkitSettings) (string, error) { return "0.0.0-old", c.info },
+			Health:   func(context.Context, ports.ToolkitSettings) bool { return testCase.health },
+			Info:     func(context.Context, ports.ToolkitSettings) (string, error) { return "0.0.0-old", testCase.info },
 			CheckKey: refused,
 		})
-		if got := svc.Health(context.Background()); got != c.want {
-			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		if got := service.Health(context.Background()); got != testCase.want {
+			t.Errorf("%s: %+v, want %+v", testCase.name, got, testCase.want)
 		}
 	}
 }

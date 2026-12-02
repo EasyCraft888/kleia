@@ -32,83 +32,83 @@ func NewNotesService(store ports.NoteStore, changed func()) *NotesService {
 
 // List returns every note without its body, with its project (ADR 0082),
 // the most recently updated first.
-func (s *NotesService) List() ([]notes.Summary, error) {
-	all, err := s.store.List(context.Background(), ports.AnyProject)
+func (service *NotesService) List() ([]notes.Summary, error) {
+	all, err := service.store.List(context.Background(), ports.AnyProject)
 	if err != nil {
 		return nil, fail(notesError(err, ""))
 	}
 	out := make([]notes.Summary, 0, len(all))
-	for _, n := range all {
-		out = append(out, notes.ViewOf(n))
+	for _, note := range all {
+		out = append(out, notes.ViewOf(note))
 	}
 	return out, nil
 }
 
 // Search returns the notes whose title or body contains the query, whatever
 // its case. An empty query is refused with notes.invalid.
-func (s *NotesService) Search(query string) ([]notes.Hit, error) {
-	found, err := s.store.Search(context.Background(), query, ports.AnyProject)
+func (service *NotesService) Search(query string) ([]notes.Hit, error) {
+	found, err := service.store.Search(context.Background(), query, ports.AnyProject)
 	if err != nil {
 		return nil, fail(notesError(err, ""))
 	}
 	out := make([]notes.Hit, 0, len(found))
-	for _, h := range found {
-		hit := notes.HitOf(h)
-		hit.Project = string(h.Note.Project)
+	for _, match := range found {
+		hit := notes.HitOf(match)
+		hit.Project = string(match.Note.Project)
 		out = append(out, hit)
 	}
 	return out, nil
 }
 
 // Get returns a note. An unknown id is refused with notes.not_found.
-func (s *NotesService) Get(id string) (notes.Note, error) {
-	n, err := s.store.Get(context.Background(), id)
+func (service *NotesService) Get(id string) (notes.Note, error) {
+	note, err := service.store.Get(context.Background(), id)
 	if err != nil {
 		return notes.Note{}, fail(notesError(err, id))
 	}
-	return notes.NoteOf(n), nil
+	return notes.NoteOf(note), nil
 }
 
 // Create adds a note. An empty title is refused with notes.invalid.
-func (s *NotesService) Create(title, body string) (notes.Note, error) {
-	n, err := s.store.Create(context.Background(), title, body, "")
+func (service *NotesService) Create(title, body string) (notes.Note, error) {
+	note, err := service.store.Create(context.Background(), title, body, "")
 	if err != nil {
 		return notes.Note{}, fail(notesError(err, ""))
 	}
-	s.written()
-	return notes.NoteOf(n), nil
+	service.written()
+	return notes.NoteOf(note), nil
 }
 
 // Update saves the title and body the editor sets (nil keeps them). base is
 // the updated date of the note the editor loaded (RFC 3339): when the note
 // changed since, the save is refused with notes.conflict and nothing is
 // written.
-func (s *NotesService) Update(id string, title, body *string, base string) (notes.Note, error) {
-	at, err := time.Parse(time.RFC3339, base)
+func (service *NotesService) Update(id string, title, body *string, base string) (notes.Note, error) {
+	updatedAt, err := time.Parse(time.RFC3339, base)
 	if err != nil {
 		return notes.Note{}, fail(errcode.Wrap(errcode.NotesInvalid, fmt.Errorf("base %q: %w", base, err)))
 	}
-	n, err := s.store.Update(context.Background(), id, ports.NoteUpdate{Title: title, Body: body, IfUpdated: &at})
+	note, err := service.store.Update(context.Background(), id, ports.NoteUpdate{Title: title, Body: body, IfUpdated: &updatedAt})
 	if err != nil {
 		return notes.Note{}, fail(notesError(err, id))
 	}
-	s.written()
-	return notes.NoteOf(n), nil
+	service.written()
+	return notes.NoteOf(note), nil
 }
 
 // Delete removes a note for good. An unknown id is refused with
 // notes.not_found.
-func (s *NotesService) Delete(id string) error {
-	if _, err := s.store.Delete(context.Background(), id, ports.AnyProject); err != nil {
+func (service *NotesService) Delete(id string) error {
+	if _, err := service.store.Delete(context.Background(), id, ports.AnyProject); err != nil {
 		return fail(notesError(err, id))
 	}
-	s.written()
+	service.written()
 	return nil
 }
 
-func (s *NotesService) written() {
-	if s.changed != nil {
-		s.changed()
+func (service *NotesService) written() {
+	if service.changed != nil {
+		service.changed()
 	}
 }
 

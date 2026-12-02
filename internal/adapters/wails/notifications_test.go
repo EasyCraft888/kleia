@@ -18,10 +18,10 @@ type fakeNative struct {
 	shown []string
 }
 
-func (f *fakeNative) Show(id, title, body string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.shown = append(f.shown, id+"|"+title+"|"+body)
+func (fake *fakeNative) Show(id, title, body string) error {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	fake.shown = append(fake.shown, id+"|"+title+"|"+body)
 	return nil
 }
 
@@ -31,55 +31,55 @@ type recorder struct {
 	opened []wails.NotificationEntry
 }
 
-func (r *recorder) emit(name string, data any) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.events = append(r.events, name)
-	if e, ok := data.(wails.NotificationEntry); ok && name == wails.NotificationOpenedEvent {
-		r.opened = append(r.opened, e)
+func (recorder *recorder) emit(name string, data any) {
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	recorder.events = append(recorder.events, name)
+	if entry, ok := data.(wails.NotificationEntry); ok && name == wails.NotificationOpenedEvent {
+		recorder.opened = append(recorder.opened, entry)
 	}
 }
 
 func TestNotificationCenter(t *testing.T) {
 	settings := ports.Settings{Notifications: ports.NotificationSettings{Native: true, Sources: map[string]bool{"email": false}}}
-	rec := &recorder{}
+	recorded := &recorder{}
 	native := &fakeNative{}
-	c := wails.NewNotificationCenter(rec.emit, native, func() ports.Settings { return settings })
+	center := wails.NewNotificationCenter(recorded.emit, native, func() ports.Settings { return settings })
 
-	_ = c.Notify(context.Background(), ports.Notification{
+	_ = center.Notify(context.Background(), ports.Notification{
 		Source: "budget", Code: ports.NotifyBudgetExceeded,
 		Params: map[string]string{"spent": "16.00", "limit": "20.00", "currency": "EUR"},
 		Target: ports.NotificationTarget{View: "costs"},
 	})
-	_ = c.Notify(context.Background(), ports.Notification{Source: "email", Code: "email.received"})
-	c.ValidationRequested(wails.PendingApproval{Conversation: "c1", ApprovalEvent: wails.ApprovalEvent{ID: "a1", Tool: "email.send"}})
+	_ = center.Notify(context.Background(), ports.Notification{Source: "email", Code: "email.received"})
+	center.ValidationRequested(wails.PendingApproval{Conversation: "c1", ApprovalEvent: wails.ApprovalEvent{ID: "a1", Tool: "email.send"}})
 
-	list := c.List()
+	list := center.List()
 	if len(list) != 2 || list[0].Validation != "a1" || list[0].Conversation != "c1" || list[1].View != "costs" {
 		t.Fatalf("list %+v (muted source must be ignored)", list)
 	}
-	c.MarkAllRead()
-	if l := c.List(); !l[0].Read || !l[1].Read {
-		t.Errorf("not read: %+v", l)
+	center.MarkAllRead()
+	if entries := center.List(); !entries[0].Read || !entries[1].Read {
+		t.Errorf("not read: %+v", entries)
 	}
-	c.ValidationResolved("a1")
-	if l := c.List(); len(l) != 1 || l[0].Code != ports.NotifyBudgetExceeded {
-		t.Errorf("after resolution: %+v", l)
+	center.ValidationResolved("a1")
+	if entries := center.List(); len(entries) != 1 || entries[0].Code != ports.NotifyBudgetExceeded {
+		t.Errorf("after resolution: %+v", entries)
 	}
 
-	c.ShowNative(list[1].ID, "Budget exceeded", "€16.00 of €20.00")
+	center.ShowNative(list[1].ID, "Budget exceeded", "€16.00 of €20.00")
 	if len(native.shown) != 1 {
 		t.Errorf("native %v", native.shown)
 	}
 	settings.Notifications.Native = false
-	c.ShowNative(list[1].ID, "x", "y")
+	center.ShowNative(list[1].ID, "x", "y")
 	if len(native.shown) != 1 {
 		t.Error("native notification shown while disabled")
 	}
 
-	c.Opened(list[1].ID)
-	if len(rec.opened) != 1 || rec.opened[0].View != "costs" {
-		t.Errorf("opened %+v", rec.opened)
+	center.Opened(list[1].ID)
+	if len(recorded.opened) != 1 || recorded.opened[0].View != "costs" {
+		t.Errorf("opened %+v", recorded.opened)
 	}
 }
 
@@ -97,10 +97,10 @@ func TestNotificationCodesAreTranslated(t *testing.T) {
 		for _, code := range ports.NotificationCodes() {
 			var node any = tree
 			for _, part := range strings.Split("notifications.code."+code+".title", ".") {
-				m, _ := node.(map[string]any)
-				node = m[part]
+				object, _ := node.(map[string]any)
+				node = object[part]
 			}
-			if s, _ := node.(string); s == "" {
+			if text, _ := node.(string); text == "" {
 				t.Errorf("%s: no title for %s", locale, code)
 			}
 		}

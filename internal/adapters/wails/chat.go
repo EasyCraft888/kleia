@@ -100,13 +100,13 @@ type ChatService struct {
 // SubAgents are the sub-agents working in the background
 // (subagent.Handler): the user cancels one by its delegate call.
 type SubAgents interface {
-	Cancel(conv ports.ConversationID, callID string) bool
+	Cancel(conversation ports.ConversationID, callID string) bool
 }
 
 // WithSubAgents lets CancelSubAgent reach the running sub-agents; without
 // it, CancelSubAgent cancels nothing.
-func WithSubAgents(s SubAgents) ChatOption {
-	return func(c *ChatService) { c.subAgents = s }
+func WithSubAgents(subAgents SubAgents) ChatOption {
+	return func(service *ChatService) { service.subAgents = subAgents }
 }
 
 // ChatOption completes a ChatService.
@@ -115,31 +115,31 @@ type ChatOption func(*ChatService)
 // WithFilePicker gives PickFiles its native dialog, and emit the events of
 // the interface (PickingEvent); without it, PickFiles fails.
 func WithFilePicker(picker FilePicker, emit func(name string, data any)) ChatOption {
-	return func(s *ChatService) { s.picker, s.emit = picker, emit }
+	return func(service *ChatService) { service.picker, service.emit = picker, emit }
 }
 
 // WithTextExtractor reads the text of the PDFs the user attaches: their
 // chip says when the text is over the text budget, or when there is none.
-func WithTextExtractor(x ports.TextExtractor) ChatOption {
-	return func(s *ChatService) { s.extractor = x }
+func WithTextExtractor(extractor ports.TextExtractor) ChatOption {
+	return func(service *ChatService) { service.extractor = extractor }
 }
 
 // NewChatService creates the service; attachments registers the attached
 // files (nil: attaching fails), never from the protected zones
 // (appdirs.Dirs.Protected); settings gives the budget currency and the
 // attachment limits (nil: USD, the default limits).
-func NewChatService(sessions *session.Manager, store ports.ConversationStore, attachments Registrar, protected []string, settings func() ports.Settings, opts ...ChatOption) *ChatService {
-	s := &ChatService{sessions: sessions, store: store, attachments: attachments, protected: protected, settings: settings}
-	for _, opt := range opts {
-		opt(s)
+func NewChatService(sessions *session.Manager, store ports.ConversationStore, attachments Registrar, protected []string, settings func() ports.Settings, options ...ChatOption) *ChatService {
+	service := &ChatService{sessions: sessions, store: store, attachments: attachments, protected: protected, settings: settings}
+	for _, option := range options {
+		option(service)
 	}
-	return s
+	return service
 }
 
-func (s *ChatService) currency() string {
-	if s.settings != nil {
-		if b := s.settings().Budget; b != nil && b.Currency != "" {
-			return b.Currency
+func (service *ChatService) currency() string {
+	if service.settings != nil {
+		if budget := service.settings().Budget; budget != nil && budget.Currency != "" {
+			return budget.Currency
 		}
 	}
 	return DefaultCurrency
@@ -147,16 +147,16 @@ func (s *ChatService) currency() string {
 
 // Open returns a conversation with its messages; each attachment says
 // whether its bytes are still stored.
-func (s *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
-	c, err := s.store.Load(ctx, ports.ConversationID(id))
+func (service *ChatService) Open(ctx context.Context, id string) (ChatState, error) {
+	conversation, err := service.store.Load(ctx, ports.ConversationID(id))
 	if err != nil {
 		return ChatState{}, fail(withID(err, id))
 	}
-	msgs := Transcript(c.Messages)
-	s.markAvailable(ctx, msgs)
+	messages := Transcript(conversation.Messages)
+	service.markAvailable(ctx, messages)
 	return ChatState{
-		ID: id, Title: c.Title, Tainted: c.Contaminated, Running: s.sessions.Running(c.ID),
-		Provider: c.Provider, Model: c.Model, Messages: msgs, Currency: s.currency(),
+		ID: id, Title: conversation.Title, Tainted: conversation.Contaminated, Running: service.sessions.Running(conversation.ID),
+		Provider: conversation.Provider, Model: conversation.Model, Messages: messages, Currency: service.currency(),
 	}, nil
 }
 
@@ -186,86 +186,86 @@ var overflowChoices = map[string]ports.OverflowChoice{
 // from the composer (E18-8), loaded for this message before the model is
 // called. The answer streams through agent:event. It returns as soon as the
 // request has started.
-func (s *ChatService) Send(ctx context.Context, id, text, skill string, attachments []AttachmentRef) error {
-	refs := make([]ports.AttachmentRef, len(attachments))
-	for i, a := range attachments {
-		choice, ok := overflowChoices[a.Overflow]
+func (service *ChatService) Send(ctx context.Context, id, text, skill string, attachments []AttachmentRef) error {
+	references := make([]ports.AttachmentRef, len(attachments))
+	for i, reference := range attachments {
+		choice, ok := overflowChoices[reference.Overflow]
 		if !ok {
 			return fail(errcode.New(errcode.CommandInvalidArguments))
 		}
-		refs[i] = ports.AttachmentRef{ID: a.ID, Name: a.Name, Overflow: choice}
+		references[i] = ports.AttachmentRef{ID: reference.ID, Name: reference.Name, Overflow: choice}
 	}
-	if _, err := s.sessions.StartWithSkill(ctx, ports.ConversationID(id), text, skill, refs...); err != nil {
+	if _, err := service.sessions.StartWithSkill(ctx, ports.ConversationID(id), text, skill, references...); err != nil {
 		return fail(withID(err, id))
 	}
 	return nil
 }
 
 // Cancel stops the running request of the conversation, immediately.
-func (s *ChatService) Cancel(id string) bool {
-	return s.sessions.Cancel(ports.ConversationID(id))
+func (service *ChatService) Cancel(id string) bool {
+	return service.sessions.Cancel(ports.ConversationID(id))
 }
 
 // CancelSubAgent cancels the sub-agent the delegate call callID started in
 // the conversation, alone: the request and the other sub-agents go on. It
 // returns false when no such sub-agent is working (already ended).
-func (s *ChatService) CancelSubAgent(conversation, callID string) bool {
-	if s.subAgents == nil {
+func (service *ChatService) CancelSubAgent(conversation, callID string) bool {
+	if service.subAgents == nil {
 		return false
 	}
-	return s.subAgents.Cancel(ports.ConversationID(conversation), callID)
+	return service.subAgents.Cancel(ports.ConversationID(conversation), callID)
 }
 
 // Transcript turns the history into turns: tool results are attached to
 // their calls, tool messages are not shown on their own.
-func Transcript(msgs []ports.Message) []ChatMessage {
-	out := make([]ChatMessage, 0, len(msgs))
+func Transcript(messages []ports.Message) []ChatMessage {
+	out := make([]ChatMessage, 0, len(messages))
 	calls := map[string]*ChatToolCall{}
-	for _, m := range msgs {
-		switch m.Role {
+	for _, stored := range messages {
+		switch stored.Role {
 		case ports.RoleAssistant:
 			// The model calls of one answer form one turn.
-			if n := len(out); n > 0 && out[n-1].Role == string(ports.RoleAssistant) {
-				appendAssistant(&out[n-1], m, calls)
+			if count := len(out); count > 0 && out[count-1].Role == string(ports.RoleAssistant) {
+				appendAssistant(&out[count-1], stored, calls)
 				continue
 			}
 			fallthrough
 		case ports.RoleUser:
-			cm := ChatMessage{Role: string(m.Role)}
-			if !m.At.IsZero() {
-				cm.At = m.At.Format(time.RFC3339)
+			message := ChatMessage{Role: string(stored.Role)}
+			if !stored.At.IsZero() {
+				message.At = stored.At.Format(time.RFC3339)
 			}
 			var text strings.Builder
-			for _, p := range m.Parts {
-				switch p := p.(type) {
+			for _, part := range stored.Parts {
+				switch typed := part.(type) {
 				case ports.TextPart:
-					text.WriteString(p.Text)
+					text.WriteString(typed.Text)
 				case ports.ToolCallPart:
-					cm.ToolCalls = append(cm.ToolCalls, ChatToolCall{ID: p.ID, Name: p.Name, Args: p.Args})
+					message.ToolCalls = append(message.ToolCalls, ChatToolCall{ID: typed.ID, Name: typed.Name, Args: typed.Args})
 				case ports.AttachmentPart:
-					cm.Attachments = append(cm.Attachments, attachmentInfo(p))
+					message.Attachments = append(message.Attachments, attachmentInfo(typed))
 				}
 			}
-			cm.Text = text.String()
-			if u := m.Usage; u != nil {
-				cm.Usage = []CallUsage{callUsage(u)}
+			message.Text = text.String()
+			if usage := stored.Usage; usage != nil {
+				message.Usage = []CallUsage{callUsage(usage)}
 			}
-			out = append(out, cm)
+			out = append(out, message)
 			last := &out[len(out)-1]
 			for i := range last.ToolCalls {
 				calls[last.ToolCalls[i].ID] = &last.ToolCalls[i]
 			}
 		case ports.RoleTool:
-			appendToolUsage(out, m)
-			for _, p := range m.Parts {
-				if r, ok := p.(ports.ToolResultPart); ok {
-					if call := calls[r.CallID]; call != nil {
-						call.Status = resultStatus(r)
+			appendToolUsage(out, stored)
+			for _, part := range stored.Parts {
+				if result, ok := part.(ports.ToolResultPart); ok {
+					if call := calls[result.CallID]; call != nil {
+						call.Status = resultStatus(result)
 						if code, failed := ToolErrorCode(command.Status(call.Status)); failed {
 							call.Error = &ErrorPayload{Code: code}
 						} else {
-							call.Result = r.Content
-							call.Data = r.Data
+							call.Result = result.Content
+							call.Data = result.Data
 						}
 					}
 				}
@@ -277,69 +277,69 @@ func Transcript(msgs []ports.Message) []ChatMessage {
 
 // resultStatus recovers the status of a stored result: a failed call's
 // content starts with its status (command.Result.Text).
-func resultStatus(r ports.ToolResultPart) string {
-	if !r.IsError {
+func resultStatus(result ports.ToolResultPart) string {
+	if !result.IsError {
 		return string(command.StatusSuccess)
 	}
-	for _, s := range []command.Status{
+	for _, status := range []command.Status{
 		command.StatusRejected, command.StatusForbidden, command.StatusInvalidArgs, command.StatusTimeout,
 		command.StatusCancelled, command.StatusUnknownTool, command.StatusFailed,
 	} {
-		if strings.HasPrefix(r.Content, string(s)) {
-			return string(s)
+		if strings.HasPrefix(result.Content, string(status)) {
+			return string(status)
 		}
 	}
 	return string(command.StatusFailed)
 }
 
-func callUsage(u *ports.MessageUsage) CallUsage {
+func callUsage(usage *ports.MessageUsage) CallUsage {
 	return CallUsage{
-		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: u.Cost, Priced: u.Priced, Local: u.Local,
-		SkillTokens: u.SkillTokens, Provider: u.Provider, Model: u.Model,
+		InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, Cost: usage.Cost, Priced: usage.Priced, Local: usage.Local,
+		SkillTokens: usage.SkillTokens, Provider: usage.Provider, Model: usage.Model,
 	}
 }
 
 // appendToolUsage adds the model calls the tools of a message made (a
 // sub-agent's) to the answer being built, tagged with their tool call.
-func appendToolUsage(out []ChatMessage, m ports.Message) {
-	n := len(out)
-	if n == 0 || out[n-1].Role != string(ports.RoleAssistant) {
+func appendToolUsage(out []ChatMessage, message ports.Message) {
+	count := len(out)
+	if count == 0 || out[count-1].Role != string(ports.RoleAssistant) {
 		return
 	}
-	for _, p := range m.Parts {
-		r, ok := p.(ports.ToolResultPart)
+	for _, part := range message.Parts {
+		result, ok := part.(ports.ToolResultPart)
 		if !ok {
 			continue
 		}
-		for _, u := range r.Usage {
-			c := callUsage(&u)
-			c.CallID = r.CallID
-			out[n-1].Usage = append(out[n-1].Usage, c)
+		for _, usage := range result.Usage {
+			usage := callUsage(&usage)
+			usage.CallID = result.CallID
+			out[count-1].Usage = append(out[count-1].Usage, usage)
 		}
 	}
 }
 
 // appendAssistant adds a following model call to an assistant turn.
-func appendAssistant(turn *ChatMessage, m ports.Message, calls map[string]*ChatToolCall) {
+func appendAssistant(turn *ChatMessage, message ports.Message, calls map[string]*ChatToolCall) {
 	var text strings.Builder
-	for _, p := range m.Parts {
-		switch p := p.(type) {
+	for _, part := range message.Parts {
+		switch typed := part.(type) {
 		case ports.TextPart:
-			text.WriteString(p.Text)
+			text.WriteString(typed.Text)
 		case ports.ToolCallPart:
-			turn.ToolCalls = append(turn.ToolCalls, ChatToolCall{ID: p.ID, Name: p.Name, Args: p.Args})
+			turn.ToolCalls = append(turn.ToolCalls, ChatToolCall{ID: typed.ID, Name: typed.Name, Args: typed.Args})
 		}
 	}
-	if t := text.String(); t != "" {
+	if value := text.String(); value != "" {
 		if turn.Text != "" {
 			turn.Text += "\n\n"
 		}
-		turn.Text += t
+		turn.Text += value
 	}
 	for i := range turn.ToolCalls {
 		calls[turn.ToolCalls[i].ID] = &turn.ToolCalls[i]
 	}
-	if u := m.Usage; u != nil {
-		turn.Usage = append(turn.Usage, callUsage(u))
+	if usage := message.Usage; usage != nil {
+		turn.Usage = append(turn.Usage, callUsage(usage))
 	}
 }

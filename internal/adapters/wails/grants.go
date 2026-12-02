@@ -21,12 +21,12 @@ type GrantView struct {
 
 func grantViews(grants []ports.Grant) []GrantView {
 	out := make([]GrantView, 0, len(grants))
-	for _, g := range grants {
-		v := GrantView{Tool: g.Tool}
-		if c := g.Constraints; c != nil {
-			v.Folders, v.Accounts, v.Recipients = slices.Clone(c.Folders), slices.Clone(c.Accounts), slices.Clone(c.Recipients)
+	for _, grant := range grants {
+		view := GrantView{Tool: grant.Tool}
+		if constraints := grant.Constraints; constraints != nil {
+			view.Folders, view.Accounts, view.Recipients = slices.Clone(constraints.Folders), slices.Clone(constraints.Accounts), slices.Clone(constraints.Recipients)
 		}
-		out = append(out, v)
+		out = append(out, view)
 	}
 	return out
 }
@@ -35,14 +35,14 @@ func grantViews(grants []ports.Grant) []GrantView {
 // one is settings.invalid_grant {tool}.
 func grantsOf(views []GrantView) ([]ports.Grant, error) {
 	out := make([]ports.Grant, 0, len(views))
-	for _, v := range views {
-		g := ports.Grant{Tool: strings.TrimSpace(v.Tool)}
-		if len(v.Folders)+len(v.Accounts)+len(v.Recipients) > 0 {
-			g.Constraints = &ports.Constraints{
-				Folders: slices.Clone(v.Folders), Accounts: slices.Clone(v.Accounts), Recipients: slices.Clone(v.Recipients),
+	for _, view := range views {
+		grant := ports.Grant{Tool: strings.TrimSpace(view.Tool)}
+		if len(view.Folders)+len(view.Accounts)+len(view.Recipients) > 0 {
+			grant.Constraints = &ports.Constraints{
+				Folders: slices.Clone(view.Folders), Accounts: slices.Clone(view.Accounts), Recipients: slices.Clone(view.Recipients),
 			}
 		}
-		out = append(out, g)
+		out = append(out, grant)
 	}
 	if err := policy.CheckGrants(out); err != nil {
 		return nil, fail(err)
@@ -57,10 +57,10 @@ func refuseUngrantable(grants, held []ports.Grant, ok func(string) bool) error {
 	if ok == nil {
 		return nil
 	}
-	for _, g := range grants {
-		kept := slices.ContainsFunc(held, func(h ports.Grant) bool { return h.Tool == g.Tool })
-		if !kept && !ok(g.Tool) {
-			return fail(errcode.New(errcode.SettingsInvalidGrant, "tool", g.Tool))
+	for _, grant := range grants {
+		kept := slices.ContainsFunc(held, func(held ports.Grant) bool { return held.Tool == grant.Tool })
+		if !kept && !ok(grant.Tool) {
+			return fail(errcode.New(errcode.SettingsInvalidGrant, "tool", grant.Tool))
 		}
 	}
 	return nil
@@ -70,9 +70,9 @@ func refuseUngrantable(grants, held []ports.Grant, ok func(string) bool) error {
 // may name (ADR 0079): registered, neither once-only nor forbidden. The
 // save refuses any other. A function, not a method: Wails would bind a
 // method.
-func WithTools(s *SettingsService, tools func() []string) *SettingsService {
-	s.tools = tools
-	return s
+func WithTools(service *SettingsService, tools func() []string) *SettingsService {
+	service.tools = tools
+	return service
 }
 
 // pendingChange is a store that holds an external change of the file
@@ -89,39 +89,39 @@ type pendingChange interface {
 // change of the file waits for approval, it is refused with
 // settings.change_pending. A function, not a method: Wails would bind a
 // method.
-func SaveDefaultGrant(s *SettingsService, g ports.Grant) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if p, ok := s.store.(pendingChange); ok {
-		if _, pending := p.Pending(); pending {
+func SaveDefaultGrant(service *SettingsService, grant ports.Grant) error {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if change, ok := service.store.(pendingChange); ok {
+		if _, pending := change.Pending(); pending {
 			return fail(errcode.New(errcode.SettingsChangePending))
 		}
 	}
-	settings := s.store.Current()
-	settings.ContaminatedGrants = policy.WithGrant(settings.ContaminatedGrants, g)
+	settings := service.store.Current()
+	settings.ContaminatedGrants = policy.WithGrant(settings.ContaminatedGrants, grant)
 	if err := policy.CheckGrants(settings.ContaminatedGrants); err != nil {
 		return fail(err)
 	}
-	return s.saveLocked(settings)
+	return service.saveLocked(settings)
 }
 
 // SaveContaminatedGrants replaces the dedicated grants of the user's
 // defaults (ADR 0079): the tools that run without asking, even in a
 // contaminated conversation. An invalid grant is refused with
 // settings.invalid_grant {tool}. They apply at once.
-func (s *SettingsService) SaveContaminatedGrants(grants []GrantView) error {
+func (service *SettingsService) SaveContaminatedGrants(grants []GrantView) error {
 	out, err := grantsOf(grants)
 	if err != nil {
 		return err
 	}
-	if s.tools != nil {
-		names := s.tools()
-		held := s.store.Current().ContaminatedGrants
-		if err := refuseUngrantable(out, held, func(t string) bool { return slices.Contains(names, t) }); err != nil {
+	if service.tools != nil {
+		names := service.tools()
+		held := service.store.Current().ContaminatedGrants
+		if err := refuseUngrantable(out, held, func(tool string) bool { return slices.Contains(names, tool) }); err != nil {
 			return err
 		}
 	}
-	settings := s.store.Current()
+	settings := service.store.Current()
 	settings.ContaminatedGrants = out
-	return s.save(settings)
+	return service.save(settings)
 }

@@ -8,8 +8,8 @@ import (
 
 func TestChooseZipBeforeRunReturnsNoPath(t *testing.T) {
 	app := application.New(application.Options{Name: AppName})
-	desk := &Desktop{app: app, window: app.Window.New()}
-	path, err := desk.ChooseZip()
+	desktop := &Desktop{app: app, window: app.Window.New()}
+	path, err := desktop.ChooseZip()
 	if err != nil || path != "" {
 		t.Fatalf("path %q err %v", path, err)
 	}
@@ -18,6 +18,6 @@ func TestChooseZipBeforeRunReturnsNoPath(t *testing.T) {
 func TestBindRegistersThePluginService(t *testing.T) {
 	t.Parallel()
 	app := application.New(application.Options{Name: AppName})
-	desk := &Desktop{app: app, window: app.Window.New()}
-	desk.Bind(Services{Plugins: NewPluginService(nil, nil, func() (string, error) { return "", nil }, nil)})
+	desktop := &Desktop{app: app, window: app.Window.New()}
+	desktop.Bind(Services{Plugins: NewPluginService(nil, nil, func() (string, error) { return "", nil }, nil)})
 }

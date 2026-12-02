@@ -27,8 +27,8 @@ type DictationService struct {
 // NewDictationService returns the service over the transcriber the session
 // manager uses (cmd/assistant: the one that follows the transcription
 // choice) and the current settings.
-func NewDictationService(t ports.Transcriber, settings func() ports.Settings) *DictationService {
-	return &DictationService{transcriber: t, settings: settings}
+func NewDictationService(transcriber ports.Transcriber, settings func() ports.Settings) *DictationService {
+	return &DictationService{transcriber: transcriber, settings: settings}
 }
 
 // Ready tells, before the microphone is opened, whether a dictation can be
@@ -36,11 +36,11 @@ func NewDictationService(t ports.Transcriber, settings func() ports.Settings) *D
 // transcription.not_configured when none is, the interface pointing to
 // Settings › Transcription; transcription.unavailable with no transcriber.
 // A choice that cannot be built is told by Transcribe, with its code.
-func (s *DictationService) Ready() error {
+func (service *DictationService) Ready() error {
 	switch {
-	case s.transcriber == nil:
+	case service.transcriber == nil:
 		return fail(errcode.New(errcode.TranscriptionUnavailable))
-	case s.settings == nil || !s.settings().Transcription.Chosen():
+	case service.settings == nil || !service.settings().Transcription.Chosen():
 		return fail(errcode.New(errcode.TranscriptionNotConfigured))
 	}
 	return nil
@@ -61,10 +61,10 @@ func (s *DictationService) Ready() error {
 // settings.provider_unreachable…), transcription.file_too_large {limit}
 // and transcription.format_unsupported {format}. The bytes are never
 // logged nor kept.
-func (s *DictationService) Transcribe(ctx context.Context, data []byte) (string, error) {
+func (service *DictationService) Transcribe(ctx context.Context, data []byte) (string, error) {
 	var settings ports.Settings
-	if s.settings != nil {
-		settings = s.settings()
+	if service.settings != nil {
+		settings = service.settings()
 	}
 	limits := attachment.EffectiveLimits(settings.Attachments)
 	language := settings.Transcription.Language
@@ -73,16 +73,16 @@ func (s *DictationService) Transcribe(ctx context.Context, data []byte) (string,
 		return "", fail(errcode.New(errcode.DictationUnreadable))
 	case int64(len(data)) > limits.MaxFileBytes:
 		return "", fail(tooLong(limits.MaxAudioDuration, nil))
-	case s.transcriber == nil:
+	case service.transcriber == nil:
 		return "", fail(errcode.New(errcode.TranscriptionUnavailable))
 	}
-	t, err := s.transcriber.Transcribe(ctx, ports.TranscribeRequest{
+	transcript, err := service.transcriber.Transcribe(ctx, ports.TranscribeRequest{
 		Data: data, Language: language, MaxDuration: limits.MaxAudioDuration,
 	}, nil)
 	if err != nil {
 		return "", fail(dictationFailure(ctx, err, language, limits.MaxAudioDuration))
 	}
-	return t.Text(), nil
+	return transcript.Text(), nil
 }
 
 // tooLong is dictation.too_long, with the limit in minutes.

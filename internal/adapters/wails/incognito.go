@@ -26,22 +26,22 @@ type IncognitoService struct {
 func NewIncognitoService(mode ports.Incognito, emit func(name string, data any)) *IncognitoService {
 	changes, _ := mode.Subscribe()
 	go func() {
-		for st := range changes {
-			emit(IncognitoChangedEvent, st)
+		for state := range changes {
+			emit(IncognitoChangedEvent, state)
 		}
 	}()
 	return &IncognitoService{mode: mode}
 }
 
 // State returns whether incognito is on and the switches in effect.
-func (s *IncognitoService) State() ports.IncognitoState { return s.mode.State() }
+func (service *IncognitoService) State() ports.IncognitoState { return service.mode.State() }
 
 // Activate turns incognito on.
-func (s *IncognitoService) Activate(ctx context.Context) error {
-	return fail(s.mode.Activate(ctx))
+func (service *IncognitoService) Activate(ctx context.Context) error {
+	return fail(service.mode.Activate(ctx))
 }
 
 // Deactivate turns incognito off.
-func (s *IncognitoService) Deactivate(ctx context.Context) error {
-	return fail(s.mode.Deactivate(ctx))
+func (service *IncognitoService) Deactivate(ctx context.Context) error {
+	return fail(service.mode.Deactivate(ctx))
 }

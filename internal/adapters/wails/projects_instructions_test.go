@@ -11,26 +11,26 @@ import (
 
 func TestProjectServiceInstructionsAndModel(t *testing.T) {
 	ctx := context.Background()
-	s, events := newProjectService(t)
-	p, err := s.Create(ctx, "Acme")
+	service, events := newProjectService(t)
+	project, err := service.Create(ctx, "Acme")
 	if err != nil {
 		t.Fatal(err)
 	}
 	*events = nil
-	if err := s.SetInstructions(ctx, p.ID, "Write for Acme."); err != nil || !slices.Equal(*events, []string{wails.ProjectsChangedEvent}) {
+	if err := service.SetInstructions(ctx, project.ID, "Write for Acme."); err != nil || !slices.Equal(*events, []string{wails.ProjectsChangedEvent}) {
 		t.Fatalf("instructions: %v, events %v", err, *events)
 	}
-	if v, err := s.Get(ctx, p.ID); err != nil || v.Instructions != "Write for Acme." {
-		t.Fatalf("get %+v, %v", v, err)
+	if view, err := service.Get(ctx, project.ID); err != nil || view.Instructions != "Write for Acme." {
+		t.Fatalf("get %+v, %v", view, err)
 	}
-	if c, ok := errcode.As(s.SetInstructions(ctx, "nope", "x")); !ok || c.Code != errcode.ProjectNotFound {
-		t.Fatalf("unknown project: %v", c)
+	if coded, ok := errcode.As(service.SetInstructions(ctx, "nope", "x")); !ok || coded.Code != errcode.ProjectNotFound {
+		t.Fatalf("unknown project: %v", coded)
 	}
-	if err := s.SetModel(ctx, p.ID, "", ""); err != nil {
+	if err := service.SetModel(ctx, project.ID, "", ""); err != nil {
 		t.Fatalf("no model: %v", err)
 	}
 	// The service of the tests has no models: none can be named.
-	if c, ok := errcode.As(s.SetModel(ctx, p.ID, "anthropic", "opus")); !ok || c.Code != errcode.ModelNotConfigured {
-		t.Fatalf("unknown model: %v", c)
+	if coded, ok := errcode.As(service.SetModel(ctx, project.ID, "anthropic", "opus")); !ok || coded.Code != errcode.ModelNotConfigured {
+		t.Fatalf("unknown model: %v", coded)
 	}
 }

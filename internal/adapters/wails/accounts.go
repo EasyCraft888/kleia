@@ -53,36 +53,36 @@ type AccountTestView struct {
 	Checks []AccountCheckView `json:"checks"`
 }
 
-func (s *SettingsService) manifest(id string) (module.Manifest, error) {
-	for _, m := range s.manifests() {
-		if m.ID == id {
-			return m, nil
+func (service *SettingsService) manifest(id string) (module.Manifest, error) {
+	for _, manifest := range service.manifests() {
+		if manifest.ID == id {
+			return manifest, nil
 		}
 	}
 	return module.Manifest{}, fail(errcode.New(errcode.SettingsUnknownModule, "id", id))
 }
 
 // accountViews lists a module's accounts, sorted by id.
-func (s *SettingsService) accountViews(ctx context.Context, man module.Manifest, st module.Status, accounts map[string]ports.AccountConfig) []AccountView {
+func (service *SettingsService) accountViews(ctx context.Context, manifest module.Manifest, status module.Status, accounts map[string]ports.AccountConfig) []AccountView {
 	statuses := map[string]module.AccountStatus{}
-	for _, a := range st.Accounts {
-		statuses[a.ID] = a
+	for _, status := range status.Accounts {
+		statuses[status.ID] = status
 	}
 	out := make([]AccountView, 0, len(accounts))
 	for _, id := range slices.Sorted(maps.Keys(accounts)) {
-		acc := accounts[id]
-		cfg := withoutSecrets(acc.Config, module.AccountSecrets(man, acc.Kind))
-		v := AccountView{ID: id, Kind: acc.Kind, Config: cfg}
-		if e := statuses[id].Error; e != nil {
-			v.Error = payload(e)
+		account := accounts[id]
+		config := withoutSecrets(account.Config, module.AccountSecrets(manifest, account.Kind))
+		view := AccountView{ID: id, Kind: account.Kind, Config: config}
+		if coded := statuses[id].Error; coded != nil {
+			view.Error = payload(coded)
 		}
-		for _, p := range module.AccountSecrets(man, acc.Kind) {
-			if v.Secrets == nil {
-				v.Secrets = map[string]bool{}
+		for _, pointer := range module.AccountSecrets(manifest, account.Kind) {
+			if view.Secrets == nil {
+				view.Secrets = map[string]bool{}
 			}
-			_, v.Secrets[p] = s.storedSecret(ctx, module.AccountSecretRef(man.ID, id, field(p)))
+			_, view.Secrets[pointer] = service.storedSecret(ctx, module.AccountSecretRef(manifest.ID, id, field(pointer)))
 		}
-		out = append(out, v)
+		out = append(out, view)
 	}
 	return out
 }
@@ -90,20 +90,20 @@ func (s *SettingsService) accountViews(ctx context.Context, man module.Manifest,
 // withoutSecrets is a configuration as the webview may see it: every secret
 // field removed, even one written by hand in config.yaml. A configuration
 // that is not a JSON object is shown empty.
-func withoutSecrets(cfg json.RawMessage, pointers []string) json.RawMessage {
+func withoutSecrets(config json.RawMessage, pointers []string) json.RawMessage {
 	empty := json.RawMessage(`{}`)
-	if len(bytes.TrimSpace(cfg)) == 0 {
+	if len(bytes.TrimSpace(config)) == 0 {
 		return empty
 	}
 	if len(pointers) == 0 {
-		return cfg
+		return config
 	}
 	values := map[string]any{}
-	if err := json.Unmarshal(cfg, &values); err != nil || values == nil {
+	if err := json.Unmarshal(config, &values); err != nil || values == nil {
 		return empty
 	}
-	for _, p := range pointers {
-		pointerDelete(values, p)
+	for _, pointer := range pointers {
+		pointerDelete(values, pointer)
 	}
 	out, err := json.Marshal(values)
 	if err != nil {
@@ -114,14 +114,14 @@ func withoutSecrets(cfg json.RawMessage, pointers []string) json.RawMessage {
 
 // accountKindViews are the module's kinds; available, when set, tells
 // which can be used on this computer (all of them otherwise).
-func accountKindViews(man module.Manifest, available func(kind string) bool) map[string]AccountKindView {
-	if len(man.AccountKinds) == 0 {
+func accountKindViews(manifest module.Manifest, available func(kind string) bool) map[string]AccountKindView {
+	if len(manifest.AccountKinds) == 0 {
 		return nil
 	}
-	out := make(map[string]AccountKindView, len(man.AccountKinds))
-	for kind, schema := range man.AccountKinds {
+	out := make(map[string]AccountKindView, len(manifest.AccountKinds))
+	for kind, schema := range manifest.AccountKinds {
 		out[kind] = AccountKindView{
-			Schema: schema, UISchema: man.AccountUISchemas[kind],
+			Schema: schema, UISchema: manifest.AccountUISchemas[kind],
 			Available: available == nil || available(kind),
 		}
 	}
@@ -132,15 +132,15 @@ func accountKindViews(man module.Manifest, available func(kind string) bool) map
 func field(pointer string) string { return split(pointer)[0] }
 
 // storedSecret reads a secret of the keychain; false when none is stored.
-func (s *SettingsService) storedSecret(ctx context.Context, ref ports.SecretRef) (string, bool) {
-	if s.secrets == nil {
+func (service *SettingsService) storedSecret(ctx context.Context, reference ports.SecretRef) (string, bool) {
+	if service.secrets == nil {
 		return "", false
 	}
-	v, err := s.secrets.Get(ctx, ref)
-	if err != nil || v == "" {
+	value, err := service.secrets.Get(ctx, reference)
+	if err != nil || value == "" {
 		return "", false
 	}
-	return v, true
+	return value, true
 }
 
 // checkAccountID refuses an id that is not a valid account name.
@@ -166,53 +166,53 @@ type typedAccount struct {
 // empty one keeps the stored one when keepStored. The fields in
 // allowMissing may be absent though required: the connect step fills them
 // in (ADR 0028).
-func (s *SettingsService) readAccount(ctx context.Context, man module.Manifest, id, kind string, config json.RawMessage, keepStored bool, allowMissing ...string) (typedAccount, error) {
-	a := typedAccount{
+func (service *SettingsService) readAccount(ctx context.Context, manifest module.Manifest, id, kind string, config json.RawMessage, keepStored bool, allowMissing ...string) (typedAccount, error) {
+	account := typedAccount{
 		values: map[string]any{}, secrets: map[ports.SecretRef]string{},
 		typed: map[ports.SecretRef]string{}, fields: map[string]ports.SecretRef{},
 	}
 	if len(bytes.TrimSpace(config)) > 0 {
-		if err := json.Unmarshal(config, &a.values); err != nil {
-			return a, fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
+		if err := json.Unmarshal(config, &account.values); err != nil {
+			return account, fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
 		}
 	}
-	for _, p := range module.AccountSecrets(man, kind) {
-		ref := module.AccountSecretRef(man.ID, id, field(p))
-		a.fields[p] = ref
-		if v, ok := pointerGet(a.values, p); ok {
-			if str, _ := v.(string); str != "" {
-				a.typed[ref], a.secrets[ref] = str, str
+	for _, pointer := range module.AccountSecrets(manifest, kind) {
+		reference := module.AccountSecretRef(manifest.ID, id, field(pointer))
+		account.fields[pointer] = reference
+		if value, ok := pointerGet(account.values, pointer); ok {
+			if secret, _ := value.(string); secret != "" {
+				account.typed[reference], account.secrets[reference] = secret, secret
 				continue
 			}
 		}
-		if stored, ok := s.storedSecret(ctx, ref); keepStored && ok {
-			a.secrets[ref] = stored
-			pointerSet(a.values, p, stored)
+		if stored, ok := service.storedSecret(ctx, reference); keepStored && ok {
+			account.secrets[reference] = stored
+			pointerSet(account.values, pointer, stored)
 			continue
 		}
-		pointerDelete(a.values, p)
+		pointerDelete(account.values, pointer)
 	}
-	full, err := json.Marshal(a.values)
+	full, err := json.Marshal(account.values)
 	if err != nil {
-		return a, fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
+		return account, fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
 	}
-	fields, err := module.ValidateAccount(man, kind, full)
+	fields, err := module.ValidateAccount(manifest, kind, full)
 	if err != nil {
-		return a, fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
+		return account, fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
 	}
 	fields = withoutAllowed(fields, allowMissing)
 	if len(fields) > 0 {
-		return a, fail(errcode.New(errcode.SettingsInvalidConfig).WithFields(fields))
+		return account, fail(errcode.New(errcode.SettingsInvalidConfig).WithFields(fields))
 	}
-	return a, nil
+	return account, nil
 }
 
 // clean is the configuration without its secrets, as config.yaml holds it.
-func (a typedAccount) clean() (json.RawMessage, error) {
-	for p := range a.fields {
-		pointerDelete(a.values, p)
+func (account typedAccount) clean() (json.RawMessage, error) {
+	for pointer := range account.fields {
+		pointerDelete(account.values, pointer)
 	}
-	out, err := json.Marshal(a.values)
+	out, err := json.Marshal(account.values)
 	if err != nil {
 		return nil, fail(errcode.Wrap(errcode.SettingsInvalidConfig, err))
 	}
@@ -221,13 +221,13 @@ func (a typedAccount) clean() (json.RawMessage, error) {
 
 // missingSecrets are the secret fields neither typed nor stored: a
 // connection cannot be tested without them, so none is attempted.
-func (a typedAccount) missingSecrets() []errcode.FieldError {
+func (account typedAccount) missingSecrets() []errcode.FieldError {
 	var out []errcode.FieldError
-	for _, p := range slices.Sorted(maps.Keys(a.fields)) {
-		if _, ok := a.secrets[a.fields[p]]; !ok {
+	for _, pointer := range slices.Sorted(maps.Keys(account.fields)) {
+		if _, ok := account.secrets[account.fields[pointer]]; !ok {
 			out = append(out, errcode.FieldError{
-				InstancePath: p, Keyword: "required",
-				Params: map[string]string{"missingProperty": field(p)},
+				InstancePath: pointer, Keyword: "required",
+				Params: map[string]string{"missingProperty": field(pointer)},
 			})
 		}
 	}
@@ -237,202 +237,202 @@ func (a typedAccount) missingSecrets() []errcode.FieldError {
 // saveAccount writes the typed secrets to the keychain first, then the
 // account, secrets removed, to config.yaml: a keychain that refuses leaves
 // the file as it was.
-func (s *SettingsService) saveAccount(ctx context.Context, moduleID, id string, acc ports.AccountConfig, a typedAccount) error {
-	for ref, v := range a.typed {
-		if s.secrets == nil {
+func (service *SettingsService) saveAccount(ctx context.Context, moduleID, id string, stored ports.AccountConfig, account typedAccount) error {
+	for reference, value := range account.typed {
+		if service.secrets == nil {
 			return fail(errcode.New(errcode.SettingsKeychainUnavailable))
 		}
-		if err := s.secrets.Set(ctx, ref, v); err != nil {
+		if err := service.secrets.Set(ctx, reference, value); err != nil {
 			return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 		}
 	}
-	cfg, err := a.clean()
+	config, err := account.clean()
 	if err != nil {
 		return err
 	}
-	acc.Config = cfg
-	settings := s.store.Current()
+	stored.Config = config
+	settings := service.store.Current()
 	if settings.Modules == nil {
 		settings.Modules = map[string]ports.ModuleConfig{}
 	}
-	m := settings.Modules[moduleID]
-	if m.Accounts == nil {
-		m.Accounts = map[string]ports.AccountConfig{}
+	moduleConfig := settings.Modules[moduleID]
+	if moduleConfig.Accounts == nil {
+		moduleConfig.Accounts = map[string]ports.AccountConfig{}
 	}
-	m.Accounts[id] = acc
-	settings.Modules[moduleID] = m
-	return s.save(settings)
+	moduleConfig.Accounts[id] = stored
+	settings.Modules[moduleID] = moduleConfig
+	return service.save(settings)
 }
 
 // checkAccount runs the module's check of an account about to be saved, on its
 // configuration without its secrets.
-func (s *SettingsService) checkAccount(ctx context.Context, moduleID, id, kind string, a typedAccount) error {
-	checker := s.checker(moduleID)
+func (service *SettingsService) checkAccount(ctx context.Context, moduleID, id, kind string, account typedAccount) error {
+	checker := service.checker(moduleID)
 	if checker == nil {
 		return nil
 	}
-	cfg, err := a.clean()
+	config, err := account.clean()
 	if err != nil {
 		return err
 	}
-	return fail(checker.CheckAccount(ctx, id, kind, cfg))
+	return fail(checker.CheckAccount(ctx, id, kind, config))
 }
 
 // newStamp is a fresh account stamp: 8 random bytes, lowercase hex
 // (ADR 0019).
 func newStamp() (string, error) {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
+	random := make([]byte, 8)
+	if _, err := rand.Read(random); err != nil {
 		return "", fmt.Errorf("account stamp: %w", err)
 	}
-	return hex.EncodeToString(b), nil
+	return hex.EncodeToString(random), nil
 }
 
 // AddAccount adds an account to a module. The id is the name typed by the
 // user: it never changes. The account gets a new stamp; it does not switch
 // the module on.
-func (s *SettingsService) AddAccount(ctx context.Context, moduleID, id, kind string, config json.RawMessage) error {
-	man, err := s.manifest(moduleID)
+func (service *SettingsService) AddAccount(ctx context.Context, moduleID, id, kind string, config json.RawMessage) error {
+	manifest, err := service.manifest(moduleID)
 	if err != nil {
 		return err
 	}
 	if err := checkAccountID(id); err != nil {
 		return err
 	}
-	if _, ok := man.AccountKinds[kind]; !ok {
+	if _, ok := manifest.AccountKinds[kind]; !ok {
 		return fail(errcode.New(errcode.SettingsUnknownAccountKind, "kind", kind))
 	}
-	if _, exists := s.store.Current().Modules[moduleID].Accounts[id]; exists {
+	if _, exists := service.store.Current().Modules[moduleID].Accounts[id]; exists {
 		return fail(errcode.New(errcode.SettingsAccountExists, "id", id))
 	}
-	a, err := s.readAccount(ctx, man, id, kind, config, false)
+	account, err := service.readAccount(ctx, manifest, id, kind, config, false)
 	if err != nil {
 		return err
 	}
-	if err := s.checkAccount(ctx, moduleID, id, kind, a); err != nil {
+	if err := service.checkAccount(ctx, moduleID, id, kind, account); err != nil {
 		return err
 	}
-	if err := s.connected(ctx, man, id, kind, a, nil); err != nil {
+	if err := service.connected(ctx, manifest, id, kind, account, nil); err != nil {
 		return err
 	}
 	stamp, err := newStamp()
 	if err != nil {
 		return fail(err)
 	}
-	if err := s.saveAccount(ctx, moduleID, id, ports.AccountConfig{Kind: kind, Stamp: stamp}, a); err != nil {
+	if err := service.saveAccount(ctx, moduleID, id, ports.AccountConfig{Kind: kind, Stamp: stamp}, account); err != nil {
 		return err
 	}
-	s.connections.drop(moduleID, id)
+	service.connections.drop(moduleID, id)
 	return nil
 }
 
 // UpdateAccount replaces an account's configuration; its kind and its
 // stamp are kept, and an empty secret keeps the stored one.
-func (s *SettingsService) UpdateAccount(ctx context.Context, moduleID, id string, config json.RawMessage) error {
-	man, err := s.manifest(moduleID)
+func (service *SettingsService) UpdateAccount(ctx context.Context, moduleID, id string, config json.RawMessage) error {
+	manifest, err := service.manifest(moduleID)
 	if err != nil {
 		return err
 	}
-	acc, exists := s.store.Current().Modules[moduleID].Accounts[id]
+	stored, exists := service.store.Current().Modules[moduleID].Accounts[id]
 	if !exists {
 		return fail(errcode.New(errcode.SettingsUnknownAccount, "module", moduleID, "id", id))
 	}
-	a, err := s.readAccount(ctx, man, id, acc.Kind, config, true)
+	account, err := service.readAccount(ctx, manifest, id, stored.Kind, config, true)
 	if err != nil {
 		return err
 	}
-	if err := s.checkAccount(ctx, moduleID, id, acc.Kind, a); err != nil {
+	if err := service.checkAccount(ctx, moduleID, id, stored.Kind, account); err != nil {
 		return err
 	}
-	if err := s.connected(ctx, man, id, acc.Kind, a, &acc); err != nil {
+	if err := service.connected(ctx, manifest, id, stored.Kind, account, &stored); err != nil {
 		return err
 	}
-	if err := s.saveAccount(ctx, moduleID, id, ports.AccountConfig{Kind: acc.Kind, Stamp: acc.Stamp}, a); err != nil {
+	if err := service.saveAccount(ctx, moduleID, id, ports.AccountConfig{Kind: stored.Kind, Stamp: stored.Stamp}, account); err != nil {
 		return err
 	}
-	s.connections.drop(moduleID, id)
+	service.connections.drop(moduleID, id)
 	return nil
 }
 
 // DeleteAccount removes an account: its secrets, of every kind, from the
 // keychain first, then the account from config.yaml. A keychain that
 // refuses keeps the account; an absent account is already removed.
-func (s *SettingsService) DeleteAccount(ctx context.Context, moduleID, id string) error {
-	man, err := s.manifest(moduleID)
+func (service *SettingsService) DeleteAccount(ctx context.Context, moduleID, id string) error {
+	manifest, err := service.manifest(moduleID)
 	if err != nil {
 		return err
 	}
-	settings := s.store.Current()
-	m := settings.Modules[moduleID]
-	if _, exists := m.Accounts[id]; !exists {
+	settings := service.store.Current()
+	moduleConfig := settings.Modules[moduleID]
+	if _, exists := moduleConfig.Accounts[id]; !exists {
 		return nil
 	}
-	for _, kind := range slices.Sorted(maps.Keys(man.AccountKinds)) {
-		for _, p := range module.AccountSecrets(man, kind) {
-			if s.secrets == nil {
+	for _, kind := range slices.Sorted(maps.Keys(manifest.AccountKinds)) {
+		for _, pointer := range module.AccountSecrets(manifest, kind) {
+			if service.secrets == nil {
 				return fail(errcode.New(errcode.SettingsKeychainUnavailable))
 			}
-			if err := s.secrets.Delete(ctx, module.AccountSecretRef(moduleID, id, field(p))); err != nil {
+			if err := service.secrets.Delete(ctx, module.AccountSecretRef(moduleID, id, field(pointer))); err != nil {
 				return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 			}
 		}
 	}
-	delete(m.Accounts, id)
-	settings.Modules[moduleID] = m
-	return s.save(settings)
+	delete(moduleConfig.Accounts, id)
+	settings.Modules[moduleID] = moduleConfig
+	return service.save(settings)
 }
 
 // TestAccount tests an account as typed, before it is saved: the reading
 // and the sending side, each with its result. Nothing is stored; an empty
 // secret uses the stored one of an existing account.
-func (s *SettingsService) TestAccount(ctx context.Context, moduleID, id, kind string, config json.RawMessage) (AccountTestView, error) {
-	man, err := s.manifest(moduleID)
+func (service *SettingsService) TestAccount(ctx context.Context, moduleID, id, kind string, config json.RawMessage) (AccountTestView, error) {
+	manifest, err := service.manifest(moduleID)
 	if err != nil {
 		return AccountTestView{}, err
 	}
-	tester := s.tester(moduleID)
+	tester := service.tester(moduleID)
 	if tester == nil {
 		return AccountTestView{}, fail(errcode.New(errcode.SettingsAccountTestUnsupported, "module", moduleID))
 	}
 	if err := checkAccountID(id); err != nil {
 		return AccountTestView{}, err
 	}
-	if _, ok := man.AccountKinds[kind]; !ok {
+	if _, ok := manifest.AccountKinds[kind]; !ok {
 		return AccountTestView{}, fail(errcode.New(errcode.SettingsUnknownAccountKind, "kind", kind))
 	}
-	_, exists := s.store.Current().Modules[moduleID].Accounts[id]
-	a, err := s.readAccount(ctx, man, id, kind, config, exists)
+	_, exists := service.store.Current().Modules[moduleID].Accounts[id]
+	account, err := service.readAccount(ctx, manifest, id, kind, config, exists)
 	if err != nil {
 		return AccountTestView{}, err
 	}
 	// The secrets of a sign-in not saved yet are tested as typed.
-	if p, ok := s.connections.get(moduleID, id, kind); ok {
-		for _, ident := range p.identities {
-			for ref, v := range ident.secrets {
-				if _, typed := a.secrets[ref]; !typed {
-					a.secrets[ref] = v
+	if pending, ok := service.connections.get(moduleID, id, kind); ok {
+		for _, identity := range pending.identities {
+			for reference, value := range identity.secrets {
+				if _, typed := account.secrets[reference]; !typed {
+					account.secrets[reference] = value
 				}
 			}
 		}
 	}
-	if fields := a.missingSecrets(); fields != nil {
+	if fields := account.missingSecrets(); fields != nil {
 		return AccountTestView{}, fail(errcode.New(errcode.SettingsInvalidConfig).WithFields(fields))
 	}
-	cfg, err := a.clean()
+	cleaned, err := account.clean()
 	if err != nil {
 		return AccountTestView{}, err
 	}
-	checks, err := tester.TestAccount(ctx, id, kind, cfg, overlay{own: a.secrets, refs: a.fields, base: s.secrets})
+	checks, err := tester.TestAccount(ctx, id, kind, cleaned, overlay{own: account.secrets, references: account.fields, base: service.secrets})
 	if err != nil {
 		return AccountTestView{}, fail(err)
 	}
 	out := AccountTestView{Checks: make([]AccountCheckView, 0, len(checks))}
-	for _, c := range checks {
-		v := AccountCheckView{Side: c.Side, OK: c.Err == nil}
-		if c.Err != nil {
-			v.Error = payload(c.Err)
+	for _, check := range checks {
+		view := AccountCheckView{Side: check.Side, OK: check.Err == nil}
+		if check.Err != nil {
+			view.Error = payload(check.Err)
 		}
-		out.Checks = append(out.Checks, v)
+		out.Checks = append(out.Checks, view)
 	}
 	return out, nil
 }
@@ -442,23 +442,23 @@ var errSecretAbsent = fmt.Errorf("settings: no secret for this account: %w", por
 // overlay is the keychain as the connection test sees it: the account's
 // secrets as typed (or stored), the rest delegated. It never writes.
 type overlay struct {
-	own  map[ports.SecretRef]string
-	refs map[string]ports.SecretRef
-	base SecretStore
+	own        map[ports.SecretRef]string
+	references map[string]ports.SecretRef
+	base       SecretStore
 }
 
-func (o overlay) Get(ctx context.Context, ref ports.SecretRef) (string, error) {
-	if v, ok := o.own[ref]; ok {
-		return v, nil
+func (layered overlay) Get(ctx context.Context, reference ports.SecretRef) (string, error) {
+	if value, ok := layered.own[reference]; ok {
+		return value, nil
 	}
-	if slices.Contains(slices.Collect(maps.Values(o.refs)), ref) || o.base == nil {
-		return "", fmt.Errorf("%w: %s", errSecretAbsent, ref)
+	if slices.Contains(slices.Collect(maps.Values(layered.references)), reference) || layered.base == nil {
+		return "", fmt.Errorf("%w: %s", errSecretAbsent, reference)
 	}
-	v, err := o.base.Get(ctx, ref)
+	value, err := layered.base.Get(ctx, reference)
 	if err != nil {
 		return "", fmt.Errorf("settings: %w", err)
 	}
-	return v, nil
+	return value, nil
 }
 
 // withoutAllowed removes from the "required" errors the properties allowed
@@ -470,20 +470,20 @@ func withoutAllowed(fields []errcode.FieldError, allowed []string) []errcode.Fie
 		return fields
 	}
 	out := fields[:0]
-	for _, f := range fields {
-		if f.Keyword != "required" {
-			out = append(out, f)
+	for _, field := range fields {
+		if field.Keyword != "required" {
+			out = append(out, field)
 			continue
 		}
-		missing := slices.DeleteFunc(strings.Split(f.Params["missingProperty"], ", "), func(p string) bool {
-			return slices.Contains(allowed, p)
+		missing := slices.DeleteFunc(strings.Split(field.Params["missingProperty"], ", "), func(property string) bool {
+			return slices.Contains(allowed, property)
 		})
 		if len(missing) == 0 {
 			continue
 		}
-		f.Params = maps.Clone(f.Params)
-		f.Params["missingProperty"] = strings.Join(missing, ", ")
-		out = append(out, f)
+		field.Params = maps.Clone(field.Params)
+		field.Params["missingProperty"] = strings.Join(missing, ", ")
+		out = append(out, field)
 	}
 	return out
 }

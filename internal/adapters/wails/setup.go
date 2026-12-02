@@ -25,15 +25,15 @@ type SetupDeps struct {
 // it. The wizard saves each choice through the services of the settings
 // sections: this service saves nothing else.
 type SetupService struct {
-	deps SetupDeps
+	dependencies SetupDeps
 }
 
 // NewSetupService creates the service.
-func NewSetupService(d SetupDeps) *SetupService {
-	if d.Now == nil {
-		d.Now = time.Now
+func NewSetupService(dependencies SetupDeps) *SetupService {
+	if dependencies.Now == nil {
+		dependencies.Now = time.Now
 	}
-	return &SetupService{deps: d}
+	return &SetupService{dependencies: dependencies}
 }
 
 // SetupView is what the setup lacks: "llm" when no model is configured to
@@ -47,20 +47,20 @@ type SetupView struct {
 }
 
 // Status returns the setup's state; it sends nothing anywhere.
-func (s *SetupService) Status() SetupView {
-	settings := s.deps.Store.Current()
-	v := SetupView{Completed: settings.Setup.Completed(), Missing: missing(settings)}
-	v.Needed = len(v.Missing) > 0 && !v.Completed
-	return v
+func (service *SetupService) Status() SetupView {
+	settings := service.dependencies.Store.Current()
+	view := SetupView{Completed: settings.Setup.Completed(), Missing: missing(settings)}
+	view.Needed = len(view.Missing) > 0 && !view.Completed
+	return view
 }
 
 // Complete records, dated, that the user went through the wizard, whatever
 // they chose or skipped: it no longer opens on its own. It writes one line
 // to the application log with what the setup still lacks.
-func (s *SetupService) Complete() error {
-	settings := s.deps.Store.Current()
-	settings.Setup.CompletedAt = s.deps.Now().UTC().Truncate(time.Second)
-	if err := s.deps.Store.Save(settings); err != nil {
+func (service *SetupService) Complete() error {
+	settings := service.dependencies.Store.Current()
+	settings.Setup.CompletedAt = service.dependencies.Now().UTC().Truncate(time.Second)
+	if err := service.dependencies.Store.Save(settings); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
 	slog.Info("setup wizard completed", "missing", missing(settings))
@@ -72,8 +72,8 @@ func missing(settings ports.Settings) []string {
 	if _, ok := catalog.EffectiveDefault(settings); !ok {
 		out = append(out, SetupLLM)
 	}
-	for _, c := range ports.UnconfiguredCapabilities(settings) {
-		out = append(out, string(c))
+	for _, capability := range ports.UnconfiguredCapabilities(settings) {
+		out = append(out, string(capability))
 	}
 	return out
 }

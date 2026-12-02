@@ -11,18 +11,18 @@ import (
 
 func TestNotesServiceRefusals(t *testing.T) {
 	changes := 0
-	s := wails.NewNotesService(notesfs.New(notesfs.Deps{Dir: t.TempDir()}), func() { changes++ })
-	if _, err := s.Search(" "); sentCode(t, err) != "notes.invalid" {
+	service := wails.NewNotesService(notesfs.New(notesfs.Deps{Dir: t.TempDir()}), func() { changes++ })
+	if _, err := service.Search(" "); sentCode(t, err) != "notes.invalid" {
 		t.Fatalf("Search: %v", err)
 	}
 	body := "x"
-	if _, err := s.Update("n1", nil, &body, "yesterday"); sentCode(t, err) != "notes.invalid" {
+	if _, err := service.Update("n1", nil, &body, "yesterday"); sentCode(t, err) != "notes.invalid" {
 		t.Fatalf("Update with a bad base: %v", err)
 	}
-	if _, err := s.Update("n1", nil, &body, "2026-11-22T09:30:00Z"); sentCode(t, err) != "notes.not_found" {
+	if _, err := service.Update("n1", nil, &body, "2026-11-22T09:30:00Z"); sentCode(t, err) != "notes.not_found" {
 		t.Fatalf("Update: %v", err)
 	}
-	if err := s.Delete("n1"); sentCode(t, err) != "notes.not_found" {
+	if err := service.Delete("n1"); sentCode(t, err) != "notes.not_found" {
 		t.Fatalf("Delete: %v", err)
 	}
 	if changes != 0 {
@@ -32,15 +32,15 @@ func TestNotesServiceRefusals(t *testing.T) {
 
 func TestNotesServiceDelete(t *testing.T) {
 	changes := 0
-	s := wails.NewNotesService(notesfs.New(notesfs.Deps{Dir: t.TempDir()}), func() { changes++ })
-	n, err := s.Create("Gone", "")
+	service := wails.NewNotesService(notesfs.New(notesfs.Deps{Dir: t.TempDir()}), func() { changes++ })
+	note, err := service.Create("Gone", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete(n.ID); err != nil {
+	if err := service.Delete(note.ID); err != nil {
 		t.Fatal(err)
 	}
-	if all, err := s.List(); err != nil || len(all) != 0 || changes != 2 {
+	if all, err := service.List(); err != nil || len(all) != 0 || changes != 2 {
 		t.Fatalf("after delete: %v, %v, %d changes", all, err, changes)
 	}
 }
@@ -48,18 +48,18 @@ func TestNotesServiceDelete(t *testing.T) {
 // An unreadable notes folder stays internal: its text never reaches the
 // interface.
 func TestNotesServiceUnexpectedError(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), notesfs.FolderName)
-	if err := os.WriteFile(dir, []byte("not a folder"), 0o600); err != nil {
+	directory := filepath.Join(t.TempDir(), notesfs.FolderName)
+	if err := os.WriteFile(directory, []byte("not a folder"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := wails.NewNotesService(notesfs.New(notesfs.Deps{Dir: dir}), nil)
-	if _, err := s.List(); sentCode(t, err) != "internal" {
+	service := wails.NewNotesService(notesfs.New(notesfs.Deps{Dir: directory}), nil)
+	if _, err := service.List(); sentCode(t, err) != "internal" {
 		t.Fatalf("List: %v", err)
 	}
-	if _, err := s.Search("x"); sentCode(t, err) != "internal" {
+	if _, err := service.Search("x"); sentCode(t, err) != "internal" {
 		t.Fatalf("Search: %v", err)
 	}
-	if _, err := s.Create("x", ""); sentCode(t, err) != "internal" {
+	if _, err := service.Create("x", ""); sentCode(t, err) != "internal" {
 		t.Fatalf("Create: %v", err)
 	}
 }

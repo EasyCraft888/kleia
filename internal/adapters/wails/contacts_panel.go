@@ -98,17 +98,17 @@ type ContactCard struct {
 
 // Sources lists the enabled contacts accounts, sorted by id; none turned
 // on is contacts.no_account.
-func (s *ContactsService) Sources(context.Context) ([]ContactsSourceView, error) {
-	if s.directory == nil {
+func (service *ContactsService) Sources(context.Context) ([]ContactsSourceView, error) {
+	if service.directory == nil {
 		return nil, fail(contactsError("", contacts.ErrNoAccount))
 	}
-	all, err := s.directory.Accounts()
+	all, err := service.directory.Accounts()
 	if err != nil {
 		return nil, fail(contactsError("", err))
 	}
 	out := make([]ContactsSourceView, 0, len(all))
-	for _, a := range all {
-		out = append(out, ContactsSourceView{ID: a.ID, Kind: a.Kind, Address: a.Address})
+	for _, account := range all {
+		out = append(out, ContactsSourceView{ID: account.ID, Kind: account.Kind, Address: account.Address})
 	}
 	return out, nil
 }
@@ -118,13 +118,13 @@ func (s *ContactsService) Sources(context.Context) ([]ContactsSourceView, error)
 // text matches (every contact when empty), at most contacts.MaxList, with
 // the groups of the accounts read. An account that fails is reported in
 // the page, beside the others' contacts.
-func (s *ContactsService) List(ctx context.Context, account, group, text string) (ContactsListPage, error) {
-	if s.directory == nil {
+func (service *ContactsService) List(ctx context.Context, account, group, text string) (ContactsListPage, error) {
+	if service.directory == nil {
 		return ContactsListPage{}, fail(contactsError("", contacts.ErrNoAccount))
 	}
 	ctx, cancel := context.WithTimeout(ctx, command.DefaultTimeout)
 	defer cancel()
-	listing, err := s.directory.List(ctx, contacts.ListQuery{
+	listing, err := service.directory.List(ctx, contacts.ListQuery{
 		Account: account, Group: group, Text: text, Limit: contacts.MaxList, Groups: true,
 	})
 	if err != nil {
@@ -136,21 +136,21 @@ func (s *ContactsService) List(ctx context.Context, account, group, text string)
 		Errors:    make([]AccountFailure, 0, len(listing.Errors)),
 		Truncated: listing.Truncated,
 	}
-	for _, l := range listing.Contacts {
+	for _, listed := range listing.Contacts {
 		item := ContactItem{
-			Ref: l.Ref(), Name: contacts.PlainText(contacts.Name(l.Contact)),
-			Organization: contacts.PlainText(l.Organization), Account: l.Account,
+			Ref: listed.Ref(), Name: contacts.PlainText(contacts.Name(listed.Contact)),
+			Organization: contacts.PlainText(listed.Organization), Account: listed.Account,
 		}
-		if len(l.Emails) > 0 {
-			item.Email = contacts.PlainText(l.Emails[0].Address)
+		if len(listed.Emails) > 0 {
+			item.Email = contacts.PlainText(listed.Emails[0].Address)
 		}
 		out.Contacts = append(out.Contacts, item)
 	}
-	for _, g := range listing.Groups {
-		out.Groups = append(out.Groups, ContactGroupItem{Ref: g.Ref(), Name: groupName(g.Group), Account: g.Account})
+	for _, group := range listing.Groups {
+		out.Groups = append(out.Groups, ContactGroupItem{Ref: group.Ref(), Name: groupName(group.Group), Account: group.Account})
 	}
-	for _, f := range listing.Errors {
-		out.Errors = append(out.Errors, AccountFailure{Account: f.Account, Error: *payload(f.Code())})
+	for _, failure := range listing.Errors {
+		out.Errors = append(out.Errors, AccountFailure{Account: failure.Account, Error: *payload(failure.Code())})
 	}
 	return out, nil
 }
@@ -158,80 +158,80 @@ func (s *ContactsService) List(ctx context.Context, account, group, text string)
 // Get reads one contact by its reference, with the names of its groups.
 // Its groups unread leave their ids; a reference that is not one, or
 // whose contact is gone, is contacts.contact_not_found.
-func (s *ContactsService) Get(ctx context.Context, ref string) (ContactCard, error) {
-	if s.directory == nil {
+func (service *ContactsService) Get(ctx context.Context, reference string) (ContactCard, error) {
+	if service.directory == nil {
 		return ContactCard{}, fail(contactsError("", contacts.ErrNoAccount))
 	}
 	ctx, cancel := context.WithTimeout(ctx, command.DefaultTimeout)
 	defer cancel()
-	named, _, _, _ := contacts.ParseRef(ref)
-	l, err := s.directory.Get(ctx, ref)
+	named, _, _, _ := contacts.ParseRef(reference)
+	listed, err := service.directory.Get(ctx, reference)
 	if err != nil {
 		return ContactCard{}, fail(contactsError(named, err))
 	}
-	acc, err := s.directory.Account(l.Account)
+	account, err := service.directory.Account(listed.Account)
 	if err != nil {
 		return ContactCard{}, fail(contactsError(named, err))
 	}
-	return card(l, acc, s.groupNames(ctx, l)), nil
+	return card(listed, account, service.groupNames(ctx, listed)), nil
 }
 
-// groupNames are the names of l's groups by id; nil when the account's
+// groupNames are the names of listed's groups by id; nil when the account's
 // groups cannot be read.
-func (s *ContactsService) groupNames(ctx context.Context, l contacts.Listed) map[string]string {
-	if len(l.Groups) == 0 {
+func (service *ContactsService) groupNames(ctx context.Context, listed contacts.Listed) map[string]string {
+	if len(listed.Groups) == 0 {
 		return nil
 	}
-	groups, err := s.directory.Groups(ctx, l.Account)
+	groups, err := service.directory.Groups(ctx, listed.Account)
 	if err != nil {
 		return nil
 	}
 	names := make(map[string]string, len(groups))
-	for _, g := range groups {
-		names[g.ID] = groupName(g.Group)
+	for _, group := range groups {
+		names[group.ID] = groupName(group.Group)
 	}
 	return names
 }
 
-func card(l contacts.Listed, acc contacts.Account, groups map[string]string) ContactCard {
-	c := l.Contact
+func card(listed contacts.Listed, account contacts.Account, groups map[string]string) ContactCard {
+	contact := listed.Contact
 	out := ContactCard{
-		Ref: l.Ref(), Name: contacts.PlainText(contacts.Name(c)), Nickname: contacts.PlainText(c.Nickname),
-		Organization: contacts.PlainText(c.Organization), JobTitle: contacts.PlainText(c.JobTitle),
-		Emails:    make([]ContactLabeled, 0, len(c.Emails)),
-		Phones:    make([]ContactLabeled, 0, len(c.Phones)),
-		Addresses: make([]ContactAddressView, 0, len(c.Addresses)),
-		Birthday:  contacts.PlainText(c.Birthday),
-		URLs:      make([]string, 0, len(c.URLs)),
-		Groups:    make([]string, 0, len(c.Groups)),
-		Account:   acc.ID, Kind: acc.Kind, Address: acc.Address,
+		Ref: listed.Ref(), Name: contacts.PlainText(contacts.Name(contact)), Nickname: contacts.PlainText(contact.Nickname),
+		Organization: contacts.PlainText(contact.Organization), JobTitle: contacts.PlainText(contact.JobTitle),
+		Emails:    make([]ContactLabeled, 0, len(contact.Emails)),
+		Phones:    make([]ContactLabeled, 0, len(contact.Phones)),
+		Addresses: make([]ContactAddressView, 0, len(contact.Addresses)),
+		Birthday:  contacts.PlainText(contact.Birthday),
+		URLs:      make([]string, 0, len(contact.URLs)),
+		Groups:    make([]string, 0, len(contact.Groups)),
+		Account:   account.ID, Kind: account.Kind, Address: account.Address,
 	}
-	for _, e := range c.Emails {
-		if v := contacts.PlainText(e.Address); v != "" {
-			out.Emails = append(out.Emails, ContactLabeled{Value: v, Label: string(contacts.ParseLabel(string(e.Label)))})
+	for _, email := range contact.Emails {
+		if value := contacts.PlainText(email.Address); value != "" {
+			out.Emails = append(out.Emails, ContactLabeled{Value: value, Label: string(contacts.ParseLabel(string(email.Label)))})
 		}
 	}
-	for _, p := range c.Phones {
-		if v := contacts.PlainText(p.Number); v != "" {
-			out.Phones = append(out.Phones, ContactLabeled{Value: v, Label: string(contacts.ParseLabel(string(p.Label)))})
+	for _, phone := range contact.Phones {
+		if value := contacts.PlainText(phone.Number); value != "" {
+			out.Phones = append(out.Phones, ContactLabeled{Value: value, Label: string(contacts.ParseLabel(string(phone.Label)))})
 		}
 	}
-	for _, a := range c.Addresses {
-		v := ContactAddressView{
-			Street: contacts.PlainText(a.Street), City: contacts.PlainText(a.City), Region: contacts.PlainText(a.Region),
-			PostalCode: contacts.PlainText(a.PostalCode), Country: contacts.PlainText(a.Country),
-			Label: string(contacts.ParseLabel(string(a.Label))),
+	for _, address := range contact.Addresses {
+		view := ContactAddressView{
+			Street: contacts.PlainText(address.Street), City: contacts.PlainText(address.City), Region: contacts.PlainText(address.Region),
+			PostalCode: contacts.PlainText(address.PostalCode), Country: contacts.PlainText(address.Country),
+			Label: string(contacts.ParseLabel(string(address.Label))),
 		}
-		if v.Street+v.City+v.Region+v.PostalCode+v.Country != "" {
-			out.Addresses = append(out.Addresses, v)
-		}
-	}
-	for _, u := range c.URLs {
-		if v := contacts.PlainText(u); v != "" {
-			out.URLs = append(out.URLs, v)
+		if view.Street+view.City+view.Region+view.PostalCode+view.Country != "" {
+			out.Addresses = append(out.Addresses, view)
 		}
 	}
-	for _, id := range c.Groups {
+	for _, link := range contact.URLs {
+		if value := contacts.PlainText(link); value != "" {
+			out.URLs = append(out.URLs, value)
+		}
+	}
+	for _, id := range contact.Groups {
 		name := groups[id]
 		if name == "" {
 			name = contacts.PlainText(id)
@@ -251,11 +251,11 @@ func listedAccount(account, group string) string {
 }
 
 // groupName is a group's name, else its id, on one line.
-func groupName(g contacts.Group) string {
-	if name := contacts.PlainText(g.Name); name != "" {
+func groupName(group contacts.Group) string {
+	if name := contacts.PlainText(group.Name); name != "" {
 		return name
 	}
-	return contacts.PlainText(g.ID)
+	return contacts.PlainText(group.ID)
 }
 
 // contactsError gives a contacts error its code, naming account; a reference that is not

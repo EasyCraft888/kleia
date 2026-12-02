@@ -24,13 +24,13 @@ func knowledgeEmailService(t *testing.T, kinds map[string]string, folders func(c
 	if _, err := store.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	s := store.Current()
+	settings := store.Current()
 	accounts := map[string]ports.AccountConfig{}
 	for id, kind := range kinds {
 		accounts[id] = ports.AccountConfig{Kind: kind, Config: json.RawMessage(`{"address":"` + id + `@mail.test"}`)}
 	}
-	s.Modules = map[string]ports.ModuleConfig{"email": {Enabled: true, Accounts: accounts}}
-	if err := store.Save(s); err != nil {
+	settings.Modules = map[string]ports.ModuleConfig{"email": {Enabled: true, Accounts: accounts}}
+	if err := store.Save(settings); err != nil {
 		t.Fatal(err)
 	}
 	return wails.NewKnowledgeService(wails.KnowledgeDeps{
@@ -42,24 +42,24 @@ func knowledgeEmailService(t *testing.T, kinds map[string]string, folders func(c
 }
 
 func knowledgeCode(err error) errcode.Code {
-	if c, ok := errcode.As(err); ok {
-		return c.Code
+	if coded, ok := errcode.As(err); ok {
+		return coded.Code
 	}
 	return ""
 }
 
 func TestKnowledgeEmailAccounts(t *testing.T) {
-	svc, _ := knowledgeEmailService(t, map[string]string{
+	service, _ := knowledgeEmailService(t, map[string]string{
 		"work": "imap_smtp", "perso": "gmail", "office": "outlook", "mac": "apple_mail", "classic": "outlook_classic",
 	}, nil)
-	got, err := svc.EmailAccounts()
+	got, err := service.EmailAccounts()
 	if err != nil {
 		t.Fatal(err)
 	}
-	const no = "email.indexing_unsupported"
+	const unsupported = "email.indexing_unsupported"
 	want := []wails.KnowledgeEmailAccountView{
-		{ID: "classic", Kind: "outlook_classic", Reason: no},
-		{ID: "mac", Kind: "apple_mail", Reason: no},
+		{ID: "classic", Kind: "outlook_classic", Reason: unsupported},
+		{ID: "mac", Kind: "apple_mail", Reason: unsupported},
 		{ID: "office", Kind: "outlook", Indexable: true},
 		{ID: "perso", Kind: "gmail", Indexable: true},
 		{ID: "work", Kind: "imap_smtp", Indexable: true},
@@ -74,7 +74,7 @@ func TestKnowledgeEmailAccounts(t *testing.T) {
 }
 
 func TestKnowledgeEmailFolders(t *testing.T) {
-	svc, _ := knowledgeEmailService(t, map[string]string{"work": "imap_smtp"}, func(_ context.Context, account string) ([]string, error) {
+	service, _ := knowledgeEmailService(t, map[string]string{"work": "imap_smtp"}, func(_ context.Context, account string) ([]string, error) {
 		switch account {
 		case "work":
 			return []string{"INBOX", "Archive"}, nil
@@ -83,13 +83,13 @@ func TestKnowledgeEmailFolders(t *testing.T) {
 		}
 		return nil, errcode.New(errcode.EmailAuthFailed, "account", account)
 	})
-	if got, err := svc.EmailFolders(context.Background(), "work"); err != nil || !slices.Equal(got, []string{"INBOX", "Archive"}) {
+	if got, err := service.EmailFolders(context.Background(), "work"); err != nil || !slices.Equal(got, []string{"INBOX", "Archive"}) {
 		t.Errorf("folders %v, %v", got, err)
 	}
-	if got, err := svc.EmailFolders(context.Background(), "empty"); err != nil || got == nil {
+	if got, err := service.EmailFolders(context.Background(), "empty"); err != nil || got == nil {
 		t.Errorf("no folder: %#v, %v", got, err)
 	}
-	if _, err := svc.EmailFolders(context.Background(), "broken"); knowledgeCode(err) != errcode.EmailAuthFailed {
+	if _, err := service.EmailFolders(context.Background(), "broken"); knowledgeCode(err) != errcode.EmailAuthFailed {
 		t.Errorf("failure %v", err)
 	}
 	none, _ := knowledgeEmailService(t, nil, nil)
@@ -103,15 +103,15 @@ func TestKnowledgeEmailFolders(t *testing.T) {
 }
 
 func TestKnowledgeEmailSourcesShownAndReplaced(t *testing.T) {
-	svc, store := knowledgeEmailService(t, map[string]string{"work": "imap_smtp", "home": "imap_smtp"}, nil)
+	service, store := knowledgeEmailService(t, map[string]string{"work": "imap_smtp", "home": "imap_smtp"}, nil)
 	inbox := ports.KnowledgeScopeSource{Kind: "email", Ref: "work", Include: []ports.KnowledgeRule{{Dimension: "folder", Value: "INBOX"}}}
 	home := ports.KnowledgeScopeSource{Kind: "email", Ref: "home"}
-	for _, src := range []ports.KnowledgeScopeSource{inbox, home} {
-		if err := svc.AddEmailSource("default", src); err != nil {
+	for _, source := range []ports.KnowledgeScopeSource{inbox, home} {
+		if err := service.AddEmailSource("default", source); err != nil {
 			t.Fatal(err)
 		}
 	}
-	view, err := svc.Get(context.Background())
+	view, err := service.Get(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestKnowledgeEmailSourcesShownAndReplaced(t *testing.T) {
 	next := inbox
 	next.Include = []ports.KnowledgeRule{{Dimension: "folder", Value: "Archive"}, {Dimension: "since", Value: "2026-05-26"}}
 	next.Exclude = []ports.KnowledgeRule{{Dimension: "sender", Value: "@news.example"}}
-	if err := svc.ReplaceEmailSource("default", inbox, next); err != nil {
+	if err := service.ReplaceEmailSource("default", inbox, next); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 2 || !reflect.DeepEqual(got[0], next) {
@@ -136,7 +136,7 @@ func TestKnowledgeEmailSourcesShownAndReplaced(t *testing.T) {
 	// Edited into a source the scope holds already: kept once.
 	emptied := home
 	emptied.Include, emptied.Exclude = []ports.KnowledgeRule{}, []ports.KnowledgeRule{}
-	if err := svc.ReplaceEmailSource("default", emptied, next); err != nil {
+	if err := service.ReplaceEmailSource("default", emptied, next); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 1 || !reflect.DeepEqual(got[0], next) {
@@ -154,9 +154,9 @@ func TestKnowledgeEmailSourcesShownAndReplaced(t *testing.T) {
 		{"default", next, ports.KnowledgeScopeSource{Kind: "email", Ref: "work", Exclude: []ports.KnowledgeRule{{Dimension: "sender", Value: "ana@"}}}, errcode.KnowledgeInvalidRuleValue},
 		{"default", next, ports.KnowledgeScopeSource{Kind: "file", Ref: "/notes"}, errcode.KnowledgeInvalidSourceRef},
 	}
-	for _, c := range cases {
-		if got := knowledgeCode(svc.ReplaceEmailSource(c.id, c.old, c.next)); got != c.want {
-			t.Errorf("%+v → %+v: %q, want %q", c.old, c.next, got, c.want)
+	for _, testCase := range cases {
+		if got := knowledgeCode(service.ReplaceEmailSource(testCase.id, testCase.old, testCase.next)); got != testCase.want {
+			t.Errorf("%+v → %+v: %q, want %q", testCase.old, testCase.next, got, testCase.want)
 		}
 	}
 	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 1 || !reflect.DeepEqual(got[0], next) {
@@ -165,12 +165,12 @@ func TestKnowledgeEmailSourcesShownAndReplaced(t *testing.T) {
 }
 
 func TestKnowledgeStoreRemote(t *testing.T) {
-	svc, store, _ := newKnowledgeService(t, nil, nil)
-	view, err := svc.Get(context.Background())
+	service, store, _ := newKnowledgeService(t, nil, nil)
+	view, err := service.Get(context.Background())
 	if err != nil || view.Store.Remote {
 		t.Fatalf("local store: %+v, %v", view.Store, err)
 	}
-	for _, c := range []struct {
+	for _, testCase := range []struct {
 		url     string
 		trusted bool
 		remote  bool
@@ -179,47 +179,47 @@ func TestKnowledgeStoreRemote(t *testing.T) {
 		{"https://qdrant.example.com:6333", true, false},
 		{"http://localhost:6333", false, false},
 	} {
-		s := store.Current()
-		s.Knowledge.Store = ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: "qdrant"}, URL: c.url, Collection: "kleia", Trusted: c.trusted}
-		if err := store.Save(s); err != nil {
+		settings := store.Current()
+		settings.Knowledge.Store = ports.KnowledgeStore{CapabilityChoice: ports.CapabilityChoice{Provider: "qdrant"}, URL: testCase.url, Collection: "kleia", Trusted: testCase.trusted}
+		if err := store.Save(settings); err != nil {
 			t.Fatal(err)
 		}
-		view, err := svc.Get(context.Background())
-		if err != nil || view.Store.Remote != c.remote {
-			t.Errorf("%s trusted=%v: remote %v, %v", c.url, c.trusted, view.Store.Remote, err)
+		view, err := service.Get(context.Background())
+		if err != nil || view.Store.Remote != testCase.remote {
+			t.Errorf("%s trusted=%v: remote %v, %v", testCase.url, testCase.trusted, view.Store.Remote, err)
 		}
 	}
 }
 
 func TestKnowledgeRemoveEmailSource(t *testing.T) {
-	svc, store := knowledgeEmailService(t, map[string]string{"work": "imap_smtp"}, nil)
+	service, store := knowledgeEmailService(t, map[string]string{"work": "imap_smtp"}, nil)
 	inbox := ports.KnowledgeScopeSource{Kind: "email", Ref: "work", Include: []ports.KnowledgeRule{{Dimension: "folder", Value: "INBOX"}}}
 	all := ports.KnowledgeScopeSource{Kind: "email", Ref: "work"}
-	for _, src := range []ports.KnowledgeScopeSource{inbox, all} {
-		if err := svc.AddEmailSource("default", src); err != nil {
+	for _, source := range []ports.KnowledgeScopeSource{inbox, all} {
+		if err := service.AddEmailSource("default", source); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// As the view sends it: empty lists of rules.
 	shown := all
 	shown.Include, shown.Exclude = []ports.KnowledgeRule{}, []ports.KnowledgeRule{}
-	if err := svc.RemoveEmailSource("default", shown); err != nil {
+	if err := service.RemoveEmailSource("default", shown); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 1 || !reflect.DeepEqual(got[0], inbox) {
 		t.Errorf("sources %+v", got)
 	}
-	for _, c := range []struct {
-		id   string
-		src  ports.KnowledgeScopeSource
-		want errcode.Code
+	for _, testCase := range []struct {
+		id     string
+		source ports.KnowledgeScopeSource
+		want   errcode.Code
 	}{
 		{"default", all, errcode.KnowledgeSourceNotFound},
 		{"default", ports.KnowledgeScopeSource{Kind: "file", Ref: "work", Include: inbox.Include}, errcode.KnowledgeSourceNotFound},
 		{"nope", inbox, errcode.KnowledgeScopeNotFound},
 	} {
-		if got := knowledgeCode(svc.RemoveEmailSource(c.id, c.src)); got != c.want {
-			t.Errorf("%s %+v: %q, want %q", c.id, c.src, got, c.want)
+		if got := knowledgeCode(service.RemoveEmailSource(testCase.id, testCase.source)); got != testCase.want {
+			t.Errorf("%s %+v: %q, want %q", testCase.id, testCase.source, got, testCase.want)
 		}
 	}
 	if got := store.Current().Knowledge.Scopes[0].Sources; len(got) != 1 {

@@ -97,74 +97,74 @@ type MCPOption func(*MCPService)
 // WithLookPath replaces exec.LookPath, which tells whether the runtime of a
 // preset (npx, uvx) is on the PATH Kleia starts its servers with.
 func WithLookPath(lookPath func(string) (string, error)) MCPOption {
-	return func(s *MCPService) { s.lookPath = lookPath }
+	return func(service *MCPService) { service.lookPath = lookPath }
 }
 
 // WithKleiaClients gives Kleia's own OAuth clients linked into the build
 // (ADR 0049): a preset that needs one is offered only when it is there.
 func WithKleiaClients(clients mcpclient.KleiaClients) MCPOption {
-	return func(s *MCPService) { s.kleia = clients }
+	return func(service *MCPService) { service.kleia = clients }
 }
 
 // NewMCPService creates the service.
-func NewMCPService(store SettingsStore, secrets SecretStore, manager MCPManager, opts ...MCPOption) *MCPService {
-	s := &MCPService{store: store, secrets: secrets, manager: manager, lookPath: exec.LookPath}
-	for _, opt := range opts {
-		opt(s)
+func NewMCPService(store SettingsStore, secrets SecretStore, manager MCPManager, options ...MCPOption) *MCPService {
+	service := &MCPService{store: store, secrets: secrets, manager: manager, lookPath: exec.LookPath}
+	for _, option := range options {
+		option(service)
 	}
-	return s
+	return service
 }
 
 // List returns the servers of the settings with their status and tools.
-func (s *MCPService) List(ctx context.Context) []MCPServerView {
+func (service *MCPService) List(ctx context.Context) []MCPServerView {
 	status := map[string]mcpclient.Status{}
-	for _, st := range s.manager.Servers() {
-		status[st.Config.ID] = st
+	for _, serverStatus := range service.manager.Servers() {
+		status[serverStatus.Config.ID] = serverStatus
 	}
-	servers := s.store.Current().MCPServers
+	servers := service.store.Current().MCPServers
 	out := make([]MCPServerView, 0, len(servers))
-	for _, c := range servers {
-		v := MCPServerView{
+	for _, server := range servers {
+		view := MCPServerView{
 			MCPServerDraft: MCPServerDraft{
-				ID: c.ID, Name: c.Name, Transport: c.Transport, Command: c.Command, Args: append([]string{}, c.Args...),
-				Env: s.variables(ctx, c.ID, ports.MCPEnvKind, c.Env), URL: c.URL,
-				Headers: s.variables(ctx, c.ID, ports.MCPHeaderKind, c.Headers), Auth: c.Auth,
-				OAuthClientID: c.OAuthClientID, Enabled: c.Enabled,
+				ID: server.ID, Name: server.Name, Transport: server.Transport, Command: server.Command, Args: append([]string{}, server.Args...),
+				Env: service.variables(ctx, server.ID, ports.MCPEnvKind, server.Env), URL: server.URL,
+				Headers: service.variables(ctx, server.ID, ports.MCPHeaderKind, server.Headers), Auth: server.Auth,
+				OAuthClientID: server.OAuthClientID, Enabled: server.Enabled,
 			},
-			Remote: c.Remote(), State: string(mcpclient.StateDisabled), Tools: []MCPToolView{},
+			Remote: server.Remote(), State: string(mcpclient.StateDisabled), Tools: []MCPToolView{},
 		}
-		if c.OAuth() && s.secrets != nil {
-			v.SignedIn = mcpclient.SignedIn(ctx, s.secrets, c.ID)
-			secret, err := s.secrets.Get(ctx, ports.MCPOAuthRef(c.ID, ports.MCPOAuthClientSecret))
-			v.OAuthClientSecretStored = err == nil && secret != ""
+		if server.OAuth() && service.secrets != nil {
+			view.SignedIn = mcpclient.SignedIn(ctx, service.secrets, server.ID)
+			secret, err := service.secrets.Get(ctx, ports.MCPOAuthRef(server.ID, ports.MCPOAuthClientSecret))
+			view.OAuthClientSecretStored = err == nil && secret != ""
 		}
-		if st, ok := status[c.ID]; ok {
-			v.State = string(st.State)
-			if st.Error != nil {
-				v.Error = payload(st.Error)
+		if serverStatus, ok := status[server.ID]; ok {
+			view.State = string(serverStatus.State)
+			if serverStatus.Error != nil {
+				view.Error = payload(serverStatus.Error)
 			}
-			for _, t := range st.Tools {
-				tool := MCPToolView{Server: t.Server, Name: t.Name, Description: t.Description}
-				if t.Error != nil {
-					tool.Error = payload(t.Error)
+			for _, listed := range serverStatus.Tools {
+				tool := MCPToolView{Server: listed.Server, Name: listed.Name, Description: listed.Description}
+				if listed.Error != nil {
+					tool.Error = payload(listed.Error)
 				}
-				v.Tools = append(v.Tools, tool)
+				view.Tools = append(view.Tools, tool)
 			}
 		}
-		out = append(out, v)
+		out = append(out, view)
 	}
 	return out
 }
 
-func (s *MCPService) variables(ctx context.Context, id, kind string, vars []ports.MCPVariable) []MCPVariableView {
-	out := make([]MCPVariableView, 0, len(vars))
-	for _, v := range vars {
-		view := MCPVariableView{Name: v.Name, Value: v.Value, Secret: v.Secret}
-		if v.Secret {
+func (service *MCPService) variables(ctx context.Context, id, kind string, variables []ports.MCPVariable) []MCPVariableView {
+	out := make([]MCPVariableView, 0, len(variables))
+	for _, variable := range variables {
+		view := MCPVariableView{Name: variable.Name, Value: variable.Value, Secret: variable.Secret}
+		if variable.Secret {
 			view.Value = ""
-			if s.secrets != nil {
-				val, err := s.secrets.Get(ctx, ports.MCPSecretRef(id, kind, v.Name))
-				view.Stored = err == nil && val != ""
+			if service.secrets != nil {
+				value, err := service.secrets.Get(ctx, ports.MCPSecretRef(id, kind, variable.Name))
+				view.Stored = err == nil && value != ""
 			}
 		}
 		out = append(out, view)
@@ -178,102 +178,102 @@ func (s *MCPService) variables(ctx context.Context, id, kind string, vars []port
 // OAuth server is added signed out: SignIn follows. Refusals:
 // mcp.invalid_server (field), mcp.duplicate_server, mcp.missing_secret,
 // settings.keychain_unavailable.
-func (s *MCPService) Add(ctx context.Context, d MCPServerDraft) error {
-	cfg := ports.MCPServerConfig{
-		ID: strings.TrimSpace(d.ID), Name: strings.TrimSpace(d.Name), Transport: d.Transport,
-		Command: strings.TrimSpace(d.Command), Args: d.Args, URL: strings.TrimSpace(d.URL), Enabled: d.Enabled,
-		Auth: d.Auth, OAuthClientID: strings.TrimSpace(d.OAuthClientID),
+func (service *MCPService) Add(ctx context.Context, draft MCPServerDraft) error {
+	config := ports.MCPServerConfig{
+		ID: strings.TrimSpace(draft.ID), Name: strings.TrimSpace(draft.Name), Transport: draft.Transport,
+		Command: strings.TrimSpace(draft.Command), Args: draft.Args, URL: strings.TrimSpace(draft.URL), Enabled: draft.Enabled,
+		Auth: draft.Auth, OAuthClientID: strings.TrimSpace(draft.OAuthClientID),
 	}
 	secrets := map[ports.SecretRef]string{}
-	if secret := strings.TrimSpace(d.OAuthClientSecret); secret != "" {
-		if cfg.Auth != ports.MCPAuthOAuth || cfg.OAuthClientID == "" {
+	if secret := strings.TrimSpace(draft.OAuthClientSecret); secret != "" {
+		if config.Auth != ports.MCPAuthOAuth || config.OAuthClientID == "" {
 			return fail(errcode.New(errcode.MCPInvalidServer, "field", "auth"))
 		}
-		secrets[ports.MCPOAuthRef(cfg.ID, ports.MCPOAuthClientSecret)] = secret
+		secrets[ports.MCPOAuthRef(config.ID, ports.MCPOAuthClientSecret)] = secret
 	}
 	var err error
-	if cfg.Env, err = draftVariables(cfg.ID, ports.MCPEnvKind, d.Env, secrets); err != nil {
+	if config.Env, err = draftVariables(config.ID, ports.MCPEnvKind, draft.Env, secrets); err != nil {
 		return fail(err)
 	}
-	if cfg.Headers, err = draftVariables(cfg.ID, ports.MCPHeaderKind, d.Headers, secrets); err != nil {
+	if config.Headers, err = draftVariables(config.ID, ports.MCPHeaderKind, draft.Headers, secrets); err != nil {
 		return fail(err)
 	}
-	if field := cfg.Invalid(); field != "" {
+	if field := config.Invalid(); field != "" {
 		return fail(errcode.New(errcode.MCPInvalidServer, "field", field))
 	}
-	settings := s.store.Current()
-	if slices.ContainsFunc(settings.MCPServers, func(c ports.MCPServerConfig) bool { return c.ID == cfg.ID }) {
-		return fail(errcode.New(errcode.MCPDuplicateServer, "id", cfg.ID))
+	settings := service.store.Current()
+	if slices.ContainsFunc(settings.MCPServers, func(server ports.MCPServerConfig) bool { return server.ID == config.ID }) {
+		return fail(errcode.New(errcode.MCPDuplicateServer, "id", config.ID))
 	}
-	for ref, value := range secrets {
-		if s.secrets == nil {
+	for reference, value := range secrets {
+		if service.secrets == nil {
 			return fail(errcode.New(errcode.SettingsKeychainUnavailable))
 		}
-		if err := s.secrets.Set(ctx, ref, value); err != nil {
+		if err := service.secrets.Set(ctx, reference, value); err != nil {
 			return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 		}
 	}
-	settings.MCPServers = append(settings.MCPServers, cfg)
-	return s.save(settings)
+	settings.MCPServers = append(settings.MCPServers, config)
+	return service.save(settings)
 }
 
 // draftVariables keeps the plain values and moves the secret ones out.
-func draftVariables(id, kind string, in []MCPVariableView, secrets map[ports.SecretRef]string) ([]ports.MCPVariable, error) {
+func draftVariables(id, kind string, views []MCPVariableView, secrets map[ports.SecretRef]string) ([]ports.MCPVariable, error) {
 	var out []ports.MCPVariable
-	for _, v := range in {
-		name := strings.TrimSpace(v.Name)
-		if name == "" && v.Value == "" {
+	for _, view := range views {
+		name := strings.TrimSpace(view.Name)
+		if name == "" && view.Value == "" {
 			continue // an empty row of the form
 		}
-		if !v.Secret {
-			out = append(out, ports.MCPVariable{Name: name, Value: v.Value})
+		if !view.Secret {
+			out = append(out, ports.MCPVariable{Name: name, Value: view.Value})
 			continue
 		}
-		if v.Value == "" {
+		if view.Value == "" {
 			return nil, fmt.Errorf("mcp: %w", errcode.New(errcode.MCPMissingSecret, "name", name))
 		}
-		secrets[ports.MCPSecretRef(id, kind, name)] = v.Value
+		secrets[ports.MCPSecretRef(id, kind, name)] = view.Value
 		out = append(out, ports.MCPVariable{Name: name, Secret: true})
 	}
 	return out, nil
 }
 
 // SetEnabled enables or disables a server.
-func (s *MCPService) SetEnabled(id string, enabled bool) error {
-	settings := s.store.Current()
-	i := slices.IndexFunc(settings.MCPServers, func(c ports.MCPServerConfig) bool { return c.ID == id })
+func (service *MCPService) SetEnabled(id string, enabled bool) error {
+	settings := service.store.Current()
+	i := slices.IndexFunc(settings.MCPServers, func(server ports.MCPServerConfig) bool { return server.ID == id })
 	if i < 0 {
 		return fail(errcode.New(errcode.MCPUnknownServer, "id", id))
 	}
 	settings.MCPServers[i].Enabled = enabled
-	return s.save(settings)
+	return service.save(settings)
 }
 
 // Remove removes a server and its secrets from the keychain.
-func (s *MCPService) Remove(ctx context.Context, id string) error {
-	settings := s.store.Current()
-	i := slices.IndexFunc(settings.MCPServers, func(c ports.MCPServerConfig) bool { return c.ID == id })
+func (service *MCPService) Remove(ctx context.Context, id string) error {
+	settings := service.store.Current()
+	i := slices.IndexFunc(settings.MCPServers, func(server ports.MCPServerConfig) bool { return server.ID == id })
 	if i < 0 {
 		return fail(errcode.New(errcode.MCPUnknownServer, "id", id))
 	}
 	removed := settings.MCPServers[i]
 	settings.MCPServers = slices.Delete(settings.MCPServers, i, i+1)
-	if err := s.save(settings); err != nil {
+	if err := service.save(settings); err != nil {
 		return err
 	}
-	if s.secrets != nil {
-		for kind, vars := range map[string][]ports.MCPVariable{ports.MCPEnvKind: removed.Env, ports.MCPHeaderKind: removed.Headers} {
-			for _, v := range vars {
-				if v.Secret {
+	if service.secrets != nil {
+		for kind, variables := range map[string][]ports.MCPVariable{ports.MCPEnvKind: removed.Env, ports.MCPHeaderKind: removed.Headers} {
+			for _, variable := range variables {
+				if variable.Secret {
 					// A secret left behind is never written anywhere; a
 					// keychain that refuses the deletion does not undo it.
-					_ = s.secrets.Delete(ctx, ports.MCPSecretRef(id, kind, v.Name))
+					_ = service.secrets.Delete(ctx, ports.MCPSecretRef(id, kind, variable.Name))
 				}
 			}
 		}
 		if removed.OAuth() {
 			for _, name := range []string{ports.MCPOAuthToken, ports.MCPOAuthClient, ports.MCPOAuthClientSecret} {
-				_ = s.secrets.Delete(ctx, ports.MCPOAuthRef(id, name))
+				_ = service.secrets.Delete(ctx, ports.MCPOAuthRef(id, name))
 			}
 		}
 	}
@@ -286,11 +286,11 @@ func (s *MCPService) Remove(ctx context.Context, id string) error {
 // mcp.invalid_server (not an OAuth server), mcp.sign_in_denied,
 // mcp.sign_in_timeout, mcp.sign_in_cancelled, mcp.oauth_unsupported,
 // mcp.sign_in_failed.
-func (s *MCPService) SignIn(ctx context.Context, id string) error {
-	if !slices.ContainsFunc(s.store.Current().MCPServers, func(c ports.MCPServerConfig) bool { return c.ID == id }) {
+func (service *MCPService) SignIn(ctx context.Context, id string) error {
+	if !slices.ContainsFunc(service.store.Current().MCPServers, func(server ports.MCPServerConfig) bool { return server.ID == id }) {
 		return fail(errcode.New(errcode.MCPUnknownServer, "id", id))
 	}
-	if err := s.manager.SignIn(ctx, id); err != nil {
+	if err := service.manager.SignIn(ctx, id); err != nil {
 		return fail(err)
 	}
 	return nil
@@ -298,30 +298,30 @@ func (s *MCPService) SignIn(ctx context.Context, id string) error {
 
 // OAuthRedirect is the redirect URI the user registers for an OAuth client
 // of their own (ADR 0044).
-func (s *MCPService) OAuthRedirect() string {
+func (service *MCPService) OAuthRedirect() string {
 	return "http://127.0.0.1:" + strconv.Itoa(mcpclient.OwnClientPort)
 }
 
 // CancelSignIn cancels the sign-in in progress for a server.
-func (s *MCPService) CancelSignIn(id string) { s.manager.CancelSignIn(id) }
+func (service *MCPService) CancelSignIn(id string) { service.manager.CancelSignIn(id) }
 
 // SignOut removes the OAuth session of a server; it then waits for a
 // sign-in. Refusals: mcp.unknown_server, settings.keychain_unavailable.
-func (s *MCPService) SignOut(ctx context.Context, id string) error {
-	if !slices.ContainsFunc(s.store.Current().MCPServers, func(c ports.MCPServerConfig) bool { return c.ID == id }) {
+func (service *MCPService) SignOut(ctx context.Context, id string) error {
+	if !slices.ContainsFunc(service.store.Current().MCPServers, func(server ports.MCPServerConfig) bool { return server.ID == id }) {
 		return fail(errcode.New(errcode.MCPUnknownServer, "id", id))
 	}
-	if err := s.manager.SignOut(ctx, id); err != nil {
+	if err := service.manager.SignOut(ctx, id); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 	}
 	return nil
 }
 
-func (s *MCPService) save(settings ports.Settings) error {
-	if err := s.store.Save(settings); err != nil {
+func (service *MCPService) save(settings ports.Settings) error {
+	if err := service.store.Save(settings); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
-	s.manager.Apply(settings.MCPServers)
+	service.manager.Apply(settings.MCPServers)
 	return nil
 }
 
@@ -358,32 +358,32 @@ type MCPPresetView struct {
 }
 
 // Presets returns the catalog of MCP servers.
-func (s *MCPService) Presets() []MCPPresetView {
+func (service *MCPService) Presets() []MCPPresetView {
 	added := map[string]bool{}
-	for _, c := range s.store.Current().MCPServers {
-		added[c.ID] = true
+	for _, server := range service.store.Current().MCPServers {
+		added[server.ID] = true
 	}
 	all := mcpcatalog.All()
 	out := make([]MCPPresetView, 0, len(all))
-	for _, p := range all {
-		if !s.offered(p) {
+	for _, preset := range all {
+		if !service.offered(preset) {
 			continue
 		}
-		v := MCPPresetView{
-			ID: p.ID(), Runtime: p.Runtime, Added: added[p.ID()], Inputs: []MCPPresetInputView{},
-			Draft: presetDraft(p, nil), Remote: p.Server.Remote(), OAuth: p.OAuth(),
+		view := MCPPresetView{
+			ID: preset.ID(), Runtime: preset.Runtime, Added: added[preset.ID()], Inputs: []MCPPresetInputView{},
+			Draft: presetDraft(preset, nil), Remote: preset.Server.Remote(), OAuth: preset.OAuth(),
 		}
-		if p.Runtime != "" {
-			_, err := s.lookPath(p.Runtime)
-			v.RuntimeMissing = err != nil
+		if preset.Runtime != "" {
+			_, err := service.lookPath(preset.Runtime)
+			view.RuntimeMissing = err != nil
 		}
-		for _, in := range p.Inputs {
-			v.Inputs = append(v.Inputs, MCPPresetInputView{Kind: in.Kind, Name: in.Name, Secret: in.Secret})
-			if in.Kind == mcpcatalog.InputOAuthClient {
-				v.NeedsClient, v.Redirect = true, s.OAuthRedirect()
+		for _, input := range preset.Inputs {
+			view.Inputs = append(view.Inputs, MCPPresetInputView{Kind: input.Kind, Name: input.Name, Secret: input.Secret})
+			if input.Kind == mcpcatalog.InputOAuthClient {
+				view.NeedsClient, view.Redirect = true, service.OAuthRedirect()
 			}
 		}
-		out = append(out, v)
+		out = append(out, view)
 	}
 	return out
 }
@@ -393,55 +393,55 @@ func (s *MCPService) Presets() []MCPPresetView {
 // The server then goes through Add: same validation, same keychain. An
 // OAuth preset is added signed out: SignIn follows.
 // Refusals: mcp.unknown_preset, and those of Add.
-func (s *MCPService) AddPreset(ctx context.Context, id string, values map[string]string) error {
-	p, ok := mcpcatalog.Find(id)
-	if !ok || !s.offered(p) {
+func (service *MCPService) AddPreset(ctx context.Context, id string, values map[string]string) error {
+	preset, ok := mcpcatalog.Find(id)
+	if !ok || !service.offered(preset) {
 		return fail(errcode.New(errcode.MCPUnknownPreset, "id", id))
 	}
-	return s.Add(ctx, presetDraft(p, values))
+	return service.Add(ctx, presetDraft(preset, values))
 }
 
 // offered tells whether the build offers a preset: one that signs in with
 // Kleia's own client needs it linked in, as Gmail does (ADR 0042).
-func (s *MCPService) offered(p mcpcatalog.Preset) bool {
-	if !p.KleiaClient {
+func (service *MCPService) offered(preset mcpcatalog.Preset) bool {
+	if !preset.KleiaClient {
 		return true
 	}
-	_, ok := s.kleia.For(p.Server.URL)
+	_, ok := service.kleia.For(preset.Server.URL)
 	return ok
 }
 
-func presetDraft(p mcpcatalog.Preset, values map[string]string) MCPServerDraft {
-	c := p.Server
-	d := MCPServerDraft{
-		ID: c.ID, Name: c.Name, Transport: c.Transport, Command: c.Command, Args: append([]string{}, c.Args...),
-		Env: []MCPVariableView{}, URL: c.URL, Headers: []MCPVariableView{}, Auth: c.Auth, Enabled: true,
+func presetDraft(preset mcpcatalog.Preset, values map[string]string) MCPServerDraft {
+	server := preset.Server
+	draft := MCPServerDraft{
+		ID: server.ID, Name: server.Name, Transport: server.Transport, Command: server.Command, Args: append([]string{}, server.Args...),
+		Env: []MCPVariableView{}, URL: server.URL, Headers: []MCPVariableView{}, Auth: server.Auth, Enabled: true,
 	}
-	for _, in := range p.Inputs {
-		value := strings.TrimSpace(values[in.Name])
-		if in.Kind == mcpcatalog.InputOAuthClient {
-			if in.Name == mcpcatalog.ClientID {
-				d.OAuthClientID = value
+	for _, input := range preset.Inputs {
+		value := strings.TrimSpace(values[input.Name])
+		if input.Kind == mcpcatalog.InputOAuthClient {
+			if input.Name == mcpcatalog.ClientID {
+				draft.OAuthClientID = value
 			} else {
-				d.OAuthClientSecret = value
+				draft.OAuthClientSecret = value
 			}
 			continue
 		}
-		if in.Kind == mcpcatalog.InputURL {
-			d.URL = instanceURL(value, in.Suffix)
+		if input.Kind == mcpcatalog.InputURL {
+			draft.URL = instanceURL(value, input.Suffix)
 			continue
 		}
-		if value != "" && !strings.HasPrefix(strings.ToLower(value), strings.ToLower(in.Prefix)) {
-			value = in.Prefix + value
+		if value != "" && !strings.HasPrefix(strings.ToLower(value), strings.ToLower(input.Prefix)) {
+			value = input.Prefix + value
 		}
-		v := MCPVariableView{Name: in.Name, Value: value, Secret: in.Secret}
-		if in.Kind == ports.MCPHeaderKind {
-			d.Headers = append(d.Headers, v)
+		view := MCPVariableView{Name: input.Name, Value: value, Secret: input.Secret}
+		if input.Kind == ports.MCPHeaderKind {
+			draft.Headers = append(draft.Headers, view)
 		} else {
-			d.Env = append(d.Env, v)
+			draft.Env = append(draft.Env, view)
 		}
 	}
-	return d
+	return draft
 }
 
 // instanceURL is the endpoint of a server at the address the user typed:

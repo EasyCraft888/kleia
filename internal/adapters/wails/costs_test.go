@@ -35,21 +35,21 @@ func TestCostServiceMonths(t *testing.T) {
 	if err := tracker.Record(ctx, "c", "anthropic", "claude-haiku-5", ports.Usage{InputTokens: 1_000_000}); err != nil {
 		t.Fatal(err)
 	}
-	svc := wails.NewCostService(tracker, store, settings)
+	service := wails.NewCostService(tracker, store, settings)
 
-	current, err := svc.Summary(ctx, "")
+	current, err := service.Summary(ctx, "")
 	if err != nil || current.Currency != wails.DefaultCurrency || current.Budget == nil || current.Budget.State != "none" ||
 		len(current.Conversations) != 1 || !current.Conversations[0].Deleted {
 		t.Errorf("current month %+v, %v", current, err)
 	}
 
-	future, err := svc.Summary(ctx, "2027-03")
+	future, err := service.Summary(ctx, "2027-03")
 	if err != nil || future.Month != "2027-03" || future.Tokens != 0 || future.Budget != nil ||
 		len(future.Conversations) != 0 || future.Conversations == nil || len(future.Days) != 31 {
 		t.Errorf("future month %+v, %v", future, err)
 	}
 
-	if _, err := svc.Summary(ctx, "2026-13"); !isCode(err, errcode.CostsInvalidMonth) {
+	if _, err := service.Summary(ctx, "2026-13"); !isCode(err, errcode.CostsInvalidMonth) {
 		t.Errorf("month 13: %v", err)
 	}
 

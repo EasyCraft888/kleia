@@ -18,11 +18,11 @@ import (
 
 type ffmpegAt string
 
-func (f ffmpegAt) Locate(string) (string, error) {
-	if f == "" {
+func (fake ffmpegAt) Locate(string) (string, error) {
+	if fake == "" {
 		return "", ports.ErrBinaryMissing
 	}
-	return string(f), nil
+	return string(fake), nil
 }
 
 func newTranscriptionService(t *testing.T, locator ports.BinaryLocator) (*wails.TranscriptionService, *yamlconfig.Store, *time.Time, *[]ports.Settings) {
@@ -31,50 +31,50 @@ func newTranscriptionService(t *testing.T, locator ports.BinaryLocator) (*wails.
 	if _, err := store.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	s := store.Current()
-	s.Providers = []ports.ProviderConfig{
+	settings := store.Current()
+	settings.Providers = []ports.ProviderConfig{
 		{ID: "anthropic", Kind: "anthropic"},
 		{ID: "openai", Kind: "openai", BaseURL: "https://api.openai.com/v1", APIKey: "provider/openai"},
 		{ID: "lmstudio", Kind: "openai", BaseURL: "http://localhost:1234/v1"},
 		{ID: "lan", Kind: "openai", BaseURL: "http://192.168.1.20:8000/v1", Trusted: true},
 	}
-	if err := store.Save(s); err != nil {
+	if err := store.Save(settings); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	var applied []ports.Settings
 	return wails.NewTranscriptionService(wails.TranscriptionDeps{
 		Store:   store,
-		Applied: func(s ports.Settings) { applied = append(applied, s) },
+		Applied: func(settings ports.Settings) { applied = append(applied, settings) },
 		Now:     func() time.Time { return now },
 		Locator: locator,
 	}), store, &now, &applied
 }
 
 func TestTranscriptionViewOffersTheOpenAICompatibleProviders(t *testing.T) {
-	svc, _, _, _ := newTranscriptionService(t, ffmpegAt("/usr/bin/ffmpeg"))
-	v, err := svc.View(context.Background())
+	service, _, _, _ := newTranscriptionService(t, ffmpegAt("/usr/bin/ffmpeg"))
+	view, err := service.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []wails.TranscriptionProviderView{{ID: "openai", Remote: true}, {ID: "lmstudio"}, {ID: "lan"}}
-	if !slices.Equal(v.Providers, want) || !v.FFmpeg || v.MaxUploadMiB != 25 || v.Provider != "" {
-		t.Errorf("%+v", v)
+	if !slices.Equal(view.Providers, want) || !view.FFmpeg || view.MaxUploadMiB != 25 || view.Provider != "" {
+		t.Errorf("%+v", view)
 	}
-	svc, _, _, _ = newTranscriptionService(t, ffmpegAt(""))
-	if v, _ := svc.View(context.Background()); v.FFmpeg {
+	service, _, _, _ = newTranscriptionService(t, ffmpegAt(""))
+	if view, _ := service.View(context.Background()); view.FFmpeg {
 		t.Error("ffmpeg found without one")
 	}
-	if v, _ := wails.NewTranscriptionService(wails.TranscriptionDeps{Store: yamlconfig.New(filepath.Join(t.TempDir(), "c.yaml"))}).View(context.Background()); v.FFmpeg || v.Providers == nil {
-		t.Errorf("no locator: %+v", v)
+	if view, _ := wails.NewTranscriptionService(wails.TranscriptionDeps{Store: yamlconfig.New(filepath.Join(t.TempDir(), "c.yaml"))}).View(context.Background()); view.FFmpeg || view.Providers == nil {
+		t.Errorf("no locator: %+v", view)
 	}
 }
 
 // Saving the same choice again keeps the consent; another model asks it
 // again; a provider on this computer or trusted has none.
 func TestTranscriptionConsentIsKeptForTheSameChoice(t *testing.T) {
-	svc, store, now, applied := newTranscriptionService(t, nil)
-	if err := svc.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: " whisper-1 "}); err != nil {
+	service, store, now, applied := newTranscriptionService(t, nil)
+	if err := service.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: " whisper-1 "}); err != nil {
 		t.Fatal(err)
 	}
 	first := store.Current().Transcription
@@ -82,37 +82,37 @@ func TestTranscriptionConsentIsKeptForTheSameChoice(t *testing.T) {
 		t.Fatalf("%+v, applied %d", first, len(*applied))
 	}
 	*now = now.Add(time.Hour)
-	if err := svc.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: "whisper-1"}); err != nil {
+	if err := service.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: "whisper-1"}); err != nil {
 		t.Fatal(err)
 	}
 	if at := store.Current().Transcription.ConsentedAt; !at.Equal(first.ConsentedAt) {
 		t.Errorf("the same choice moved the consent to %v", at)
 	}
-	if err := svc.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: "gpt-4o-transcribe"}); err != nil {
+	if err := service.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: "gpt-4o-transcribe"}); err != nil {
 		t.Fatal(err)
 	}
 	if at := store.Current().Transcription.ConsentedAt; !at.Equal(*now) {
 		t.Errorf("another model kept the consent %v", at)
 	}
 	for _, id := range []string{"lmstudio", "lan"} {
-		if err := svc.SetProvider(wails.TranscriptionChoiceView{Provider: id, Model: "whisper"}); err != nil {
+		if err := service.SetProvider(wails.TranscriptionChoiceView{Provider: id, Model: "whisper"}); err != nil {
 			t.Fatal(err)
 		}
 		if at := store.Current().Transcription.ConsentedAt; !at.IsZero() {
 			t.Errorf("%s: consent %v", id, at)
 		}
 	}
-	if err := svc.SetProvider(wails.TranscriptionChoiceView{Model: "ignored"}); err != nil {
+	if err := service.SetProvider(wails.TranscriptionChoiceView{Model: "ignored"}); err != nil {
 		t.Fatal(err)
 	}
-	if c := store.Current().Transcription; c.Chosen() || c.Model != "" {
-		t.Errorf("no choice: %+v", c)
+	if transcription := store.Current().Transcription; transcription.Chosen() || transcription.Model != "" {
+		t.Errorf("no choice: %+v", transcription)
 	}
 }
 
 func TestTranscriptionChoiceIsRefused(t *testing.T) {
-	svc, store, _, applied := newTranscriptionService(t, nil)
-	for name, c := range map[string]struct {
+	service, store, _, applied := newTranscriptionService(t, nil)
+	for name, testCase := range map[string]struct {
 		choice wails.TranscriptionChoiceView
 		code   errcode.Code
 	}{
@@ -120,8 +120,8 @@ func TestTranscriptionChoiceIsRefused(t *testing.T) {
 		"not openai": {wails.TranscriptionChoiceView{Provider: "anthropic", Model: "m"}, errcode.SettingsUnknownProvider},
 		"no model":   {wails.TranscriptionChoiceView{Provider: "openai", Model: " "}, errcode.SettingsInvalid},
 	} {
-		err := svc.SetProvider(c.choice)
-		if coded, ok := errcode.As(err); !ok || coded.Code != c.code {
+		err := service.SetProvider(testCase.choice)
+		if coded, ok := errcode.As(err); !ok || coded.Code != testCase.code {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -136,13 +136,13 @@ func TestTranscriptionSwitchIsLoggedOnce(t *testing.T) {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
-	svc, _, _, _ := newTranscriptionService(t, nil)
+	service, _, _, _ := newTranscriptionService(t, nil)
 	for _, model := range []string{"whisper-1", "gpt-4o-transcribe"} {
-		if err := svc.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: model}); err != nil {
+		if err := service.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: model}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := svc.SetProvider(wails.TranscriptionChoiceView{}); err != nil {
+	if err := service.SetProvider(wails.TranscriptionChoiceView{}); err != nil {
 		t.Fatal(err)
 	}
 	out := logs.String()
@@ -154,19 +154,19 @@ func TestTranscriptionSwitchIsLoggedOnce(t *testing.T) {
 }
 
 func TestTranscriptionLanguage(t *testing.T) {
-	svc, store, _, applied := newTranscriptionService(t, nil)
-	if err := svc.SetLanguage(" fr "); err != nil {
+	service, store, _, applied := newTranscriptionService(t, nil)
+	if err := service.SetLanguage(" fr "); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := svc.View(context.Background()); v.Language != "fr" || len(*applied) != 1 {
-		t.Errorf("%+v", v)
+	if view, _ := service.View(context.Background()); view.Language != "fr" || len(*applied) != 1 {
+		t.Errorf("%+v", view)
 	}
 	for _, bad := range []string{"french", "FR"} {
-		if coded, ok := errcode.As(svc.SetLanguage(bad)); !ok || coded.Code != errcode.SettingsInvalid {
+		if coded, ok := errcode.As(service.SetLanguage(bad)); !ok || coded.Code != errcode.SettingsInvalid {
 			t.Errorf("%q accepted", bad)
 		}
 	}
-	if err := svc.SetLanguage(""); err != nil || store.Current().Transcription.Language != "" {
+	if err := service.SetLanguage(""); err != nil || store.Current().Transcription.Language != "" {
 		t.Errorf("automatic: %v", err)
 	}
 }
@@ -174,50 +174,50 @@ func TestTranscriptionLanguage(t *testing.T) {
 // The consent is given for the provider's address: once the provider has
 // moved, saving the same choice asks it again.
 func TestTranscriptionConsentFollowsTheAddress(t *testing.T) {
-	svc, store, now, _ := newTranscriptionService(t, nil)
-	if err := svc.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: "whisper-1"}); err != nil {
+	service, store, now, _ := newTranscriptionService(t, nil)
+	if err := service.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: "whisper-1"}); err != nil {
 		t.Fatal(err)
 	}
-	if c := store.Current().Transcription; c.ConsentedTo != "https://api.openai.com/v1" {
-		t.Fatalf("%+v", c)
+	if transcription := store.Current().Transcription; transcription.ConsentedTo != "https://api.openai.com/v1" {
+		t.Fatalf("%+v", transcription)
 	}
-	s := store.Current()
-	s.Providers[1].BaseURL = "https://proxy.invalid/v1"
-	if err := store.Save(s); err != nil {
+	settings := store.Current()
+	settings.Providers[1].BaseURL = "https://proxy.invalid/v1"
+	if err := store.Save(settings); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := svc.View(context.Background()); v.Unavailable != string(errcode.SettingsConsentRequired) {
-		t.Errorf("moved provider: %+v", v)
+	if view, _ := service.View(context.Background()); view.Unavailable != string(errcode.SettingsConsentRequired) {
+		t.Errorf("moved provider: %+v", view)
 	}
 	*now = now.Add(time.Hour)
-	if err := svc.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: "whisper-1"}); err != nil {
+	if err := service.SetProvider(wails.TranscriptionChoiceView{Provider: "openai", Model: "whisper-1"}); err != nil {
 		t.Fatal(err)
 	}
-	c := store.Current().Transcription
-	if c.ConsentedTo != "https://proxy.invalid/v1" || !c.ConsentedAt.Equal(*now) {
-		t.Errorf("%+v", c)
+	transcription := store.Current().Transcription
+	if transcription.ConsentedTo != "https://proxy.invalid/v1" || !transcription.ConsentedAt.Equal(*now) {
+		t.Errorf("%+v", transcription)
 	}
-	if v, _ := svc.View(context.Background()); v.Unavailable != "" {
-		t.Errorf("consented again: %+v", v)
+	if view, _ := service.View(context.Background()); view.Unavailable != "" {
+		t.Errorf("consented again: %+v", view)
 	}
 }
 
 // A choice the transcriber cannot be built from is shown with its code.
 func TestTranscriptionViewSaysTheChoiceIsUnavailable(t *testing.T) {
-	svc, store, _, _ := newTranscriptionService(t, nil)
+	service, store, _, _ := newTranscriptionService(t, nil)
 	for provider, code := range map[string]errcode.Code{
 		"gone":      errcode.SettingsUnknownProvider,
 		"anthropic": errcode.SettingsProviderUnsupported,
 		"openai":    errcode.SettingsConsentRequired,
 		"lmstudio":  "",
 	} {
-		s := store.Current()
-		s.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: provider, Model: "m"}
-		if err := store.Save(s); err != nil {
+		settings := store.Current()
+		settings.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: provider, Model: "m"}
+		if err := store.Save(settings); err != nil {
 			t.Fatal(err)
 		}
-		if v, _ := svc.View(context.Background()); v.Unavailable != string(code) || v.Provider != provider {
-			t.Errorf("%s: %+v", provider, v)
+		if view, _ := service.View(context.Background()); view.Unavailable != string(code) || view.Provider != provider {
+			t.Errorf("%s: %+v", provider, view)
 		}
 	}
 }
@@ -225,11 +225,11 @@ func TestTranscriptionViewSaysTheChoiceIsUnavailable(t *testing.T) {
 // The Kleia toolkit's model is its server's alone (ADR 0084): a model
 // given with it is not saved.
 func TestTranscriptionOnTheToolkitSavesNoModel(t *testing.T) {
-	svc, store, _, _ := newTranscriptionService(t, nil)
-	if err := svc.SetProvider(wails.TranscriptionChoiceView{Provider: ports.KleiaToolkit, Model: "Systran/faster-whisper-small"}); err != nil {
+	service, store, _, _ := newTranscriptionService(t, nil)
+	if err := service.SetProvider(wails.TranscriptionChoiceView{Provider: ports.KleiaToolkit, Model: "Systran/faster-whisper-small"}); err != nil {
 		t.Fatal(err)
 	}
-	if c := store.Current().Transcription.CapabilityChoice; c != (ports.CapabilityChoice{Provider: ports.KleiaToolkit}) {
-		t.Errorf("saved %+v", c)
+	if choice := store.Current().Transcription.CapabilityChoice; choice != (ports.CapabilityChoice{Provider: ports.KleiaToolkit}) {
+		t.Errorf("saved %+v", choice)
 	}
 }

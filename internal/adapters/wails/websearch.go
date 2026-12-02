@@ -51,40 +51,40 @@ func NewWebSearchService(runs ports.ToolRunHistory, enabled func() bool) *WebSea
 
 // History returns the most recent successful web searches across the
 // conversations, the newest first.
-func (s *WebSearchService) History(ctx context.Context) (WebSearchHistory, error) {
-	runs, err := s.runs.ToolRuns(ctx, websearch.Name, webSearchHistoryLimit)
+func (service *WebSearchService) History(ctx context.Context) (WebSearchHistory, error) {
+	runs, err := service.runs.ToolRuns(ctx, websearch.Name, webSearchHistoryLimit)
 	if err != nil {
 		return WebSearchHistory{}, fail(err)
 	}
 	entries := make([]WebSearchEntry, 0, len(runs))
-	for _, r := range runs {
-		query, ok := webSearchQuery(r.Args)
+	for _, run := range runs {
+		query, ok := webSearchQuery(run.Args)
 		if !ok {
 			continue
 		}
-		e := WebSearchEntry{
-			ConversationID:    string(r.ConversationID),
-			ConversationTitle: r.ConversationTitle,
-			CallID:            r.CallID,
+		entry := WebSearchEntry{
+			ConversationID:    string(run.ConversationID),
+			ConversationTitle: run.ConversationTitle,
+			CallID:            run.CallID,
 			Query:             query,
-			Data:              r.Data,
+			Data:              run.Data,
 		}
-		if !r.At.IsZero() {
-			e.At = r.At.UTC().Format(time.RFC3339)
+		if !run.At.IsZero() {
+			entry.At = run.At.UTC().Format(time.RFC3339)
 		}
-		entries = append(entries, e)
+		entries = append(entries, entry)
 	}
-	return WebSearchHistory{Enabled: s.enabled(), Entries: entries}, nil
+	return WebSearchHistory{Enabled: service.enabled(), Entries: entries}, nil
 }
 
 // webSearchQuery is the query of a websearch.search call; false when the
 // arguments hold no query.
-func webSearchQuery(args json.RawMessage) (string, bool) {
-	var in struct {
+func webSearchQuery(arguments json.RawMessage) (string, bool) {
+	var parsed struct {
 		Query string `json:"query"`
 	}
-	if err := json.Unmarshal(args, &in); err != nil || strings.TrimSpace(in.Query) == "" {
+	if err := json.Unmarshal(arguments, &parsed); err != nil || strings.TrimSpace(parsed.Query) == "" {
 		return "", false
 	}
-	return in.Query, true
+	return parsed.Query, true
 }

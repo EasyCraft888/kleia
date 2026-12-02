@@ -44,20 +44,20 @@ func NewContactsService(settings *SettingsService, connected func() []contacts.I
 	return &ContactsService{settings: settings, connected: connected, directory: directory}
 }
 
-func (s *ContactsService) candidates() []linkedCandidate {
-	if s.connected == nil {
+func (service *ContactsService) candidates() []linkedCandidate {
+	if service.connected == nil {
 		return nil
 	}
 	var out []linkedCandidate
-	for _, c := range s.connected() {
-		out = append(out, linkedCandidate{MailAccount: c.MailAccount, Address: c.Address, Kind: c.Kind})
+	for _, identity := range service.connected() {
+		out = append(out, linkedCandidate{MailAccount: identity.MailAccount, Address: identity.Address, Kind: identity.Kind})
 	}
 	return out
 }
 
-func (s *ContactsService) linked() linkedAccounts {
+func (service *ContactsService) linked() linkedAccounts {
 	return linkedAccounts{
-		settings: s.settings, module: contacts.Module{}, oauthKind: contacts.OAuthKind,
+		settings: service.settings, module: contacts.Module{}, oauthKind: contacts.OAuthKind,
 		unknown: errcode.ContactsUnknownAccount, idTaken: errcode.ContactsAccountIDTaken, mismatch: errcode.ContactsAccountMismatch,
 	}
 }
@@ -66,10 +66,10 @@ func (s *ContactsService) linked() linkedAccounts {
 // and whether the contacts of each are on. A contacts account turned on
 // for another address than the email account's is off, with
 // contacts.account_mismatch.
-func (s *ContactsService) Accounts(context.Context) []ContactsAccountView {
+func (service *ContactsService) Accounts(context.Context) []ContactsAccountView {
 	out := []ContactsAccountView{}
-	for _, v := range s.linked().views(s.candidates()) {
-		out = append(out, ContactsAccountView{MailAccount: v.MailAccount, Address: v.Address, Kind: v.Kind, On: v.On, Error: v.Error})
+	for _, view := range service.linked().views(service.candidates()) {
+		out = append(out, ContactsAccountView{MailAccount: view.MailAccount, Address: view.Address, Kind: view.Kind, On: view.On, Error: view.Error})
 	}
 	return out
 }
@@ -80,12 +80,12 @@ func (s *ContactsService) Accounts(context.Context) []ContactsAccountView {
 // stay as they are; a contacts account held for another address is
 // replaced once the new sign-in succeeds. Closing the section cancels
 // ctx, hence the sign-in.
-func (s *ContactsService) TurnOn(ctx context.Context, mailAccount string) error {
-	return s.linked().turnOn(ctx, s.candidates(), mailAccount)
+func (service *ContactsService) TurnOn(ctx context.Context, mailAccount string) error {
+	return service.linked().turnOn(ctx, service.candidates(), mailAccount)
 }
 
 // TurnOff turns the contacts of an email account off: the contacts
 // account and its token are deleted; the email account stays.
-func (s *ContactsService) TurnOff(ctx context.Context, mailAccount string) error {
-	return s.linked().turnOff(ctx, mailAccount)
+func (service *ContactsService) TurnOff(ctx context.Context, mailAccount string) error {
+	return service.linked().turnOff(ctx, mailAccount)
 }

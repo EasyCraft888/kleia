@@ -42,24 +42,24 @@ type TranscriptionProgress struct {
 // attachment, and Send gives it to the model. CancelTranscription stops it.
 // conversationID is the conversation written to ("" before its first
 // message).
-func (s *ChatService) Transcribe(ctx context.Context, conversationID, id, name string) error {
-	if s.emit == nil {
+func (service *ChatService) Transcribe(ctx context.Context, conversationID, id, name string) error {
+	if service.emit == nil {
 		return fail(errors.New("chat: no event emitter"))
 	}
-	ref := ports.AttachmentRef{ID: id, Name: name}
-	emit := func(p TranscriptionProgress) {
-		p.ID, p.Name = id, name
-		s.emit(TranscriptionEvent, p)
+	reference := ports.AttachmentRef{ID: id, Name: name}
+	emit := func(progress TranscriptionProgress) {
+		progress.ID, progress.Name = id, name
+		service.emit(TranscriptionEvent, progress)
 	}
 	language := ""
-	if s.settings != nil {
-		language = s.settings().Transcription.Language
+	if service.settings != nil {
+		language = service.settings().Transcription.Language
 	}
 	_ = conversationID // the transcript belongs to the bytes, not to a conversation
 	// The call ends at once; the transcription runs until done or cancelled.
 	runCtx := context.WithoutCancel(ctx)
 	go func() {
-		part, err := s.sessions.Transcribe(runCtx, ref, language, func(percent int) {
+		part, err := service.sessions.Transcribe(runCtx, reference, language, func(percent int) {
 			emit(TranscriptionProgress{State: TranscriptionRunning, Percent: percent})
 		})
 		switch coded := Classify(err); {
@@ -76,8 +76,8 @@ func (s *ChatService) Transcribe(ctx context.Context, conversationID, id, name s
 
 // CancelTranscription stops the transcription being made of the bytes id
 // (the file name, for the record); false if none is.
-func (s *ChatService) CancelTranscription(id, name string) bool {
-	return s.sessions.CancelTranscription(ports.AttachmentRef{ID: id, Name: name})
+func (service *ChatService) CancelTranscription(id, name string) bool {
+	return service.sessions.CancelTranscription(ports.AttachmentRef{ID: id, Name: name})
 }
 
 // TranscriptView is a stored transcript, as the "Show transcript" dialog
@@ -98,31 +98,31 @@ type TranscriptSegmentView struct {
 // the conversation (or registered for the message being written), read
 // only. One with no transcript, or whose transcript is gone, is
 // attachment.not_found.
-func (s *ChatService) AttachmentTranscript(ctx context.Context, conversation, id string) (TranscriptView, error) {
-	if s.blobs == nil {
+func (service *ChatService) AttachmentTranscript(ctx context.Context, conversation, id string) (TranscriptView, error) {
+	if service.blobs == nil {
 		return TranscriptView{}, fail(errors.New("chat: no attachment store"))
 	}
-	part, err := s.find(ctx, conversation, id)
+	part, err := service.find(ctx, conversation, id)
 	if err != nil {
 		return TranscriptView{}, fail(err)
 	}
 	if part.Transcript == nil {
 		return TranscriptView{}, fail(notFound(id))
 	}
-	data, err := s.blobs.Get(ctx, part.Transcript.ID)
+	data, err := service.blobs.Get(ctx, part.Transcript.ID)
 	if errors.Is(err, ports.ErrAttachmentNotFound) {
 		return TranscriptView{}, fail(notFound(id))
 	}
 	if err != nil {
 		return TranscriptView{}, fail(fmt.Errorf("chat: %w", err))
 	}
-	t, err := attachment.DecodeTranscript(data)
+	transcript, err := attachment.DecodeTranscript(data)
 	if err != nil {
 		return TranscriptView{}, fail(fmt.Errorf("chat: %w", err))
 	}
-	view := TranscriptView{DurationSeconds: t.Duration.Seconds(), Segments: make([]TranscriptSegmentView, len(t.Segments))}
-	for i, seg := range t.Segments {
-		view.Segments[i] = TranscriptSegmentView{Start: seg.Start.Seconds(), End: seg.End.Seconds(), Text: seg.Text}
+	view := TranscriptView{DurationSeconds: transcript.Duration.Seconds(), Segments: make([]TranscriptSegmentView, len(transcript.Segments))}
+	for i, segment := range transcript.Segments {
+		view.Segments[i] = TranscriptSegmentView{Start: segment.Start.Seconds(), End: segment.End.Seconds(), Text: segment.Text}
 	}
 	return view, nil
 }

@@ -44,9 +44,9 @@ type ConversationService struct {
 // WithRemover makes Delete go through remove: stopping the running request,
 // then deleting the conversation and the blobs of its attachments. It is a
 // function, not a method, so that Wails does not bind it.
-func WithRemover(s *ConversationService, remove func(context.Context, ports.ConversationID) error) *ConversationService {
-	s.remove = remove
-	return s
+func WithRemover(service *ConversationService, remove func(context.Context, ports.ConversationID) error) *ConversationService {
+	service.remove = remove
+	return service
 }
 
 // NewConversationServiceWithOpener is NewConversationService whose Create
@@ -54,9 +54,9 @@ func WithRemover(s *ConversationService, remove func(context.Context, ports.Conv
 // saving one in the store itself. It is a function, not a method, so that
 // Wails does not bind it.
 func NewConversationServiceWithOpener(store ports.ConversationStore, notify func(event string), open func(context.Context) (ports.ConversationID, error)) *ConversationService {
-	s := NewConversationService(store, notify)
-	s.open = open
-	return s
+	service := NewConversationService(store, notify)
+	service.open = open
+	return service
 }
 
 // NewConversationService creates the service. notify emits a Wails event
@@ -68,20 +68,20 @@ func NewConversationService(store ports.ConversationStore, notify func(event str
 	return &ConversationService{store: store, now: time.Now, notify: notify}
 }
 
-func summaries(in []ports.ConversationSummary) []ConversationSummary {
-	out := make([]ConversationSummary, 0, len(in))
-	for _, c := range in {
+func summaries(listed []ports.ConversationSummary) []ConversationSummary {
+	out := make([]ConversationSummary, 0, len(listed))
+	for _, summary := range listed {
 		out = append(out, ConversationSummary{
-			ID: string(c.ID), Title: c.Title, Snippet: c.Snippet, Pinned: c.Pinned, Tainted: c.Contaminated,
-			Project: string(c.Project), UpdatedAt: c.UpdatedAt.Format(time.RFC3339),
+			ID: string(summary.ID), Title: summary.Title, Snippet: summary.Snippet, Pinned: summary.Pinned, Tainted: summary.Contaminated,
+			Project: string(summary.Project), UpdatedAt: summary.UpdatedAt.Format(time.RFC3339),
 		})
 	}
 	return out
 }
 
 // List returns the conversations, pinned first, then the most recent.
-func (s *ConversationService) List(ctx context.Context) ([]ConversationSummary, error) {
-	list, err := s.store.List(ctx)
+func (service *ConversationService) List(ctx context.Context) ([]ConversationSummary, error) {
+	list, err := service.store.List(ctx)
 	if err != nil {
 		return nil, fail(err)
 	}
@@ -89,11 +89,11 @@ func (s *ConversationService) List(ctx context.Context) ([]ConversationSummary, 
 }
 
 // Search searches the titles and the messages, by relevance.
-func (s *ConversationService) Search(ctx context.Context, query string) ([]ConversationSummary, error) {
+func (service *ConversationService) Search(ctx context.Context, query string) ([]ConversationSummary, error) {
 	if strings.TrimSpace(query) == "" {
-		return s.List(ctx)
+		return service.List(ctx)
 	}
-	list, err := s.store.Search(ctx, query)
+	list, err := service.store.Search(ctx, query)
 	if err != nil {
 		return nil, fail(err)
 	}
@@ -101,60 +101,60 @@ func (s *ConversationService) Search(ctx context.Context, query string) ([]Conve
 }
 
 // Create creates an empty conversation and returns it.
-func (s *ConversationService) Create(ctx context.Context) (ConversationSummary, error) {
-	now := s.now()
-	if s.open != nil {
-		id, err := s.open(ctx)
+func (service *ConversationService) Create(ctx context.Context) (ConversationSummary, error) {
+	now := service.now()
+	if service.open != nil {
+		id, err := service.open(ctx)
 		if err != nil {
 			return ConversationSummary{}, fail(err)
 		}
-		s.notify(ConversationsChangedEvent)
+		service.notify(ConversationsChangedEvent)
 		return summaries([]ports.ConversationSummary{{ID: id, UpdatedAt: now}})[0], nil
 	}
-	c := ports.Conversation{ID: NewConversationID(), CreatedAt: now, UpdatedAt: now}
-	if err := s.store.Save(ctx, c); err != nil {
+	conversation := ports.Conversation{ID: NewConversationID(), CreatedAt: now, UpdatedAt: now}
+	if err := service.store.Save(ctx, conversation); err != nil {
 		return ConversationSummary{}, fail(err)
 	}
-	s.notify(ConversationsChangedEvent)
-	return summaries([]ports.ConversationSummary{{ID: c.ID, UpdatedAt: now}})[0], nil
+	service.notify(ConversationsChangedEvent)
+	return summaries([]ports.ConversationSummary{{ID: conversation.ID, UpdatedAt: now}})[0], nil
 }
 
 // SetPinned pins or unpins a conversation.
-func (s *ConversationService) SetPinned(ctx context.Context, id string, pinned bool) error {
-	if err := s.store.SetPinned(ctx, ports.ConversationID(id), pinned); err != nil {
+func (service *ConversationService) SetPinned(ctx context.Context, id string, pinned bool) error {
+	if err := service.store.SetPinned(ctx, ports.ConversationID(id), pinned); err != nil {
 		return fail(withID(err, id))
 	}
-	s.notify(ConversationsChangedEvent)
+	service.notify(ConversationsChangedEvent)
 	return nil
 }
 
 // Rename changes the title of a conversation.
-func (s *ConversationService) Rename(ctx context.Context, id, title string) error {
-	c, err := s.store.Load(ctx, ports.ConversationID(id))
+func (service *ConversationService) Rename(ctx context.Context, id, title string) error {
+	conversation, err := service.store.Load(ctx, ports.ConversationID(id))
 	if err != nil {
 		return fail(withID(err, id))
 	}
-	c.Title = strings.TrimSpace(title)
-	if err := s.store.Save(ctx, c); err != nil {
+	conversation.Title = strings.TrimSpace(title)
+	if err := service.store.Save(ctx, conversation); err != nil {
 		return fail(err)
 	}
-	s.notify(ConversationsChangedEvent)
+	service.notify(ConversationsChangedEvent)
 	return nil
 }
 
 // Delete deletes a conversation, its messages and the attachments no other
 // conversation uses. It cannot be undone.
-func (s *ConversationService) Delete(ctx context.Context, id string) error {
+func (service *ConversationService) Delete(ctx context.Context, id string) error {
 	var err error
-	if s.remove != nil {
-		err = s.remove(ctx, ports.ConversationID(id))
+	if service.remove != nil {
+		err = service.remove(ctx, ports.ConversationID(id))
 	} else {
-		_, err = s.store.Delete(ctx, ports.ConversationID(id))
+		_, err = service.store.Delete(ctx, ports.ConversationID(id))
 	}
 	if err != nil {
 		return fail(withID(err, id))
 	}
-	s.notify(ConversationsChangedEvent)
+	service.notify(ConversationsChangedEvent)
 	return nil
 }
 
@@ -168,7 +168,7 @@ func withID(err error, id string) error {
 
 // NewConversationID returns a random conversation id.
 func NewConversationID() ports.ConversationID {
-	var b [12]byte
-	_, _ = rand.Read(b[:])
-	return ports.ConversationID(hex.EncodeToString(b[:]))
+	var random [12]byte
+	_, _ = rand.Read(random[:])
+	return ports.ConversationID(hex.EncodeToString(random[:]))
 }

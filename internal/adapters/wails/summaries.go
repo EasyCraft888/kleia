@@ -57,15 +57,15 @@ type SummaryEstimate struct {
 // message): the local model when one is configured, otherwise (or when
 // selected, the retry the user asks for after the local model failed) the
 // model of the conversation. Nothing is sent.
-func (s *ChatService) EstimateSummary(ctx context.Context, conversationID, id, name string, selected bool) (SummaryEstimate, error) {
-	plan, err := s.sessions.PlanSummary(ctx, ports.ConversationID(conversationID), ports.AttachmentRef{ID: id, Name: name}, selected)
+func (service *ChatService) EstimateSummary(ctx context.Context, conversationID, id, name string, selected bool) (SummaryEstimate, error) {
+	plan, err := service.sessions.PlanSummary(ctx, ports.ConversationID(conversationID), ports.AttachmentRef{ID: id, Name: name}, selected)
 	if err != nil {
 		return SummaryEstimate{}, fail(err)
 	}
 	return SummaryEstimate{
 		Provider: plan.Model.Provider, Model: plan.Model.Model.Model, Local: plan.Model.Local,
 		Chunks: plan.Chunks, Steps: plan.Steps, InputTokens: plan.InputTokens, OutputTokens: plan.OutputTokens,
-		Cost: plan.Cost, Priced: plan.Priced, Currency: s.currency(),
+		Cost: plan.Cost, Priced: plan.Priced, Currency: service.currency(),
 	}, nil
 }
 
@@ -76,19 +76,19 @@ func (s *ChatService) EstimateSummary(ctx context.Context, conversationID, id, n
 // CancelSummary stops it. selected: by the conversation's model, as
 // EstimateSummary. A usage that could not be recorded is logged; the
 // summary is done all the same.
-func (s *ChatService) Summarize(ctx context.Context, conversationID, id, name string, selected bool) error {
-	if s.emit == nil {
+func (service *ChatService) Summarize(ctx context.Context, conversationID, id, name string, selected bool) error {
+	if service.emit == nil {
 		return fail(errors.New("chat: no event emitter"))
 	}
-	ref := ports.AttachmentRef{ID: id, Name: name}
-	emit := func(p SummaryProgress) {
-		p.ID, p.Name = id, name
-		s.emit(SummaryEvent, p)
+	reference := ports.AttachmentRef{ID: id, Name: name}
+	emit := func(progress SummaryProgress) {
+		progress.ID, progress.Name = id, name
+		service.emit(SummaryEvent, progress)
 	}
 	// The call ends at once; the summary runs until done or cancelled.
 	runCtx := context.WithoutCancel(ctx)
 	go func() {
-		d, err := s.sessions.Summarize(runCtx, ports.ConversationID(conversationID), ref, selected, func(done, total int) {
+		derived, err := service.sessions.Summarize(runCtx, ports.ConversationID(conversationID), reference, selected, func(done, total int) {
 			emit(SummaryProgress{State: SummaryRunning, Done: done, Total: total})
 		})
 		if errors.Is(err, session.ErrUsageNotRecorded) {
@@ -97,7 +97,7 @@ func (s *ChatService) Summarize(ctx context.Context, conversationID, id, name st
 		}
 		switch coded := Classify(err); {
 		case err == nil:
-			emit(SummaryProgress{State: SummaryDone, Derived: derivedInfo(&d)})
+			emit(SummaryProgress{State: SummaryDone, Derived: derivedInfo(&derived)})
 		case coded.Code == errcode.Cancelled:
 			emit(SummaryProgress{State: SummaryCancelled})
 		default:
@@ -109,6 +109,6 @@ func (s *ChatService) Summarize(ctx context.Context, conversationID, id, name st
 
 // CancelSummary stops the summary being made of the bytes id (the file
 // name, for the record); false if none is.
-func (s *ChatService) CancelSummary(id, name string) bool {
-	return s.sessions.CancelSummary(ports.AttachmentRef{ID: id, Name: name})
+func (service *ChatService) CancelSummary(id, name string) bool {
+	return service.sessions.CancelSummary(ports.AttachmentRef{ID: id, Name: name})
 }

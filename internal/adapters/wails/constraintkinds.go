@@ -39,15 +39,15 @@ func patternKinds(pattern string, kinds map[string][]string) (union []string, pa
 		}
 	}
 	for _, kind := range constraintKinds {
-		n := 0
+		count := 0
 		for _, declared := range tools {
 			if slices.Contains(declared, kind) {
-				n++
+				count++
 			}
 		}
-		if n > 0 {
+		if count > 0 {
 			union = append(union, kind)
-			partial = partial || n < len(tools)
+			partial = partial || count < len(tools)
 		}
 	}
 	return union, partial, len(tools) > 0
@@ -63,32 +63,32 @@ func checkKinds(rules, before []ports.PermissionRule, kinds map[string][]string)
 	if kinds == nil {
 		return nil
 	}
-	for _, r := range rules {
-		c := r.Constraints
-		if c == nil || slices.ContainsFunc(before, func(b ports.PermissionRule) bool {
-			return b.Pattern == r.Pattern && reflect.DeepEqual(b.Constraints, c)
+	for _, rule := range rules {
+		constraints := rule.Constraints
+		if constraints == nil || slices.ContainsFunc(before, func(earlier ports.PermissionRule) bool {
+			return earlier.Pattern == rule.Pattern && reflect.DeepEqual(earlier.Constraints, constraints)
 		}) {
 			continue
 		}
-		union, _, matched := patternKinds(r.Pattern, kinds)
+		union, _, matched := patternKinds(rule.Pattern, kinds)
 		if !matched {
 			continue
 		}
-		for kind, entries := range map[string][]string{"folders": c.Folders, "accounts": c.Accounts, "recipients": c.Recipients} {
+		for kind, entries := range map[string][]string{"folders": constraints.Folders, "accounts": constraints.Accounts, "recipients": constraints.Recipients} {
 			if len(entries) > 0 && !slices.Contains(union, kind) {
-				return fmt.Errorf("settings: %w", errcode.New(errcode.SettingsInvalidConstraint, "pattern", r.Pattern, "kind", kind))
+				return fmt.Errorf("settings: %w", errcode.New(errcode.SettingsInvalidConstraint, "pattern", rule.Pattern, "kind", kind))
 			}
 		}
 	}
 	return nil
 }
 
-// project keeps of c the kinds a tool declares; nil when nothing is left.
-func project(c *ports.Constraints, kinds []string) *ports.Constraints {
-	if c == nil {
+// project keeps of constraints the kinds a tool declares; nil when nothing is left.
+func project(constraints *ports.Constraints, kinds []string) *ports.Constraints {
+	if constraints == nil {
 		return nil
 	}
-	out := c.Clone()
+	out := constraints.Clone()
 	if !slices.Contains(kinds, "folders") {
 		out.Folders = nil
 	}

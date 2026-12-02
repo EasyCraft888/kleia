@@ -30,16 +30,16 @@ type FilePreview struct {
 // module. It is a direct action of the user: read-only, through the same
 // folder rules as the module, nothing is sent to the model.
 type FilesService struct {
-	deps files.Deps
-	// convs are the conversations, incognito ones included (the history
+	dependencies files.Deps
+	// conversations are the conversations, incognito ones included (the history
 	// store); nil: ConversationFiles knows none.
-	convs ports.ConversationStore
+	conversations ports.ConversationStore
 }
 
 // NewFilesService creates the service on the files module's dependencies
 // and the conversation store.
-func NewFilesService(deps files.Deps, convs ports.ConversationStore) *FilesService {
-	return &FilesService{deps: deps, convs: convs}
+func NewFilesService(dependencies files.Deps, conversations ports.ConversationStore) *FilesService {
+	return &FilesService{dependencies: dependencies, conversations: conversations}
 }
 
 // ConversationFile is a path a conversation wrote (files.create, or the
@@ -69,28 +69,28 @@ type ConversationFiles struct {
 // ConversationFiles lists the files a conversation wrote and the ones the
 // user attached to it, newest first, derived from its stored messages. An
 // unknown conversation is the error code conversation.not_found.
-func (s *FilesService) ConversationFiles(ctx context.Context, id string) (ConversationFiles, error) {
-	if s.convs == nil {
+func (service *FilesService) ConversationFiles(ctx context.Context, id string) (ConversationFiles, error) {
+	if service.conversations == nil {
 		return ConversationFiles{}, fail(withID(ports.ErrConversationNotFound, id))
 	}
-	conv, err := s.convs.Load(ctx, ports.ConversationID(id))
+	conversation, err := service.conversations.Load(ctx, ports.ConversationID(id))
 	if err != nil {
 		return ConversationFiles{}, fail(withID(err, id))
 	}
-	got := s.deps.ConversationFiles(conv)
+	got := service.dependencies.ConversationFiles(conversation)
 	out := ConversationFiles{
 		Files:       make([]ConversationFile, 0, len(got.Files)),
 		Attachments: make([]ConversationAttachment, 0, len(got.Attachments)),
 	}
-	for _, f := range got.Files {
-		row := ConversationFile{Path: f.Path, Exists: f.Exists}
-		if !f.At.IsZero() {
-			row.At = f.At.Format(time.RFC3339)
+	for _, file := range got.Files {
+		row := ConversationFile{Path: file.Path, Exists: file.Exists}
+		if !file.At.IsZero() {
+			row.At = file.At.Format(time.RFC3339)
 		}
 		out.Files = append(out.Files, row)
 	}
-	for _, a := range got.Attachments {
-		out.Attachments = append(out.Attachments, ConversationAttachment{ID: a.ID, Name: a.Name, Type: a.MediaType, Size: a.Size})
+	for _, attachment := range got.Attachments {
+		out.Attachments = append(out.Attachments, ConversationAttachment{ID: attachment.ID, Name: attachment.Name, Type: attachment.MediaType, Size: attachment.Size})
 	}
 	return out, nil
 }
@@ -98,14 +98,14 @@ func (s *FilesService) ConversationFiles(ctx context.Context, id string) (Conver
 // Preview reads a text file of the allowed folders. A refusal is an error
 // code: files.no_folder, files.outside_folders, files.protected_zone,
 // files.not_found or files.not_text.
-func (s *FilesService) Preview(path string) (FilePreview, error) {
-	res, err := s.deps.Preview(path)
+func (service *FilesService) Preview(path string) (FilePreview, error) {
+	result, err := service.dependencies.Preview(path)
 	if err != nil {
 		return FilePreview{}, fail(previewError(err))
 	}
 	return FilePreview{
-		Path: res.Path, Name: filepath.Base(res.Path), Size: res.Size,
-		Content: res.Content, Truncated: res.Truncated, Downloaded: res.Downloaded,
+		Path: result.Path, Name: filepath.Base(result.Path), Size: result.Size,
+		Content: result.Content, Truncated: result.Truncated, Downloaded: result.Downloaded,
 	}, nil
 }
 

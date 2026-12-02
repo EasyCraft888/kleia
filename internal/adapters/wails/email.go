@@ -77,10 +77,10 @@ func NewEmailService(inbox *email.Inbox) *EmailService {
 // List returns the newest messages of the inbox of every enabled account,
 // at most limit in total. An account that fails is reported in the page,
 // beside the others' messages, even when every account fails.
-func (s *EmailService) List(ctx context.Context, limit int) (InboxPage, error) {
+func (service *EmailService) List(ctx context.Context, limit int) (InboxPage, error) {
 	ctx, cancel := context.WithTimeout(ctx, command.DefaultTimeout)
 	defer cancel()
-	page, err := s.inbox.List(ctx, email.InboxQuery{Limit: limit})
+	page, err := service.inbox.List(ctx, email.InboxQuery{Limit: limit})
 	if err != nil {
 		return InboxPage{}, emailFail("", err)
 	}
@@ -88,35 +88,35 @@ func (s *EmailService) List(ctx context.Context, limit int) (InboxPage, error) {
 		Messages: make([]InboxItem, 0, len(page.Messages)),
 		Errors:   make([]AccountFailure, 0, len(page.Errors)),
 	}
-	for _, m := range page.Messages {
+	for _, listed := range page.Messages {
 		out.Messages = append(out.Messages, InboxItem{
-			ID: m.Ref(), Account: m.Account, From: emailAddress(m.From),
-			Subject: m.Subject, Date: emailDate(m.Date), Seen: m.Seen, HasAttachments: m.HasAttachments,
+			ID: listed.Ref(), Account: listed.Account, From: emailAddress(listed.From),
+			Subject: listed.Subject, Date: emailDate(listed.Date), Seen: listed.Seen, HasAttachments: listed.HasAttachments,
 		})
 	}
-	for _, e := range page.Errors {
-		out.Errors = append(out.Errors, AccountFailure{Account: e.Account, Error: *payload(emailError(e.Account, e.Err))})
+	for _, failure := range page.Errors {
+		out.Errors = append(out.Errors, AccountFailure{Account: failure.Account, Error: *payload(emailError(failure.Account, failure.Err))})
 	}
 	return out, nil
 }
 
 // Get reads a message by the id the inbox gave it. It never marks it read.
-func (s *EmailService) Get(ctx context.Context, id string) (MessageView, error) {
+func (service *EmailService) Get(ctx context.Context, id string) (MessageView, error) {
 	ctx, cancel := context.WithTimeout(ctx, command.DefaultTimeout)
 	defer cancel()
 	account, _, _, _ := email.ParseRef(id) // a malformed id is refused by Get
-	m, err := s.inbox.Get(ctx, id)
+	message, err := service.inbox.Get(ctx, id)
 	if err != nil {
 		return MessageView{}, emailFail(account, err)
 	}
 	out := MessageView{
-		ID: id, Account: account, From: emailAddress(m.From),
-		To: emailAddresses(m.To), Cc: emailAddresses(m.Cc),
-		Subject: m.Subject, Date: emailDate(m.Date), Text: m.Text, HTML: m.HTML, Truncated: m.Truncated,
-		Attachments: make([]EmailAttachment, 0, len(m.Attachments)),
+		ID: id, Account: account, From: emailAddress(message.From),
+		To: emailAddresses(message.To), Cc: emailAddresses(message.Cc),
+		Subject: message.Subject, Date: emailDate(message.Date), Text: message.Text, HTML: message.HTML, Truncated: message.Truncated,
+		Attachments: make([]EmailAttachment, 0, len(message.Attachments)),
 	}
-	for _, a := range m.Attachments {
-		out.Attachments = append(out.Attachments, EmailAttachment{Name: a.Name, ContentType: a.ContentType, Size: a.Size})
+	for _, attachment := range message.Attachments {
+		out.Attachments = append(out.Attachments, EmailAttachment{Name: attachment.Name, ContentType: attachment.ContentType, Size: attachment.Size})
 	}
 	return out, nil
 }
@@ -134,18 +134,18 @@ func emailFail(account string, err error) error {
 	return fail(emailError(account, err))
 }
 
-func emailAddress(a email.Address) EmailAddress {
-	return EmailAddress{Name: a.Name, Email: a.Email}
+func emailAddress(address email.Address) EmailAddress {
+	return EmailAddress{Name: address.Name, Email: address.Email}
 }
 
 func emailAddresses(list []email.Address) []EmailAddress {
 	out := make([]EmailAddress, 0, len(list))
-	for _, a := range list {
-		out = append(out, emailAddress(a))
+	for _, address := range list {
+		out = append(out, emailAddress(address))
 	}
 	return out
 }
 
-func emailDate(t time.Time) string {
-	return t.UTC().Format(time.RFC3339)
+func emailDate(instant time.Time) string {
+	return instant.UTC().Format(time.RFC3339)
 }

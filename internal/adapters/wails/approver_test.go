@@ -12,95 +12,95 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-func waitPending(t *testing.T, s *wails.ApprovalService, n int) []wails.PendingApproval {
+func waitPending(t *testing.T, service *wails.ApprovalService, count int) []wails.PendingApproval {
 	t.Helper()
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		if p := s.Pending(); len(p) == n {
-			return p
+		if pending := service.Pending(); len(pending) == count {
+			return pending
 		}
 	}
-	t.Fatalf("%d pending validations expected", n)
+	t.Fatalf("%d pending validations expected", count)
 	return nil
 }
 
 func TestApprovalAnswered(t *testing.T) {
-	s := wails.NewApprovalService(nil)
+	service := wails.NewApprovalService(nil)
 	type result struct {
-		d   ports.Decision
-		err error
+		decision ports.Decision
+		err      error
 	}
 	got := make(chan result, 1)
 	go func() {
-		d, err := s.Approve(context.Background(), ports.ApprovalRequest{
+		decision, err := service.Approve(context.Background(), ports.ApprovalRequest{
 			ID: "a1", Tool: "email.send", Conversation: "c", Reason: ports.ReasonPolicy,
 			Scopes: []ports.Scope{ports.ScopeOnce, ports.ScopeSession},
 		})
-		got <- result{d, err}
+		got <- result{decision, err}
 	}()
-	p := waitPending(t, s, 1)
-	if p[0].ID != "a1" || p[0].Conversation != "c" || p[0].Tool != "email.send" {
-		t.Fatalf("pending %+v", p)
+	pending := waitPending(t, service, 1)
+	if pending[0].ID != "a1" || pending[0].Conversation != "c" || pending[0].Tool != "email.send" {
+		t.Fatalf("pending %+v", pending)
 	}
 	edited := json.RawMessage(`{"to":"a"}`)
-	if err := s.Respond("a1", wails.ApprovalResponse{Verdict: "approved", Scope: "session", EditedArgs: edited}); err != nil {
+	if err := service.Respond("a1", wails.ApprovalResponse{Verdict: "approved", Scope: "session", EditedArgs: edited}); err != nil {
 		t.Fatal(err)
 	}
-	r := <-got
-	if r.err != nil || r.d.Verdict != ports.VerdictApproved || r.d.Scope != ports.ScopeSession || string(r.d.EditedArgs) != `{"to":"a"}` {
-		t.Errorf("%+v", r)
+	outcome := <-got
+	if outcome.err != nil || outcome.decision.Verdict != ports.VerdictApproved || outcome.decision.Scope != ports.ScopeSession || string(outcome.decision.EditedArgs) != `{"to":"a"}` {
+		t.Errorf("%+v", outcome)
 	}
-	if err := s.Respond("a1", wails.ApprovalResponse{Verdict: "approved"}); err == nil {
+	if err := service.Respond("a1", wails.ApprovalResponse{Verdict: "approved"}); err == nil {
 		t.Error("answered twice")
-	} else if c, _ := errcode.As(err); c.Code != errcode.ApprovalNotFound {
+	} else if coded, _ := errcode.As(err); coded.Code != errcode.ApprovalNotFound {
 		t.Errorf("%v", err)
 	}
 }
 
 func TestSessionScopeOnlyWhenOffered(t *testing.T) {
-	s := wails.NewApprovalService(nil)
+	service := wails.NewApprovalService(nil)
 	got := make(chan ports.Decision, 1)
 	go func() {
-		d, _ := s.Approve(context.Background(), ports.ApprovalRequest{ID: "a", Scopes: []ports.Scope{ports.ScopeOnce}, Reason: ports.ReasonContaminated})
-		got <- d
+		decision, _ := service.Approve(context.Background(), ports.ApprovalRequest{ID: "a", Scopes: []ports.Scope{ports.ScopeOnce}, Reason: ports.ReasonContaminated})
+		got <- decision
 	}()
-	waitPending(t, s, 1)
-	_ = s.Respond("a", wails.ApprovalResponse{Verdict: "approved", Scope: "session"})
-	if d := <-got; d.Scope != ports.ScopeOnce {
-		t.Errorf("scope %s on a tainted conversation", d.Scope)
+	waitPending(t, service, 1)
+	_ = service.Respond("a", wails.ApprovalResponse{Verdict: "approved", Scope: "session"})
+	if decision := <-got; decision.Scope != ports.ScopeOnce {
+		t.Errorf("scope %s on a tainted conversation", decision.Scope)
 	}
 }
 
 func TestRefusalCarriesTheNote(t *testing.T) {
-	s := wails.NewApprovalService(nil)
+	service := wails.NewApprovalService(nil)
 	got := make(chan ports.Decision, 1)
 	go func() {
-		d, _ := s.Approve(context.Background(), ports.ApprovalRequest{ID: "a"})
-		got <- d
+		decision, _ := service.Approve(context.Background(), ports.ApprovalRequest{ID: "a"})
+		got <- decision
 	}()
-	waitPending(t, s, 1)
-	_ = s.Respond("a", wails.ApprovalResponse{Verdict: "rejected", Note: "not to Julien"})
-	if d := <-got; d.Verdict != ports.VerdictRejected || d.Note != "not to Julien" {
-		t.Errorf("%+v", d)
+	waitPending(t, service, 1)
+	_ = service.Respond("a", wails.ApprovalResponse{Verdict: "rejected", Note: "not to Julien"})
+	if decision := <-got; decision.Verdict != ports.VerdictRejected || decision.Note != "not to Julien" {
+		t.Errorf("%+v", decision)
 	}
 }
 
 func TestNoAnswerNoExecution(t *testing.T) {
-	s := wails.NewApprovalService(nil)
+	service := wails.NewApprovalService(nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	got := make(chan error, 1)
 	go func() {
-		d, err := s.Approve(ctx, ports.ApprovalRequest{ID: "a"})
-		if d.Verdict == ports.VerdictApproved {
+		decision, err := service.Approve(ctx, ports.ApprovalRequest{ID: "a"})
+		if decision.Verdict == ports.VerdictApproved {
 			err = errors.New("approved without answer")
 		}
 		got <- err
 	}()
-	waitPending(t, s, 1)
+	waitPending(t, service, 1)
 	cancel()
 	if err := <-got; !errors.Is(err, context.Canceled) {
 		t.Errorf("%v", err)
 	}
-	if len(s.Pending()) != 0 {
+	if len(service.Pending()) != 0 {
 		t.Error("still pending")
 	}
 }
@@ -108,34 +108,34 @@ func TestNoAnswerNoExecution(t *testing.T) {
 // A permission request (ADR 0079): "this conversation" only when offered,
 // and the asked permission reaches the dialog.
 func TestConversationScopeOnlyWhenOffered(t *testing.T) {
-	s := wails.NewApprovalService(nil)
+	service := wails.NewApprovalService(nil)
 	ask := func(id string, scopes ...ports.Scope) <-chan ports.Decision {
 		got := make(chan ports.Decision, 1)
 		go func() {
-			d, _ := s.Approve(context.Background(), ports.ApprovalRequest{ID: ports.ApprovalID(id), Scopes: scopes, View: ports.ViewPermission,
+			decision, _ := service.Approve(context.Background(), ports.ApprovalRequest{ID: ports.ApprovalID(id), Scopes: scopes, View: ports.ViewPermission,
 				Permission: &ports.PermissionAsk{Tool: "files.write", Level: ports.LevelAuto, Reason: "to save the report",
 					Constraints: &ports.Constraints{Folders: []string{"/home/me/Projects"}}, AboveCeiling: len(scopes) == 1}})
-			got <- d
+			got <- decision
 		}()
 		return got
 	}
 	offered := ask("a", ports.ScopeOnce, ports.ScopeConversation)
-	p := waitPending(t, s, 1)
-	if perm := p[0].Permission; perm == nil || perm.Tool != "files.write" || perm.Level != "auto" || perm.Reason != "to save the report" ||
-		perm.Constraints == nil || perm.Constraints.Folders[0] != "/home/me/Projects" || perm.AboveCeiling {
-		t.Fatalf("permission %+v", p[0].Permission)
+	pending := waitPending(t, service, 1)
+	if permission := pending[0].Permission; permission == nil || permission.Tool != "files.write" || permission.Level != "auto" || permission.Reason != "to save the report" ||
+		permission.Constraints == nil || permission.Constraints.Folders[0] != "/home/me/Projects" || permission.AboveCeiling {
+		t.Fatalf("permission %+v", pending[0].Permission)
 	}
-	_ = s.Respond("a", wails.ApprovalResponse{Verdict: "approved", Scope: "conversation"})
-	if d := <-offered; d.Scope != ports.ScopeConversation {
-		t.Errorf("scope %s, expected conversation", d.Scope)
+	_ = service.Respond("a", wails.ApprovalResponse{Verdict: "approved", Scope: "conversation"})
+	if decision := <-offered; decision.Scope != ports.ScopeConversation {
+		t.Errorf("scope %s, expected conversation", decision.Scope)
 	}
 	withheld := ask("b", ports.ScopeOnce)
-	if p := waitPending(t, s, 1); p[0].Permission == nil || !p[0].Permission.AboveCeiling {
-		t.Fatalf("permission %+v", p[0].Permission)
+	if pending := waitPending(t, service, 1); pending[0].Permission == nil || !pending[0].Permission.AboveCeiling {
+		t.Fatalf("permission %+v", pending[0].Permission)
 	}
-	_ = s.Respond("b", wails.ApprovalResponse{Verdict: "approved", Scope: "conversation"})
-	if d := <-withheld; d.Scope != ports.ScopeOnce {
-		t.Errorf("scope %s when only once is offered", d.Scope)
+	_ = service.Respond("b", wails.ApprovalResponse{Verdict: "approved", Scope: "conversation"})
+	if decision := <-withheld; decision.Scope != ports.ScopeOnce {
+		t.Errorf("scope %s when only once is offered", decision.Scope)
 	}
 }
 
@@ -143,26 +143,26 @@ func TestConversationScopeOnlyWhenOffered(t *testing.T) {
 // conversations" reaches the core with where to save it (ADR 0079); a
 // clean conversation never sends it.
 func TestEvenContaminatedOnlyInAContaminatedConversation(t *testing.T) {
-	s := wails.NewApprovalService(nil)
+	service := wails.NewApprovalService(nil)
 	ask := func(id string, contaminated bool) <-chan ports.Decision {
 		got := make(chan ports.Decision, 1)
 		go func() {
-			d, _ := s.Approve(context.Background(), ports.ApprovalRequest{ID: ports.ApprovalID(id), Contaminated: contaminated,
+			decision, _ := service.Approve(context.Background(), ports.ApprovalRequest{ID: ports.ApprovalID(id), Contaminated: contaminated,
 				Scopes: []ports.Scope{ports.ScopeOnce, ports.ScopeConversation, ports.ScopeDefaults}})
-			got <- d
+			got <- decision
 		}()
 		return got
 	}
 	tainted := ask("a", true)
-	waitPending(t, s, 1)
-	_ = s.Respond("a", wails.ApprovalResponse{Verdict: "approved", Scope: "defaults", EvenContaminated: true})
-	if d := <-tainted; d.Scope != ports.ScopeDefaults || !d.EvenContaminated {
-		t.Errorf("%+v", d)
+	waitPending(t, service, 1)
+	_ = service.Respond("a", wails.ApprovalResponse{Verdict: "approved", Scope: "defaults", EvenContaminated: true})
+	if decision := <-tainted; decision.Scope != ports.ScopeDefaults || !decision.EvenContaminated {
+		t.Errorf("%+v", decision)
 	}
 	clean := ask("b", false)
-	waitPending(t, s, 1)
-	_ = s.Respond("b", wails.ApprovalResponse{Verdict: "approved", Scope: "conversation", EvenContaminated: true})
-	if d := <-clean; d.EvenContaminated {
-		t.Errorf("%+v in a clean conversation", d)
+	waitPending(t, service, 1)
+	_ = service.Respond("b", wails.ApprovalResponse{Verdict: "approved", Scope: "conversation", EvenContaminated: true})
+	if decision := <-clean; decision.EvenContaminated {
+		t.Errorf("%+v in a clean conversation", decision)
 	}
 }

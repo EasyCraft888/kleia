@@ -36,15 +36,15 @@ type ProjectView struct {
 	UpdatedAt string `json:"updatedAt"`
 }
 
-func projectView(p ports.Project) ProjectView {
-	folders := p.Folders
+func projectView(project ports.Project) ProjectView {
+	folders := project.Folders
 	if folders == nil {
 		folders = []string{}
 	}
 	return ProjectView{
-		ID: string(p.ID), Name: p.Name, Archived: p.Archived, Scope: p.Scope, Folders: folders,
-		Instructions: p.Instructions, Provider: p.Provider, Model: p.Model,
-		CreatedAt: p.CreatedAt.Format(time.RFC3339), UpdatedAt: p.UpdatedAt.Format(time.RFC3339),
+		ID: string(project.ID), Name: project.Name, Archived: project.Archived, Scope: project.Scope, Folders: folders,
+		Instructions: project.Instructions, Provider: project.Provider, Model: project.Model,
+		CreatedAt: project.CreatedAt.Format(time.RFC3339), UpdatedAt: project.UpdatedAt.Format(time.RFC3339),
 	}
 }
 
@@ -70,138 +70,138 @@ type MoveReportView struct {
 // the model never reads nor changes a project. Each later ticket of E30
 // adds its methods in its own file, projects_<topic>.go.
 type ProjectService struct {
-	projects *projectsvc.Service
-	convs    ports.ConversationStore
-	notify   func(event string)
-	now      func() time.Time
-	folders  projectFolders         // E30-5, projects_folders.go
-	perms    ProjectPermissionsDeps // E30-3
+	projects      *projectsvc.Service
+	conversations ports.ConversationStore
+	notify        func(event string)
+	now           func() time.Time
+	folders       projectFolders         // E30-5, projects_folders.go
+	permissions   ProjectPermissionsDeps // E30-3
 }
 
 // NewProjectService creates the service over the projects and the
 // conversation store the list reads (the history switch). notify emits a
 // Wails event (nil: none).
-func NewProjectService(projects *projectsvc.Service, convs ports.ConversationStore, notify func(event string)) *ProjectService {
+func NewProjectService(projects *projectsvc.Service, conversations ports.ConversationStore, notify func(event string)) *ProjectService {
 	if notify == nil {
 		notify = func(string) {}
 	}
-	return &ProjectService{projects: projects, convs: convs, notify: notify, now: time.Now}
+	return &ProjectService{projects: projects, conversations: conversations, notify: notify, now: time.Now}
 }
 
 // changed tells the frontend the projects changed, and the conversation
 // list too when conversations moved or went.
-func (s *ProjectService) changed(conversations bool) {
-	s.notify(ProjectsChangedEvent)
+func (service *ProjectService) changed(conversations bool) {
+	service.notify(ProjectsChangedEvent)
 	if conversations {
-		s.notify(ConversationsChangedEvent)
+		service.notify(ConversationsChangedEvent)
 	}
 }
 
 // List returns every project, archived ones included, by name.
-func (s *ProjectService) List(ctx context.Context) ([]ProjectView, error) {
-	list, err := s.projects.List(ctx)
+func (service *ProjectService) List(ctx context.Context) ([]ProjectView, error) {
+	list, err := service.projects.List(ctx)
 	if err != nil {
 		return nil, fail(err)
 	}
 	out := make([]ProjectView, 0, len(list))
-	for _, p := range list {
-		out = append(out, projectView(p))
+	for _, project := range list {
+		out = append(out, projectView(project))
 	}
 	return out, nil
 }
 
 // Get returns one project; project.not_found if unknown.
-func (s *ProjectService) Get(ctx context.Context, id string) (ProjectView, error) {
-	p, err := s.projects.Get(ctx, ports.ProjectID(id))
+func (service *ProjectService) Get(ctx context.Context, id string) (ProjectView, error) {
+	project, err := service.projects.Get(ctx, ports.ProjectID(id))
 	if err != nil {
 		return ProjectView{}, fail(err)
 	}
-	return projectView(p), nil
+	return projectView(project), nil
 }
 
 // Create creates a project: project.name_empty, project.name_too_long or
 // project.name_taken {name} for a name it cannot have.
-func (s *ProjectService) Create(ctx context.Context, name string) (ProjectView, error) {
-	p, err := s.projects.Create(ctx, name)
+func (service *ProjectService) Create(ctx context.Context, name string) (ProjectView, error) {
+	project, err := service.projects.Create(ctx, name)
 	if err != nil {
 		return ProjectView{}, fail(err)
 	}
-	s.changed(false)
-	return projectView(p), nil
+	service.changed(false)
+	return projectView(project), nil
 }
 
 // Rename renames a project, with the checks of Create.
-func (s *ProjectService) Rename(ctx context.Context, id, name string) error {
-	if _, err := s.projects.Rename(ctx, ports.ProjectID(id), name); err != nil {
+func (service *ProjectService) Rename(ctx context.Context, id, name string) error {
+	if _, err := service.projects.Rename(ctx, ports.ProjectID(id), name); err != nil {
 		return fail(err)
 	}
-	s.changed(false)
+	service.changed(false)
 	return nil
 }
 
 // SetArchived archives or unarchives a project.
-func (s *ProjectService) SetArchived(ctx context.Context, id string, archived bool) error {
-	if _, err := s.projects.SetArchived(ctx, ports.ProjectID(id), archived); err != nil {
+func (service *ProjectService) SetArchived(ctx context.Context, id string, archived bool) error {
+	if _, err := service.projects.SetArchived(ctx, ports.ProjectID(id), archived); err != nil {
 		return fail(err)
 	}
-	s.changed(false)
+	service.changed(false)
 	return nil
 }
 
 // Delete deletes a project. mode says what to do with its conversations:
 // "move_out" or "delete_conversations"; "" deletes an empty project only,
 // project.not_empty otherwise.
-func (s *ProjectService) Delete(ctx context.Context, id, mode string) error {
-	err := s.projects.Delete(ctx, ports.ProjectID(id), projectsvc.DeleteMode(mode))
+func (service *ProjectService) Delete(ctx context.Context, id, mode string) error {
+	err := service.projects.Delete(ctx, ports.ProjectID(id), projectsvc.DeleteMode(mode))
 	// Some conversations may have moved or gone before a failure.
-	s.changed(true)
+	service.changed(true)
 	return fail(err)
 }
 
 // Conversations returns the conversations of a project, pinned first,
 // then the most recent.
-func (s *ProjectService) Conversations(ctx context.Context, id string) ([]ConversationSummary, error) {
-	if _, err := s.projects.Get(ctx, ports.ProjectID(id)); err != nil {
+func (service *ProjectService) Conversations(ctx context.Context, id string) ([]ConversationSummary, error) {
+	if _, err := service.projects.Get(ctx, ports.ProjectID(id)); err != nil {
 		return nil, fail(err)
 	}
-	list, err := s.convs.List(ctx)
+	list, err := service.conversations.List(ctx)
 	if err != nil {
 		return nil, fail(err)
 	}
-	in := make([]ports.ConversationSummary, 0, len(list))
-	for _, c := range list {
-		if c.Project == ports.ProjectID(id) {
-			in = append(in, c)
+	inProject := make([]ports.ConversationSummary, 0, len(list))
+	for _, summary := range list {
+		if summary.Project == ports.ProjectID(id) {
+			inProject = append(inProject, summary)
 		}
 	}
-	return summaries(in), nil
+	return summaries(inProject), nil
 }
 
 // CreateConversation creates a conversation in the project and makes it
 // current: project.archived for an archived project, project.incognito
 // while incognito keeps new conversations in memory.
-func (s *ProjectService) CreateConversation(ctx context.Context, id string) (ConversationSummary, error) {
-	conv, err := s.projects.CreateConversation(ctx, ports.ProjectID(id))
+func (service *ProjectService) CreateConversation(ctx context.Context, id string) (ConversationSummary, error) {
+	conversation, err := service.projects.CreateConversation(ctx, ports.ProjectID(id))
 	if err != nil {
 		return ConversationSummary{}, fail(err)
 	}
-	s.changed(true)
-	return summaries([]ports.ConversationSummary{{ID: conv, Project: ports.ProjectID(id), UpdatedAt: s.now()}})[0], nil
+	service.changed(true)
+	return summaries([]ports.ConversationSummary{{ID: conversation, Project: ports.ProjectID(id), UpdatedAt: service.now()}})[0], nil
 }
 
 // MoveConversation moves a conversation into the project, "" for out of
 // any project, and returns what its own settings lost.
-func (s *ProjectService) MoveConversation(ctx context.Context, conv, projectID string) (MoveReportView, error) {
+func (service *ProjectService) MoveConversation(ctx context.Context, conversation, projectID string) (MoveReportView, error) {
 	var to *ports.ProjectID
 	if projectID != "" {
 		id := ports.ProjectID(projectID)
 		to = &id
 	}
-	report, err := s.projects.Move(ctx, ports.ConversationID(conv), to)
+	report, err := service.projects.Move(ctx, ports.ConversationID(conversation), to)
 	if err != nil {
-		return MoveReportView{}, fail(withID(err, conv))
+		return MoveReportView{}, fail(withID(err, conversation))
 	}
-	s.changed(true)
+	service.changed(true)
 	return MoveReportView{
 		DroppedRules: nonNil(report.DroppedRules), DroppedGrants: nonNil(report.DroppedGrants), ModelChanged: report.ModelChanged,
 		ModelError: modelError(report.ModelErr),
@@ -216,9 +216,9 @@ func modelError(err error) errcode.Code {
 	return Classify(err).Code
 }
 
-func nonNil(s []string) []string {
-	if s == nil {
+func nonNil(values []string) []string {
+	if values == nil {
 		return []string{}
 	}
-	return s
+	return values
 }

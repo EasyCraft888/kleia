@@ -10,14 +10,14 @@ import (
 
 // NativeNotifications enables the system notifications: a click shows the
 // window and opens the notification's target (opened receives its id).
-func (d *Desktop) NativeNotifications(opened func(id string)) NativeNotifier {
+func (desktop *Desktop) NativeNotifications(opened func(id string)) NativeNotifier {
 	service := notifications.New()
-	d.app.RegisterService(bindable(service))
+	desktop.app.RegisterService(bindable(service))
 	service.OnNotificationResponse(func(result notifications.NotificationResult) {
 		if result.Error != nil {
 			return
 		}
-		d.window.Show().Focus()
+		desktop.window.Show().Focus()
 		opened(result.Response.ID)
 	})
 	return nativeNotifier{service: service}
@@ -27,13 +27,13 @@ type nativeNotifier struct {
 	service *notifications.NotificationService
 }
 
-func (n nativeNotifier) Show(id, title, body string) error {
-	if ok, err := n.service.CheckNotificationAuthorization(); err == nil && !ok {
-		if ok, err := n.service.RequestNotificationAuthorization(); err != nil || !ok {
+func (notifier nativeNotifier) Show(id, title, body string) error {
+	if ok, err := notifier.service.CheckNotificationAuthorization(); err == nil && !ok {
+		if ok, err := notifier.service.RequestNotificationAuthorization(); err != nil || !ok {
 			return fmt.Errorf("notifications: not authorized: %w", err)
 		}
 	}
-	if err := n.service.SendNotification(notifications.NotificationOptions{ID: id, Title: title, Body: body}); err != nil {
+	if err := notifier.service.SendNotification(notifications.NotificationOptions{ID: id, Title: title, Body: body}); err != nil {
 		return fmt.Errorf("notifications: %w", err)
 	}
 	return nil

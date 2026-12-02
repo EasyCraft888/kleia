@@ -13,34 +13,34 @@ import (
 func TestIncognitoService(t *testing.T) {
 	mode := incognitotest.New()
 	events := make(chan ports.IncognitoState, 4)
-	svc := wails.NewIncognitoService(mode, func(name string, data any) {
+	service := wails.NewIncognitoService(mode, func(name string, data any) {
 		if name != wails.IncognitoChangedEvent {
 			t.Errorf("event %q", name)
 		}
 		events <- data.(ports.IncognitoState)
 	})
 	ctx := context.Background()
-	if svc.State().Active {
+	if service.State().Active {
 		t.Fatal("starts off")
 	}
-	if err := svc.Activate(ctx); err != nil {
+	if err := service.Activate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case st := <-events:
-		if !st.Active || !svc.State().Active {
-			t.Fatalf("state %+v", st)
+	case state := <-events:
+		if !state.Active || !service.State().Active {
+			t.Fatalf("state %+v", state)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("no event on activation")
 	}
-	if err := svc.Deactivate(ctx); err != nil {
+	if err := service.Deactivate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case st := <-events:
-		if st.Active {
-			t.Fatalf("state %+v", st)
+	case state := <-events:
+		if state.Active {
+			t.Fatalf("state %+v", state)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("no event on deactivation")

@@ -47,19 +47,19 @@ type SaveDialog interface {
 // Without it, every attachment of an opened conversation is shown available
 // and the actions fail.
 func WithBlobs(blobs AttachmentBlobs) ChatOption {
-	return func(s *ChatService) { s.blobs = blobs }
+	return func(service *ChatService) { service.blobs = blobs }
 }
 
 // WithOpener gives OpenAttachment the system's default application and the
 // folder of the copies it opens; without it, OpenAttachment fails.
 func WithOpener(opener FileOpener, copies *AttachmentCopies) ChatOption {
-	return func(s *ChatService) { s.opener, s.copies = opener, copies }
+	return func(service *ChatService) { service.opener, service.copies = opener, copies }
 }
 
 // WithSaveDialog gives SaveAttachment its native dialog; without it,
 // SaveAttachment fails.
 func WithSaveDialog(dialog SaveDialog) ChatOption {
-	return func(s *ChatService) { s.saveDialog = dialog }
+	return func(service *ChatService) { service.saveDialog = dialog }
 }
 
 func notFound(id string) error {
@@ -70,23 +70,23 @@ func notFound(id string) error {
 // saved messages (the latest holding it), else one the user registered for
 // the message being written or sent there (the composer, Keeper.Held). An
 // id of another conversation is not found.
-func (s *ChatService) find(ctx context.Context, conversation, id string) (ports.AttachmentPart, error) {
+func (service *ChatService) find(ctx context.Context, conversation, id string) (ports.AttachmentPart, error) {
 	if !attachment.IsID(id) {
 		return ports.AttachmentPart{}, notFound(id)
 	}
 	if conversation != "" {
-		c, err := s.store.Load(ctx, ports.ConversationID(conversation))
+		conversation, err := service.store.Load(ctx, ports.ConversationID(conversation))
 		switch {
 		case err == nil:
-			if part, ok := latestPart(c.Messages, id); ok {
+			if part, ok := latestPart(conversation.Messages, id); ok {
 				return part, nil
 			}
 		case !errors.Is(err, ports.ErrConversationNotFound):
 			return ports.AttachmentPart{}, fmt.Errorf("chat: %w", err)
 		}
 	}
-	if s.attachments != nil {
-		if held := s.attachments.Held([]string{id}); len(held) == 1 {
+	if service.attachments != nil {
+		if held := service.attachments.Held([]string{id}); len(held) == 1 {
 			return held[0], nil
 		}
 	}
@@ -94,11 +94,11 @@ func (s *ChatService) find(ctx context.Context, conversation, id string) (ports.
 }
 
 // latestPart is the attachment id as the latest message holding it has it.
-func latestPart(msgs []ports.Message, id string) (ports.AttachmentPart, bool) {
-	for i := len(msgs) - 1; i >= 0; i-- {
-		for _, p := range msgs[i].Parts {
-			if a, ok := p.(ports.AttachmentPart); ok && a.ID == id {
-				return a, true
+func latestPart(messages []ports.Message, id string) (ports.AttachmentPart, bool) {
+	for i := len(messages) - 1; i >= 0; i-- {
+		for _, part := range messages[i].Parts {
+			if part, ok := part.(ports.AttachmentPart); ok && part.ID == id {
+				return part, true
 			}
 		}
 	}
@@ -106,15 +106,15 @@ func latestPart(msgs []ports.Message, id string) (ports.AttachmentPart, bool) {
 }
 
 // bytesOf returns the part of id in the conversation and its stored bytes.
-func (s *ChatService) bytesOf(ctx context.Context, conversation, id string) (ports.AttachmentPart, []byte, error) {
-	if s.blobs == nil {
+func (service *ChatService) bytesOf(ctx context.Context, conversation, id string) (ports.AttachmentPart, []byte, error) {
+	if service.blobs == nil {
 		return ports.AttachmentPart{}, nil, errors.New("chat: no attachment store")
 	}
-	part, err := s.find(ctx, conversation, id)
+	part, err := service.find(ctx, conversation, id)
 	if err != nil {
 		return ports.AttachmentPart{}, nil, err
 	}
-	data, err := s.blobs.Get(ctx, id)
+	data, err := service.blobs.Get(ctx, id)
 	if errors.Is(err, ports.ErrAttachmentNotFound) {
 		return ports.AttachmentPart{}, nil, notFound(id)
 	}
@@ -132,19 +132,19 @@ func (s *ChatService) bytesOf(ctx context.Context, conversation, id string) (por
 // conversation or one registered for the message being written there;
 // otherwise, or when its bytes are gone, attachment.not_found. A copy that
 // cannot be written or opened is attachment.open_failed.
-func (s *ChatService) OpenAttachment(ctx context.Context, conversation, id string) error {
-	if s.opener == nil || s.copies == nil {
+func (service *ChatService) OpenAttachment(ctx context.Context, conversation, id string) error {
+	if service.opener == nil || service.copies == nil {
 		return fail(errors.New("chat: no file opener"))
 	}
-	part, data, err := s.bytesOf(ctx, conversation, id)
+	part, data, err := service.bytesOf(ctx, conversation, id)
 	if err != nil {
 		return fail(err)
 	}
-	path, err := s.copies.Write(id, SafeFileName(part.Name, part.MediaType), data)
+	path, err := service.copies.Write(id, SafeFileName(part.Name, part.MediaType), data)
 	if err != nil {
 		return fail(openFailed(part.Name, err))
 	}
-	if err := s.opener.OpenFile(path); err != nil {
+	if err := service.opener.OpenFile(path); err != nil {
 		return fail(openFailed(part.Name, err))
 	}
 	return nil
@@ -162,23 +162,23 @@ func openFailed(name string, err error) error {
 // not apply; Kleia's own folders are refused with
 // attachment.save_protected. An unknown id, or one whose bytes are gone, is
 // attachment.not_found; a failed write attachment.save_failed.
-func (s *ChatService) SaveAttachment(ctx context.Context, conversation, id string) error {
-	if s.saveDialog == nil {
+func (service *ChatService) SaveAttachment(ctx context.Context, conversation, id string) error {
+	if service.saveDialog == nil {
 		return fail(errors.New("chat: no save dialog"))
 	}
-	part, data, err := s.bytesOf(ctx, conversation, id)
+	part, data, err := service.bytesOf(ctx, conversation, id)
 	if err != nil {
 		return fail(err)
 	}
-	dest, err := s.saveDialog.SaveFile(ctx, SafeFileName(part.Name, part.MediaType))
+	destination, err := service.saveDialog.SaveFile(ctx, SafeFileName(part.Name, part.MediaType))
 	if err != nil {
 		return fail(fmt.Errorf("chat: save dialog: %w", err))
 	}
-	if dest == "" {
+	if destination == "" {
 		return nil
 	}
-	name := filepath.Base(dest)
-	resolved, err := fsguard.OutsideProtected(dest, s.protected)
+	name := filepath.Base(destination)
+	resolved, err := fsguard.OutsideProtected(destination, service.protected)
 	if errors.Is(err, fsguard.ErrProtected) {
 		return fail(fmt.Errorf("chat: %w", errcode.Wrap(errcode.AttachmentSaveProtected, err, "name", name)))
 	}
@@ -203,24 +203,24 @@ func savedMode(path string) fs.FileMode {
 // markAvailable tells, for each attachment of the turns, whether its bytes
 // are stored: one check per distinct id. A check that fails leaves the
 // attachment shown available: its action reports the failure.
-func (s *ChatService) markAvailable(ctx context.Context, msgs []ChatMessage) {
-	if s.blobs == nil {
+func (service *ChatService) markAvailable(ctx context.Context, messages []ChatMessage) {
+	if service.blobs == nil {
 		return
 	}
 	known := map[string]bool{}
-	for i := range msgs {
-		for j := range msgs[i].Attachments {
-			a := &msgs[i].Attachments[j]
-			has, seen := known[a.ID]
+	for i := range messages {
+		for attachmentIndex := range messages[i].Attachments {
+			info := &messages[i].Attachments[attachmentIndex]
+			has, seen := known[info.ID]
 			if !seen {
 				var err error
-				if has, err = s.blobs.Has(ctx, a.ID); err != nil {
-					slog.Warn("attachment availability", "id", a.ID, "err", err)
+				if has, err = service.blobs.Has(ctx, info.ID); err != nil {
+					slog.Warn("attachment availability", "id", info.ID, "err", err)
 					has = true
 				}
-				known[a.ID] = has
+				known[info.ID] = has
 			}
-			a.Available = has
+			info.Available = has
 		}
 	}
 }
@@ -234,9 +234,9 @@ const copiesPrefix = "kleia-attachments-"
 // startup, the folders an earlier session left (a crash); Forget removes
 // the copy of an attachment whose blob is deleted.
 type AttachmentCopies struct {
-	parent string
-	mu     sync.Mutex
-	dir    string
+	parent    string
+	mu        sync.Mutex
+	directory string
 }
 
 // NewAttachmentCopies returns the copies folder, to create under parent;
@@ -249,24 +249,24 @@ func NewAttachmentCopies(parent string) *AttachmentCopies {
 // safe by the caller, SafeFileName), readable by the user only, and returns
 // its path. Each attachment has its own subfolder: two attachments with the
 // same name never overwrite each other.
-func (c *AttachmentCopies) Write(id, name string, data []byte) (string, error) {
+func (copies *AttachmentCopies) Write(id, name string, data []byte) (string, error) {
 	if !attachment.IsID(id) {
 		return "", fmt.Errorf("copies: invalid id %q", id)
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.dir == "" {
-		dir, err := os.MkdirTemp(c.parent, copiesPrefix+"*")
+	copies.mu.Lock()
+	defer copies.mu.Unlock()
+	if copies.directory == "" {
+		directory, err := os.MkdirTemp(copies.parent, copiesPrefix+"*")
 		if err != nil {
 			return "", fmt.Errorf("copies: %w", err)
 		}
-		c.dir = dir
+		copies.directory = directory
 	}
-	sub := filepath.Join(c.dir, id)
-	if err := os.MkdirAll(sub, 0o700); err != nil {
+	directory := filepath.Join(copies.directory, id)
+	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return "", fmt.Errorf("copies: %w", err)
 	}
-	path := filepath.Join(sub, filepath.Base(name))
+	path := filepath.Join(directory, filepath.Base(name))
 	if err := writeFileAtomic(path, data, 0o600); err != nil {
 		return "", err
 	}
@@ -275,13 +275,13 @@ func (c *AttachmentCopies) Write(id, name string, data []byte) (string, error) {
 
 // Forget removes the copy of the attachment id, if any: its blob is
 // deleted (attachment.WithOnDelete).
-func (c *AttachmentCopies) Forget(id string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.dir == "" || !attachment.IsID(id) {
+func (copies *AttachmentCopies) Forget(id string) {
+	copies.mu.Lock()
+	defer copies.mu.Unlock()
+	if copies.directory == "" || !attachment.IsID(id) {
 		return
 	}
-	if err := os.RemoveAll(filepath.Join(c.dir, id)); err != nil {
+	if err := os.RemoveAll(filepath.Join(copies.directory, id)); err != nil {
 		slog.Warn("attachment copy", "id", id, "err", err)
 	}
 }
@@ -289,10 +289,10 @@ func (c *AttachmentCopies) Forget(id string) {
 // Sweep removes, at startup, the copies folders of earlier sessions under
 // the temporary folder: a session that crashed left them. The current
 // session's folder is kept.
-func (c *AttachmentCopies) Sweep() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	parent := c.parent
+func (copies *AttachmentCopies) Sweep() error {
+	copies.mu.Lock()
+	defer copies.mu.Unlock()
+	parent := copies.parent
 	if parent == "" {
 		parent = os.TempDir()
 	}
@@ -301,9 +301,9 @@ func (c *AttachmentCopies) Sweep() error {
 		return fmt.Errorf("copies: %w", err)
 	}
 	var errs []error
-	for _, e := range entries {
-		path := filepath.Join(parent, e.Name())
-		if !e.IsDir() || !strings.HasPrefix(e.Name(), copiesPrefix) || path == c.dir {
+	for _, entry := range entries {
+		path := filepath.Join(parent, entry.Name())
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), copiesPrefix) || path == copies.directory {
 			continue
 		}
 		if err := os.RemoveAll(path); err != nil {
@@ -317,16 +317,16 @@ func (c *AttachmentCopies) Sweep() error {
 }
 
 // Remove deletes the copies folder and everything in it (at quit).
-func (c *AttachmentCopies) Remove() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.dir == "" {
+func (copies *AttachmentCopies) Remove() error {
+	copies.mu.Lock()
+	defer copies.mu.Unlock()
+	if copies.directory == "" {
 		return nil
 	}
-	if err := os.RemoveAll(c.dir); err != nil {
+	if err := os.RemoveAll(copies.directory); err != nil {
 		return fmt.Errorf("copies: %w", err)
 	}
-	c.dir = ""
+	copies.directory = ""
 	return nil
 }
 
@@ -334,27 +334,27 @@ func (c *AttachmentCopies) Remove() error {
 // folder, synced, with mode, then renames it into place: the file is whole
 // or not there.
 func writeFileAtomic(path string, data []byte, mode fs.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".kleia-*")
+	temporary, err := os.CreateTemp(filepath.Dir(path), ".kleia-*")
 	if err != nil {
 		return fmt.Errorf("write: %w", err)
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if err := tmp.Chmod(mode); err != nil {
-		_ = tmp.Close()
+	defer func() { _ = os.Remove(temporary.Name()) }()
+	if err := temporary.Chmod(mode); err != nil {
+		_ = temporary.Close()
 		return fmt.Errorf("write: %w", err)
 	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
+	if _, err := temporary.Write(data); err != nil {
+		_ = temporary.Close()
 		return fmt.Errorf("write: %w", err)
 	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
+	if err := temporary.Sync(); err != nil {
+		_ = temporary.Close()
 		return fmt.Errorf("write: %w", err)
 	}
-	if err := tmp.Close(); err != nil {
+	if err := temporary.Close(); err != nil {
 		return fmt.Errorf("write: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := os.Rename(temporary.Name(), path); err != nil {
 		return fmt.Errorf("write: %w", err)
 	}
 	return nil

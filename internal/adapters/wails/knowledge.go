@@ -67,18 +67,18 @@ type KnowledgeDeps struct {
 // sources the user indexes, the embedder, the progress. Every change is
 // saved to the configuration file and starts an indexing pass.
 type KnowledgeService struct {
-	deps KnowledgeDeps
+	dependencies KnowledgeDeps
 }
 
 // NewKnowledgeService creates the service.
-func NewKnowledgeService(d KnowledgeDeps) *KnowledgeService {
-	if d.Applied == nil {
-		d.Applied = func(ports.Settings) {}
+func NewKnowledgeService(dependencies KnowledgeDeps) *KnowledgeService {
+	if dependencies.Applied == nil {
+		dependencies.Applied = func(ports.Settings) {}
 	}
-	if d.Now == nil {
-		d.Now = time.Now
+	if dependencies.Now == nil {
+		dependencies.Now = time.Now
 	}
-	return &KnowledgeService{deps: d}
+	return &KnowledgeService{dependencies: dependencies}
 }
 
 // KnowledgeSourceView is a source of the settings and its state.
@@ -148,73 +148,73 @@ type KnowledgeView struct {
 }
 
 // Get returns the section.
-func (s *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
-	settings := s.deps.Store.Current()
-	indexed, storeErr, err := s.indexed(ctx, settings.Knowledge.Store)
+func (service *KnowledgeService) Get(ctx context.Context) (KnowledgeView, error) {
+	settings := service.dependencies.Store.Current()
+	indexed, storeErr, err := service.indexed(ctx, settings.Knowledge.Store)
 	if err != nil {
 		return KnowledgeView{}, err
 	}
-	v := KnowledgeView{
+	view := KnowledgeView{
 		Scopes:    []KnowledgeScopeView{},
 		Providers: []KnowledgeProviderView{},
 		Embedder: KnowledgeEmbedderView{
 			Provider: settings.Knowledge.Embedder.Provider, Model: settings.Knowledge.Embedder.Model,
 			Dimensions: settings.Knowledge.Embedder.Dimensions,
 		},
-		Progress: s.deps.Progress(),
+		Progress: service.dependencies.Progress(),
 		Toolkit: &KnowledgeProviderView{
 			ID: ports.KleiaToolkit, Remote: settings.Toolkit.LeavesMachine(), URL: settings.Toolkit.BaseURL(),
 		},
 	}
 	if settings.Knowledge.Store.Provider == ports.KleiaToolkit {
-		v.Store = toolkitStoreState(settings.Toolkit, settings.Knowledge.Store, v.Progress, storeErr)
+		view.Store = toolkitStoreState(settings.Toolkit, settings.Knowledge.Store, view.Progress, storeErr)
 	} else {
-		v.Store = storeState(settings.Knowledge.Store, v.Progress, storeErr)
+		view.Store = storeState(settings.Knowledge.Store, view.Progress, storeErr)
 	}
-	for _, sc := range settings.Knowledge.Scopes {
-		v.Scopes = append(v.Scopes, KnowledgeScopeView{
-			ID: sc.ID, Name: sc.Name, Default: sc.ID == settings.Knowledge.DefaultScope, Sources: sourceViews(sc, indexed),
-			Emails: emailViews(sc), Contacts: accountSourceViews(sc, ports.KnowledgeContact),
+	for _, knowledgeScope := range settings.Knowledge.Scopes {
+		view.Scopes = append(view.Scopes, KnowledgeScopeView{
+			ID: knowledgeScope.ID, Name: knowledgeScope.Name, Default: knowledgeScope.ID == settings.Knowledge.DefaultScope, Sources: sourceViews(knowledgeScope, indexed),
+			Emails: emailViews(knowledgeScope), Contacts: accountSourceViews(knowledgeScope, ports.KnowledgeContact),
 		})
 	}
-	for _, p := range settings.Providers {
-		if p.Kind == "openai" && p.BaseURL != "" {
-			v.Providers = append(v.Providers, KnowledgeProviderView{ID: p.ID, Remote: ports.LeavesMachine(p.BaseURL, p.Trusted)})
+	for _, provider := range settings.Providers {
+		if provider.Kind == "openai" && provider.BaseURL != "" {
+			view.Providers = append(view.Providers, KnowledgeProviderView{ID: provider.ID, Remote: ports.LeavesMachine(provider.BaseURL, provider.Trusted)})
 		}
 	}
-	return v, nil
+	return view, nil
 }
 
 // sourceViews are the sources of a scope with what the index holds of
 // each: the indexed files a file source keeps, its exclusions left out;
 // every indexed item of a kind with no reference.
-func sourceViews(sc ports.KnowledgeScope, indexed []ports.KnowledgeSource) []KnowledgeSourceView {
+func sourceViews(knowledgeScope ports.KnowledgeScope, indexed []ports.KnowledgeSource) []KnowledgeSourceView {
 	out := []KnowledgeSourceView{}
-	for _, src := range scope.Files(sc) {
-		view := KnowledgeSourceView{Path: src.Root, Kind: "missing", Excluded: append([]string{}, src.Exclude...)}
-		if info, err := os.Stat(src.Root); err == nil {
+	for _, source := range scope.Files(knowledgeScope) {
+		view := KnowledgeSourceView{Path: source.Root, Kind: "missing", Excluded: append([]string{}, source.Exclude...)}
+		if info, err := os.Stat(source.Root); err == nil {
 			view.Kind = "file"
 			if info.IsDir() {
 				view.Kind = "folder"
 			}
 		}
-		for _, i := range indexed {
-			if i.Kind == ports.KnowledgeFile && src.Keeps(i.Ref) {
+		for _, entry := range indexed {
+			if entry.Kind == ports.KnowledgeFile && source.Keeps(entry.Ref) {
 				view.Files++
-				view.Chunks += i.Chunks
+				view.Chunks += entry.Chunks
 			}
 		}
 		out = append(out, view)
 	}
-	for _, src := range sc.Sources {
-		if !slices.Contains(offeredKinds, src.Kind) {
+	for _, source := range knowledgeScope.Sources {
+		if !slices.Contains(offeredKinds, source.Kind) {
 			continue
 		}
-		view := KnowledgeSourceView{Kind: src.Kind, Excluded: []string{}}
-		for _, i := range indexed {
-			if i.Kind == src.Kind {
+		view := KnowledgeSourceView{Kind: source.Kind, Excluded: []string{}}
+		for _, entry := range indexed {
+			if entry.Kind == source.Kind {
 				view.Files++
-				view.Chunks += i.Chunks
+				view.Chunks += entry.Chunks
 			}
 		}
 		out = append(out, view)
@@ -228,11 +228,11 @@ var offeredKinds = []string{ports.KnowledgeNote, ports.KnowledgeConversation, po
 
 // Choose opens the native picker and returns the files and folders the user
 // picked; nothing when they cancel.
-func (s *KnowledgeService) Choose() ([]string, error) {
-	if s.deps.Pick == nil {
+func (service *KnowledgeService) Choose() ([]string, error) {
+	if service.dependencies.Pick == nil {
 		return []string{}, nil
 	}
-	paths, err := s.deps.Pick()
+	paths, err := service.dependencies.Pick()
 	if err != nil {
 		return nil, fail(err)
 	}
@@ -244,26 +244,26 @@ func (s *KnowledgeService) Choose() ([]string, error) {
 
 // CreateScope adds an empty scope named name, with an id of its own, and
 // returns it.
-func (s *KnowledgeService) CreateScope(name string) (KnowledgeScopeView, error) {
-	settings := s.deps.Store.Current()
+func (service *KnowledgeService) CreateScope(name string) (KnowledgeScopeView, error) {
+	settings := service.dependencies.Store.Current()
 	id, err := newScopeID(settings.Knowledge)
 	if err != nil {
 		return KnowledgeScopeView{}, fail(err)
 	}
-	sc := ports.KnowledgeScope{ID: id, Name: strings.TrimSpace(name)}
-	settings.Knowledge.Scopes = append(settings.Knowledge.Scopes, sc)
-	if err := s.save(settings); err != nil {
+	knowledgeScope := ports.KnowledgeScope{ID: id, Name: strings.TrimSpace(name)}
+	settings.Knowledge.Scopes = append(settings.Knowledge.Scopes, knowledgeScope)
+	if err := service.save(settings); err != nil {
 		return KnowledgeScopeView{}, err
 	}
-	return KnowledgeScopeView{ID: sc.ID, Name: sc.Name, Sources: []KnowledgeSourceView{}, Emails: []KnowledgeEmailSourceView{},
+	return KnowledgeScopeView{ID: knowledgeScope.ID, Name: knowledgeScope.Name, Sources: []KnowledgeSourceView{}, Emails: []KnowledgeEmailSourceView{},
 		Contacts: []KnowledgeEmailSourceView{},
 	}, nil
 }
 
 // RenameScope renames the scope id; its sources do not change.
-func (s *KnowledgeService) RenameScope(id, name string) error {
-	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
-		sc.Name = strings.TrimSpace(name)
+func (service *KnowledgeService) RenameScope(id, name string) error {
+	return service.editScope(id, func(knowledgeScope *ports.KnowledgeScope) error {
+		knowledgeScope.Name = strings.TrimSpace(name)
 		return nil
 	})
 }
@@ -271,29 +271,31 @@ func (s *KnowledgeService) RenameScope(id, name string) error {
 // DeleteScope deletes the scope id, never the default one
 // (knowledge.default_scope_locked). The next pass, which the save starts at
 // once, forgets the sources no other scope uses.
-func (s *KnowledgeService) DeleteScope(id string) error {
-	settings := s.deps.Store.Current()
+func (service *KnowledgeService) DeleteScope(id string) error {
+	settings := service.dependencies.Store.Current()
 	if id == settings.Knowledge.DefaultScope {
 		return fail(errcode.New(errcode.KnowledgeDefaultScopeLocked))
 	}
 	if _, ok := scope.Find(settings.Knowledge, id); !ok {
 		return fail(errcode.New(errcode.KnowledgeScopeNotFound, "id", id))
 	}
-	settings.Knowledge.Scopes = slices.DeleteFunc(slices.Clone(settings.Knowledge.Scopes), func(sc ports.KnowledgeScope) bool { return sc.ID == id })
-	return s.save(settings)
+	settings.Knowledge.Scopes = slices.DeleteFunc(slices.Clone(settings.Knowledge.Scopes), func(knowledgeScope ports.KnowledgeScope) bool { return knowledgeScope.ID == id })
+	return service.save(settings)
 }
 
 // AddScopeSources adds absolute files or folders to the scope id, once
 // each, as file sources.
-func (s *KnowledgeService) AddScopeSources(id string, paths []string) error {
-	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
-		for _, p := range paths {
-			if strings.TrimSpace(p) == "" || !filepath.IsAbs(p) {
-				return errcode.New(errcode.KnowledgeInvalidSource, "path", p)
+func (service *KnowledgeService) AddScopeSources(id string, paths []string) error {
+	return service.editScope(id, func(knowledgeScope *ports.KnowledgeScope) error {
+		for _, path := range paths {
+			if strings.TrimSpace(path) == "" || !filepath.IsAbs(path) {
+				return errcode.New(errcode.KnowledgeInvalidSource, "path", path)
 			}
-			p = filepath.Clean(p)
-			if !slices.ContainsFunc(sc.Sources, func(src ports.KnowledgeScopeSource) bool { return src.Kind == ports.KnowledgeFile && src.Ref == p }) {
-				sc.Sources = append(sc.Sources, ports.KnowledgeScopeSource{Kind: ports.KnowledgeFile, Ref: p})
+			path = filepath.Clean(path)
+			if !slices.ContainsFunc(knowledgeScope.Sources, func(source ports.KnowledgeScopeSource) bool {
+				return source.Kind == ports.KnowledgeFile && source.Ref == path
+			}) {
+				knowledgeScope.Sources = append(knowledgeScope.Sources, ports.KnowledgeScopeSource{Kind: ports.KnowledgeFile, Ref: path})
 			}
 		}
 		return nil
@@ -305,13 +307,13 @@ func (s *KnowledgeService) AddScopeSources(id string, paths []string) error {
 // (knowledge.unknown_kind for a kind not offered).
 // Whether the user agreed to send them to a remote embedder or store is
 // asked before, by the section.
-func (s *KnowledgeService) AddScopeKind(id, kind string) error {
+func (service *KnowledgeService) AddScopeKind(id, kind string) error {
 	if !slices.Contains(offeredKinds, kind) {
 		return fail(errcode.New(errcode.KnowledgeUnknownKind, "kind", kind))
 	}
-	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
-		if !slices.ContainsFunc(sc.Sources, func(src ports.KnowledgeScopeSource) bool { return src.Kind == kind }) {
-			sc.Sources = append(sc.Sources, ports.KnowledgeScopeSource{Kind: kind})
+	return service.editScope(id, func(knowledgeScope *ports.KnowledgeScope) error {
+		if !slices.ContainsFunc(knowledgeScope.Sources, func(source ports.KnowledgeScopeSource) bool { return source.Kind == kind }) {
+			knowledgeScope.Sources = append(knowledgeScope.Sources, ports.KnowledgeScopeSource{Kind: kind})
 		}
 		return nil
 	})
@@ -321,16 +323,16 @@ func (s *KnowledgeService) AddScopeKind(id, kind string) error {
 // of an account the settings declare (knowledge.unknown_account
 // otherwise), with its rules. The same source twice is added once
 // (scope.SameSource: no rules and an empty list of rules are the same).
-func (s *KnowledgeService) AddEmailSource(id string, src ports.KnowledgeScopeSource) error {
-	return s.addSource(ports.KnowledgeEmail, id, src)
+func (service *KnowledgeService) AddEmailSource(id string, source ports.KnowledgeScopeSource) error {
+	return service.addSource(ports.KnowledgeEmail, id, source)
 }
 
 // RemoveScopeKind removes a kind with no reference from the scope id; the
 // next pass forgets its items unless another scope includes the kind.
-func (s *KnowledgeService) RemoveScopeKind(id, kind string) error {
-	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
-		sc.Sources = slices.DeleteFunc(slices.Clone(sc.Sources), func(src ports.KnowledgeScopeSource) bool {
-			return src.Kind == kind && src.Ref == ""
+func (service *KnowledgeService) RemoveScopeKind(id, kind string) error {
+	return service.editScope(id, func(knowledgeScope *ports.KnowledgeScope) error {
+		knowledgeScope.Sources = slices.DeleteFunc(slices.Clone(knowledgeScope.Sources), func(source ports.KnowledgeScopeSource) bool {
+			return source.Kind == kind && source.Ref == ""
 		})
 		return nil
 	})
@@ -339,10 +341,10 @@ func (s *KnowledgeService) RemoveScopeKind(id, kind string) error {
 // RemoveScopeSource removes the file source path from the scope id; the
 // next pass, which the save starts at once, forgets its files unless
 // another scope keeps them.
-func (s *KnowledgeService) RemoveScopeSource(id, path string) error {
-	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
-		sc.Sources = slices.DeleteFunc(slices.Clone(sc.Sources), func(src ports.KnowledgeScopeSource) bool {
-			return src.Kind == ports.KnowledgeFile && src.Ref == path
+func (service *KnowledgeService) RemoveScopeSource(id, path string) error {
+	return service.editScope(id, func(knowledgeScope *ports.KnowledgeScope) error {
+		knowledgeScope.Sources = slices.DeleteFunc(slices.Clone(knowledgeScope.Sources), func(source ports.KnowledgeScopeSource) bool {
+			return source.Kind == ports.KnowledgeFile && source.Ref == path
 		})
 		return nil
 	})
@@ -351,12 +353,12 @@ func (s *KnowledgeService) RemoveScopeSource(id, path string) error {
 // ExcludePaths leaves files or folders inside the file source of the
 // scope id out of it (knowledge.invalid_rule_value for a path outside the
 // source); the next pass forgets them unless another scope keeps them.
-func (s *KnowledgeService) ExcludePaths(id, source string, paths []string) error {
-	return s.editSource(id, source, func(src *ports.KnowledgeScopeSource) {
-		for _, p := range paths {
-			r := ports.KnowledgeRule{Dimension: ports.RulePath, Value: filepath.Clean(p)}
-			if !slices.Contains(src.Exclude, r) {
-				src.Exclude = append(src.Exclude, r)
+func (service *KnowledgeService) ExcludePaths(id, source string, paths []string) error {
+	return service.editSource(id, source, func(source *ports.KnowledgeScopeSource) {
+		for _, path := range paths {
+			rule := ports.KnowledgeRule{Dimension: ports.RulePath, Value: filepath.Clean(path)}
+			if !slices.Contains(source.Exclude, rule) {
+				source.Exclude = append(source.Exclude, rule)
 			}
 		}
 	})
@@ -364,34 +366,34 @@ func (s *KnowledgeService) ExcludePaths(id, source string, paths []string) error
 
 // IncludePath takes back into the file source of the scope id a path it
 // excluded.
-func (s *KnowledgeService) IncludePath(id, source, path string) error {
-	return s.editSource(id, source, func(src *ports.KnowledgeScopeSource) {
-		src.Exclude = slices.DeleteFunc(slices.Clone(src.Exclude), func(r ports.KnowledgeRule) bool {
-			return r.Dimension == ports.RulePath && r.Value == path
+func (service *KnowledgeService) IncludePath(id, source, path string) error {
+	return service.editSource(id, source, func(source *ports.KnowledgeScopeSource) {
+		source.Exclude = slices.DeleteFunc(slices.Clone(source.Exclude), func(rule ports.KnowledgeRule) bool {
+			return rule.Dimension == ports.RulePath && rule.Value == path
 		})
 	})
 }
 
 // editSource applies edit to the file source of the scope id
 // (knowledge.invalid_source when the scope has none at that path).
-func (s *KnowledgeService) editSource(id, source string, edit func(*ports.KnowledgeScopeSource)) error {
-	return s.editScope(id, func(sc *ports.KnowledgeScope) error {
-		i := slices.IndexFunc(sc.Sources, func(src ports.KnowledgeScopeSource) bool {
-			return src.Kind == ports.KnowledgeFile && src.Ref == source
+func (service *KnowledgeService) editSource(id, source string, edit func(*ports.KnowledgeScopeSource)) error {
+	return service.editScope(id, func(knowledgeScope *ports.KnowledgeScope) error {
+		i := slices.IndexFunc(knowledgeScope.Sources, func(candidate ports.KnowledgeScopeSource) bool {
+			return candidate.Kind == ports.KnowledgeFile && candidate.Ref == source
 		})
 		if i < 0 {
 			return errcode.New(errcode.KnowledgeInvalidSource, "path", source)
 		}
-		edit(&sc.Sources[i])
+		edit(&knowledgeScope.Sources[i])
 		return nil
 	})
 }
 
 // editScope applies edit to the scope id (knowledge.scope_not_found when
 // there is none), checks the scopes and saves them.
-func (s *KnowledgeService) editScope(id string, edit func(*ports.KnowledgeScope) error) error {
-	settings := s.deps.Store.Current()
-	i := slices.IndexFunc(settings.Knowledge.Scopes, func(sc ports.KnowledgeScope) bool { return sc.ID == id })
+func (service *KnowledgeService) editScope(id string, edit func(*ports.KnowledgeScope) error) error {
+	settings := service.dependencies.Store.Current()
+	i := slices.IndexFunc(settings.Knowledge.Scopes, func(knowledgeScope ports.KnowledgeScope) bool { return knowledgeScope.ID == id })
 	if i < 0 {
 		return fail(errcode.New(errcode.KnowledgeScopeNotFound, "id", id))
 	}
@@ -401,18 +403,18 @@ func (s *KnowledgeService) editScope(id string, edit func(*ports.KnowledgeScope)
 	if err := edit(&settings.Knowledge.Scopes[i]); err != nil {
 		return fail(err)
 	}
-	return s.save(settings)
+	return service.save(settings)
 }
 
-// newScopeID is a random id no scope of k has.
-func newScopeID(k ports.KnowledgeSettings) (string, error) {
+// newScopeID is a random id no scope of knowledgeSettings has.
+func newScopeID(knowledgeSettings ports.KnowledgeSettings) (string, error) {
 	for {
-		b := make([]byte, 6)
-		if _, err := rand.Read(b); err != nil {
+		random := make([]byte, 6)
+		if _, err := rand.Read(random); err != nil {
 			return "", fmt.Errorf("scope id: %w", err)
 		}
-		id := hex.EncodeToString(b)
-		if _, taken := scope.Find(k, id); !taken {
+		id := hex.EncodeToString(random)
+		if _, taken := scope.Find(knowledgeSettings, id); !taken {
 			return id, nil
 		}
 	}
@@ -428,38 +430,38 @@ func newScopeID(k ports.KnowledgeSettings) (string, error) {
 // (ports.LeavesMachine) stores the user's consent, dated; it is kept
 // while the same provider and model are saved again. A change of provider
 // writes one line to the application log. Nothing is sent to the provider.
-func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
-	settings := s.deps.Store.Current()
+func (service *KnowledgeService) SetEmbedder(view KnowledgeEmbedderView) error {
+	settings := service.dependencies.Store.Current()
 	previous := settings.Knowledge.Embedder
 	choice := ports.KnowledgeEmbedder{}
-	if e.Provider != "" {
-		baseURL, trusted, err := endpointOf(settings, e.Provider)
+	if view.Provider != "" {
+		baseURL, trusted, err := endpointOf(settings, view.Provider)
 		if err != nil {
 			return err
 		}
 		var fields []errcode.FieldError
-		if strings.TrimSpace(e.Model) == "" && e.Provider != ports.KleiaToolkit {
+		if strings.TrimSpace(view.Model) == "" && view.Provider != ports.KleiaToolkit {
 			fields = append(fields, errcode.FieldError{InstancePath: "/model", Keyword: "required"})
 		}
-		if e.Dimensions <= 0 {
+		if view.Dimensions <= 0 {
 			fields = append(fields, errcode.FieldError{InstancePath: "/dimensions", Keyword: "minimum", Params: map[string]string{"limit": "1"}})
 		}
 		if len(fields) > 0 {
 			return fail(errcode.New(errcode.KnowledgeInvalidEmbedder).WithFields(fields))
 		}
 		choice = ports.KnowledgeEmbedder{
-			CapabilityChoice: ports.CapabilityChoice{Provider: e.Provider, Model: strings.TrimSpace(e.Model)},
-			Dimensions:       e.Dimensions,
+			CapabilityChoice: ports.CapabilityChoice{Provider: view.Provider, Model: strings.TrimSpace(view.Model)},
+			Dimensions:       view.Dimensions,
 		}
 		if ports.LeavesMachine(baseURL, trusted) {
 			choice.ConsentedAt = previous.ConsentedAt
 			if previous.CapabilityChoice != choice.CapabilityChoice || choice.ConsentedAt.IsZero() {
-				choice.ConsentedAt = s.deps.Now().UTC().Truncate(time.Second)
+				choice.ConsentedAt = service.dependencies.Now().UTC().Truncate(time.Second)
 			}
 		}
 	}
 	settings.Knowledge.Embedder = choice
-	if err := s.save(settings); err != nil {
+	if err := service.save(settings); err != nil {
 		return err
 	}
 	if previous.Provider != choice.Provider {
@@ -472,45 +474,45 @@ func (s *KnowledgeService) SetEmbedder(e KnowledgeEmbedderView) error {
 // embedderID names an embedder choice in the application log: its
 // provider, "none" when no embedder is chosen (E38-17: there is no local
 // embedder any more).
-func embedderID(c ports.CapabilityChoice) string {
-	if !c.Chosen() {
+func embedderID(choice ports.CapabilityChoice) string {
+	if !choice.Chosen() {
 		return "none"
 	}
-	return c.Provider
+	return choice.Provider
 }
 
 // TestEmbedder sends one probe text to the model of the form and returns
 // the size of its vectors; it saves nothing. An empty model of the Kleia
 // toolkit is the toolkit's. A size given that differs is
 // knowledge.embedder_dimensions_mismatch {expected, actual}.
-func (s *KnowledgeService) TestEmbedder(ctx context.Context, e KnowledgeEmbedderView) (KnowledgeEmbedderTestView, error) {
+func (service *KnowledgeService) TestEmbedder(ctx context.Context, choice KnowledgeEmbedderView) (KnowledgeEmbedderTestView, error) {
 	// The toolkit's probe needs its id alone: the composition root reads
 	// the toolkit's settings (Probe).
 	provider := ports.ProviderConfig{ID: ports.KleiaToolkit}
-	if e.Provider != ports.KleiaToolkit {
-		p, err := openAIProvider(s.deps.Store.Current(), e.Provider)
+	if choice.Provider != ports.KleiaToolkit {
+		resolved, err := openAIProvider(service.dependencies.Store.Current(), choice.Provider)
 		if err != nil {
 			return KnowledgeEmbedderTestView{}, err
 		}
-		provider = p
+		provider = resolved
 	}
-	model := embedder.ModelOf(ports.CapabilityChoice{Provider: e.Provider, Model: strings.TrimSpace(e.Model)})
+	model := embedder.ModelOf(ports.CapabilityChoice{Provider: choice.Provider, Model: strings.TrimSpace(choice.Model)})
 	if model == "" {
 		return KnowledgeEmbedderTestView{}, fail(errcode.New(errcode.KnowledgeInvalidEmbedder).WithFields(
 			[]errcode.FieldError{{InstancePath: "/model", Keyword: "required"}}))
 	}
-	if s.deps.Probe == nil {
+	if service.dependencies.Probe == nil {
 		return KnowledgeEmbedderTestView{}, fail(errcode.New(errcode.KnowledgeEmbedderUnavailable))
 	}
-	dims, err := s.deps.Probe(ctx, provider, model)
+	dimensions, err := service.dependencies.Probe(ctx, provider, model)
 	if err != nil {
 		return KnowledgeEmbedderTestView{}, fail(err)
 	}
-	if e.Dimensions > 0 && dims != e.Dimensions {
+	if choice.Dimensions > 0 && dimensions != choice.Dimensions {
 		return KnowledgeEmbedderTestView{}, fail(errcode.New(errcode.KnowledgeEmbedderDimensionsMismatch,
-			"expected", strconv.Itoa(e.Dimensions), "actual", strconv.Itoa(dims)))
+			"expected", strconv.Itoa(choice.Dimensions), "actual", strconv.Itoa(dimensions)))
 	}
-	return KnowledgeEmbedderTestView{Dimensions: dims}, nil
+	return KnowledgeEmbedderTestView{Dimensions: dimensions}, nil
 }
 
 // endpointOf is where a choice of the embedding or the transcription
@@ -521,8 +523,8 @@ func endpointOf(settings ports.Settings, id string) (baseURL string, trusted boo
 	if id == ports.KleiaToolkit {
 		return settings.Toolkit.BaseURL(), settings.Toolkit.Trusted, nil
 	}
-	p, err := openAIProvider(settings, id)
-	return p.BaseURL, p.Trusted, err
+	provider, err := openAIProvider(settings, id)
+	return provider.BaseURL, provider.Trusted, err
 }
 
 // openAIProvider is the provider of the settings a choice of the
@@ -530,36 +532,36 @@ func endpointOf(settings ports.Settings, id string) (baseURL string, trusted boo
 // (ports.ResolveProvider), if it speaks the OpenAI APIs;
 // settings.unknown_provider otherwise, the Kleia toolkit included.
 func openAIProvider(settings ports.Settings, id string) (ports.ProviderConfig, error) {
-	p, ok := ports.ResolveProvider(settings, id)
-	if id == "" || !ok || p.Kind != "openai" {
+	provider, ok := ports.ResolveProvider(settings, id)
+	if id == "" || !ok || provider.Kind != "openai" {
 		return ports.ProviderConfig{}, fail(errcode.New(errcode.SettingsUnknownProvider, "id", id))
 	}
-	return p, nil
+	return provider, nil
 }
 
 // choiceID names a choice in the application log: its provider, "local"
 // for the local SQLite index or this computer's transcription runtime.
-func choiceID(c ports.CapabilityChoice) string {
-	if !c.Chosen() {
+func choiceID(choice ports.CapabilityChoice) string {
+	if !choice.Chosen() {
 		return "local"
 	}
-	return c.Provider
+	return choice.Provider
 }
 
 // save checks and saves the settings, then starts a pass. The email
 // sources the save adds or changes must name an account of the settings;
 // those it leaves as they are may name a removed one (ADR 0068).
-func (s *KnowledgeService) save(settings ports.Settings) error {
+func (service *KnowledgeService) save(settings ports.Settings) error {
 	if err := scope.Validate(settings.Knowledge); err != nil {
 		return fail(err)
 	}
 	accounts := slices.Collect(maps.Keys(settings.Modules[email.ID].Accounts))
-	if err := scope.ValidateAccounts(s.deps.Store.Current().Knowledge, settings.Knowledge, accounts); err != nil {
+	if err := scope.ValidateAccounts(service.dependencies.Store.Current().Knowledge, settings.Knowledge, accounts); err != nil {
 		return fail(err)
 	}
-	if err := s.deps.Store.Save(settings); err != nil {
+	if err := service.dependencies.Store.Save(settings); err != nil {
 		return fail(errcode.Wrap(errcode.SettingsInvalid, err))
 	}
-	s.deps.Applied(settings)
+	service.dependencies.Applied(settings)
 	return nil
 }

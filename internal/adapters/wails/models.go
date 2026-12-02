@@ -42,7 +42,7 @@ type ConversationUsage struct {
 
 // UsageTotals returns grouped usage (cost.Tracker).
 type UsageTotals interface {
-	Totals(ctx context.Context, q ports.UsageQuery) ([]ports.UsageTotal, error)
+	Totals(ctx context.Context, query ports.UsageQuery) ([]ports.UsageTotal, error)
 }
 
 // DefaultCurrency is the currency of the costs when no budget sets one.
@@ -62,32 +62,32 @@ func NewModelService(sessions *session.Manager, models session.Models, usage Usa
 	return &ModelService{sessions: sessions, models: models, usage: usage, settings: settings}
 }
 
-func entry(m session.ModelInfo) ModelEntry {
-	caps := ModelCapabilities{Reads: []string{}, MaxImageBytes: m.Capabilities.MaxImageBytes, MaxImages: m.Capabilities.MaxImages}
-	for _, k := range m.Capabilities.NativeKinds() {
-		caps.Reads = append(caps.Reads, string(k))
+func entry(model session.ModelInfo) ModelEntry {
+	capabilities := ModelCapabilities{Reads: []string{}, MaxImageBytes: model.Capabilities.MaxImageBytes, MaxImages: model.Capabilities.MaxImages}
+	for _, kind := range model.Capabilities.NativeKinds() {
+		capabilities.Reads = append(capabilities.Reads, string(kind))
 	}
-	return ModelEntry{Provider: m.Provider, Model: m.Model.Model, Local: m.Local, Capabilities: caps}
+	return ModelEntry{Provider: model.Provider, Model: model.Model.Model, Local: model.Local, Capabilities: capabilities}
 }
 
 // List returns the models of every provider, in the settings order, with
 // their capabilities: a server not asked yet is asked first (once per
 // provider configuration while it answers).
-func (s *ModelService) List(ctx context.Context) []ModelEntry {
-	s.discover(ctx)
-	available := s.models.Available()
+func (service *ModelService) List(ctx context.Context) []ModelEntry {
+	service.discover(ctx)
+	available := service.models.Available()
 	out := make([]ModelEntry, 0, len(available))
-	for _, m := range available {
-		out = append(out, entry(m))
+	for _, model := range available {
+		out = append(out, entry(model))
 	}
 	return out
 }
 
 // discover asks the servers about their models, together.
-func (s *ModelService) discover(ctx context.Context) {
+func (service *ModelService) discover(ctx context.Context) {
 	var wg sync.WaitGroup
-	for _, m := range s.models.Available() {
-		wg.Go(func() { s.models.Discover(ctx, m.Model) })
+	for _, model := range service.models.Available() {
+		wg.Go(func() { service.models.Discover(ctx, model.Model) })
 	}
 	wg.Wait()
 }
@@ -95,8 +95,8 @@ func (s *ModelService) discover(ctx context.Context) {
 // Selection returns the model of a conversation ("" : a new one, which gets
 // the default model), with its capabilities once its server has been asked.
 // It returns nil when no model is configured.
-func (s *ModelService) Selection(ctx context.Context, id string) (*ModelEntry, error) {
-	m, ok, err := s.sessions.Selection(ctx, ports.ConversationID(id))
+func (service *ModelService) Selection(ctx context.Context, id string) (*ModelEntry, error) {
+	selected, ok, err := service.sessions.Selection(ctx, ports.ConversationID(id))
 	if err != nil {
 		return nil, fail(withID(err, id))
 	}
@@ -104,34 +104,34 @@ func (s *ModelService) Selection(ctx context.Context, id string) (*ModelEntry, e
 		return nil, nil
 	}
 	// Its capabilities as discovered (cached after the first time).
-	s.models.Discover(ctx, m.Model)
-	for _, a := range s.models.Available() {
-		if a.Model == m.Model {
-			m = a
+	service.models.Discover(ctx, selected.Model)
+	for _, model := range service.models.Available() {
+		if model.Model == selected.Model {
+			selected = model
 		}
 	}
-	e := entry(m)
-	return &e, nil
+	described := entry(selected)
+	return &described, nil
 }
 
 // SetModel changes the model of a conversation; the next message uses it.
-func (s *ModelService) SetModel(ctx context.Context, id, provider, model string) error {
-	if err := s.sessions.SetModel(ctx, ports.ConversationID(id), session.Model{Provider: provider, Model: model}); err != nil {
+func (service *ModelService) SetModel(ctx context.Context, id, provider, model string) error {
+	if err := service.sessions.SetModel(ctx, ports.ConversationID(id), session.Model{Provider: provider, Model: model}); err != nil {
 		return fail(withID(err, id))
 	}
 	return nil
 }
 
 // Usage returns the tokens and cost of a conversation.
-func (s *ModelService) Usage(ctx context.Context, id string) (ConversationUsage, error) {
-	out := ConversationUsage{Currency: currency(s.settings())}
-	totals, err := s.usage.Totals(ctx, ports.UsageQuery{Group: ports.GroupConversation})
+func (service *ModelService) Usage(ctx context.Context, id string) (ConversationUsage, error) {
+	out := ConversationUsage{Currency: currency(service.settings())}
+	totals, err := service.usage.Totals(ctx, ports.UsageQuery{Group: ports.GroupConversation})
 	if err != nil {
 		return out, fail(err)
 	}
-	for _, t := range totals {
-		if t.Key == id {
-			out.Tokens, out.Cost, out.Unpriced = t.InputTokens+t.OutputTokens, t.Cost, t.Unpriced
+	for _, total := range totals {
+		if total.Key == id {
+			out.Tokens, out.Cost, out.Unpriced = total.InputTokens+total.OutputTokens, total.Cost, total.Unpriced
 		}
 	}
 	return out, nil

@@ -138,13 +138,13 @@ type ConstraintsEvent struct {
 	Recipients []string `json:"recipients,omitempty"`
 }
 
-func permissionAskEvent(p *ports.PermissionAsk) *PermissionAskEvent {
-	if p == nil {
+func permissionAskEvent(ask *ports.PermissionAsk) *PermissionAskEvent {
+	if ask == nil {
 		return nil
 	}
-	out := &PermissionAskEvent{Tool: p.Tool, Level: string(p.Level), Reason: p.Reason, AboveCeiling: p.AboveCeiling}
-	if c := p.Constraints; c != nil {
-		out.Constraints = &ConstraintsEvent{Folders: c.Folders, Accounts: c.Accounts, Recipients: c.Recipients}
+	out := &PermissionAskEvent{Tool: ask.Tool, Level: string(ask.Level), Reason: ask.Reason, AboveCeiling: ask.AboveCeiling}
+	if constraints := ask.Constraints; constraints != nil {
+		out.Constraints = &ConstraintsEvent{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients}
 	}
 	return out
 }
@@ -156,72 +156,72 @@ type UsageEvent struct {
 }
 
 // NewAgentEvent converts a loop event.
-func NewAgentEvent(conv ports.ConversationID, e agent.Event) AgentEvent {
-	out := AgentEvent{Conversation: string(conv)}
-	switch e := e.(type) {
+func NewAgentEvent(conversation ports.ConversationID, event agent.Event) AgentEvent {
+	out := AgentEvent{Conversation: string(conversation)}
+	switch typed := event.(type) {
 	case agent.TextDelta:
-		out.Kind, out.Text = "text", e.Text
+		out.Kind, out.Text = "text", typed.Text
 	case agent.ToolCallStarted:
 		out.Kind = "tool_call_started"
-		out.ToolCall = &ToolCallEvent{ID: e.Call.ID, Name: e.Call.Name, Args: e.Call.Args}
+		out.ToolCall = &ToolCallEvent{ID: typed.Call.ID, Name: typed.Call.Name, Args: typed.Call.Args}
 	case agent.ApprovalRequested:
 		out.Kind = "approval_requested"
-		a := approvalEvent(e.Request)
-		a.Explaining = e.Explaining
-		out.Approval = &a
+		approval := approvalEvent(typed.Request)
+		approval.Explaining = typed.Explaining
+		out.Approval = &approval
 	case agent.ApprovalExplained:
 		out.Kind = "approval_explained"
-		out.Approval = &ApprovalEvent{ID: string(e.ID), Summary: e.Summary}
+		out.Approval = &ApprovalEvent{ID: string(typed.ID), Summary: typed.Summary}
 	case agent.ApprovalResolved:
 		out.Kind = "approval_resolved"
-		out.Approval = &ApprovalEvent{ID: string(e.ID), Verdict: string(e.Verdict)}
+		out.Approval = &ApprovalEvent{ID: string(typed.ID), Verdict: string(typed.Verdict)}
 	case agent.ToolCallFinished:
 		out.Kind = "tool_call_finished"
 		out.ToolCall = &ToolCallEvent{
-			ID: e.CallID, Name: e.Name, Status: string(e.Status), Decision: string(e.Decision),
-			Untrusted: e.Untrusted, DurationMs: e.Duration.Milliseconds(),
+			ID: typed.CallID, Name: typed.Name, Status: string(typed.Status), Decision: string(typed.Decision),
+			Untrusted: typed.Untrusted, DurationMs: typed.Duration.Milliseconds(),
 		}
-		if code, failed := ToolErrorCode(e.Status); failed {
+		if code, failed := ToolErrorCode(typed.Status); failed {
 			out.ToolCall.Error = &ErrorPayload{Code: code}
-			if e.Error != nil {
-				out.ToolCall.Error = payload(e.Error)
+			if typed.Error != nil {
+				out.ToolCall.Error = payload(typed.Error)
 			}
 		} else {
-			out.ToolCall.Result = e.Result
-			out.ToolCall.Data = e.Data
+			out.ToolCall.Result = typed.Result
+			out.ToolCall.Data = typed.Data
 		}
 	case agent.SubAgentEnded:
 		out.Kind = "subagent_ended"
-		out.SubAgent = subAgentEvent(e)
+		out.SubAgent = subAgentEvent(typed)
 	case agent.SubAgentStep:
 		out.Kind = "subagent_step"
-		out.Step = &SubAgentStepEvent{CallID: e.CallID, Name: e.Name, Tool: e.Tool}
+		out.Step = &SubAgentStepEvent{CallID: typed.CallID, Name: typed.Name, Tool: typed.Tool}
 	case agent.Contaminated:
 		out.Kind = "contaminated"
 	case agent.ToolsUnavailable:
 		out.Kind = "tools_unavailable"
 	case agent.Notice:
 		out.Kind = "notice"
-		out.Notice = &ErrorPayload{Code: e.Code, Params: e.Params}
+		out.Notice = &ErrorPayload{Code: typed.Code, Params: typed.Params}
 	case agent.Finished:
 		out.Kind = "finished"
-		out.Usage = &UsageEvent{InputTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens}
-		out.Error = payload(e.Err)
+		out.Usage = &UsageEvent{InputTokens: typed.Usage.InputTokens, OutputTokens: typed.Usage.OutputTokens}
+		out.Error = payload(typed.Err)
 	}
 	return out
 }
 
 // AgentSink returns the Sink that emits the loop stream to the frontend.
-func (d *Desktop) AgentSink() agent.Sink {
-	return func(conv ports.ConversationID, e agent.Event) {
-		d.app.Event.Emit(AgentEventName, NewAgentEvent(conv, e))
+func (desktop *Desktop) AgentSink() agent.Sink {
+	return func(conversation ports.ConversationID, event agent.Event) {
+		desktop.app.Event.Emit(AgentEventName, NewAgentEvent(conversation, event))
 	}
 }
 
 // ToolErrorCode gives the error code of a failed tool call. A success or a
 // refusal (rejected, forbidden) is not an error.
-func ToolErrorCode(s command.Status) (errcode.Code, bool) {
-	switch s {
+func ToolErrorCode(status command.Status) (errcode.Code, bool) {
+	switch status {
 	case command.StatusSuccess, command.StatusRejected, command.StatusForbidden:
 		return "", false
 	case command.StatusInvalidArgs:
@@ -238,31 +238,31 @@ func ToolErrorCode(s command.Status) (errcode.Code, bool) {
 }
 
 // subAgentEvent describes the end of a sub-agent for the interface.
-func subAgentEvent(e agent.SubAgentEnded) *SubAgentEvent {
-	out := &SubAgentEvent{CallID: e.CallID, Name: e.Name, Status: string(e.Status), Result: e.Result, Untrusted: e.Untrusted}
-	if e.Code != "" {
-		out.Error = &ErrorPayload{Code: e.Code}
+func subAgentEvent(ended agent.SubAgentEnded) *SubAgentEvent {
+	out := &SubAgentEvent{CallID: ended.CallID, Name: ended.Name, Status: string(ended.Status), Result: ended.Result, Untrusted: ended.Untrusted}
+	if ended.Code != "" {
+		out.Error = &ErrorPayload{Code: ended.Code}
 	}
-	for _, u := range e.Usage {
-		c := callUsage(&u)
-		c.CallID = e.CallID
-		out.Usage = append(out.Usage, c)
+	for _, usage := range ended.Usage {
+		usage := callUsage(&usage)
+		usage.CallID = ended.CallID
+		out.Usage = append(out.Usage, usage)
 	}
 	return out
 }
 
 // approvalEvent describes a validation request for the interface: codes and
 // data only; the frontend builds the sentences.
-func approvalEvent(r ports.ApprovalRequest) ApprovalEvent {
-	a := ApprovalEvent{
-		ID: string(r.ID), Tool: r.Tool, Args: r.Args, View: string(r.View), Reason: string(r.Reason), CallID: r.CallID,
-		Contaminated: r.Contaminated, Schema: r.Schema, Details: r.Details, Permission: permissionAskEvent(r.Permission),
+func approvalEvent(request ports.ApprovalRequest) ApprovalEvent {
+	approval := ApprovalEvent{
+		ID: string(request.ID), Tool: request.Tool, Args: request.Args, View: string(request.View), Reason: string(request.Reason), CallID: request.CallID,
+		Contaminated: request.Contaminated, Schema: request.Schema, Details: request.Details, Permission: permissionAskEvent(request.Permission),
 	}
-	for _, c := range r.Chain {
-		a.Chain = append(a.Chain, string(c.Kind)+":"+c.ID)
+	for _, caller := range request.Chain {
+		approval.Chain = append(approval.Chain, string(caller.Kind)+":"+caller.ID)
 	}
-	for _, s := range r.Scopes {
-		a.Scopes = append(a.Scopes, string(s))
+	for _, scope := range request.Scopes {
+		approval.Scopes = append(approval.Scopes, string(scope))
 	}
-	return a
+	return approval
 }
