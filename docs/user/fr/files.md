@@ -23,9 +23,9 @@ texte ne peut pas être prévisualisé ; le panneau en donne la raison).
 
 En plus des fichiers texte, l'assistante lit les fichiers PDF, Word, Excel,
 PowerPoint, OpenDocument et les images des dossiers autorisés, convertis en
-texte par le module que **Réglages › Documents** attribue à leur type,
-exactement comme pour un fichier joint (voir [Documents](documents.md)).
-Quand aucun module ne lit ce type, que le fichier est trop volumineux ou
+texte par la boîte à outils Kleia une fois que vous l'avez choisie dans
+**Réglages › Documents**, exactement comme pour un fichier joint (voir
+[Documents](documents.md)). Quand rien ne lit ce type, que le fichier est trop volumineux ou
 protégé par un mot de passe, ou qu'aucun texte n'y est trouvé, l'assistante
 explique pourquoi elle ne peut pas le lire. L'aperçu du panneau latéral
 n'affiche toujours que les fichiers texte.

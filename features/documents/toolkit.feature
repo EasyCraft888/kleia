@@ -11,17 +11,18 @@ Feature: Documents read by the Kleia toolkit
   scanned PDFs (docling's OCR), images and Office documents; the text it
   returns is produced by the module "kleia_toolkit".
 
-  On this computer (a loopback address) the toolkit reads the documents
-  with no consent. On another host the documents leave the machine: the
-  module is remote and reads nothing until the user consented to it
-  (documents.consented, asked by the Documents section of the settings),
-  unless the endpoint is marked trusted. A remote module the user never
-  consented to lets the router try the next module of the type, so nothing
-  leaves the computer.
+  The toolkit reads documents once the user chose it to read them
+  (documents.provider, set by the Documents section of the settings or by
+  the setup wizard): until then nothing is sent and every type is
+  document_analysis.not_configured. On this computer (a loopback address)
+  it reads them with no consent. On another host the documents leave the
+  machine: the module is remote and reads nothing until the user consented
+  to it (documents.consented, asked by the Documents section), unless the
+  endpoint is marked trusted; nothing leaves the computer before.
 
-  No fallback: a toolkit that does not answer, or answers wrong, fails
-  with settings.provider_unreachable {id: kleia_toolkit}, and the document
-  goes to no other module.
+  The toolkit is the only reader (ADR 0086): a toolkit that does not
+  answer, or answers wrong, fails with settings.provider_unreachable
+  {id: kleia_toolkit}, and the document is read by nothing else.
 
   The toolkit is the real gateway on an in-memory gRPC listener at the
   toolkit URL's host and port, its jobs in an in-memory Redis, in front of
@@ -32,10 +33,10 @@ Feature: Documents read by the Kleia toolkit
   Background:
     Given the Kleia toolkit runs on this machine
     And the toolkit waits at most 1 second for docling-serve's answer
+    And the user chose the Kleia toolkit to read documents
 
-  Scenario Outline: <format> routed to the toolkit on this computer comes back as its Markdown, with no key and no consent
-    Given the user's routing table sends <type> documents to "kleia_toolkit"
-    And the toolkit answers "success_report"
+  Scenario Outline: <format> read by the toolkit on this computer comes back as its Markdown, with no key and no consent
+    Given the toolkit answers "success_report"
     When a reader asks for the text of "<file>" from the extractor's test documents
     Then the text holds "| North | 120 |", produced by the module "kleia_toolkit"
     And the toolkit's docling-serve received 1 request at "/v1/convert/file", through the gateway at "127.0.0.1:8765", without credential
@@ -43,16 +44,15 @@ Feature: Documents read by the Kleia toolkit
     And the module "kleia_toolkit" is not remote
 
     Examples:
-      | format             | type   | file        | ext  |
-      | a PDF              | pdf    | text.pdf    | pdf  |
-      | a scanned PDF      | pdf    | scanned.pdf | pdf  |
-      | a Word document    | office | report.docx | docx |
-      | an Excel workbook  | office | budget.xlsx | xlsx |
-      | a PowerPoint deck  | office | deck.pptx   | pptx |
+      | format             | file        | ext  |
+      | a PDF              | text.pdf    | pdf  |
+      | a scanned PDF      | scanned.pdf | pdf  |
+      | a Word document    | report.docx | docx |
+      | an Excel workbook  | budget.xlsx | xlsx |
+      | a PowerPoint deck  | deck.pptx   | pptx |
 
   Scenario Outline: an image of type <media type> is read by the toolkit as a "<ext>" file
-    Given the user's routing table sends image documents to "kleia_toolkit"
-    And the toolkit answers "success_report"
+    Given the toolkit answers "success_report"
     When a reader asks for the text of a document of media type "<media type>"
     Then the text holds "| North | 120 |", produced by the module "kleia_toolkit"
     And the toolkit's docling-serve received 1 request at "/v1/convert/file", through the gateway at "127.0.0.1:8765", without credential
@@ -66,13 +66,11 @@ Feature: Documents read by the Kleia toolkit
 
   Scenario Outline: the toolkit at <url>, <trust>, <consent>, reads a PDF
     Given the toolkit endpoint is at "<url>", <trust>
-    And the user's routing table sends pdf documents to "kleia_toolkit" then "ocr"
     And the user <consent> to the module "kleia_toolkit"
     And the toolkit answers "success_report"
     When a reader asks for the text of "text.pdf" from the extractor's test documents
     Then the text holds "| North | 120 |", produced by the module "kleia_toolkit"
     And the toolkit's docling-serve received 1 request at "/v1/convert/file", through the gateway at "<host>", without credential
-    And the module "ocr" was not asked
     And the module "kleia_toolkit" is <remote>
 
     Examples:
@@ -84,19 +82,29 @@ Feature: Documents read by the Kleia toolkit
 
   Scenario: the toolkit on another host, not trusted, reads nothing before the user's consent
     Given the toolkit endpoint is at "http://toolkit.team.example:8765", not trusted
-    And the user's routing table sends pdf documents to "kleia_toolkit" then "ocr"
     And the user did not consent to the module "kleia_toolkit"
     When a reader asks for the text of "text.pdf" from the extractor's test documents
-    Then the text is "Text read by ocr.", produced by the module "ocr"
+    Then the read fails with the code "document_analysis.not_configured" and the parameters "type=pdf"
     And nothing reached the toolkit
     And the module "kleia_toolkit" is remote
 
-  Scenario Outline: a toolkit that <fails> gives settings.provider_unreachable named kleia_toolkit, and no other module reads the document
-    Given the user's routing table sends pdf documents to "kleia_toolkit" then "ocr"
-    And <situation>
+  @E47-10
+  Scenario: the toolkit reads nothing until the user chooses it, even on this computer
+    Given the user chose no one to read documents
+    When a reader asks for the text of "text.pdf" from the extractor's test documents
+    Then the read fails with the code "document_analysis.not_configured" and the parameters "type=pdf"
+    And nothing reached the toolkit
+
+  @E47-10
+  Scenario: a type the toolkit does not read is not configured, and nothing is sent
+    When a reader asks for the text of a document of media type "text/plain"
+    Then the read fails with the code "document_analysis.not_configured" and the parameters "type=other"
+    And nothing reached the toolkit
+
+  Scenario Outline: a toolkit that <fails> gives settings.provider_unreachable named kleia_toolkit
+    Given <situation>
     When a reader asks for the text of "text.pdf" from the extractor's test documents
     Then the read fails with the code "settings.provider_unreachable" and the parameters "id=kleia_toolkit"
-    And the module "ocr" was not asked
 
     Examples:
       | fails                 | situation                                  |
@@ -106,8 +114,6 @@ Feature: Documents read by the Kleia toolkit
       | answers with no JSON  | the toolkit answers "error_200_not_json"   |
 
   Scenario: a toolkit refusing the conversion route is unsupported, named kleia_toolkit
-    Given the user's routing table sends pdf documents to "kleia_toolkit" then "ocr"
-    And the toolkit answers "error_404"
+    Given the toolkit answers "error_404"
     When a reader asks for the text of "text.pdf" from the extractor's test documents
     Then the read fails with the code "settings.provider_unsupported" and the parameters "id=kleia_toolkit; capability=document_analysis"
-    And the module "ocr" was not asked

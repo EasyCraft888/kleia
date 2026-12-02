@@ -15,22 +15,14 @@ func (s SetupSettings) Completed() bool { return !s.CompletedAt.IsZero() }
 
 // UnconfiguredCapabilities lists, in this order, the capabilities among
 // transcription, document analysis and embedding that have no provider:
-// no transcription choice, a routing table with no module for any type, no
-// embedder choice. The vector store is never listed: its empty choice is
-// the local index.
+// no transcription choice, no reader of documents, no embedder choice. The vector store is never listed: its empty
+// choice is the local index.
 func UnconfiguredCapabilities(s Settings) []Capability {
 	var out []Capability
 	if !s.Transcription.Chosen() {
 		out = append(out, CapabilityTranscription)
 	}
-	routed := false
-	for _, ids := range s.Documents.Table() {
-		if len(ids) > 0 {
-			routed = true
-			break
-		}
-	}
-	if !routed {
+	if !s.Documents.Chosen() {
 		out = append(out, CapabilityDocumentAnalysis)
 	}
 	if !s.Knowledge.Embedder.Chosen() {

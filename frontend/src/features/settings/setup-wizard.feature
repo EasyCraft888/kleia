@@ -38,7 +38,7 @@ Feature: The setup wizard
     When I click "Finish"
     Then no dialog asks for a consent
     And the transcription is saved with the provider "kleia_toolkit" and no model
-    And every document type is saved with the module "kleia_toolkit"
+    And the documents are saved with the reader "kleia_toolkit"
     And the embedder is tested then saved with the provider "kleia_toolkit", no model and 8 dimensions
     And no vector store is saved
     And the setup is recorded as completed
@@ -61,7 +61,7 @@ Feature: The setup wizard
     And I choose "Skip: not configured" for "Semantic search"
     And I click "Finish"
     Then the transcription is saved with the provider "kleia_toolkit" and no model
-    And every document type is saved with the module "kleia_toolkit"
+    And the documents are saved with the reader "kleia_toolkit"
     And no embedder is saved
     And the setup is recorded as completed
 
@@ -85,15 +85,15 @@ Feature: The setup wizard
     Then no capability choice is saved
     And the setup is not recorded as completed
 
-  Scenario: a remote document module is consented to before the table is saved
+  Scenario: a Kleia toolkit on another computer is consented to for the documents before the choice is saved
     Given the Kleia toolkit does not answer
-    And the remote document module "cloud_ocr" is ready
+    And the Kleia toolkit is on another computer for the documents
     When the setup wizard opens and I click "Next"
-    And I choose "cloud_ocr" for "Documents"
+    And I choose "Kleia toolkit" for "Documents"
     And I click "Finish"
-    Then the dialog "Content leaves this computer" shows the consent "Every document you attach, and those of your indexed folders, will be sent to cloud_ocr, outside this computer, so that it reads its text. You are asked once for this module."
+    Then the dialog "Content leaves this computer" shows the consent "Every document you attach, those the assistant reads and those of your indexed folders will be sent to the Kleia toolkit, outside this computer, so that it reads their text. You are asked once."
     When I click "Send and finish" in the dialog
-    Then the consent to the module "cloud_ocr" is recorded, then every document type is saved with the module "cloud_ocr"
+    Then the consent to the Kleia toolkit is recorded, then the documents are saved with the reader "kleia_toolkit"
 
   Scenario: a refused choice shows its translated code and does not complete the setup
     Given the Kleia toolkit does not answer

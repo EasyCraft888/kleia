@@ -4,23 +4,14 @@ import userEvent from '@testing-library/user-event'
 import { expect, vi } from 'vitest'
 import { SettingsView } from './components/SettingsView'
 
-// The Documents section over a fake DocumentsService (E38-9): View returns
-// the types with the ids of their modules, in order, and the modules with
-// their state, remote flag and consent; SetRoutes and Reset are recorded.
-
-interface ModuleView {
-  id: string
-  remote: boolean
-  state: string
-  consented: boolean
-}
-
-type Table = Record<string, string[]>
+// The Documents section over a fake DocumentsService (E38-9, E47-10): View
+// returns who reads documents, whether the toolkit is on another computer
+// and consented to, and the types it reads; SetProvider and Consent are
+// recorded.
 
 const backend = vi.hoisted(() => {
   const state = {
-    modules: [] as ModuleView[],
-    routes: {} as Record<string, string[]>,
+    view: { provider: '', remote: false, consented: false, types: [] as string[] },
     calls: [] as [string, unknown[]][],
   }
   const record =
@@ -32,14 +23,9 @@ const backend = vi.hoisted(() => {
   return {
     state,
     documents: {
-      View: () =>
-        Promise.resolve({
-          types: ['pdf', 'image', 'office', 'other'].map((type) => ({ type, modules: state.routes[type] ?? [] })),
-          modules: state.modules,
-        }),
-      SetRoutes: record('setRoutes'),
+      View: () => Promise.resolve({ ...state.view }),
+      SetProvider: record('setProvider'),
       Consent: record('consent'),
-      Reset: record('reset'),
     },
     settings: {
       Get: () =>
@@ -65,193 +51,200 @@ vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelserv
 
 const feature = await loadFeature('./documents.feature')
 
-const STATES: Record<string, string> = {
-  ready: 'ready',
-  'not configured': 'not_configured',
-  'needs an account': 'needs_account',
+const TYPES = 'pdf, image, office, ebook'
+
+const toolkit = (remote: boolean, consented: boolean) => () => {
+  backend.state.view = { ...backend.state.view, remote, consented, types: TYPES.split(', ') }
 }
 
-/** The name a module is shown by: its locale name, or its id when it has none (none of these scenarios' modules has one). */
-const LABELS: Record<string, string> = {}
-const label = (id: string) => LABELS[id] ?? id
+const reader = (provider: string) => () => {
+  backend.state.view = { ...backend.state.view, provider }
+}
 
-/** A button name of the scenarios, its module id replaced by the module's name. */
-const named = (button: string) => button.replace(/\S+$/, (id) => label(id))
-
-const calls = (name: string) => backend.state.calls.filter(([n]) => n === name).map(([, args]) => args)
-
-const list = (value: string) =>
-  value
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s !== '')
-
-async function openSection() {
-  const name = 'Documents'
+const openSection = async () => {
   render(<SettingsView />)
-  const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
-  await userEvent.click(within(nav).getByRole('button', { name }))
-  await screen.findByRole('heading', { level: 2, name })
-  await screen.findByRole('list', { name: 'PDF' })
+  await userEvent.click(await screen.findByRole('button', { name: 'Documents' }))
+  await screen.findByRole('status')
 }
 
-/** The ordered list of the modules of a type, named after the type. */
-const typeList = (type: string) => screen.getByRole('list', { name: type })
-
-const moduleItem = (type: string, id: string) => {
-  const item = within(typeList(type))
-    .getAllByRole('listitem')
-    .find((li) => within(li).queryByText(label(id)) !== null)
-  if (item === undefined) {
-    throw new Error(`no module ${id} in the type ${type}`)
-  }
-  return item
+const click = (name: string) => async () => {
+  await userEvent.click(screen.getByRole('button', { name }))
 }
 
-const listsInOrder = (type: string, ids: string[]) => {
-  const items = within(typeList(type)).queryAllByRole('listitem')
-  expect(items).toHaveLength(ids.length)
-  items.forEach((item, i) => {
-    expect(within(item).getByText(label(ids[i] ?? ''))).toBeVisible()
-  })
+const clickInDialog = (name: string) => async () => {
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }))
 }
 
-/** The table saved: the routing table of the Background with one type changed. */
-const savedWith = async (type: string, modules: string) => {
-  const want: Table = { ...backend.state.routes, [type]: list(modules) }
+const statusSays = (text: string) => () => {
+  expect(screen.getByRole('status')).toHaveTextContent(text)
+}
+
+const noDialog = async () => {
   await waitFor(() => {
-    expect(calls('setRoutes')).toEqual([[want]])
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 }
 
-describeFeature(feature, ({ Background, Scenario, ScenarioOutline, BeforeEachScenario }) => {
+const nothingSaved = () => {
+  expect(backend.state.calls).toEqual([])
+}
+
+const saved = (calls: [string, unknown[]][]) => async () => {
+  await waitFor(() => {
+    expect(backend.state.calls).toEqual(calls)
+  })
+}
+
+const dialogNamesTheToolkit = async () => {
+  const dialog = await screen.findByRole('dialog', { name: 'Documents leave this computer' })
+  expect(dialog).toHaveTextContent('will be sent to the Kleia toolkit, outside this computer')
+}
+
+describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   BeforeEachScenario(() => {
+    backend.state.view = { provider: '', remote: false, consented: false, types: [] }
     backend.state.calls = []
   })
 
-  Background(({ Given, And }) => {
-    Given('the document analysis modules:', (_ctx, table: Record<string, string>[]) => {
-      backend.state.modules = table.map((r) => ({
-        id: r['module'] ?? '',
-        remote: r['where'] === 'remote',
-        state: STATES[r['state'] ?? ''] ?? '',
-        consented: r['consented'] === 'yes',
-      }))
-    })
-    And('the routing table:', (_ctx, table: Record<string, string>[]) => {
-      backend.state.routes = Object.fromEntries(table.map((r) => [r['type'] ?? '', list(r['modules'] ?? '')]))
-    })
-  })
+  const local = `the Kleia toolkit is on this computer and reads "${TYPES}"`
+  const remoteNew = `the Kleia toolkit is on another computer, never consented to, and reads "${TYPES}"`
+  const remoteConsented = `the Kleia toolkit is on another computer, consented to, and reads "${TYPES}"`
 
   Scenario(
-    'each type is listed under its translated name, with its modules in order and their states',
-    ({ When, Then, And }) => {
+    'with no reader, the section says that nothing reads the documents and names the types the toolkit reads',
+    ({ Given, When, Then, And }) => {
+      Given(local, toolkit(false, false))
+      And('no one reads the documents', reader(''))
       When('I open the section "Documents"', openSection)
-      Then('the type "PDF" lists "docling" then "cloud_ocr"', () => {
-        listsInOrder('PDF', ['docling', 'cloud_ocr'])
+      Then(
+        'the status says "Nothing reads your documents. The Kleia toolkit can read: PDF, Images, Office, E-books."',
+        statusSays('Nothing reads your documents. The Kleia toolkit can read: PDF, Images, Office, E-books.'),
+      )
+      And('the section offers "Use the Kleia toolkit"', () => {
+        expect(screen.getByRole('button', { name: 'Use the Kleia toolkit' })).toBeEnabled()
       })
-      And('the type "Images" lists "vision"', () => {
-        listsInOrder('Images', ['vision'])
+      And('the section does not offer "Stop reading documents"', () => {
+        expect(screen.queryByRole('button', { name: 'Stop reading documents' })).toBeNull()
       })
-      And('the type "Office" lists "docling"', () => {
-        listsInOrder('Office', ['docling'])
+      And('the section does not say "Leaves this computer"', () => {
+        expect(screen.queryByText('Leaves this computer')).toBeNull()
       })
-      And('the type "Other" lists "hosted"', () => {
-        listsInOrder('Other', ['hosted'])
-      })
-      And('the module "cloud_ocr" of the type "PDF" shows "Ready"', () => {
-        expect(within(moduleItem('PDF', 'cloud_ocr')).getByText('Ready')).toBeVisible()
-      })
-      And('the module "vision" of the type "Images" shows "Not configured"', () => {
-        expect(within(moduleItem('Images', 'vision')).getByText('Not configured')).toBeVisible()
-      })
-      And('the module "hosted" of the type "Other" shows "Needs an account"', () => {
-        expect(within(moduleItem('Other', 'hosted')).getByText('Needs an account')).toBeVisible()
-      })
-      And('the section offers no "Use the Kleia toolkit", no module "kleia_toolkit" being registered', () => {
-        expect(backend.state.modules.some((m) => m.id === 'kleia_toolkit')).toBe(false)
+    },
+  )
+
+  Scenario(
+    'with the toolkit on this computer, "Use the Kleia toolkit" chooses it with no question',
+    ({ Given, When, Then, And }) => {
+      Given(local, toolkit(false, false))
+      And('no one reads the documents', reader(''))
+      When('I open the section "Documents"', openSection)
+      And('I click "Use the Kleia toolkit"', click('Use the Kleia toolkit'))
+      Then('no dialog asks for a consent', noDialog)
+      And(
+        'the Kleia toolkit is saved as the reader of documents, with no consent recorded',
+        saved([['setProvider', ['kleia_toolkit']]]),
+      )
+    },
+  )
+
+  Scenario(
+    'once chosen, the section says that the toolkit reads the documents and offers to stop',
+    ({ Given, When, Then, And }) => {
+      Given(local, toolkit(false, false))
+      And('the Kleia toolkit reads the documents', reader('kleia_toolkit'))
+      When('I open the section "Documents"', openSection)
+      Then(
+        'the status says "The Kleia toolkit reads your documents: PDF, Images, Office, E-books."',
+        statusSays('The Kleia toolkit reads your documents: PDF, Images, Office, E-books.'),
+      )
+      And('the section does not offer "Use the Kleia toolkit"', () => {
         expect(screen.queryByRole('button', { name: 'Use the Kleia toolkit' })).toBeNull()
       })
+      When('I click "Stop reading documents"', click('Stop reading documents'))
+      Then('no one is saved as the reader of documents', saved([['setProvider', ['']]]))
     },
   )
-
-  ScenarioOutline(
-    '"<button>" in the PDF list saves the table with PDF documents sent to <saved>',
-    ({ When, And, Then }, variables) => {
-      When('I open the section "Documents"', openSection)
-      And('I click "<button>" in the type "PDF"', async () => {
-        const pdf = screen.getByRole('list', { name: 'PDF' })
-        await userEvent.click(within(pdf).getByRole('button', { name: named(String(variables['button'])) }))
-      })
-      Then('the table is saved with pdf sent to "<saved>"', () => savedWith('pdf', String(variables['saved'])))
-    },
-  )
-
-  const addModule = async (_ctx: unknown, id: string, type: string) => {
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: `Add a module to ${type}` }), id)
-    await userEvent.click(screen.getByRole('button', { name: `Add to ${type}` }))
-  }
 
   Scenario(
-    'adding a remote module never consented to says the documents leave the computer before saving',
-    ({ When, And, Then }) => {
+    'with the toolkit on another computer, "Use the Kleia toolkit" says the documents leave the computer before saving',
+    ({ Given, When, Then, And }) => {
+      Given(remoteNew, toolkit(true, false))
+      And('no one reads the documents', reader(''))
       When('I open the section "Documents"', openSection)
-      And('I add the module {string} to the type {string}', addModule)
-      Then('the dialog {string} names {string}', (_ctx, title: string, id: string) => {
-        const dialog = screen.getByRole('dialog', { name: title })
-        expect(dialog).toBeVisible()
-        expect(dialog).toHaveTextContent(id)
+      Then('the section says "Leaves this computer"', () => {
+        expect(screen.getByText('Leaves this computer')).toBeVisible()
       })
-      And('the table is not saved yet', () => {
-        expect(calls('setRoutes')).toEqual([])
-      })
-      When('I click {string}', async (_ctx, name: string) => {
-        await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }))
-      })
-      Then('the table is saved with office sent to {string}', async (_ctx, modules: string) => {
-        await savedWith('office', modules)
-        // The consent comes from the dialog, recorded before the table is saved.
-        expect(backend.state.calls.map(([n, args]) => [n, n === 'consent' ? args : []])).toEqual([
-          ['consent', ['vision']],
-          ['setRoutes', []],
-        ])
-      })
+      When('I click "Use the Kleia toolkit"', click('Use the Kleia toolkit'))
+      Then('the dialog "Documents leave this computer" names the Kleia toolkit', dialogNamesTheToolkit)
+      And('nothing is saved yet', nothingSaved)
+      When('I click "Use the toolkit" in the dialog', clickInDialog('Use the toolkit'))
+      Then(
+        'the Kleia toolkit is saved as the reader of documents, after the consent to it',
+        saved([
+          ['consent', []],
+          ['setProvider', ['kleia_toolkit']],
+        ]),
+      )
     },
   )
 
-  Scenario('a remote module consented once is added without asking again', ({ When, And, Then }) => {
-    When('I open the section "Documents"', openSection)
-    And('I add the module {string} to the type {string}', addModule)
-    Then('no dialog asks for a consent', () => {
-      expect(screen.queryByRole('dialog')).toBeNull()
-    })
-    And('the table is saved with office sent to {string}', async (_ctx, modules: string) => {
-      await savedWith('office', modules)
-      expect(calls('consent')).toEqual([])
-    })
-  })
+  Scenario(
+    'cancelling the question about the toolkit on another computer saves nothing',
+    ({ Given, When, Then, And }) => {
+      Given(remoteNew, toolkit(true, false))
+      And('no one reads the documents', reader(''))
+      When('I open the section "Documents"', openSection)
+      And('I click "Use the Kleia toolkit"', click('Use the Kleia toolkit'))
+      And('I click "Cancel" in the dialog', clickInDialog('Cancel'))
+      Then('no dialog asks for a consent', noDialog)
+      And('nothing is saved yet', nothingSaved)
+    },
+  )
 
-  Scenario('reset to defaults asks the backend to restore the default table', ({ When, And, Then }) => {
+  Scenario('a toolkit on another computer consented once is chosen with no question', ({ Given, When, Then, And }) => {
+    Given(remoteConsented, toolkit(true, true))
+    And('no one reads the documents', reader(''))
     When('I open the section "Documents"', openSection)
-    And('I click {string}', async (_ctx, name: string) => {
-      await userEvent.click(screen.getByRole('button', { name }))
-    })
-    Then('the table is reset', async () => {
-      await waitFor(() => {
-        expect(calls('reset')).toEqual([[]])
-      })
-    })
+    And('I click "Use the Kleia toolkit"', click('Use the Kleia toolkit'))
+    Then('no dialog asks for a consent', noDialog)
+    And(
+      'the Kleia toolkit is saved as the reader of documents, with no consent recorded',
+      saved([['setProvider', ['kleia_toolkit']]]),
+    )
   })
 
   Scenario(
-    'the consent to a remote module says the documents of the indexed folders are sent too',
-    ({ When, And, Then }) => {
+    'a toolkit on another computer chosen without a consent waits for it, and "Give consent" records only the consent',
+    ({ Given, When, Then, And }) => {
+      Given(remoteNew, toolkit(true, false))
+      And('the Kleia toolkit reads the documents', reader('kleia_toolkit'))
       When('I open the section "Documents"', openSection)
-      And('I add the module {string} to the type {string}', addModule)
-      Then('the dialog "Documents leave this computer" says the documents of the indexed folders are sent too', () => {
-        const dialog = screen.getByRole('dialog', { name: 'Documents leave this computer' })
-        expect(dialog).toHaveTextContent(/indexed folders/)
-      })
+      Then(
+        'the status says "The Kleia toolkit is chosen, on another computer: it reads nothing until you give your consent."',
+        statusSays('The Kleia toolkit is chosen, on another computer: it reads nothing until you give your consent.'),
+      )
+      When('I click "Give consent"', click('Give consent'))
+      Then('the dialog "Documents leave this computer" names the Kleia toolkit', dialogNamesTheToolkit)
+      When('I click "Give consent" in the dialog', clickInDialog('Give consent'))
+      Then('the consent to the Kleia toolkit is recorded, and nothing else is saved', saved([['consent', []]]))
+    },
+  )
+
+  Scenario(
+    'the consent to a toolkit on another computer says the documents of the indexed folders and the email attachments are sent too',
+    ({ Given, When, Then, And }) => {
+      Given(remoteNew, toolkit(true, false))
+      And('no one reads the documents', reader(''))
+      When('I open the section "Documents"', openSection)
+      And('I click "Use the Kleia toolkit"', click('Use the Kleia toolkit'))
+      Then(
+        'the dialog "Documents leave this computer" says the documents of the indexed folders and the email attachments are sent too',
+        async () => {
+          const dialog = await screen.findByRole('dialog', { name: 'Documents leave this computer' })
+          expect(dialog).toHaveTextContent('those of your indexed folders')
+          expect(dialog).toHaveTextContent('The attachments of your indexed emails are sent too.')
+        },
+      )
     },
   )
 })

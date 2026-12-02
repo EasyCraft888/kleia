@@ -256,8 +256,7 @@ func initEmailAttachments(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		a.docs.module(id, false)
-		a.docs.settings.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {id}, ports.DocumentOffice: {id}}
+		a.docs.module(id, false, ports.DocumentPDF, ports.DocumentOffice)
 		return nil
 	})
 	step(sc, `^the document analysis reads PDF attachments only with the module "([^"]+)", on another computer, never consented to$`, func(id string) error {
@@ -265,8 +264,7 @@ func initEmailAttachments(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		a.docs.module(id, true)
-		a.docs.settings.Routes[ports.DocumentPDF] = []string{id}
+		a.docs.module(id, true, ports.DocumentPDF)
 		delete(a.docs.settings.ConsentedAt, id)
 		return nil
 	})

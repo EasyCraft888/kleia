@@ -45,8 +45,9 @@ type Settings struct {
 	// Knowledge is the semantic search: what is indexed, and by which
 	// embedder (E16).
 	Knowledge KnowledgeSettings
-	// Documents is the routing of document analysis (E38-9): the ordered
-	// modules of each document type and the consents to remote modules.
+	// Documents is document analysis: who reads documents, the Kleia
+	// toolkit or no one, and the consent to send them off this computer
+	// (ADR 0086).
 	Documents DocumentAnalysisSettings
 	// Transcription is the local speech-to-text: the language and the size
 	// of the model (E17-12).
@@ -325,8 +326,8 @@ type ConfigChange struct {
 // is removed, its empty choice still means that runtime (ADR 0057, the
 // transition; embedding has none since E38-17). Each capability's settings
 // embed it next to their own typed options;
-// document_analysis does not, its setting being a routing table of module
-// ids.
+// document_analysis does not: its one reader is named by
+// DocumentAnalysisSettings.Provider.
 type CapabilityChoice struct {
 	Provider string
 	Model    string

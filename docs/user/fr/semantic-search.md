@@ -47,14 +47,14 @@ Office (`.doc`, `.xls`, `.ppt`) ne le sont pas : enregistrez-les à nouveau
 au format récent.
 
 Kleia n'a pas de lecteur de documents à elle : elle lit le texte d'un
-document par les modules choisis dans **Réglages › Documents**, comme pour
-un document joint (voir [Documents](documents.md)). Un document qu'aucun
-module ne lit n'est pas indexé. Un module situé sur un autre ordinateur ne
-reçoit un document que si vous lui avez donné votre accord dans
-**Réglages › Documents** : le même accord que pour les pièces jointes, qui
-précise que les documents de vos dossiers indexés sont envoyés aussi. Sans
-lui, Kleia essaie le module suivant du type, et ne lui envoie jamais le
-document.
+document par la boîte à outils Kleia, une fois que vous l'avez choisie dans
+**Réglages › Documents**, comme pour un document joint (voir
+[Documents](documents.md)). Un document que rien ne lit n'est pas indexé. Une
+boîte à outils située sur un autre ordinateur ne reçoit un document que si
+vous lui avez donné votre accord dans **Réglages › Documents** : le même
+accord que pour les pièces jointes, qui précise que les documents de vos
+dossiers indexés sont envoyés aussi. Sans lui, le document n'est pas indexé,
+et ne lui est jamais envoyé.
 
 Un document n'est relu que lorsque son contenu change. Dans un PDF, chaque
 passage garde sa page : un passage ne s'étend jamais sur deux pages, et
@@ -76,18 +76,14 @@ chapitres, et l'assistante voit le titre du chapitre de chaque résultat. Un
 livre protégé par des DRM n'est jamais envoyé : il est listé dans
 **Non indexés**, comme protégé. Les livres MOBI et AZW ne sont pas lus.
 
-Si vos listes de documents ont été enregistrées avant cette version, le
-type **Livres numériques** n'a pas encore de module : ajoutez-en un, ou
-cliquez sur **Utiliser la boîte à outils Kleia**.
-
 ### Non indexés
 
 Un fichier qui ne peut pas être indexé n'arrête pas l'indexation : il est
 listé sous **Indexation**, dans **Non indexés**, avec son nom et la raison :
 protégé par un mot de passe ou par des DRM, illisible, au-delà d'une limite,
-aucun texte trouvé (un PDF scanné), ou aucun module pour lire son type. Kleia ne
-l'essaie plus tant qu'il ne change pas, ou que vous ne changez pas les
-modules ou les accords dans **Réglages › Documents**, ou l'adresse de la
+aucun texte trouvé (un PDF scanné), ou rien pour lire son type. Kleia ne
+l'essaie plus tant qu'il ne change pas, ou que vous ne changez pas qui lit
+les documents ou l'accord dans **Réglages › Documents**, ou l'adresse de la
 boîte à outils ; elle le réessaie
 après un redémarrage. Les autres fichiers non indexés, d'un format que Kleia
 ne lit pas, ne sont pas listés.
@@ -278,13 +274,13 @@ Quand le moteur est un fournisseur sur un autre ordinateur, ou que le
 stockage est la boîte à outils Kleia sur un autre
 ordinateur non marquée de confiance, enregistrer une source e-mail vous le demande d'abord et nomme
 où part le courrier (« Le contenu de vos e-mails indexés est envoyé à
-openai. ») ; **Annuler** n'enregistre rien. Un module de documents sur un
-autre ordinateur que vous avez déjà autorisé à lire vos documents (voir
-[Documents](documents.md#les-documents-qui-quittent-cet-ordinateur)) est nommé aussi, puisqu'il lit
+openai. ») ; **Annuler** n'enregistre rien. Une boîte à outils Kleia sur un
+autre ordinateur que vous avez déjà autorisée à lire vos documents (voir
+[Documents](documents.md#les-documents-qui-quittent-cet-ordinateur)) est nommée aussi, puisqu'elle lit
 les pièces jointes (« Les pièces jointes de vos e-mails indexés sont
 envoyées à …, qui lit vos documents. »). La question revient pour chaque
-source e-mail que vous ajoutez. Avec un moteur, un stockage et des modules
-de documents sur cet ordinateur, ou de confiance, rien n'est demandé. Changer de moteur ou de
+source e-mail que vous ajoutez. Avec un moteur, un stockage et une boîte à
+outils sur cet ordinateur, ou de confiance, rien n'est demandé. Changer de moteur ou de
 stockage le signale aussi pour vos e-mails.
 
 ### Pièces jointes
@@ -294,8 +290,9 @@ trouve les mots d'un PDF joint à un e-mail, et le résultat nomme cet
 e-mail, son compte, ses dossiers, son expéditeur et sa date, comme si le
 texte était celui de l'e-mail. Une pièce jointe est lue comme un document
 d'un dossier indexé (voir [Documents PDF et Office](#documents-pdf-et-office)) :
-par les modules de **Réglages › Documents**, et par un module sur un autre
-ordinateur seulement si vous y avez consenti ; le consentement dit que les
+par la boîte à outils Kleia, une fois choisie dans **Réglages › Documents**,
+et par une boîte à outils sur un autre ordinateur seulement si vous y avez
+consenti ; le consentement dit que les
 pièces jointes de vos e-mails indexés sont envoyées aussi. Les pièces
 jointes en texte brut (`.txt`, `.md`, `.csv`…) sont lues telles quelles.
 Une image affichée dans un e-mail n'est pas une pièce jointe. Les pièces
@@ -316,12 +313,12 @@ knowledge:
 
 `types` contient des extensions sans leur point ; par défaut, tous les
 formats que l'index des fichiers lit. Une pièce jointe trop grande, d'un
-format écarté, qu'aucun module ne lit, ou dont le texte ne peut être lu
+format écarté, que rien ne lit, ou dont le texte ne peut être lu
 (protégée par un mot de passe, un scan sans texte) est ignorée et comptée :
 la source l'affiche à côté de sa progression (« 1 240 / 8 300 e-mails ·
 3 pièces jointes ignorées »), et celle qui n'a pu être lue figure aussi
 dans [Non indexés](#non-indexes). Une pièce jointe ignorée est retentée
-quand vous changez les modules, les consentements ou ces limites, ou après
+quand vous changez qui lit les documents, le consentement ou ces limites, ou après
 un redémarrage.
 
 ## Indexer des contacts
@@ -360,8 +357,8 @@ indexés est envoyé à openai. »).
 Le bloc **Indexation** indique combien de fichiers sont à jour, le fichier
 en cours de lecture et les fichiers qui n'ont pas pu être indexés (voir
 « Non indexés » plus haut). Si l'indexation s'arrête, la raison est affichée
-(un fournisseur qui refuse sa clé, un moteur de recherche ou un module de
-documents qui ne répond pas…) ;
+(un fournisseur qui refuse sa clé, un moteur de recherche ou une boîte à
+outils qui ne répond pas…) ;
 elle repart d'elle-même quelques minutes plus tard, ou dès que vous modifiez
 les réglages.
 

@@ -13,9 +13,9 @@ const (
 	CapabilityTranscription Capability = "transcription"
 	// CapabilityEmbedding is the embedding of the semantic search.
 	CapabilityEmbedding Capability = "embedding"
-	// CapabilityDocumentAnalysis is the text of documents: the router of
-	// document analysis walks the modules of the routing table for it
-	// (E38-4).
+	// CapabilityDocumentAnalysis is the text of documents: the gate of
+	// document analysis hands them to its one module, the Kleia toolkit
+	// (E38-4, ADR 0086).
 	CapabilityDocumentAnalysis Capability = "document_analysis"
 	// CapabilityVectorStore is where the semantic index lives (E38-12).
 	CapabilityVectorStore Capability = "vector_store"

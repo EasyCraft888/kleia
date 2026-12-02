@@ -159,13 +159,13 @@ func run() error {
 	}
 	secrets := keyring.New()
 	models := catalog.New(config.Current, secrets)
-	// Every reader of documents asks the router of document analysis
-	// (E38-4), built from the routing table of the settings and rebuilt on
-	// every change (E38-9); Kleia embeds no reader (E38-18): the default
-	// table sends no type to any module, a type with none is
-	// document_analysis.not_configured. The Kleia toolkit's module (E38-5)
-	// is the only one (ADR 0086); it follows the toolkit endpoint of the
-	// settings: remote, and gated, only off loopback and not trusted.
+	// Every reader of documents asks the gate of document analysis, built
+	// from the settings and rebuilt on every change. Kleia embeds no reader
+	// (E38-18) and the Kleia toolkit's module is the only one (ADR 0086):
+	// it reads the types it supports once the user chose it, at the toolkit
+	// endpoint of the settings, remote, and gated by the user's consent,
+	// only off loopback and not trusted; until then a type is
+	// document_analysis.not_configured.
 	// The Kleia toolkit is reached through its gateway, over gRPC (ADR
 	// 0084): one client, its connection following the toolkit's address.
 	// Its semantic index is this installation's (<data>/installation-id):
@@ -434,8 +434,8 @@ func run() error {
 		if err := modules.Apply(s); err != nil {
 			log.Printf("modules: %v", err)
 		}
-		// The router first: a change of its table retries the documents
-		// the indexer could not index (ADR 0066).
+		// The gate of document analysis first: a change of the consent
+		// retries the documents the indexer could not index (ADR 0066).
 		documents.settingsSaved(s)
 		semantic.settingsSaved(s)
 		applyTranscription(transcriber, config.Current)

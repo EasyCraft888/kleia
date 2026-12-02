@@ -221,7 +221,7 @@ func indexedBookSteps(sc *godog.ScenarioContext, docs func() (*indexerWorld, *in
 				return err
 			}
 		}
-		d.settings.Routes = map[ports.DocumentType][]string{ebookType: {ports.KleiaToolkit}}
+		d.settings.Provider = ports.KleiaToolkit
 		return nil
 	})
 	step(sc, `^the Kleia toolkit runs on another computer$`, func() error {

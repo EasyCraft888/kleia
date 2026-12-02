@@ -26,12 +26,18 @@ import (
 type fileReader struct {
 	id      string
 	offsite bool
-	docs    *fileDocuments
+	// types are the document types the module reads.
+	types []ports.DocumentType
+	docs  *fileDocuments
 }
 
 func (m *fileReader) moduleID() string { return m.id }
 
 func (m *fileReader) remote() bool { return m.offsite }
+
+func (m *fileReader) readsType(documentType ports.DocumentType) bool {
+	return slices.Contains(m.types, documentType)
+}
 
 func (m *fileReader) extract(_ context.Context, data []byte, _ string) (ports.ExtractedText, error) {
 	d := m.docs
@@ -70,14 +76,17 @@ func newFileDocuments(w *filesWorld) *fileDocuments {
 	}
 }
 
-func (d *fileDocuments) module(id string, remote bool) {
+// module declares the module id, which reads these types, and makes it
+// the reader of documents of the settings: document analysis has one.
+func (d *fileDocuments) module(id string, remote bool, types ...ports.DocumentType) {
 	if _, ok := d.modules[id]; !ok {
 		d.order = append(d.order, id)
 	}
-	d.modules[id] = &fileReader{id: id, offsite: remote, docs: d}
+	d.modules[id] = &fileReader{id: id, offsite: remote, types: types, docs: d}
+	d.world.settings.Documents.Provider = id
 }
 
-// Extract implements ports.TextExtractor: the router of the document
+// Extract implements ports.TextExtractor: the gate of the document
 // analysis settings at the time of the read, over the scenario's modules.
 func (d *fileDocuments) Extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
 	modules := make([]indexReaderModule, 0, len(d.order))
@@ -86,9 +95,9 @@ func (d *fileDocuments) Extract(ctx context.Context, data []byte, mediaType stri
 	}
 	router, err := indexRouter(d.world.settings.Documents, modules)
 	if err != nil {
-		return ports.ExtractedText{}, fmt.Errorf("router: %w", err)
+		return ports.ExtractedText{}, fmt.Errorf("gate: %w", err)
 	}
-	return router.Extract(ctx, data, mediaType) //nolint:wrapcheck // the router's own failure, as files.read gets it
+	return router.Extract(ctx, data, mediaType) //nolint:wrapcheck // the gate's own failure, as files.read gets it
 }
 
 // write puts a document of this text in "Documents".
@@ -127,15 +136,11 @@ func initFileDocuments(sc *godog.ScenarioContext, world func() *filesWorld) {
 
 	step(sc, `^the document analysis sends PDF, Office and image documents to the module "([^"]+)", on this computer$`, func(id string) {
 		d := docs()
-		d.module(id, false)
-		d.world.settings.Documents.Routes = map[ports.DocumentType][]string{
-			ports.DocumentPDF: {id}, ports.DocumentOffice: {id}, ports.DocumentImage: {id},
-		}
+		d.module(id, false, ports.DocumentPDF, ports.DocumentOffice, ports.DocumentImage)
 	})
 	step(sc, `^the document analysis sends images only to the module "([^"]+)", on another computer, which the user never consented to$`, func(id string) {
 		d := docs()
-		d.module(id, true)
-		d.world.settings.Documents.Routes[ports.DocumentImage] = []string{id}
+		d.module(id, true, ports.DocumentImage)
 		delete(d.world.settings.Documents.ConsentedAt, id)
 	})
 	step(sc, `^attachments are limited to (\d+) MiB per file$`, func(mib int64) {

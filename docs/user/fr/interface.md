@@ -135,8 +135,8 @@ leur nombre de pages. Un modèle qui lit lui-même les PDF (Claude, et les
 modèles d'autres fournisseurs qui indiquent le faire, voir
 [Images et documents PDF lus par un modèle](configuration.md#images-et-documents-pdf-lus-par-un-modele))
 reçoit le document. Tout autre modèle, y compris les modèles locaux, reçoit son
-texte, lu par le module que vous avez choisi pour les PDF dans
-[Documents](documents.md), page par page, chaque page étant marquée de son
+texte, lu par la boîte à outils Kleia (voir
+[Documents](documents.md)), page par page, chaque page étant marquée de son
 numéro ; une page sans texte (une page numérisée) est marquée
 comme telle. Un PDF constitué uniquement de pages numérisées n'a aucun texte à
 extraire : sa pastille avertit « Ce PDF ne contient pas de texte
@@ -152,11 +152,12 @@ extrait, et un avis dans le fil indique lesquels.
 
 Kleia accepte aussi les documents bureautiques : Word (.docx), Excel (.xlsx),
 PowerPoint (.pptx) et leurs équivalents OpenDocument (.odt, .ods, .odp). Aucune
-suite bureautique n'est nécessaire : le module que vous avez choisi pour les
-documents Office dans [Documents](documents.md) en lit le texte, et tous les
-modèles, y compris les modèles locaux, le reçoivent, marqué du nom du fichier.
-Sans module, un document Office est refusé quand vous le joignez. Un document
-conserve ses titres, ses listes et ses tableaux tels que le module les lit.
+suite bureautique n'est nécessaire : la boîte à outils Kleia (voir
+[Documents](documents.md)) en lit le texte, et tous les modèles, y compris les
+modèles locaux, le reçoivent, marqué du nom du fichier. Sans la boîte à
+outils, un document Office est refusé quand vous le joignez. Un document
+conserve ses titres, ses listes et ses tableaux tels que la boîte à outils
+les lit.
 Rien dans un document ne s'exécute jamais : les fichiers contenant des macros
 (.docm, .xlsm, .pptm, et les fichiers OpenDocument contenant des macros) sont
 refusés. Une feuille plus longue que la limite de lignes des

@@ -2,6 +2,7 @@ package acceptance_test
 
 import (
 	"context"
+	"errors"
 
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/modules/knowledge"
@@ -14,7 +15,7 @@ import (
 // report nothing, so the scenarios of documents.feature fail on their
 // assertions; the implementation wires them:
 //
-//	withDocumentExtractor: d.Extractor = the router (knowledge.Deps.Extractor,
+//	withDocumentExtractor: d.Extractor = the gate (knowledge.Deps.Extractor,
 //	  the one cmd/assistant builds over docrouter.FromSettings).
 //	withDocumentLimits: the indexer's own limits on a document, in bytes
 //	  (knowledge.max_document_mib, stat-checked before any read or upload)
@@ -22,9 +23,10 @@ import (
 //	notIndexed: p.Failed, each {Ref, Code, Params} converted field for field.
 //	notIndexedCount: p.FailedCount.
 //
-// indexRouter is already wired: the router Kleia builds from the document
+// indexRouter is already wired: the gate Kleia builds from the document
 // analysis settings, by the same exported function cmd/assistant calls,
-// over the scenarios' modules.
+// over the module of the scenario the settings name as the reader of
+// documents.
 //
 // Nothing else in the steps names these declarations.
 
@@ -33,19 +35,30 @@ import (
 type indexReaderModule interface {
 	moduleID() string
 	remote() bool
+	// readsType tells whether the module reads the document type.
+	readsType(documentType ports.DocumentType) bool
 	extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error)
 }
 
-// indexRouter is the router of these document analysis settings over these
-// modules: a remote module the user did not consent to reads nothing.
+// indexRouter is the gate of these document analysis settings over the
+// module they name as the reader of documents: a remote module the user
+// did not consent to reads nothing. When the settings name none of the
+// modules, the gate is over the first one, which then reads nothing.
 func indexRouter(s ports.DocumentAnalysisSettings, modules []indexReaderModule) (ports.TextExtractor, error) {
-	wrapped := make([]docrouter.Module, 0, len(modules))
-	for _, m := range modules {
-		wrapped = append(wrapped, docrouter.Module{ID: m.moduleID(), Remote: m.remote(), Extract: m.extract})
+	if len(modules) == 0 {
+		return nil, errors.New("no module of document analysis in the scenario")
 	}
-	r, _, err := docrouter.FromSettings(s, wrapped...)
+	reader := modules[0]
+	for _, module := range modules {
+		if module.moduleID() == s.Provider {
+			reader = module
+		}
+	}
+	r, err := docrouter.FromSettings(s, docrouter.Module{
+		ID: reader.moduleID(), Remote: reader.remote(), Supports: reader.readsType, Extract: reader.extract,
+	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the router's own failure, reported by the step
+		return nil, err //nolint:wrapcheck // the gate's own failure, reported by the step
 	}
 	return r, nil
 }

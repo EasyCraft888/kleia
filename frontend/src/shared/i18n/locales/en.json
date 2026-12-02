@@ -148,7 +148,7 @@
       "document_encrypted": "“{{name}}” is protected by a password: Kleia doesn’t open it.",
       "document_no_text": "No text was found in “{{name}}”: it is probably a photo, or a scan the document reader couldn’t read.",
       "document_unreadable": "“{{name}}” could not be read: the file seems damaged or is not in the format its name suggests.",
-      "document_no_reader": "No document analysis module reads this type of document ({{type}}): Kleia can’t read “{{name}}”. Add a module for it in Settings › Documents."
+      "document_no_reader": "Nothing reads this type of document ({{type}}): Kleia can’t read “{{name}}”. Use the Kleia toolkit in Settings › Documents if it reads this type."
     },
     "tasks": {
       "not_found": "This task no longer exists.",
@@ -371,7 +371,7 @@
       "not_configured": "No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search."
     },
     "document_analysis": {
-      "not_configured": "No document analysis module reads this type of document ({{type}}): Kleia can’t read its text. Add a module for it in Settings › Documents, remove the file, or choose a model that reads it.",
+      "not_configured": "Nothing reads this type of document ({{type}}): Kleia can’t read its text. Use the Kleia toolkit in Settings › Documents if it reads this type, remove the file, or choose a model that reads it.",
       "too_large": "This document is over the {{limit}} MiB this reader takes."
     }
   },
@@ -630,9 +630,6 @@
       "office": "Office",
       "ebook": "E-books",
       "other": "Other"
-    },
-    "modules": {
-      "kleia_toolkit": "Kleia toolkit"
     }
   },
   "tool": {
@@ -1162,32 +1159,19 @@
       }
     },
     "documents": {
-      "description": "For each type of document you attach, the modules that read its text, in the order Kleia tries them: when one cannot read a document, the next one is asked.",
-      "none": "No module reads these documents: Kleia can’t read their text.",
-      "moveUp": "Move up {{module}}",
-      "moveDown": "Move down {{module}}",
-      "remove": "Remove {{module}}",
-      "addLabel": "Add a module to {{type}}",
-      "addPlaceholder": "Choose a module",
-      "add": "Add to {{type}}",
+      "description": "Kleia has no reader of its own. The Kleia toolkit reads the text of the PDF, Office documents and images you attach, of the files the assistant reads and of your indexed folders. Without it, Kleia reads a PDF or an image only through a model that takes it as an attachment.",
+      "on": "The Kleia toolkit reads your documents: {{types}}.",
+      "off": "Nothing reads your documents. The Kleia toolkit can read: {{types}}.",
+      "waiting": "The Kleia toolkit is chosen, on another computer: it reads nothing until you give your consent.",
       "remote": "Leaves this computer",
-      "waiting": "Waiting for your consent",
-      "giveConsent": "Give consent",
-      "giveConsentLabel": "Give consent to {{module}}",
-      "reset": "Reset to defaults",
       "useToolkit": "Use the Kleia toolkit",
-      "state": {
-        "ready": "Ready",
-        "not_configured": "Not configured",
-        "needs_account": "Needs an account"
-      },
+      "giveConsent": "Give consent",
+      "stop": "Stop reading documents",
       "consent": {
         "title": "Documents leave this computer",
-        "description": "The documents of type “{{type}}” you attach, and those of your indexed folders, will be sent to {{module}}, outside this computer, so that it reads their text. You are asked once for this module. The attachments of your indexed emails are sent too.",
-        "descriptionAll": "Every document you attach, and those of your indexed folders, will be sent to {{module}}, outside this computer, so that it reads its text. You are asked once for this module. The attachments of your indexed emails are sent too.",
+        "description": "Every document you attach, those the assistant reads and those of your indexed folders will be sent to the Kleia toolkit, outside this computer, so that it reads their text. You are asked once. The attachments of your indexed emails are sent too.",
         "cancel": "Cancel",
         "give": "Give consent",
-        "confirm": "Add the module",
         "useToolkit": "Use the toolkit"
       }
     },
@@ -1543,7 +1527,6 @@
         "guide": "Read “Self-hosted toolkit”",
         "retry": "Check again",
         "skip": "Skip: not configured",
-        "keep": "Keep the current table",
         "toolkit": "Kleia toolkit",
         "model": "Model",
         "modelOf": "Model for {{capability}}",

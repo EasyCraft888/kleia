@@ -464,10 +464,10 @@ its gateway ([below](#kleia-toolkit-gateway)), never as a model provider.
 Content sent to a host other than loopback, and not marked `trusted`,
 asks a consent once, stored with the choice; a failing provider returns
 its error, never a silent fallback; incognito keeps the chosen providers
-but never writes to a remote store. Documents go through a routing table,
-an ordered list of modules per type (`pdf`, `image`, `office`, `ebook`, `other`);
-the default table is empty (Kleia embeds no reader since E38-18, which
-removed anydoc) until the wizard or the settings fill it. Transcription has
+but never writes to a remote store. Documents have one reader, the Kleia
+toolkit (ADR 0086), for the types `pdf`, `image`, `office` and `ebook`;
+by default nothing reads them (Kleia embeds no reader since E38-18, which
+removed anydoc) until the wizard or the settings choose the toolkit. Transcription has
 no embedded runtime any more (E38-16): with no provider chosen it is
 `transcription.not_configured`. E38-17 removed the embedded llama-server:
 the embedder is always a chosen provider.
@@ -1019,50 +1019,49 @@ reads PDFs (a refused send can bring them back, `withRefusal`), and
 show the page count.
 
 The extractor every reader of documents is given (the Keeper, the
-sessions, `ChatService`) is the router of document analysis,
-`internal/adapters/docrouter` (E38-4): a `ports.TextExtractor` over the
-modules of a routing table (`docrouter.Table`, document type → module ids in
-order). It finds the type from the media type (`docrouter.TypeOf`:
-`ports.DocumentType` `pdf`, `image` for any `image/*`, `office` for the
-Office and OpenDocument types the attachments take, `ebook` for
-`application/epub+zip` (ADR 0067, not an attachment type), `other`), skips a module
-that does not support it, and tries the next one only when a module is not
-configured (`ports.ErrModuleNotConfigured`) or finds no text
-(`ports.ErrDocumentNoText`, or an empty result); any other failure
-(encrypted, unreadable, too large, a cancellation) is its answer. The first
-text produced carries its module's id (`ExtractedText.Module`); when every
-module finds no text, the textless result with the most pages is returned,
-so a scan keeps its page count. A type no module reads is
-`document_analysis.not_configured` (`type`): attachments pass it through,
-keep such a PDF at registration for a model that reads PDFs natively (and
-refuse it when sending to one that does not), refuse an Office document at
-once, and show an earlier one in the history as its placeholder.
-`cmd/assistant` builds it with `docrouter.FromSettings` over the one module
-it registers, the Kleia toolkit below (Kleia embeds no reader since E38-18,
-and [ADR 0086](../adr/0086-refocus.md) removed the other readers the
-desktop reached itself), from the user's table
-(`ports.Settings.Documents`, E38-9), at start and again on every change of
-the settings. An id of the table that is no registered module is dropped
-from its type, which then follows the usual rule (next module, or
-`document_analysis.not_configured`), and one warning names the dropped ids
-(a file still naming `embedded`, the reader E38-18 removed, loads so);
-the section shows the same effective table. A remote module (`docrouter.Module.Remote`) the user never
-consented to (no date in `documents.consented`) stays in its routes but
-answers `ports.ErrModuleNotConfigured`, so the next module is tried: the
-remote modules do not check the consent themselves, `FromSettings` is the
-gate. The zero `ports.DocumentAnalysisSettings` is the default
-table (`ports.DefaultDocumentRoutes`): empty, no module for any type, so
-nothing is read until the user picks a module (the Kleia toolkit by
-default).
-`wails.DocumentsService` is the Documents section of the settings: it lists
-the table and the module registry (id, remote, state), saves a table after
-checking its types and module ids (`SetRoutes`, which never records a
-consent) and writes one `provider choice changed` log line, module ids
-only, on a change. `Consent` records the dated consent to a remote module
-(`documents.consented`, per module); the interface calls it only when the
-user confirms the "Documents leave this computer" dialog, on adding the
-module or from the "Give consent" of a module listed without one. A module is a `docrouter.Module`, a struct of
-function fields (`ID`, `Supports`, `Extract`).
+sessions, `ChatService`) is the gate of document analysis,
+`internal/adapters/docrouter` (E38-4, E47-10): a `ports.TextExtractor` over
+one module, the Kleia toolkit below. Kleia embeds no reader since E38-18, and
+[ADR 0086](../adr/0086-refocus.md) removed the other readers the desktop
+reached itself and the per-type routing table. The gate finds the type from
+the media type (`docrouter.TypeOf`: `ports.DocumentType` `pdf`, `image` for
+any `image/*`, `office` for the Office and OpenDocument types the
+attachments take, `ebook` for `application/epub+zip` (ADR 0067, not an
+attachment type), `other`) and hands the document to the module when the
+settings name it as the reader of documents and it supports the type; the
+text carries the module's id (`ExtractedText.Module`). A module that finds
+no text (`ports.ErrDocumentNoText`) gives a textless result with the pages
+it counted, so a scan keeps its page count; any other failure (encrypted,
+unreadable, too large, a cancellation) is the gate's answer. A type nothing
+reads is `document_analysis.not_configured` (`type`): no reader chosen, a
+type the module does not support, a module not configured
+(`ports.ErrModuleNotConfigured`), or a remote module without the user's
+consent. Attachments pass it through, keep such a PDF at registration for a
+model that reads PDFs natively (and refuse it when sending to one that does
+not), refuse an Office document at once, and show an earlier one in the
+history as its placeholder.
+`cmd/assistant` builds the gate with `docrouter.FromSettings(settings,
+module)` from `ports.Settings.Documents`, at start and again on every
+change of the settings. `ports.DocumentAnalysisSettings` holds `Provider`
+(`documents.provider`: `kleia_toolkit`, or empty, the default, for no
+reader) and `ConsentedAt` (`documents.consented`, per module id). A remote
+module (`docrouter.Module.Remote`) the user never consented to is never
+called: the module does not check the choice nor the consent itself,
+`FromSettings` is the gate. `documents.routes`, the table earlier versions
+wrote, is a retired key (`yamlconfig`'s `retirements`): a table that sent a
+type to `kleia_toolkit` is carried over to `provider: kleia_toolkit` before
+the key is dropped.
+`wails.DocumentsService` is the Documents section of the settings: `View`
+gives the reader, whether the toolkit's address leaves this computer, whether
+it is consented to, and the types the toolkit reads; `SetProvider` saves
+`kleia_toolkit` or no one (`settings.unknown_provider` for anything else),
+never records a consent, and writes one `provider choice changed` log line,
+provider ids only, on a change. `Consent` records the dated consent to a
+toolkit off this computer; the interface calls it only when the user confirms
+the "Documents leave this computer" dialog, on choosing the toolkit or from
+the "Give consent" of a toolkit chosen without one. A module is a
+`docrouter.Module`, a struct of function fields (`ID`, `Supports`,
+`Extract`).
 Whether a document sent to an endpoint leaves the machine (ADR 0057's
 consent) is `ports.LeavesMachine(url, trusted)`: false for a loopback host
 (`localhost`, `127.0.0.0/8`, `::1`) or a trusted endpoint.
@@ -1074,14 +1073,12 @@ gRPC, through an upload and a job (see
 [Kleia toolkit gateway](#kleia-toolkit-gateway)). It is `Remote` exactly when
 `ToolkitSettings.LeavesMachine()` (off loopback and not trusted). Its
 endpoint is fixed at build: `cmd/assistant` builds the module again from
-`Settings.Toolkit` on every change of the settings, with the router, and
-swaps the router and the module registry together (the toolkit always
-`ready`), so the address a document is sent to is always the one its
-remote flag, the router's consent gate and the Documents section were
-judged on. A remote toolkit uses the per-module consent of
-`documents.consented`; an unreachable one is
-`settings.provider_unreachable {id: kleia_toolkit}`, a busy one
-`settings.provider_busy`, never another module. Before anything is
+`Settings.Toolkit` on every change of the settings, with the gate, and
+swaps the gate and the module together, so the address a document is sent
+to is always the one its remote flag and the consent were judged on. A
+remote toolkit uses the consent of `documents.consented`; an unreachable
+one is `settings.provider_unreachable {id: kleia_toolkit}`, a busy one
+`settings.provider_busy`, and nothing else reads the document. Before anything is
 uploaded, an EPUB's zip directory is read on the desktop
 ([ADR 0067](../adr/0067-epub-through-the-toolkit.md), `pandoc.Protected`: a
 `META-INF/rights.xml`, or a `META-INF/encryption.xml` encrypting anything
@@ -1350,21 +1347,21 @@ it, dated by `ToolkitDeps.Now`, for each of them (the transcription's bound
 to the toolkit's `BaseURL()`). It logs one `toolkit endpoint changed` line (`kind`,
 `leaves_machine`, `capabilities`; no address) and, for a key saved or
 cleared, one `toolkit key changed` line (`kind`, `saved`), and calls the composition
-root's `apply`, which moves the transcriber, the document router and the
-embedder at once.
+root's `apply`, which moves the transcriber, the gate of document analysis
+and the embedder at once.
 
 `wails.SetupService` (E38-15, ADR 0057) decides whether the setup wizard
 of the first launch opens: `Status` lists what the setup lacks (`llm` when
 `catalog.EffectiveDefault` finds no model, as the model selector does, then
-`ports.UnconfiguredCapabilities`: transcription with no choice, a routing
-table with no module for any type, no embedder) and is `needed` when
+`ports.UnconfiguredCapabilities`: transcription with no choice, no reader
+of documents, no embedder) and is `needed` when
 something lacks and `Settings.Setup.CompletedAt` (YAML
 `setup.completed_at`, RFC 3339) is zero. `Complete` dates it and logs one
 `setup wizard completed` line with what still lacks. It saves nothing else:
 the wizard (`features/settings/components/SetupWizard.tsx`, shown by the
 app shell in the central area) saves each choice through the sections'
 services (`SettingsService` for the providers, `TranscriptionService.SetProvider`,
-`DocumentsService.Consent` and `SetRoutes`, `KnowledgeService.TestEmbedder`
+`DocumentsService.Consent` and `SetProvider`, `KnowledgeService.TestEmbedder`
 then `SetEmbedder`), so validation, consent records and log lines are the
 settings'. The vector store is not one of its steps.
 
@@ -1947,7 +1944,7 @@ nothing more is sent to an embedder the user left; what the old embedder
 returns after the change is not stored, and the next pass starts at once. The composition root
 (`cmd/assistant/knowledge.go`) assembles the index, the chosen embedder, the
 guard's protected zones, the email module's feed, the limits of the
-documents and of the attachments (a change of them, of the routes or of the
+documents and of the attachments (a change of them, of the reader of documents or of the
 consents calls `Retry`) and the events, starts a
 pass when a save changes the email sources or the email module's accounts
 too, and stops the indexer before it closes the index.
@@ -1982,9 +1979,9 @@ documents and to Kleia's own content (epic E25).
   the model's text).
 - **Failures per file.** `Progress.Failed` lists up to 100 files (reference,
   code, parameters) and `Progress.FailedCount` counts them; they are kept in
-  memory and not retried while the bytes, the routing table and the
+  memory and not retried while the bytes, the reader of documents and the
   consents are unchanged: `cmd/assistant` calls `Indexer.Retry` when a
-  save changes the table, a consent, the toolkit's address or trust, or a
+  save changes the reader, a consent, the toolkit's address or trust, or a
   limit. Their codes are
   `knowledge.document_too_large` (`{limit}` in MiB, for both limits),
   `knowledge.document_encrypted`, `knowledge.document_unreadable`,

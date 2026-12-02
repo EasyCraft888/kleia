@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // retirement is a key or a value an older Kleia wrote and this one no
@@ -16,6 +18,10 @@ type retirement struct {
 	// holds it, and so is the item of a list that equals it. Empty: the key
 	// is retired whatever it holds.
 	value string
+	// carry, when set, is given the file and what the key holds before the
+	// key is removed: it writes the choice the retired setting held into
+	// the settings that replace it.
+	carry func(root, held *yaml.Node)
 }
 
 // name is how the user is told about the retirement: "plugins",
@@ -53,6 +59,9 @@ var retirements = []retirement{
 	{path: []string{"knowledge", "store", "trusted"}},
 	{path: []string{"knowledge", "store", "api_key"}},
 	{path: []string{"knowledge", "store", "api_key_for"}},
+	// The routing table of document analysis is gone: the Kleia toolkit is
+	// the only reader of documents (E47-10).
+	{path: []string{"documents", "routes"}, carry: carryDocumentRoutes},
 }
 
 // withoutRetired returns the file without its retired keys and values, and
@@ -65,6 +74,11 @@ func withoutRetired(data []byte) ([]byte, []string) {
 	}
 	var names []string
 	for _, retired := range retirements {
+		if retired.carry != nil {
+			if held := find(document.Content[0], retired.path); held != nil {
+				retired.carry(document.Content[0], held)
+			}
+		}
 		if strip(document.Content[0], retired.path, retired.value) {
 			names = append(names, retired.name())
 		}
@@ -115,4 +129,69 @@ func stripItems(list *yaml.Node, value string) bool {
 	found := len(kept) != len(list.Content)
 	list.Content = kept
 	return found
+}
+
+// carryDocumentRoutes keeps the choice a retired documents.routes held
+// (E47-10). The table was how the user chose who reads documents; the
+// Kleia toolkit is now the only reader, chosen by documents.provider. A
+// table that sent a type to the toolkit becomes that choice; any other
+// table leaves no reader, as it did. The consents are left as they are: a
+// toolkit off this computer that was never consented to still reads
+// nothing.
+func carryDocumentRoutes(root, routes *yaml.Node) {
+	provider := []string{"documents", "provider"}
+	if namesToolkit(routes) && find(root, provider) == nil {
+		put(root, provider, ports.KleiaToolkit)
+	}
+}
+
+// namesToolkit tells whether a routing table sends a type to the toolkit.
+func namesToolkit(routes *yaml.Node) bool {
+	if routes.Kind != yaml.MappingNode {
+		return false
+	}
+	for index := 1; index < len(routes.Content); index += 2 {
+		for _, id := range routes.Content[index].Content {
+			if id.Value == ports.KleiaToolkit {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// find is what path names under node; nil when it is not there.
+func find(node *yaml.Node, path []string) *yaml.Node {
+	if node.Kind != yaml.MappingNode || len(path) == 0 {
+		return nil
+	}
+	name, rest := path[0], path[1:]
+	for index := 0; index+1 < len(node.Content); index += 2 {
+		if node.Content[index].Value != name {
+			continue
+		}
+		if len(rest) == 0 {
+			return node.Content[index+1]
+		}
+		return find(node.Content[index+1], rest)
+	}
+	return nil
+}
+
+// put writes value at path under node, adding the sections that lead to
+// it.
+func put(node *yaml.Node, path []string, value string) {
+	if node.Kind != yaml.MappingNode || len(path) == 0 {
+		return
+	}
+	name, rest := path[0], path[1:]
+	held := find(node, []string{name})
+	if held == nil {
+		held = &yaml.Node{Kind: yaml.MappingNode}
+		if len(rest) == 0 {
+			held = &yaml.Node{Kind: yaml.ScalarNode, Value: value}
+		}
+		node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: name}, held)
+	}
+	put(held, rest, value)
 }

@@ -47,12 +47,12 @@ type knowledgeEngine struct {
 }
 
 // documentInputs is what a document that could not be indexed may read
-// differently with: the routing table of the document analysis, the remote
-// modules the user consented to, the toolkit's address and whether it is
-// trusted (they make its module remote or not), the limits of an indexed
-// document, and those of an attachment of the indexed mail.
+// differently with: who reads documents, the modules the user consented
+// to, the toolkit's address and whether it is trusted (they make its
+// module remote or not), the limits of an indexed document, and those of
+// an attachment of the indexed mail.
 type documentInputs struct {
-	routes      map[ports.DocumentType][]string
+	provider    string
 	consented   []string
 	toolkit     string
 	trusted     bool
@@ -63,7 +63,7 @@ type documentInputs struct {
 
 func documentInputsOf(s ports.Settings) documentInputs {
 	in := documentInputs{
-		routes: s.Documents.Table(), toolkit: s.Toolkit.BaseURL(), trusted: s.Toolkit.Trusted,
+		provider: s.Documents.Provider, toolkit: s.Toolkit.BaseURL(), trusted: s.Toolkit.Trusted,
 		maxBytes: s.Knowledge.MaxDocumentBytes, maxText: s.Knowledge.MaxExtractedTextBytes,
 		attachments: s.Knowledge.EmailAttachments,
 	}
@@ -162,10 +162,10 @@ func (k *knowledgeEngine) inputsOf(s ports.Settings) knowledgeInputs {
 // the indexer depends on; any other save (a permission, a module, another
 // provider) leaves the running pass alone.
 //
-// A change of the routing table of the document analysis, of a consent to
-// one of its modules or of the limits of a document retries the documents
-// that could not be indexed (Indexer.Retry): the router must be rebuilt
-// first.
+// A change of who reads documents, of the consent to the toolkit, of the
+// toolkit's address or of the limits of a document retries the documents
+// that could not be indexed (Indexer.Retry): the gate of document analysis
+// must be rebuilt first.
 func (k *knowledgeEngine) settingsSaved(s ports.Settings) {
 	retry := k.rememberDocuments(s)
 	if k.remember(s) {

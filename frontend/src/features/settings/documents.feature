@@ -1,79 +1,94 @@
 # language: en
 @E38-9
 Feature: Document analysis in the settings
-  The "Documents" section lists the document types under their translated
-  names (PDF, Images, Office, Other), each with the ordered list of the
-  modules that read it and each module's state (Ready, Not configured,
-  Needs an account). The user adds a module to a type, removes it, moves
-  it up or down; every change saves the whole table at once. Adding a
-  remote module the user never consented to first says that those
-  documents leave the computer, and saves nothing until confirmed; a
-  module consented once is added without asking again. "Reset to
-  defaults" restores the default table. A module is named by its id when
-  it has no translated name; the modules of these scenarios are fakes.
-  "Use the Kleia toolkit" is offered only when the module "kleia_toolkit"
-  is registered (E38-5, documents-toolkit.feature).
+  The "Documents" section tells whether the Kleia toolkit, the only reader
+  of documents (ADR 0086), reads them, and names the types it reads under
+  their translated names. There is no table to fill: "Use the Kleia
+  toolkit" chooses it, "Stop reading documents" chooses no one. A toolkit
+  on this computer is chosen with no question. A toolkit on another
+  computer is marked "Leaves this computer": if the user never consented to
+  it, the section first says that the documents leave the computer, and
+  saves nothing until confirmed; once consented, it is chosen without
+  asking again. A toolkit on another computer chosen without a consent, in
+  a file edited by hand, is shown waiting for it, with "Give consent".
 
-  Background:
-    Given the document analysis modules:
-      | module    | where  | state            | consented |
-      | docling   | local  | ready            | no        |
-      | cloud_ocr | remote | ready            | yes       |
-      | vision    | remote | not configured   | no        |
-      | hosted    | remote | needs an account | no        |
-    And the routing table:
-      | type   | modules             |
-      | pdf    | docling, cloud_ocr  |
-      | image  | vision              |
-      | office | docling             |
-      | other  | hosted              |
-
-  Scenario: each type is listed under its translated name, with its modules in order and their states
+  @E47-10
+  Scenario: with no reader, the section says that nothing reads the documents and names the types the toolkit reads
+    Given the Kleia toolkit is on this computer and reads "pdf, image, office, ebook"
+    And no one reads the documents
     When I open the section "Documents"
-    Then the type "PDF" lists "docling" then "cloud_ocr"
-    And the type "Images" lists "vision"
-    And the type "Office" lists "docling"
-    And the type "Other" lists "hosted"
-    And the module "cloud_ocr" of the type "PDF" shows "Ready"
-    And the module "vision" of the type "Images" shows "Not configured"
-    And the module "hosted" of the type "Other" shows "Needs an account"
-    And the section offers no "Use the Kleia toolkit", no module "kleia_toolkit" being registered
+    Then the status says "Nothing reads your documents. The Kleia toolkit can read: PDF, Images, Office, E-books."
+    And the section offers "Use the Kleia toolkit"
+    And the section does not offer "Stop reading documents"
+    And the section does not say "Leaves this computer"
 
-  Scenario Outline: "<button>" in the PDF list saves the table with PDF documents sent to <saved>
+  @E38-5
+  Scenario: with the toolkit on this computer, "Use the Kleia toolkit" chooses it with no question
+    Given the Kleia toolkit is on this computer and reads "pdf, image, office, ebook"
+    And no one reads the documents
     When I open the section "Documents"
-    And I click "<button>" in the type "PDF"
-    Then the table is saved with pdf sent to "<saved>"
-
-    Examples:
-      | button             | saved               |
-      | Move up cloud_ocr  | cloud_ocr, docling  |
-      | Move down docling  | cloud_ocr, docling  |
-      | Remove docling     | cloud_ocr           |
-
-  Scenario: adding a remote module never consented to says the documents leave the computer before saving
-    When I open the section "Documents"
-    And I add the module "vision" to the type "Office"
-    Then the dialog "Documents leave this computer" names "vision"
-    And the table is not saved yet
-    When I click "Add the module"
-    Then the table is saved with office sent to "docling, vision"
-
-  Scenario: a remote module consented once is added without asking again
-    When I open the section "Documents"
-    And I add the module "cloud_ocr" to the type "Office"
+    And I click "Use the Kleia toolkit"
     Then no dialog asks for a consent
-    And the table is saved with office sent to "docling, cloud_ocr"
+    And the Kleia toolkit is saved as the reader of documents, with no consent recorded
 
-  Scenario: reset to defaults asks the backend to restore the default table
+  @E47-10
+  Scenario: once chosen, the section says that the toolkit reads the documents and offers to stop
+    Given the Kleia toolkit is on this computer and reads "pdf, image, office, ebook"
+    And the Kleia toolkit reads the documents
     When I open the section "Documents"
-    And I click "Reset to defaults"
-    Then the table is reset
+    Then the status says "The Kleia toolkit reads your documents: PDF, Images, Office, E-books."
+    And the section does not offer "Use the Kleia toolkit"
+    When I click "Stop reading documents"
+    Then no one is saved as the reader of documents
 
-  # E25-2: the background indexer reads the documents of the indexed
-  # folders through the same router and the same consent (ADR 0066).
+  @E38-5
+  Scenario: with the toolkit on another computer, "Use the Kleia toolkit" says the documents leave the computer before saving
+    Given the Kleia toolkit is on another computer, never consented to, and reads "pdf, image, office, ebook"
+    And no one reads the documents
+    When I open the section "Documents"
+    Then the section says "Leaves this computer"
+    When I click "Use the Kleia toolkit"
+    Then the dialog "Documents leave this computer" names the Kleia toolkit
+    And nothing is saved yet
+    When I click "Use the toolkit" in the dialog
+    Then the Kleia toolkit is saved as the reader of documents, after the consent to it
+
+  @E38-5
+  Scenario: cancelling the question about the toolkit on another computer saves nothing
+    Given the Kleia toolkit is on another computer, never consented to, and reads "pdf, image, office, ebook"
+    And no one reads the documents
+    When I open the section "Documents"
+    And I click "Use the Kleia toolkit"
+    And I click "Cancel" in the dialog
+    Then no dialog asks for a consent
+    And nothing is saved yet
+
+  @E38-5
+  Scenario: a toolkit on another computer consented once is chosen with no question
+    Given the Kleia toolkit is on another computer, consented to, and reads "pdf, image, office, ebook"
+    And no one reads the documents
+    When I open the section "Documents"
+    And I click "Use the Kleia toolkit"
+    Then no dialog asks for a consent
+    And the Kleia toolkit is saved as the reader of documents, with no consent recorded
+
+  Scenario: a toolkit on another computer chosen without a consent waits for it, and "Give consent" records only the consent
+    Given the Kleia toolkit is on another computer, never consented to, and reads "pdf, image, office, ebook"
+    And the Kleia toolkit reads the documents
+    When I open the section "Documents"
+    Then the status says "The Kleia toolkit is chosen, on another computer: it reads nothing until you give your consent."
+    When I click "Give consent"
+    Then the dialog "Documents leave this computer" names the Kleia toolkit
+    When I click "Give consent" in the dialog
+    Then the consent to the Kleia toolkit is recorded, and nothing else is saved
+
+  # E25-2, E24-6: the background indexer and the attachments of the indexed
+  # emails are read through the same reader and the same consent (ADR 0066).
 
   @E25-2
-  Scenario: the consent to a remote module says the documents of the indexed folders are sent too
+  Scenario: the consent to a toolkit on another computer says the documents of the indexed folders and the email attachments are sent too
+    Given the Kleia toolkit is on another computer, never consented to, and reads "pdf, image, office, ebook"
+    And no one reads the documents
     When I open the section "Documents"
-    And I add the module "vision" to the type "Office"
-    Then the dialog "Documents leave this computer" says the documents of the indexed folders are sent too
+    And I click "Use the Kleia toolkit"
+    Then the dialog "Documents leave this computer" says the documents of the indexed folders and the email attachments are sent too

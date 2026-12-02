@@ -148,7 +148,7 @@
       "document_encrypted": "« {{name}} » est protégé par un mot de passe : Kleia ne l’ouvre pas.",
       "document_no_text": "Aucun texte n’a été trouvé dans « {{name}} » : c’est sans doute une photo, ou un scan que le lecteur de documents n’a pas pu lire.",
       "document_unreadable": "« {{name}} » n’a pas pu être lu : le fichier semble endommagé ou n’est pas au format que son nom suggère.",
-      "document_no_reader": "Aucun module d’analyse de documents ne lit ce type de document ({{type}}) : Kleia ne peut pas lire « {{name}} ». Ajoutez-lui un module dans Réglages › Documents."
+      "document_no_reader": "Rien ne lit ce type de document ({{type}}) : Kleia ne peut pas lire « {{name}} ». Utilisez la boîte à outils Kleia dans Réglages › Documents si elle lit ce type."
     },
     "tasks": {
       "not_found": "Cette tâche n’existe plus.",
@@ -371,7 +371,7 @@
       "not_configured": "Aucun moteur d’embeddings n’est choisi : la recherche sémantique est désactivée. Choisissez-en un dans Réglages › Recherche sémantique."
     },
     "document_analysis": {
-      "not_configured": "Aucun module d’analyse de documents ne lit ce type de document ({{type}}) : Kleia ne peut pas en lire le texte. Ajoutez-lui un module dans Réglages › Documents, retirez le fichier, ou choisissez un modèle qui le lit.",
+      "not_configured": "Rien ne lit ce type de document ({{type}}) : Kleia ne peut pas en lire le texte. Utilisez la boîte à outils Kleia dans Réglages › Documents si elle lit ce type, retirez le fichier, ou choisissez un modèle qui le lit.",
       "too_large": "Ce document dépasse les {{limit}} Mio que ce lecteur accepte."
     }
   },
@@ -630,9 +630,6 @@
       "office": "Office",
       "ebook": "Livres numériques",
       "other": "Autres"
-    },
-    "modules": {
-      "kleia_toolkit": "Boîte à outils Kleia"
     }
   },
   "tool": {
@@ -1162,32 +1159,19 @@
       }
     },
     "documents": {
-      "description": "Pour chaque type de document que vous joignez, les modules qui en lisent le texte, dans l’ordre où Kleia les essaie : quand l’un ne peut pas lire un document, le suivant est sollicité.",
-      "none": "Aucun module ne lit ces documents : Kleia ne peut pas en lire le texte.",
-      "moveUp": "Monter {{module}}",
-      "moveDown": "Descendre {{module}}",
-      "remove": "Retirer {{module}}",
-      "addLabel": "Ajouter un module à {{type}}",
-      "addPlaceholder": "Choisir un module",
-      "add": "Ajouter à {{type}}",
+      "description": "Kleia n’a pas de lecteur à lui. La boîte à outils Kleia lit le texte des PDF, des documents Office et des images que vous joignez, des fichiers que l’assistant lit et de vos dossiers indexés. Sans elle, Kleia ne lit un PDF ou une image qu’à travers un modèle qui l’accepte en pièce jointe.",
+      "on": "La boîte à outils Kleia lit vos documents : {{types}}.",
+      "off": "Rien ne lit vos documents. La boîte à outils Kleia peut lire : {{types}}.",
+      "waiting": "La boîte à outils Kleia est choisie, sur un autre ordinateur : elle ne lit rien tant que vous n’avez pas donné votre accord.",
       "remote": "Quitte cet ordinateur",
-      "waiting": "En attente de votre accord",
-      "giveConsent": "Donner mon accord",
-      "giveConsentLabel": "Donner mon accord à {{module}}",
-      "reset": "Rétablir les valeurs par défaut",
       "useToolkit": "Utiliser la boîte à outils Kleia",
-      "state": {
-        "ready": "Prêt",
-        "not_configured": "Non configuré",
-        "needs_account": "Compte requis"
-      },
+      "giveConsent": "Donner mon accord",
+      "stop": "Ne plus lire les documents",
       "consent": {
         "title": "Les documents quittent cet ordinateur",
-        "description": "Les documents de type « {{type}} » que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’il en lise le texte. Cette question n’est posée qu’une fois pour ce module. Les pièces jointes de vos e-mails indexés sont envoyées aussi.",
-        "descriptionAll": "Tous les documents que vous joignez, et ceux de vos dossiers indexés, seront envoyés à {{module}}, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois pour ce module. Les pièces jointes de vos e-mails indexés sont envoyées aussi.",
+        "description": "Tous les documents que vous joignez, ceux que l’assistant lit et ceux de vos dossiers indexés seront envoyés à la boîte à outils Kleia, hors de cet ordinateur, pour qu’elle en lise le texte. Cette question n’est posée qu’une fois. Les pièces jointes de vos e-mails indexés sont envoyées aussi.",
         "cancel": "Annuler",
         "give": "Donner mon accord",
-        "confirm": "Ajouter le module",
         "useToolkit": "Utiliser la boîte à outils"
       }
     },
@@ -1543,7 +1527,6 @@
         "guide": "Lire « Boîte à outils auto-hébergée »",
         "retry": "Vérifier à nouveau",
         "skip": "Passer : non configuré",
-        "keep": "Garder la table actuelle",
         "toolkit": "Boîte à outils Kleia",
         "model": "Modèle",
         "modelOf": "Modèle pour {{capability}}",

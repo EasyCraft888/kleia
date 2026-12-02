@@ -1,134 +1,120 @@
 # language: en
 @E38-9
 Feature: Document analysis settings
-  The "Documents" section of the settings shows, for each document type
-  (pdf, image, office, other), the ordered list of the modules that read
-  it, and each module with its state (ready, not configured, needs an
-  account) and whether it is remote. The user changes the lists there or
-  in the configuration file, under documents.routes; with no table, Kleia
-  uses its default one, which sends no type to any module (Kleia embeds no
-  reader, E38-18). A table naming a module this build lacks, such as the
-  removed "embedded" reader, still loads: the id is left out of its type,
-  which then reads with its next module or is not configured.
-  Every change rebuilds the router that reads the attachments. Adding a
-  remote module to any type stores the user's consent to it, dated,
-  under documents.consented: a module consented once is not asked again
-  for another type. "Reset to defaults" restores the default table and
-  keeps the consents. A change writes one line to the application log,
-  module ids only. The modules of these scenarios are fakes, none reaches
-  the network.
+  The "Documents" section of the settings tells who reads documents: the
+  Kleia toolkit, the only reader (ADR 0086), or no one, the default (Kleia
+  embeds no reader, E38-18). It shows the document types the toolkit reads
+  and whether the documents leave this computer for the toolkit's address.
+  The user chooses the toolkit there, in the setup wizard or in the
+  configuration file, under documents.provider: there is no table to fill.
+  Every change rebuilds the gate that reads the attachments.
+
+  Choosing a toolkit on another computer first stores the user's consent
+  to it, dated, under documents.consented: a consent given once keeps its
+  date, and choosing no one keeps it. A toolkit on another computer chosen
+  without that consent, in a file edited by hand, is shown waiting for it
+  and reads nothing. A change writes one line to the application log, with
+  the provider ids only. The toolkit of these scenarios is a fake, it does
+  not reach the network.
 
   Background:
-    Given Kleia's document analysis modules are:
-      | module        | where  | state            |
-      | kleia_toolkit | local  | ready            |
-      | cloud_ocr     | remote | ready            |
-      | vision        | remote | not configured   |
-      | hosted        | remote | needs an account |
+    Given Kleia's document analysis reads "pdf, image, office, ebook" documents with the Kleia toolkit
     And the user's configuration file has no document analysis settings
 
-  @E38-18
-  Scenario: with no table, the section shows the default one, no module for any type, and the state of each module
+  @E38-18 @E47-10
+  Scenario: with no choice, the section shows no reader, the types the toolkit reads, and that they stay on this computer
     When the user opens the document analysis settings
-    Then the section lists the modules of each type:
-      | type   | modules |
-      | pdf    |         |
-      | image  |         |
-      | office |         |
-      | ebook  |         |
-      | other  |         |
-    And the section shows the modules:
-      | module        | remote | state            | consented |
-      | kleia_toolkit | no     | ready            | no        |
-      | cloud_ocr     | yes    | ready            | no        |
-      | vision        | yes    | not configured   | no        |
-      | hosted        | yes    | needs an account | no        |
+    Then the section shows no one as the reader of documents
+    And the section shows the toolkit reads "pdf, image, office, ebook" documents, staying on this computer
 
-  Scenario: removing the only module of Office documents makes an attached docx refused, naming the type
+  @E47-10
+  Scenario: choosing the toolkit on this computer asks no consent, and logs the change
+    Given the application log is captured
+    When the user chooses the Kleia toolkit to read documents in the settings
+    And the user opens the document analysis settings
+    Then the section shows the Kleia toolkit as the reader of documents
+    And the configuration file names "kleia_toolkit" as the reader of documents
+    And the configuration file records no consent to the module "kleia_toolkit"
+    And the application log records 1 document analysis change, from "" to "kleia_toolkit"
+
+  @E47-10
+  Scenario: choosing no one again makes an attached docx refused, naming the type
     Given Kleia runs in a fresh application folder with a model that reads images
     And the model does not read images
-    And Kleia reads attached documents through the routing table of its settings
-    And the user sent office documents to "kleia_toolkit" in the settings
-    And the user removed the module "kleia_toolkit" from office documents in the settings
+    And Kleia reads attached documents through the document analysis of its settings
+    And the user chose the Kleia toolkit to read documents in the settings
+    And the user chose no one to read documents in the settings
     And the user's disk holds the file "minutes.docx" with a Word document of 3 lines
     When the interface registers the path of "minutes.docx"
     Then the registration is refused with the code "document_analysis.not_configured" and the parameters:
       | type | office |
     And no attachment is stored
 
-  Scenario: adding a remote module stores the consent to it, dated, and logs the change
-    Given the application log is captured
+  Scenario: choosing a toolkit on another computer stores the consent to it, dated, and logs the change
+    Given the Kleia toolkit of the settings is on another computer
+    And the application log is captured
     And the date is "2026-11-26T09:00:00Z"
-    When the user sends pdf documents to "cloud_ocr" then "kleia_toolkit" in the settings
-    Then the configuration file sends pdf documents to "cloud_ocr" then "kleia_toolkit"
-    And the configuration file records the consent to the module "cloud_ocr" on "2026-11-26T09:00:00Z"
-    And the application log records 1 document analysis change, from "" to "pdf=cloud_ocr,kleia_toolkit"
+    When the user opens the document analysis settings
+    Then the section shows the toolkit reads "pdf, image, office, ebook" documents, leaving this computer
+    When the user chooses the Kleia toolkit to read documents in the settings, consenting
+    Then the configuration file names "kleia_toolkit" as the reader of documents
+    And the configuration file records the consent to the module "kleia_toolkit" on "2026-11-26T09:00:00Z"
+    And the section shows the toolkit as consented
+    And the application log records 1 document analysis change, from "" to "kleia_toolkit"
 
-  Scenario: a remote module consented once keeps its first consent when added to another type
-    Given the date is "2026-11-26T09:00:00Z"
-    And the user sent pdf documents to "cloud_ocr" in the settings
+  Scenario: a consent given once keeps its date, and choosing no one keeps it
+    Given the Kleia toolkit of the settings is on another computer
+    And the date is "2026-11-26T09:00:00Z"
+    And the user chose the Kleia toolkit to read documents in the settings, consenting
     And the date is "2026-11-27T10:00:00Z"
-    When the user sends image documents to "cloud_ocr" in the settings
-    Then the configuration file records the consent to the module "cloud_ocr" on "2026-11-26T09:00:00Z"
-    And the section shows the module "cloud_ocr" as consented
-
-  Scenario: reset to defaults restores the default table, keeps the consents and logs the change
-    Given the date is "2026-11-26T09:00:00Z"
-    And the user sent pdf documents to "cloud_ocr" in the settings
     And the application log is captured
-    When the user resets the document analysis settings to their defaults
-    Then the configuration file sends pdf documents to no module
-    And the configuration file sends office documents to no module
-    And the configuration file records the consent to the module "cloud_ocr" on "2026-11-26T09:00:00Z"
-    And the application log records 1 document analysis change, from "pdf=cloud_ocr" to ""
+    When the user chooses no one to read documents in the settings
+    Then the configuration file names no one as the reader of documents
+    And the configuration file records the consent to the module "kleia_toolkit" on "2026-11-26T09:00:00Z"
+    And the application log records 1 document analysis change, from "kleia_toolkit" to ""
+    When the user chooses the Kleia toolkit to read documents in the settings, consenting
+    Then the configuration file records the consent to the module "kleia_toolkit" on "2026-11-26T09:00:00Z"
 
-  Scenario: saving the same table again logs nothing
-    Given the user sent pdf documents to "cloud_ocr" in the settings
+  @E47-10
+  Scenario: a toolkit on another computer chosen without the consent waits for it, and an attached docx is refused
+    Given Kleia runs in a fresh application folder with a model that reads images
+    And the model does not read images
+    And the Kleia toolkit of the settings is on another computer
+    And Kleia reads attached documents through the document analysis of its settings
+    And the user chose the Kleia toolkit to read documents in the settings
+    And the user's disk holds the file "minutes.docx" with a Word document of 3 lines
+    When the interface registers the path of "minutes.docx"
+    Then the registration is refused with the code "document_analysis.not_configured" and the parameters:
+      | type | office |
+    And the section shows the toolkit as waiting for the user's consent
+
+  Scenario: choosing the same reader again logs nothing
+    Given the user chose the Kleia toolkit to read documents in the settings
     And the application log is captured
-    When the user sends pdf documents to "cloud_ocr" in the settings
+    When the user chooses the Kleia toolkit to read documents in the settings
     Then the application log records 0 document analysis changes
 
-  Scenario: a hand-written table and its consents are read from the configuration file
+  Scenario: a hand-written choice and its consent are read from the configuration file
     Given an approved configuration file containing:
       """yaml
       version: 1
       documents:
-        routes:
-          pdf: [cloud_ocr, kleia_toolkit]
-          office: [kleia_toolkit]
-          image: []
-          other: []
+        provider: kleia_toolkit
         consented:
-          cloud_ocr: 2026-11-26T09:00:00Z
+          kleia_toolkit: 2026-11-26T09:00:00Z
       """
     When the application loads the configuration
-    Then the loaded configuration sends pdf documents to "cloud_ocr" then "kleia_toolkit"
-    And the loaded configuration records the consent to the module "cloud_ocr" on "2026-11-26T09:00:00Z"
+    Then the loaded configuration names "kleia_toolkit" as the reader of documents
+    And the loaded configuration records the consent to the module "kleia_toolkit" on "2026-11-26T09:00:00Z"
 
-  Scenario: a table naming an unknown document type is a problem of the file
+  @E47-10
+  Scenario: a reader other than the Kleia toolkit is a problem of the file
     Given a configuration file containing:
       """yaml
       version: 1
       documents:
-        routes:
-          scans: [kleia_toolkit]
+        provider: cloud_ocr
       """
     When the application loads the configuration
-    Then loading reports an invalid configuration that mentions "scans"
+    Then loading reports an invalid configuration that mentions "cloud_ocr"
     And the application starts in safe mode
-
-  @E38-18
-  Scenario: a configuration file still naming the removed embedded reader loads, the id left out
-    Given an approved configuration file containing:
-      """yaml
-      version: 1
-      documents:
-        routes:
-          pdf: [embedded, kleia_toolkit]
-          office: [embedded]
-      """
-    When the application loads the configuration
-    And Kleia builds its document analysis router from the loaded configuration
-    Then the router leaves out "pdf/embedded" and "office/embedded"
-    And the router reads pdf documents with the module "kleia_toolkit"
-    And the router answers office documents with the code "document_analysis.not_configured" and the type "office"

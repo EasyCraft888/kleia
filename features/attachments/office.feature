@@ -3,7 +3,7 @@
 Feature: Office documents
   Word, Excel, PowerPoint and OpenDocument files (DOCX, XLSX, PPTX, ODT,
   ODS, ODP) reach every model as their text, as Markdown, extracted by the
-  document analysis module the routing table names for Office documents
+  document analysis module, the Kleia toolkit
   (ports.TextExtractor, E38-4; Kleia embeds no reader since E38-18, the
   fidelity of the Markdown is the module's): no office suite is needed,
   and no model receives the file itself. A sheet longer than the row

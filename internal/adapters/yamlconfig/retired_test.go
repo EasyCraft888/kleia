@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -131,5 +132,35 @@ func TestDropRetiredWaitsForAPendingChange(t *testing.T) {
 	}
 	if written, _ := os.ReadFile(path); !strings.Contains(string(written), "old_section") {
 		t.Errorf("the user's pending file was rewritten: %q", written)
+	}
+}
+
+// The retired routing table of document analysis (E47-10) held the user's
+// choice of reader: a table that sent a type to the Kleia toolkit becomes
+// the choice of the toolkit; any other leaves no reader. The consents are
+// read as they were.
+func TestParseCarriesTheDocumentRoutesOverToTheProvider(t *testing.T) {
+	consented := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	const consent = "  consented:\n    kleia_toolkit: 2026-11-26T09:00:00Z\n"
+	for name, testCase := range map[string]struct {
+		yaml      string
+		provider  string
+		consented bool
+	}{
+		"a type sent to the toolkit":       {"documents:\n  routes:\n    pdf: [embedded, kleia_toolkit]\n    office: []\n", ports.KleiaToolkit, false},
+		"with the consent to the toolkit":  {"documents:\n  routes:\n    image: [kleia_toolkit]\n" + consent, ports.KleiaToolkit, true},
+		"a table not naming the toolkit":   {"documents:\n  routes:\n    pdf: [embedded]\n", "", false},
+		"an empty table, the consent kept": {"documents:\n  routes:\n    pdf: []\n" + consent, "", true},
+		"a table that is no mapping":       {"documents:\n  routes: none\n", "", false},
+		"a provider already written":       {"documents:\n  provider: kleia_toolkit\n  routes:\n    pdf: [kleia_toolkit]\n", ports.KleiaToolkit, false},
+	} {
+		settings, retired, problems := parse([]byte(testCase.yaml))
+		if len(problems) > 0 || !slices.Equal(retired, []string{"documents.routes"}) {
+			t.Errorf("%s: retired = %v, problems = %v, want the routing table ignored", name, retired, problems)
+		}
+		got, consentKept := settings.Documents.ConsentedAt[ports.KleiaToolkit]
+		if settings.Documents.Provider != testCase.provider || consentKept != testCase.consented || (consentKept && !got.Equal(consented)) {
+			t.Errorf("%s: documents %+v, want the provider %q, consented %t", name, settings.Documents, testCase.provider, testCase.consented)
+		}
 	}
 }

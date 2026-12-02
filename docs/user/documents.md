@@ -1,80 +1,67 @@
 # Documents
 
-When you attach a PDF, an image, an Office document or another file, Kleia
-reads its text so that the model can work on it. **Settings › Documents**
-chooses, for each type of document, which modules read it and in what order.
+When you attach a PDF, an image or an Office document, Kleia reads its
+text so that the model can work on it. Kleia has no reader of its own: the
+text of PDF, Office and image files is extracted by the
+[Kleia toolkit](toolkit.md), a service you run. **Settings › Documents**
+says whether the toolkit reads your documents, and lets you turn it on or
+off.
 
-## The modules of each type
+Without the toolkit, Kleia reads a PDF or an image only through a model
+that takes it as an attachment (see
+[Images and PDF documents a model reads](configuration.md#images-and-pdf-documents-a-model-reads)),
+and reads no Office document.
 
-The section lists five types: **PDF**, **Images**, **Office** (Word, Excel,
-PowerPoint and their OpenDocument counterparts), **E-books** (EPUB books of
-your [indexed folders](semantic-search.md#epub-books)) and **Other**. Under each
-type, its modules are tried from top to bottom: when one cannot read a
-document (it does not read this type, it is not configured, or it finds no
-text, as in a scanned PDF), the next one is asked. Kleia never adds a
-module by itself.
+## What the toolkit reads
 
-Each module shows its state: **Ready**, **Not configured** (its program,
-key or address is missing) or **Needs an account**. A module marked
-**Leaves this computer** sends the documents to a service outside your
-computer.
+The section names the types of document the toolkit reads: **PDF**
+(scanned ones too, by OCR), **Images**, **Office** (Word, Excel,
+PowerPoint and their OpenDocument counterparts) and **E-books** (EPUB books
+of your [indexed folders](semantic-search.md#epub-books)). There is nothing
+to choose per type, and no other reader to add.
 
-By default, no type has a module: Kleia has no reader of its own, and
-reads no document until you choose a module for its type, the
-[Kleia toolkit](#the-kleia-toolkit) first: **Use the Kleia toolkit** sets
-it for every type at once.
-
-The list offers one module, the **Kleia toolkit**, always **Ready**: it reads PDFs,
-scanned PDFs, images, Office documents and EPUB books on the toolkit you run (see
-[The Kleia toolkit](#the-kleia-toolkit)).
-
-## Change the order
-
-- **Add to …**: choose a module in the list under a type, then click the
-  button to add it at the end.
-- The arrows move a module up or down: the first one is asked first.
-- The bin removes a module from the type.
-
-Every change is saved at once and applies to the next document you attach.
-
-When no module reads a type, a document of that type is refused when you
-attach it, with a message naming its type and pointing to
-**Settings › Documents**. A PDF is the exception: it is kept, for a model
-that reads PDFs itself, and its chip says that its text could not be
-read; sent to a model that does not read PDFs, it is refused with the same
-message.
-
-## Documents that leave this computer
-
-The first time you add a remote module, to any type, Kleia asks you to
-confirm that your documents will be sent to it: **Add the module** saves
-the change, **Cancel** leaves the list as it was. Kleia keeps the date of
-your consent and does not ask again for this module, even for another type.
-The consent covers the documents you attach, those of the folders you
-index for [semantic search](semantic-search.md#pdf-and-office-documents),
-the [attachments of the emails](semantic-search.md#attachments) you index,
-and the files of the allowed folders the assistant
-[reads](files.md#reading-documents): all are sent to the module.
-
-A remote module can be listed without your consent, when you wrote it in
-the configuration file by hand: it then shows **Waiting for your consent**
-and reads nothing, the next module of the type is asked instead. Click
-**Give consent** to see the same question and let it read your documents.
-Kleia only records a consent when you confirm it in this window.
+The same reader serves the documents you attach, the files of the allowed
+folders the assistant [reads](files.md#reading-documents), the folders you
+index for [semantic search](semantic-search.md#pdf-and-office-documents)
+and the [attachments of the emails](semantic-search.md#attachments) you
+index.
 
 ## The Kleia toolkit
 
 The Kleia toolkit is a service you run, by default on this computer at
 `http://127.0.0.1:8765`; its address is `toolkit.url` in the configuration
-file. It reads the text, the layout and, by OCR, the scans of PDFs, images
-and Office documents.
+file (see [Self-hosted toolkit](toolkit.md) to install it).
 
-**Use the Kleia toolkit** sends every type of document to the toolkit
-alone, and saves the lists at once like any other change. On this computer
-the toolkit sends nothing away: Kleia asks nothing and sends no key. When
-its address is another computer, the toolkit is marked **Leaves this
-computer** and Kleia asks your consent first, as for any remote module,
-unless you marked it as yours with `toolkit.trusted: true`:
+By default nothing reads your documents. Click **Use the Kleia toolkit**
+to have it read them; the [setup wizard](configuration.md) of the first
+launch offers the same choice. The change is saved at once and applies to
+the next document you attach. **Stop reading documents** turns it off
+again.
+
+While nothing reads a type of document, a document of that type is refused
+when you attach it, with a message naming its type and pointing to
+**Settings › Documents**. A PDF is the exception: it is kept, for a model
+that reads PDFs itself, and its chip says that its text could not be read;
+sent to a model that does not read PDFs, it is refused with the same
+message.
+
+When the toolkit does not answer, a document it should read is refused
+with a message saying that the server did not answer: nothing else reads
+it in its place.
+
+## Documents that leave this computer
+
+On this computer the toolkit sends nothing away: Kleia asks nothing. When
+its address is another computer, the section shows **Leaves this
+computer**, and **Use the Kleia toolkit** first asks you to confirm that
+your documents will be sent to it: **Use the toolkit** saves the choice,
+**Cancel** leaves everything as it was. Kleia keeps the date of your
+consent and does not ask again for this address. The consent covers the
+documents you attach, those the assistant reads, those of your indexed
+folders and the attachments of your indexed emails.
+
+You are not asked when you marked the toolkit as yours with
+`toolkit.trusted: true`:
 
 ```yaml
 toolkit:
@@ -82,39 +69,34 @@ toolkit:
   trusted: true
 ```
 
-When the toolkit does not answer, a document it should read is refused
-with a message saying that the server did not answer: Kleia never
-sends it to another module in its place.
-
-## Reset to defaults
-
-**Reset to defaults** gives back the default lists, which have no module:
-documents are no longer read until you choose one again. The consents you
-gave are kept.
+The toolkit can be chosen without your consent, when you wrote its
+address in the configuration file by hand: the section then says that it
+reads nothing until you give your consent. Click **Give consent** to see
+the same question and let it read your documents. Kleia only records a
+consent when you confirm it in this window, and a new toolkit address asks
+for it again.
 
 ## In the configuration file
 
-The lists are saved in the configuration file under `documents`, which you
+The choice is saved in the configuration file under `documents`, which you
 can also edit by hand:
 
 ```yaml
 documents:
-  routes:
-    pdf: [kleia_toolkit]
-    office: [kleia_toolkit]
-    image: [kleia_toolkit]
-    other: []
+  provider: kleia_toolkit
   consented:
-    cloud_ocr: 2026-11-26T09:00:00Z
+    kleia_toolkit: 2026-11-26T09:00:00Z
 ```
 
-`routes` gives the module ids of each type, in order (`kleia_toolkit` is
-the Kleia toolkit); without it, Kleia uses its default lists, with no
-module. An id that is no module of this version of Kleia is left out of
-its type, which then reads with its next module, and Kleia's log names it;
-the section shows the lists without it. So does `embedded`, the built-in
-reader of earlier versions: a file that still names it loads, and its
-types read with their other modules or not at all. `consented` holds the date of your consent to each
-remote module. A type other than `pdf`, `image`, `office` and `other` makes
-the file invalid. Each change of the lists writes one line to Kleia's log,
-with the module ids only.
+`provider` is who reads your documents: `kleia_toolkit`, the only reader,
+or nothing at all when the line is absent. Any other value makes the file
+invalid. `consented` holds the date of your consent to a toolkit on
+another computer. Each change of the reader writes one line to Kleia's
+log.
+
+Earlier versions of Kleia chose a list of readers for each type of
+document, under `documents.routes`. Kleia no longer reads that table: at
+the first launch it removes it from the file and tells you once. If the
+table sent a type of document to `kleia_toolkit`, the toolkit keeps
+reading your documents (`provider: kleia_toolkit` is written for you);
+otherwise nothing reads them until you choose the toolkit.

@@ -1,9 +1,9 @@
-// Package docrouter is the router of document analysis
-// (ports.CapabilityDocumentAnalysis, E38-4): the one ports.TextExtractor
-// every reader of documents asks for their text. It finds the document's
-// type from its media type, walks the ordered modules the routing table
-// lists for that type and returns the first text produced, naming the
-// module that produced it.
+// Package docrouter is the gate of document analysis
+// (ports.CapabilityDocumentAnalysis): the one ports.TextExtractor every
+// reader of documents asks for their text. Document analysis has a single
+// module on the desktop, the Kleia toolkit (ADR 0086): the gate finds the
+// document's type from its media type and hands the document to that
+// module when the user chose it and it reads the type.
 package docrouter
 
 import (
@@ -17,60 +17,47 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Module is a module of document analysis: an id the routing table names
-// it by, the types it reads, and its extraction. Extract reports
-// ports.ErrModuleNotConfigured or ports.ErrDocumentNoText to have the
-// router try the next module; any other failure is the router's answer. A
-// module answering ErrDocumentNoText returns the page count of the
-// document when it knows it (its empty pages): the attachments check it
-// against the page limit.
+// Module is the module of document analysis: its id, the types it reads,
+// and its extraction. Extract reports ports.ErrModuleNotConfigured when it
+// cannot run, and ports.ErrDocumentNoText, with the page count of the
+// document when it knows it (its empty pages), when the document holds no
+// text: the attachments check the pages against the page limit.
 type Module struct {
 	ID       string
 	Supports func(ports.DocumentType) bool
 	Extract  func(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error)
 	// Remote: the module sends the document off this computer (an address
-	// ports.LeavesMachine says leaves it, or a model provider not trusted).
-	// FromSettings runs it only once the user consented to it (ADR 0057).
+	// ports.LeavesMachine says leaves it). FromSettings runs it only once
+	// the user consented to it (ADR 0057).
 	Remote bool
 }
 
-// Table is the routing table: the ids of the modules of each document
-// type, in the order they are tried. A type absent, or with no module, is
-// not configured.
-type Table map[ports.DocumentType][]string
-
-// Router is a ports.TextExtractor over the modules of a routing table.
+// Router is a ports.TextExtractor over the module of document analysis.
 type Router struct {
-	routes map[ports.DocumentType][]Module
+	module Module
+	// reads: the user chose the module, and consented to it if it is
+	// remote.
+	reads bool
 }
 
 var _ ports.TextExtractor = (*Router)(nil)
 
-// New is the router of this table over these modules. A module without an
-// id or an extraction, two modules of the same id, or a table naming a
-// module not given is a failure.
-func New(table Table, modules ...Module) (*Router, error) {
-	byID := make(map[string]Module, len(modules))
-	for _, module := range modules {
-		if module.ID == "" || module.Extract == nil {
-			return nil, fmt.Errorf("docrouter: module %q has no id or no extraction", module.ID)
-		}
-		if _, duplicate := byID[module.ID]; duplicate {
-			return nil, fmt.Errorf("docrouter: two modules have the id %q", module.ID)
-		}
-		byID[module.ID] = module
+// FromSettings is the gate of the user's settings over module:
+// cmd/assistant builds it at start and on every change of the settings. A
+// module without an id or an extraction is a failure.
+//
+// The module reads a document only when the settings name it as the
+// reader of documents (settings.Provider). A remote module the user never
+// consented to (no date for its id in settings.ConsentedAt) reads nothing
+// either. In both cases the module is never called, so nothing leaves the
+// computer, and every type is document_analysis.not_configured. The module
+// does not check the choice nor the consent itself: this is the gate.
+func FromSettings(settings ports.DocumentAnalysisSettings, module Module) (*Router, error) {
+	if module.ID == "" || module.Extract == nil {
+		return nil, fmt.Errorf("docrouter: module %q has no id or no extraction", module.ID)
 	}
-	routes := make(map[ports.DocumentType][]Module, len(table))
-	for documentType, ids := range table {
-		for _, id := range ids {
-			module, ok := byID[id]
-			if !ok {
-				return nil, fmt.Errorf("docrouter: the table sends %s documents to %q, an unknown module", documentType, id)
-			}
-			routes[documentType] = append(routes[documentType], module)
-		}
-	}
-	return &Router{routes: routes}, nil
+	_, consented := settings.ConsentedAt[module.ID]
+	return &Router{module: module, reads: settings.Provider == module.ID && (consented || !module.Remote)}, nil
 }
 
 // TypeOf is the document type of a media type: any image is an image; an
@@ -96,112 +83,31 @@ func TypeOf(mediaType string) ports.DocumentType {
 	}
 }
 
-// Extract walks the modules of the document's type, in order. The next
-// module is tried only when one does not support the type, is not
-// configured, or finds no text; the first text produced is returned with
-// the module's id. When every module that ran found no text, the textless
-// result with the most pages is returned (the last of them on a tie): a
-// scanned PDF keeps its page count; when none ran, the type is document_analysis.not_configured
-// {type}. A cancellation stops the walk.
+// Extract hands the document to the module and returns its text, with the
+// module's id. When the user did not choose the module, or did not consent
+// to it while it is remote, for a type the module does not read, or when
+// the module is not configured, the answer is
+// document_analysis.not_configured {type}. A document the module finds no
+// text in comes back textless, with the pages it counted: a scanned PDF
+// keeps its page count. Any other failure is returned as is.
 func (router *Router) Extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
 	documentType := TypeOf(mediaType)
-	var (
-		textless *ports.ExtractedText
-		skipped  []error
-	)
-	for _, module := range router.routes[documentType] {
-		if err := ctx.Err(); err != nil {
-			return ports.ExtractedText{}, fmt.Errorf("docrouter: %w", err)
-		}
-		if module.Supports != nil && !module.Supports(documentType) {
-			continue
-		}
-		text, err := module.Extract(ctx, data, mediaType)
-		text.Module = module.ID
-		switch {
-		case errors.Is(err, ports.ErrModuleNotConfigured):
-			skipped = append(skipped, fmt.Errorf("module %s: %w", module.ID, err))
-		case errors.Is(err, ports.ErrDocumentNoText), err == nil && !hasText(text):
-			if textless == nil || len(text.Pages) >= len(textless.Pages) {
-				textless = &text
-			}
-		case err != nil:
-			return ports.ExtractedText{}, fmt.Errorf("docrouter: module %s: %w", module.ID, err)
-		default:
-			return text, nil
-		}
+	module := router.module
+	if !router.reads || (module.Supports != nil && !module.Supports(documentType)) {
+		return ports.ExtractedText{}, fmt.Errorf("docrouter: %w", errcode.New(errcode.DocumentAnalysisNotConfigured, "type", string(documentType)))
 	}
-	if textless != nil {
-		return *textless, nil
+	if err := ctx.Err(); err != nil {
+		return ports.ExtractedText{}, fmt.Errorf("docrouter: %w", err)
 	}
-	return ports.ExtractedText{}, errcode.Wrap(errcode.DocumentAnalysisNotConfigured, errors.Join(skipped...), "type", string(documentType))
-}
-
-func hasText(text ports.ExtractedText) bool {
-	if strings.TrimSpace(text.Text) != "" {
-		return true
+	text, err := module.Extract(ctx, data, mediaType)
+	text.Module = module.ID
+	switch {
+	case errors.Is(err, ports.ErrModuleNotConfigured):
+		return ports.ExtractedText{}, errcode.Wrap(errcode.DocumentAnalysisNotConfigured, err, "type", string(documentType))
+	case errors.Is(err, ports.ErrDocumentNoText):
+		return text, nil
+	case err != nil:
+		return ports.ExtractedText{}, fmt.Errorf("docrouter: module %s: %w", module.ID, err)
 	}
-	for _, page := range text.Pages {
-		if strings.TrimSpace(page) != "" {
-			return true
-		}
-	}
-	for _, chapter := range text.Chapters {
-		if strings.TrimSpace(chapter.Text) != "" {
-			return true
-		}
-	}
-	return false
-}
-
-// FromSettings is the router of the user's routing table (E38-9): the
-// effective table of the settings, the default one when they hold none,
-// over these modules. cmd/assistant builds it at start and on every change
-// of the settings.
-//
-// An id the table names that is not among the modules (a module this build
-// lacks, a typo in the file) is dropped from its type, which then follows
-// the usual rule: its next module, or document_analysis.not_configured.
-// The dropped ids are returned, as "type/id", for the caller to log.
-//
-// A remote module the user never consented to (no date for its id in
-// settings.ConsentedAt) is kept in its routes but reads nothing: it answers
-// ports.ErrModuleNotConfigured, so the next module is tried and nothing
-// leaves the computer. The remote modules do not check the consent
-// themselves: this is the gate.
-func FromSettings(settings ports.DocumentAnalysisSettings, modules ...Module) (*Router, []string, error) {
-	known := make(map[string]bool, len(modules))
-	gated := make([]Module, 0, len(modules))
-	for _, module := range modules {
-		if _, consented := settings.ConsentedAt[module.ID]; module.Remote && !consented {
-			module.Extract = withoutConsent
-		}
-		known[module.ID] = true
-		gated = append(gated, module)
-	}
-	table := Table(settings.Table())
-	var dropped []string
-	for _, documentType := range ports.DocumentTypes() {
-		ids, ok := table[documentType]
-		if !ok {
-			continue
-		}
-		kept := make([]string, 0, len(ids))
-		for _, id := range ids {
-			if known[id] {
-				kept = append(kept, id)
-			} else {
-				dropped = append(dropped, string(documentType)+"/"+id)
-			}
-		}
-		table[documentType] = kept
-	}
-	router, err := New(table, gated...)
-	return router, dropped, err
-}
-
-// withoutConsent is the extraction of a remote module the user never
-// consented to.
-func withoutConsent(context.Context, []byte, string) (ports.ExtractedText, error) {
-	return ports.ExtractedText{}, fmt.Errorf("docrouter: no consent to this remote module: %w", ports.ErrModuleNotConfigured)
+	return text, nil
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { DocumentsView } from '../api/documents'
 import type { KnowledgeView } from '../api/knowledge'
 import {
-  attachmentModules,
+  attachmentsLeave,
   draftOf,
   emailDestinations,
   hasEmailSources,
@@ -184,27 +184,20 @@ describe('where the emails go', () => {
       { host: 'q.example', attachments: false },
     ])
   })
-  it('names the remote document modules with their consent that read the attachments', () => {
-    const documents = {
-      types: [
-        { type: 'pdf', modules: ['local_ocr', 'cloud_ocr', 'unconsented'] },
-        { type: 'image', modules: ['vision'] },
-        { type: 'office', modules: ['cloud_ocr', 'kleia_toolkit'] },
-        { type: 'other', modules: ['elsewhere'] },
-        { type: 'ebook', modules: null },
-      ],
-      modules: [
-        { id: 'local_ocr', remote: false, consented: false },
-        { id: 'cloud_ocr', remote: true, consented: true },
-        { id: 'unconsented', remote: true, consented: false },
-        { id: 'vision', remote: true, consented: true },
-        { id: 'kleia_toolkit', remote: true, consented: true },
-        { id: 'elsewhere', remote: true, consented: true },
-      ],
-    } as unknown as DocumentsView
-    expect(attachmentModules(undefined)).toEqual([])
-    expect(attachmentModules(documents)).toEqual(['cloud_ocr', 'kleia_toolkit'])
-    expect(emailDestinations(view({}), name, ['Cloud OCR'])).toEqual([{ host: 'Cloud OCR', attachments: true }])
+  it('names the Kleia toolkit off this computer, with its consent, as reading the attachments', () => {
+    const documents = (view: Partial<DocumentsView>): DocumentsView => ({
+      provider: 'kleia_toolkit',
+      remote: true,
+      consented: true,
+      types: ['pdf', 'office'],
+      ...view,
+    })
+    expect(attachmentsLeave(undefined)).toBe(false)
+    expect(attachmentsLeave(documents({}))).toBe(true)
+    expect(attachmentsLeave(documents({ provider: '' }))).toBe(false)
+    expect(attachmentsLeave(documents({ remote: false }))).toBe(false)
+    expect(attachmentsLeave(documents({ consented: false }))).toBe(false)
+    expect(emailDestinations(view({}), name, ['Kleia toolkit'])).toEqual([{ host: 'Kleia toolkit', attachments: true }])
   })
   it('tells whether a scope holds an email source', () => {
     expect(hasEmailSources(view({}))).toBe(false)

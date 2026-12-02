@@ -26,8 +26,7 @@ Feature: Documents read through the toolkit gateway's uploads and jobs
 
   Background:
     Given the Kleia toolkit runs on this machine
-    And the user's routing table sends pdf documents to "kleia_toolkit"
-    And the user's routing table sends ebook documents to "kleia_toolkit"
+    And the user chose the Kleia toolkit to read documents
 
   Scenario: a document is converted through an upload and a job
     Given the toolkit answers "success_report"

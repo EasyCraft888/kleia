@@ -44,13 +44,12 @@ formats (`.doc`, `.xls`, `.ppt`) are not: save them again in the newer
 format.
 
 Kleia has no document reader of its own: it reads a document's text through
-the modules you chose in **Settings › Documents**, as it does for an
-attached document (see [Documents](documents.md)). A document no module reads
-is not indexed. A module on another computer receives a document only if
-you consented to it in **Settings › Documents**: the same consent as for
+the Kleia toolkit, once you chose it in **Settings › Documents**, as it does
+for an attached document (see [Documents](documents.md)). A document nothing
+reads is not indexed. A toolkit on another computer receives a document only
+if you consented to it in **Settings › Documents**: the same consent as for
 attachments, which says that the documents of your indexed folders are sent
-too. Without it, Kleia tries the next module of the type, and never sends
-the document there.
+too. Without it, the document is not indexed, and never sent there.
 
 A document is read again only when its content changes. In a PDF, each
 passage keeps its page: a passage never spans two pages, and the assistant
@@ -72,16 +71,13 @@ chapter's title with each result. A book protected by DRM is never sent:
 it is listed under **Not indexed**, as protected. MOBI and AZW books are
 not read.
 
-If your document lists were saved before this version, the type **E-books**
-has no module yet: add one, or click **Use the Kleia toolkit**.
-
 ### Not indexed
 
 A file that cannot be indexed does not stop the indexing: it is listed under
 **Indexing**, in **Not indexed**, with its name and the reason: protected by
 a password or by DRM, unreadable, over a limit, no text found (a scanned
-PDF), or no module to read its type. Kleia does not try it again until it changes, or
-until you change the modules or the consents in **Settings › Documents**,
+PDF), or nothing to read its type. Kleia does not try it again until it changes, or
+until you change who reads documents or the consent in **Settings › Documents**,
 or the toolkit's address;
 it tries again after a restart. Other files that are not indexed, of a
 format Kleia does not read, are not listed.
@@ -251,12 +247,12 @@ vector store, like the content of your files. When the engine is a provider
 on another computer, or the store is the Kleia toolkit on
 another computer not marked trusted, saving an email source asks you first and names where
 the mail goes (“The content of your indexed emails is sent to openai.”);
-**Cancel** saves nothing. A document module on another computer that you
+**Cancel** saves nothing. A Kleia toolkit on another computer that you
 already allowed to read your documents (see
 [Documents](documents.md#documents-that-leave-this-computer)) is named too, since it reads
 the attachments (“The attachments of your indexed emails are sent to …,
 which reads your documents.”). This is asked again for every email source
-you add. With an engine, a store and document modules on this computer, or
+you add. With an engine, a store and a toolkit on this computer, or
 trusted, nothing is asked. Changing the engine or the store says so for your emails too.
 
 ### Attachments
@@ -265,9 +261,9 @@ The attachments of an indexed mail are indexed too: a search finds the
 words of a PDF attached to a mail, and the result names that mail, its
 account, folders, sender and date, as if the text were the mail's. An
 attachment is read like a document of an indexed folder (see
-[PDF and Office documents](#pdf-and-office-documents)): through the modules
-of **Settings › Documents**, and by a module on another computer only if
-you consented to it there; the consent says that the attachments of your
+[PDF and Office documents](#pdf-and-office-documents)): by the Kleia
+toolkit, once chosen in **Settings › Documents**, and by a toolkit on another
+computer only if you consented to it there; the consent says that the attachments of your
 indexed emails are sent too. Plain-text attachments (`.txt`, `.md`,
 `.csv`…) are read as they are. An image shown inside a mail is not an
 attachment. The attachments of a mail that a rule leaves out are never
@@ -287,12 +283,12 @@ knowledge:
 
 `types` holds extensions without their dot; by default every format the
 file index reads. An attachment over the size, of a format left out, that
-no module reads, or whose text cannot be read (protected by a password, a
+nothing reads, or whose text cannot be read (protected by a password, a
 scan with no text) is skipped and counted: the source shows it next to its
 progress (“1,240 / 8,300 emails · 3 attachments skipped”), and one that
 could not be read is listed under [Not indexed](#not-indexed) too. A
-skipped attachment is tried again when you change the modules, the
-consents or these limits, or after a restart.
+skipped attachment is tried again when you change who reads documents, the
+consent or these limits, or after a restart.
 
 ## Index contacts
 
@@ -327,7 +323,7 @@ indexed contacts is sent to openai.”).
 The **Indexing** block shows how many files are up to date, the file
 being read, and the files that could not be indexed
 ([Not indexed](#not-indexed)). If indexing stops, the reason is shown (a
-provider that refuses its key, a search engine or a document module that is
+provider that refuses its key, a search engine or a toolkit that is
 not answering…); it starts again by itself
 a few minutes later, or as soon as you change the settings.
 

@@ -44,6 +44,8 @@ const (
 type indexReader struct {
 	id      string
 	offsite bool
+	// types are the document types the module reads.
+	types []ports.DocumentType
 
 	mu    sync.Mutex
 	reads map[string]int
@@ -55,6 +57,10 @@ type indexReader struct {
 func (m *indexReader) moduleID() string { return m.id }
 
 func (m *indexReader) remote() bool { return m.offsite }
+
+func (m *indexReader) readsType(documentType ports.DocumentType) bool {
+	return slices.Contains(m.types, documentType)
+}
 
 func (m *indexReader) extract(_ context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
 	file := fakeDocumentFile(data)
@@ -156,18 +162,21 @@ type indexedDocuments struct {
 	books *fakeBookToolkit
 }
 
-func (d *indexedDocuments) module(id string, remote bool) *indexReader {
+// module declares the module id, which reads these types, and makes it
+// the reader of documents of the settings: document analysis has one.
+func (d *indexedDocuments) module(id string, remote bool, types ...ports.DocumentType) *indexReader {
 	m, ok := d.modules[id]
 	if !ok {
 		m = &indexReader{id: id, reads: map[string]int{}, mediaTypes: map[string]string{}}
 		d.modules[id] = m
 		d.order = append(d.order, id)
 	}
-	m.offsite = remote
+	m.offsite, m.types = remote, types
+	d.settings.Provider = id
 	return m
 }
 
-// wire gives the indexer the router of the scenario and its limits.
+// wire gives the indexer the gate of the scenario and its limits.
 func (d *indexedDocuments) wire(deps *knowledge.Deps) error {
 	modules := make([]indexReaderModule, 0, len(d.order))
 	for _, id := range d.order {
@@ -280,31 +289,12 @@ func indexedDocumentSteps(sc *godog.ScenarioContext, world func() (*indexerWorld
 		d.maxDocument, d.maxText = document<<20, text<<20
 		return nil
 	})
-	step(sc, `^the document analysis sends PDF and Office documents to the module "([^"]+)", on this computer$`, func(id string) error {
+	step(sc, `^the document analysis sends PDF and Office documents to the module "([^"]+)", on (this|another) computer$`, func(id, where string) error {
 		_, d, err := docs()
 		if err != nil {
 			return err
 		}
-		d.module(id, false)
-		d.settings.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {id}, ports.DocumentOffice: {id}}
-		return nil
-	})
-	step(sc, `^the document analysis sends PDF documents to the module "([^"]+)", on another computer, then to "([^"]+)"$`, func(remote, next string) error {
-		_, d, err := docs()
-		if err != nil {
-			return err
-		}
-		d.module(remote, true)
-		d.settings.Routes[ports.DocumentPDF] = []string{remote, next}
-		return nil
-	})
-	step(sc, `^the document analysis sends PDF documents only to the module "([^"]+)", on another computer$`, func(remote string) error {
-		_, d, err := docs()
-		if err != nil {
-			return err
-		}
-		d.module(remote, true)
-		d.settings.Routes[ports.DocumentPDF] = []string{remote}
+		d.module(id, where == "another", ports.DocumentPDF, ports.DocumentOffice)
 		return nil
 	})
 	step(sc, `^the user never consented to the module "([^"]+)"$`, func(id string) error {

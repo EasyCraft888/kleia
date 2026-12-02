@@ -43,7 +43,8 @@ type Services struct {
 	Notes         *NotesService
 	MCP           *MCPService
 	Knowledge     *KnowledgeService
-	// Documents is the routing of document analysis (E38-9).
+	// Documents is who reads documents: the Kleia toolkit, or no one
+	// (E38-9, ADR 0086).
 	Documents *DocumentsService
 	Skills    *SkillsService
 	Incognito *IncognitoService

@@ -81,7 +81,7 @@ func initSetup(sc *godog.ScenarioContext) {
 				s.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: ports.KleiaToolkit}
 			}
 			if but != string(ports.CapabilityDocumentAnalysis) {
-				s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {ports.KleiaToolkit}}
+				s.Documents.Provider = ports.KleiaToolkit
 			}
 			if but != string(ports.CapabilityEmbedding) {
 				s.Knowledge.Embedder = ports.KnowledgeEmbedder{
@@ -185,11 +185,7 @@ func initSetup(sc *godog.ScenarioContext) {
 		if err := w.transcription.SetProvider(wails.TranscriptionChoiceView{Provider: ports.KleiaToolkit}); err != nil {
 			return fmt.Errorf("transcription: %w", err)
 		}
-		routes := map[string][]string{}
-		for _, t := range ports.DocumentTypes() {
-			routes[string(t)] = []string{ports.KleiaToolkit}
-		}
-		if err := w.documents.SetRoutes(routes); err != nil {
+		if err := w.documents.SetProvider(ports.KleiaToolkit); err != nil {
 			return fmt.Errorf("documents: %w", err)
 		}
 		if err := w.knowledge.SetEmbedder(wails.KnowledgeEmbedderView{Provider: ports.KleiaToolkit, Dimensions: 8}); err != nil {
@@ -197,7 +193,7 @@ func initSetup(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	step(sc, `^the configuration file holds the Kleia toolkit for transcription, every document type and embedding, with no consent$`, func(ctx context.Context) error {
+	step(sc, `^the configuration file holds the Kleia toolkit for transcription, document analysis and embedding, with no consent$`, func(ctx context.Context) error {
 		w, err := world()
 		if err != nil {
 			return err
@@ -212,10 +208,8 @@ func initSetup(sc *godog.ScenarioContext) {
 		if e := s.Knowledge.Embedder; e.CapabilityChoice != (ports.CapabilityChoice{Provider: ports.KleiaToolkit}) || !e.ConsentedAt.IsZero() {
 			return fmt.Errorf("embedder %+v", e)
 		}
-		for _, t := range ports.DocumentTypes() {
-			if !slices.Equal(s.Documents.Routes[t], []string{ports.KleiaToolkit}) {
-				return fmt.Errorf("documents %+v", s.Documents)
-			}
+		if s.Documents.Provider != ports.KleiaToolkit {
+			return fmt.Errorf("documents %+v", s.Documents)
 		}
 		if len(s.Documents.ConsentedAt) != 0 {
 			return fmt.Errorf("documents consented %+v", s.Documents.ConsentedAt)
@@ -287,11 +281,6 @@ func (w *setupWorld) open(ctx context.Context) error {
 	w.documents = wails.NewDocumentsService(wails.DocumentsDeps{
 		Store: w.store,
 		Now:   clock,
-		Modules: func() []wails.DocumentModule {
-			return []wails.DocumentModule{
-				{ID: ports.KleiaToolkit, Remote: w.store.Current().Toolkit.LeavesMachine(), State: wails.DocumentModuleReady},
-			}
-		},
 	})
 	return nil
 }

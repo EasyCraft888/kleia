@@ -12,9 +12,6 @@ import (
 // registers as "kleia_toolkit" (documentToolkit), reaching the scenario's
 // gateway, whose Books upstream is pandoc-server (E45-3).
 
-// ebookType is the document type of an EPUB book in the routing table.
-const ebookType = ports.DocumentEbook
-
 // toolkitBookModule is the module "kleia_toolkit" of the endpoint t.
 func toolkitBookModule(t ports.ToolkitSettings) indexReaderModule {
 	return routerModule{newToolkitClient().DocumentModule(t)}
@@ -27,9 +24,10 @@ func (r routerModule) moduleID() string { return r.m.ID }
 
 func (r routerModule) remote() bool { return r.m.Remote }
 
+func (r routerModule) readsType(documentType ports.DocumentType) bool {
+	return r.m.Supports == nil || r.m.Supports(documentType)
+}
+
 func (r routerModule) extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
-	if r.m.Supports != nil && !r.m.Supports(docrouter.TypeOf(mediaType)) {
-		return ports.ExtractedText{}, ports.ErrModuleNotConfigured
-	}
 	return r.m.Extract(ctx, data, mediaType)
 }

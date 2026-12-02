@@ -3,13 +3,11 @@ package ports
 import (
 	"errors"
 	"maps"
-	"slices"
 	"time"
 )
 
-// DocumentType is the type of a document as the router of document
-// analysis (CapabilityDocumentAnalysis) routes it, found from its media
-// type: each type has its ordered modules in the routing table.
+// DocumentType is the type of a document as document analysis
+// (CapabilityDocumentAnalysis) sees it, found from its media type.
 type DocumentType string
 
 // The document types.
@@ -23,65 +21,37 @@ const (
 	DocumentOther DocumentType = "other"
 )
 
-// The failures of a module of document analysis that make the router try
-// the next module of the type: the module is not configured (its program,
-// key or address missing), or it found no text in the document (a scanned
-// PDF for a text reader). Any other failure is the router's answer.
+// The failures of the module of document analysis the gate reads: the
+// module is not configured (its address missing), or it found no text in
+// the document (a scanned PDF for a text reader). Any other failure is the
+// gate's answer.
 var (
 	ErrModuleNotConfigured = errors.New("document analysis module not configured")
 	ErrDocumentNoText      = errors.New("document holds no text")
 )
 
-// DocumentTypes are the document types, in the order the settings list
+// DocumentTypes are the document types, in the order the settings name
 // them.
 func DocumentTypes() []DocumentType {
 	return []DocumentType{DocumentPDF, DocumentImage, DocumentOffice, DocumentEbook, DocumentOther}
 }
 
-// DefaultDocumentRoutes is the routing table Kleia starts with: empty, no
-// module for any type. Kleia embeds no reader of documents (E38-18, ADR
-// 0057): nothing is read until the user picks a module, the Kleia toolkit
-// by default (ADR 0065); a type with no module is
-// document_analysis.not_configured.
-func DefaultDocumentRoutes() map[DocumentType][]string {
-	return map[DocumentType][]string{}
-}
-
-// DocumentAnalysisSettings are the user's routing of document analysis
-// (E38-9, ADR 0057): the ordered ids of the modules of each document type,
-// and the dated consents to the remote modules.
+// DocumentAnalysisSettings are the user's settings of document analysis
+// (ADR 0057, 0086): who reads documents, and the dated consents to send
+// them off this computer.
 type DocumentAnalysisSettings struct {
-	// Routes are the module ids of each type, in the order they are tried;
-	// nil is the default table (DefaultDocumentRoutes), a type absent or
-	// empty has no module.
-	Routes map[DocumentType][]string
-	// ConsentedAt is when the user consented to send documents to each
-	// remote module, by module id: asked once per module, whatever the
-	// type, and kept by a reset of the table.
+	// Provider is who reads documents: KleiaToolkit, the only reader, or
+	// "" for no one, the default: Kleia then reads no document.
+	Provider string
+	// ConsentedAt is when the user consented to send documents to a
+	// module off this computer, by module id (KleiaToolkit).
 	ConsentedAt map[string]time.Time
 }
 
-// Table is the effective routing table: Routes, or the default table when
-// the user wrote none. The result is a copy.
-func (d DocumentAnalysisSettings) Table() map[DocumentType][]string {
-	if d.Routes == nil {
-		return DefaultDocumentRoutes()
-	}
-	return d.Clone().Routes
-}
+// Chosen tells whether the user chose who reads documents.
+func (settings DocumentAnalysisSettings) Chosen() bool { return settings.Provider != "" }
 
-// Clone returns a deep copy; nil maps stay nil (nil Routes is the default
-// table).
-func (d DocumentAnalysisSettings) Clone() DocumentAnalysisSettings {
-	var out DocumentAnalysisSettings
-	if d.Routes != nil {
-		out.Routes = make(map[DocumentType][]string, len(d.Routes))
-		for t, ids := range d.Routes {
-			out.Routes[t] = slices.Clone(ids)
-		}
-	}
-	if d.ConsentedAt != nil {
-		out.ConsentedAt = maps.Clone(d.ConsentedAt)
-	}
-	return out
+// Clone returns a deep copy; a nil map stays nil.
+func (settings DocumentAnalysisSettings) Clone() DocumentAnalysisSettings {
+	return DocumentAnalysisSettings{Provider: settings.Provider, ConsentedAt: maps.Clone(settings.ConsentedAt)}
 }

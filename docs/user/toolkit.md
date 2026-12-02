@@ -9,7 +9,9 @@ capabilities without sending anything to an online service:
   [below](#transcription-model));
 - **document analysis**: PDFs, scans, images and Office documents turned
   into text, with OCR (docling), and EPUB books split into chapters
-  (pandoc);
+  (pandoc). The toolkit is Kleia's only reader of documents: without it,
+  Kleia reads a PDF or an image only through a model that takes it as an
+  attachment (see [Documents](documents.md));
 - **embeddings** for semantic search (the granite multilingual model, the
   same one Kleia uses on this computer), and, with Qdrant, the **semantic
   index** itself.
@@ -197,8 +199,9 @@ Open **Settings › Kleia toolkit** and keep the address
 `http://127.0.0.1:8765`, the default, for the toolkit on this computer, or
 type your server's `https://` address and its key (see
 [Configuration](configuration.md#kleia-toolkit)). Then choose the Kleia
-toolkit for the capabilities you want: transcription, document analysis,
-semantic search (the embeddings, and the vector store).
+toolkit for the capabilities you want: transcription, document analysis
+(**Settings › Documents**, **Use the Kleia toolkit**), semantic search (the
+embeddings, and the vector store).
 
 If the toolkit is not running, Kleia says so and does not send your content
 anywhere else. If it is busy (too many documents waiting, or no room left

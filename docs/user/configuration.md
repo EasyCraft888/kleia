@@ -484,8 +484,10 @@ except a loosened permission, which applies to new conversations only (see
   [Sub-agents](#sub-agents) and [Your own agents](sub-agents.md#your-own-agents).
 - **MCP servers**: the MCP servers that give the assistant more tools,
   their status and their tools; see [MCP servers](mcp.md).
-- **Documents**: for each type of document you attach, the modules that
-  read its text, in the order they are tried; see [Documents](documents.md).
+- **Documents**: whether the Kleia toolkit reads the text of your PDF,
+  Office and image files; without it, Kleia reads a PDF or an image only
+  through a model that takes it as an attachment. See
+  [Documents](documents.md).
 - **Kleia toolkit**: the address of the toolkit you run, whether it answers,
   and which capabilities use it; see [Kleia toolkit](#kleia-toolkit).
 - **Modules**: one page per module, generated from
@@ -789,7 +791,7 @@ Plain-text files are indexed (text, Markdown, data, source code, up to
 2 MB; the list is in [Semantic search](semantic-search.md)), and so are PDF
 and Office documents (`.pdf`, `.docx`, `.xlsx`, `.pptx`, and the
 OpenDocument `.odt`, `.ods`, `.odp`), read by the
-modules of [Documents](documents.md) within `max_document_mib` and
+Kleia toolkit (see [Documents](documents.md)) within `max_document_mib` and
 `max_extracted_text_mib`: a document over a limit is not indexed at all.
 Hidden folders and Kleia's own folders are skipped. A provider receives the content of the
 indexed files. Changing the embedder indexes everything again, and so does

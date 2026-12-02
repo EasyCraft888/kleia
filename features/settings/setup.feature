@@ -64,9 +64,9 @@ Feature: Whether the setup wizard opens at startup
     And the application log is captured
     When the wizard saves the Kleia toolkit for transcription, document analysis and embedding
     And the user finishes the setup wizard
-    Then the configuration file holds the Kleia toolkit for transcription, every document type and embedding, with no consent
+    Then the configuration file holds the Kleia toolkit for transcription, document analysis and embedding, with no consent
     And the application log records one provider change to "kleia_toolkit" for "transcription" and "embedding"
-    And the application log records 1 document analysis change, from "" to "pdf=kleia_toolkit image=kleia_toolkit office=kleia_toolkit ebook=kleia_toolkit other=kleia_toolkit"
+    And the application log records 1 document analysis change, from "" to "kleia_toolkit"
     And the configuration file holds no vector store: the index stays local
     When Kleia starts again on the same configuration file
     Then the setup wizard does not open

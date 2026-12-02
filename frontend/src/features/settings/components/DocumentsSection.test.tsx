@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { DocumentsSection } from './DocumentsSection'
@@ -9,8 +9,9 @@ const api = vi.hoisted(() => {
     release: () => {
       release()
     },
-    consentToModule: vi.fn(() => Promise.resolve()),
-    setDocumentRoutes: vi.fn(
+    view: { provider: '', remote: false, consented: false, types: ['pdf', 'scans'] },
+    fails: false,
+    setDocumentProvider: vi.fn(
       () =>
         new Promise<void>((resolve) => {
           release = resolve
@@ -20,60 +21,30 @@ const api = vi.hoisted(() => {
 })
 
 vi.mock('../api/documents', () => ({
-  DocumentModuleState: { DocumentModuleReady: 'ready' },
   getDocuments: () =>
-    Promise.resolve({
-      types: [
-        { type: 'pdf', modules: ['kleia_toolkit', 'cloud'] },
-        { type: 'image', modules: [] },
-        { type: 'office', modules: [] },
-        { type: 'ebook', modules: ['kleia_toolkit'] },
-        { type: 'other', modules: [] },
-      ],
-      modules: [
-        { id: 'kleia_toolkit', remote: false, state: 'ready', consented: false },
-        { id: 'cloud', remote: true, state: 'ready', consented: false },
-      ],
-    }),
-  consentToModule: api.consentToModule,
-  setDocumentRoutes: api.setDocumentRoutes,
-  resetDocumentRoutes: () => Promise.resolve(),
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a backend refusal is a code, not an Error
+    api.fails ? Promise.reject({ code: 'settings.invalid', params: {} }) : Promise.resolve(api.view),
+  consentToToolkit: () => Promise.resolve(),
+  setDocumentProvider: api.setDocumentProvider,
 }))
 
-it('offers the consent of a remote module listed without one, and records only the consent', async () => {
+it('waits for the save in flight before taking another change, and shows an unknown type as it comes', async () => {
+  api.fails = false
   render(<DocumentsSection />)
-  const pdf = await screen.findByRole('list', { name: 'PDF' })
-  const item = within(pdf).getAllByRole('listitem')[1]
-  if (item === undefined) {
-    throw new Error('no second module')
-  }
-  expect(within(item).getByText('Waiting for your consent')).toBeVisible()
-  expect(within(within(pdf).getAllByRole('listitem')[0] ?? item).queryByText('Waiting for your consent')).toBeNull()
-  await userEvent.click(within(item).getByRole('button', { name: 'Give consent to cloud' }))
-  const dialog = screen.getByRole('dialog', { name: 'Documents leave this computer' })
-  // E24-6: the attachments of the indexed emails are read by the same modules.
-  expect(dialog).toHaveTextContent('The attachments of your indexed emails are sent too.')
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Give consent' }))
-  await waitFor(() => {
-    expect(api.consentToModule).toHaveBeenCalledWith('cloud')
-  })
-  expect(api.setDocumentRoutes).not.toHaveBeenCalled()
-})
-
-it('names the e-books type (ADR 0067)', async () => {
-  render(<DocumentsSection />)
-  const books = await screen.findByRole('list', { name: 'E-books' })
-  expect(within(books).getAllByRole('listitem')).toHaveLength(1)
-})
-
-it('disables the controls while a change is saved', async () => {
-  render(<DocumentsSection />)
-  const pdf = await screen.findByRole('list', { name: 'PDF' })
-  await userEvent.click(within(pdf).getByRole('button', { name: 'Remove Kleia toolkit' }))
-  expect(within(pdf).getByRole('button', { name: 'Remove cloud' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Reset to defaults' })).toBeDisabled()
+  expect(await screen.findByRole('status')).toHaveTextContent('The Kleia toolkit can read: PDF, scans.')
+  const use = screen.getByRole('button', { name: 'Use the Kleia toolkit' })
+  await userEvent.click(use)
+  expect(api.setDocumentProvider).toHaveBeenCalledWith('kleia_toolkit')
+  expect(use).toBeDisabled()
   api.release()
   await waitFor(() => {
-    expect(screen.getByRole('button', { name: 'Reset to defaults' })).toBeEnabled()
+    expect(use).toBeEnabled()
   })
+})
+
+it('shows the error of a section that cannot be read', async () => {
+  api.fails = true
+  render(<DocumentsSection />)
+  expect(await screen.findByText(/invalid/i)).toBeVisible()
+  expect(screen.queryByRole('status')).toBeNull()
 })

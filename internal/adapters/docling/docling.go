@@ -33,8 +33,7 @@ import (
 )
 
 const (
-	// ID is the id of the module in the routing table, and the provider id
-	// of its failures.
+	// ID is the id of the module, and the provider id of its failures.
 	ID = "docling"
 	// DefaultMaxBytes is the size limit of a document when none is set.
 	DefaultMaxBytes = 100 << 20
@@ -64,8 +63,8 @@ type Config struct {
 
 // Options configure the module.
 type Options struct {
-	// ID is the id of the module in the routing table, and the provider id
-	// of its failures; empty is ID.
+	// ID is the id of the module, and the provider id of its failures;
+	// empty is ID.
 	ID string
 	// Config is the endpoint, read at each call; nil is not configured.
 	Config func() Config

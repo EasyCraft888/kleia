@@ -250,7 +250,7 @@ func TestAFailedDocumentIsNotRetriedUntilItChangesOrRetry(t *testing.T) {
 	if n := e.x.read("encrypted"); n != 1 {
 		t.Fatalf("an unchanged document that failed was read %d times", n)
 	}
-	// The routing table or a consent changed.
+	// The reader of documents or a consent changed.
 	e.ix.Retry()
 	e.run(t)
 	if n := e.x.read("encrypted"); n != 2 {

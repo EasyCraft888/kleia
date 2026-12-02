@@ -522,8 +522,9 @@ nouvelles conversations (voir
   [Vos propres agents](sub-agents.md#vos-propres-agents).
 - **Serveurs MCP** : les serveurs MCP qui donnent plus d'outils à
   l'assistante, leur état et leurs outils ; voir [Serveurs MCP](mcp.md).
-- **Documents** : pour chaque type de document que vous joignez, les modules
-  qui en lisent le texte, dans l’ordre où ils sont essayés ; voir
+- **Documents** : si la boîte à outils Kleia lit le texte de vos fichiers
+  PDF, Office et de vos images ; sans elle, Kleia ne lit un PDF ou une image
+  qu’à travers un modèle qui l’accepte en pièce jointe. Voir
   [Documents](documents.md).
 - **Boîte à outils Kleia** : l'adresse de la boîte à outils que vous faites
   tourner, si elle répond, et les capacités qui l'utilisent ; voir
@@ -853,8 +854,8 @@ Les fichiers en texte brut sont indexés (texte, Markdown, données, code
 source, jusqu'à 2 Mo ; la liste est dans [Recherche
 sémantique](semantic-search.md)), de même que les documents PDF et Office
 (`.pdf`, `.docx`, `.xlsx`, `.pptx`, et les OpenDocument `.odt`, `.ods`,
-`.odp`), lus par les modules de
-[Documents](documents.md) dans les limites `max_document_mib` et
+`.odp`), lus par la boîte à outils Kleia (voir
+[Documents](documents.md)) dans les limites `max_document_mib` et
 `max_extracted_text_mib` : un document qui dépasse une limite n'est pas
 indexé du tout. Les dossiers cachés et les propres dossiers de Kleia sont
 ignorés. Un fournisseur reçoit le contenu des

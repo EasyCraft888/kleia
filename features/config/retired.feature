@@ -185,3 +185,43 @@ Feature: Settings Kleia no longer reads
     When the application removes the settings it no longer reads
     Then the user is told nothing
     And the configuration file contains the text "kind: kleia_toolkit"
+
+  @E47-10
+  Scenario: a routing table that sent documents to the Kleia toolkit still loads, and the toolkit keeps reading them
+    Given an approved configuration file containing:
+      """yaml
+      version: 1
+      documents:
+        routes:
+          pdf: [embedded, kleia_toolkit]
+          office: [kleia_toolkit]
+          image: []
+          other: []
+      """
+    When the application loads the configuration
+    Then the configuration loads without a problem
+    And the loaded configuration names "kleia_toolkit" as the reader of documents
+    When the application removes the settings it no longer reads
+    Then the user is told these settings were removed: "documents.routes"
+    And the configuration file does not contain the text "routes"
+    And the configuration file contains the text "provider: kleia_toolkit"
+
+  @E47-10
+  Scenario: a routing table that did not send documents to the Kleia toolkit still loads, with no reader of documents
+    Given an approved configuration file containing:
+      """yaml
+      version: 1
+      documents:
+        routes:
+          pdf: [embedded]
+          office: []
+        consented:
+          kleia_toolkit: 2026-11-26T09:00:00Z
+      """
+    When the application loads the configuration
+    Then the configuration loads without a problem
+    And the loaded configuration names no one as the reader of documents
+    And the loaded configuration records the consent to the module "kleia_toolkit" on "2026-11-26T09:00:00Z"
+    When the application removes the settings it no longer reads
+    Then the user is told these settings were removed: "documents.routes"
+    And the configuration file does not contain the text "routes"

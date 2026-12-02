@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../api/knowledge', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }))
 
 const documents = vi.hoisted(() => ({
-  getDocuments: vi.fn(() => Promise.resolve({ types: [], modules: [] } as unknown)),
+  getDocuments: vi.fn(() => Promise.resolve({ provider: '', remote: false, consented: false, types: [] } as unknown)),
 }))
 
 vi.mock('../api/documents', async (importOriginal) => ({ ...(await importOriginal<object>()), ...documents }))
@@ -177,15 +177,9 @@ it('names every destination when both the embedder and the store are remote, and
   expect(api.addEmailSource).toHaveBeenCalledOnce()
 })
 
-it('names a remote document module with its consent, which reads the attachments (E24-6)', async () => {
+it('names the Kleia toolkit on another computer, with its consent, which reads the attachments (E24-6)', async () => {
   documents.getDocuments.mockImplementationOnce(() =>
-    Promise.resolve({
-      types: [{ type: 'pdf', modules: ['local_pdf', 'cloud_ocr'] }],
-      modules: [
-        { id: 'local_pdf', remote: false, state: 'ready', consented: false },
-        { id: 'cloud_ocr', remote: true, state: 'ready', consented: true },
-      ],
-    }),
+    Promise.resolve({ provider: 'kleia_toolkit', remote: true, consented: true, types: ['pdf', 'office'] }),
   )
   const onSaved = renderSources(view({}, []))
   await userEvent.click(screen.getByRole('button', { name: 'Add emails' }))
@@ -195,7 +189,7 @@ it('names a remote document module with its consent, which reads the attachments
   const confirmation = await screen.findByRole('alertdialog')
   expect(
     within(confirmation).getByText(
-      'The attachments of your indexed emails are sent to cloud_ocr, which reads your documents.',
+      'The attachments of your indexed emails are sent to Kleia toolkit, which reads your documents.',
     ),
   ).toBeVisible()
   expect(within(confirmation).queryByText(/The content of your indexed emails/)).toBeNull()

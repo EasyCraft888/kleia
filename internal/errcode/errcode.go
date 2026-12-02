@@ -725,8 +725,9 @@ const (
 	// not loaded rather than truncated.
 	SkillsContextExceeded Code = "skills.context_exceeded"
 
-	// DocumentAnalysisNotConfigured: no module of the routing table reads
-	// documents of the type {type} (pdf, image, office, other) (E38-4).
+	// DocumentAnalysisNotConfigured: nothing reads documents of the type
+	// {type} (pdf, image, office, ebook, other): the Kleia toolkit is not
+	// chosen, not consented to, or does not read the type (E38-4).
 	DocumentAnalysisNotConfigured Code = "document_analysis.not_configured"
 	// EmbeddingNotConfigured: no embedder is chosen for the semantic search
 	// (E38-17, ADR 0057); the user chooses one in Settings › Semantic search.

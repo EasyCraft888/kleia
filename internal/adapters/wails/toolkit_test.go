@@ -44,7 +44,7 @@ func usingTheToolkit(settings *ports.Settings) {
 	settings.Knowledge.Embedder = ports.KnowledgeEmbedder{
 		CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}, Dimensions: 8, ConsentedAt: date,
 	}
-	settings.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {ports.KleiaToolkit}}
+	settings.Documents.Provider = ports.KleiaToolkit
 	settings.Documents.ConsentedAt = map[string]time.Time{ports.KleiaToolkit: date}
 }
 

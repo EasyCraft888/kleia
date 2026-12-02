@@ -20,7 +20,7 @@ interface Refusal {
 const backend = vi.hoisted(() => {
   const state = {
     answers: true,
-    modules: [] as { id: string; remote: boolean; state: string; consented: boolean }[],
+    documentsRemote: false,
     transcriptionRefusal: undefined as Refusal | undefined,
     calls: [] as [string, unknown[]][],
   }
@@ -30,7 +30,7 @@ const backend = vi.hoisted(() => {
       state.calls.push([name, args])
       return Promise.resolve(answer)
     }
-  const types = ['pdf', 'image', 'office', 'other']
+  const types = ['pdf', 'image', 'office', 'ebook']
   return {
     state,
     setup: {
@@ -85,12 +85,13 @@ const backend = vi.hoisted(() => {
     documents: {
       View: () =>
         Promise.resolve({
-          types: types.map((type) => ({ type, modules: [] })),
-          modules: [{ id: 'kleia_toolkit', remote: false, state: 'ready', consented: false }, ...state.modules],
+          provider: '',
+          remote: state.documentsRemote,
+          consented: false,
+          types,
         }),
-      SetRoutes: record('setRoutes'),
+      SetProvider: record('setDocumentProvider'),
       Consent: record('consent'),
-      Reset: record('reset'),
     },
     settings: {
       Get: () =>
@@ -130,7 +131,7 @@ const feature = await loadFeature('./setup-wizard.feature')
 const calls = (name: string) => backend.state.calls.filter(([n]) => n === name).map(([, args]) => args)
 const choiceCalls = () =>
   backend.state.calls.filter(([n]) =>
-    ['setProvider', 'setRoutes', 'consent', 'setEmbedder', 'testEmbedder'].includes(n),
+    ['setProvider', 'setDocumentProvider', 'consent', 'setEmbedder', 'testEmbedder'].includes(n),
   )
 
 // What the wizard and the settings ask of the app, recorded (a vi.fn is
@@ -207,11 +208,9 @@ const transcriptionSaved = (provider: string, model: string) => async () => {
   })
 }
 
-const everyType = (id: string) => ({ pdf: [id], image: [id], office: [id], other: [id] })
-
-const routesSaved = (id: string) => async () => {
+const documentsSaved = (id: string) => async () => {
   await waitFor(() => {
-    expect(calls('setRoutes')).toEqual([[everyType(id)]])
+    expect(calls('setDocumentProvider')).toEqual([[id]])
   })
 }
 
@@ -223,7 +222,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   BeforeEachScenario(() => {
     backend.state.calls = []
     backend.state.answers = true
-    backend.state.modules = []
+    backend.state.documentsRemote = false
     backend.state.transcriptionRefusal = undefined
     asked.done = 0
     asked.guide = []
@@ -284,7 +283,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         'the transcription is saved with the provider "kleia_toolkit" and no model',
         transcriptionSaved('kleia_toolkit', ''),
       )
-      And('every document type is saved with the module "kleia_toolkit"', routesSaved('kleia_toolkit'))
+      And('the documents are saved with the reader "kleia_toolkit"', documentsSaved('kleia_toolkit'))
       And(
         'the embedder is tested then saved with the provider "kleia_toolkit", no model and 8 dimensions',
         async () => {
@@ -341,7 +340,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         'the transcription is saved with the provider "kleia_toolkit" and no model',
         transcriptionSaved('kleia_toolkit', ''),
       )
-      And('every document type is saved with the module "kleia_toolkit"', routesSaved('kleia_toolkit'))
+      And('the documents are saved with the reader "kleia_toolkit"', documentsSaved('kleia_toolkit'))
       And('no embedder is saved', () => {
         expect(calls('setEmbedder')).toEqual([])
         expect(calls('testEmbedder')).toEqual([])
@@ -402,37 +401,40 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
-  Scenario('a remote document module is consented to before the table is saved', ({ Given, When, Then, And }) => {
-    Given('the Kleia toolkit does not answer', answers(false))
-    And('the remote document module "cloud_ocr" is ready', () => {
-      backend.state.modules = [{ id: 'cloud_ocr', remote: true, state: 'ready', consented: false }]
-    })
-    When('the setup wizard opens and I click "Next"', openCapabilities)
-    And('I choose "cloud_ocr" for "Documents"', async () => {
-      await choose('cloud_ocr', 'Documents')
-    })
-    And('I click "Finish"', click('Finish'))
-    Then(
-      'the dialog "Content leaves this computer" shows the consent "Every document you attach, and those of your indexed folders, will be sent to cloud_ocr, outside this computer, so that it reads its text. You are asked once for this module."',
-      async () => {
-        const dialog = await screen.findByRole('dialog', { name: 'Content leaves this computer' })
-        expect(within(dialog).getByRole('listitem')).toHaveTextContent(
-          'Every document you attach, and those of your indexed folders, will be sent to cloud_ocr, outside this computer, so that it reads its text. You are asked once for this module.',
-        )
-      },
-    )
-    When('I click "Send and finish" in the dialog', clickInDialog('Send and finish'))
-    Then(
-      'the consent to the module "cloud_ocr" is recorded, then every document type is saved with the module "cloud_ocr"',
-      async () => {
-        await completed()
-        expect(choiceCalls()).toEqual([
-          ['consent', ['cloud_ocr']],
-          ['setRoutes', [everyType('cloud_ocr')]],
-        ])
-      },
-    )
-  })
+  Scenario(
+    'a Kleia toolkit on another computer is consented to for the documents before the choice is saved',
+    ({ Given, When, Then, And }) => {
+      Given('the Kleia toolkit does not answer', answers(false))
+      And('the Kleia toolkit is on another computer for the documents', () => {
+        backend.state.documentsRemote = true
+      })
+      When('the setup wizard opens and I click "Next"', openCapabilities)
+      And('I choose "Kleia toolkit" for "Documents"', async () => {
+        await choose('Kleia toolkit', 'Documents')
+      })
+      And('I click "Finish"', click('Finish'))
+      Then(
+        'the dialog "Content leaves this computer" shows the consent "Every document you attach, those the assistant reads and those of your indexed folders will be sent to the Kleia toolkit, outside this computer, so that it reads their text. You are asked once."',
+        async () => {
+          const dialog = await screen.findByRole('dialog', { name: 'Content leaves this computer' })
+          expect(within(dialog).getByRole('listitem')).toHaveTextContent(
+            'Every document you attach, those the assistant reads and those of your indexed folders will be sent to the Kleia toolkit, outside this computer, so that it reads their text. You are asked once.',
+          )
+        },
+      )
+      When('I click "Send and finish" in the dialog', clickInDialog('Send and finish'))
+      Then(
+        'the consent to the Kleia toolkit is recorded, then the documents are saved with the reader "kleia_toolkit"',
+        async () => {
+          await completed()
+          expect(choiceCalls()).toEqual([
+            ['consent', []],
+            ['setDocumentProvider', ['kleia_toolkit']],
+          ])
+        },
+      )
+    },
+  )
 
   Scenario(
     'a refused choice shows its translated code and does not complete the setup',

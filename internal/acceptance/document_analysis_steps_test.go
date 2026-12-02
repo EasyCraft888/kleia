@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -16,10 +17,10 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// Document analysis steps (E38-4): the router, through ports.TextExtractor,
-// over fake modules (docrouter_seam_test.go builds it), with the table of
-// the scenario or the default one (no module for any type, E38-18); on the
-// send world, the attachments read through it.
+// Document analysis steps (E38-4, E47-10): the gate of document analysis,
+// through ports.TextExtractor, over the one fake module of the scenario
+// (docrouter_seam_test.go builds it), which the user chose or not, and
+// consented to or not; on the send world, the attachments read through it.
 
 // testDocuments are real documents the scenarios send to the modules
 // (the Kleia toolkit).
@@ -29,8 +30,11 @@ var testDocuments = filepath.Join("testdata", "documents")
 // answers "Text read by <id>.", unless the scenario says otherwise.
 type fakeDocModule struct {
 	id          string
-	unsupported bool  // supports no type
-	fail        error // what it answers instead of a text
+	remote      bool     // sends the documents off this computer
+	unsupported bool     // supports no type
+	except      string   // the one type it does not read; "": none
+	types       []string // the only types it reads; nil: every type
+	fail        error    // what it answers instead of a text
 
 	mu    sync.Mutex
 	asked int
@@ -38,7 +42,11 @@ type fakeDocModule struct {
 
 func (m *fakeDocModule) moduleID() string { return m.id }
 
-func (m *fakeDocModule) supports(string) bool { return !m.unsupported }
+func (m *fakeDocModule) isRemote() bool { return m.remote }
+
+func (m *fakeDocModule) supports(documentType string) bool {
+	return !m.unsupported && documentType != m.except && (m.types == nil || slices.Contains(m.types, documentType))
+}
 
 func (m *fakeDocModule) extract(_ context.Context, _ []byte, _ string) (ports.ExtractedText, error) {
 	m.mu.Lock()
@@ -74,44 +82,36 @@ func moduleFailure(what string) (error, bool) {
 }
 
 type docWorld struct {
-	table    map[string][]string
-	modules  map[string]*fakeDocModule
-	order    []string
-	defaults bool          // the default table, not the one of the scenario
-	toolkit  *toolkitWorld // the module "kleia_toolkit" on a fake toolkit (E38-5)
+	reader    *fakeDocModule // the module of the scenario; nil: none yet
+	chosen    bool           // the user chose it to read documents
+	consented bool           // the user consented to send documents to it
+	toolkit   *toolkitWorld  // the module "kleia_toolkit" on a fake toolkit (E38-5)
 
 	text ports.ExtractedText
 	err  error
 	read bool
 }
 
-func (w *docWorld) module(id string) *fakeDocModule {
-	m, ok := w.modules[id]
-	if !ok {
-		m = &fakeDocModule{id: id}
-		w.modules[id] = m
-		w.order = append(w.order, id)
+// module is the module of the scenario, named id.
+func (w *docWorld) module(id string) (*fakeDocModule, error) {
+	if w.reader == nil {
+		w.reader = &fakeDocModule{id: id}
 	}
-	return m
+	if w.reader.id != id {
+		return nil, fmt.Errorf("the scenario's module is %q, not %q: document analysis has one module", w.reader.id, id)
+	}
+	return w.reader, nil
 }
 
-// router is the router of the scenario, built when a reader first asks.
+// router is the gate of the scenario, built when a reader first asks.
 func (w *docWorld) router() (ports.TextExtractor, error) {
-	if w.defaults {
-		modules := make([]sceneModule, 0, len(w.order))
-		for _, id := range w.order {
-			modules = append(modules, w.modules[id])
-		}
-		return defaultDocumentRouter(modules)
-	}
 	if w.toolkit != nil {
 		return w.toolkitDocumentRouter()
 	}
-	modules := make([]sceneModule, 0, len(w.order))
-	for _, id := range w.order {
-		modules = append(modules, w.modules[id])
+	if w.reader == nil {
+		return nil, errors.New("no module of document analysis in the scenario")
 	}
-	return newDocumentRouter(w.table, modules)
+	return documentGate(readerSettings(w.reader.id, w.chosen, w.consented), w.reader)
 }
 
 func (w *docWorld) ask(ctx context.Context, data []byte, mediaType string) error {
@@ -156,23 +156,37 @@ func init() {
 func initDocumentAnalysis(sc *godog.ScenarioContext) {
 	var w *docWorld
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-		w = &docWorld{table: map[string][]string{}, modules: map[string]*fakeDocModule{}}
+		w = &docWorld{}
 		return ctx, nil
 	})
 
 	toolkitDocumentSteps(sc, func() *docWorld { return w })
 
-	step(sc, `^the user's routing table sends (pdf|image|office|ebook|other) documents to "([^"]+)"(?: then "([^"]+)")?$`, func(kind, a, b string) {
-		for _, id := range []string{a, b} {
-			if id == "" {
-				continue
-			}
-			w.module(id)
-			w.table[kind] = append(w.table[kind], id)
+	step(sc, `^the user chose the module "([^"]+)" to read documents$`, func(id string) error {
+		if _, err := w.module(id); err != nil {
+			return err
 		}
+		w.chosen = true
+		return nil
+	})
+	step(sc, `^the user chose no module to read documents, the module "([^"]+)" being registered$`, func(id string) error {
+		_, err := w.module(id)
+		return err
+	})
+	step(sc, `^the module "([^"]+)" sends the documents to another computer, and the user (consented|never consented) to it$`, func(id, consent string) error {
+		m, err := w.module(id)
+		if err != nil {
+			return err
+		}
+		m.remote = true
+		w.consented = consent == "consented"
+		return nil
 	})
 	step(sc, `^the module "([^"]+)" (does not support the type|is not configured|finds no text|finds the document (?:encrypted|unreadable|too large))$`, func(id, what string) error {
-		m := w.module(id)
+		m, err := w.module(id)
+		if err != nil {
+			return err
+		}
 		if what == "does not support the type" {
 			m.unsupported = true
 			return nil
@@ -183,10 +197,6 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 		}
 		m.fail = fail
 		return nil
-	})
-	step(sc, `^Kleia uses its default routing table, with the module "([^"]+)" registered$`, func(id string) {
-		w.module(id)
-		w.defaults = true
 	})
 
 	step(sc, `^a reader asks for the text of a document of media type "([^"]+)"$`, func(ctx context.Context, mediaType string) error {
@@ -230,15 +240,27 @@ func initDocumentAnalysis(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	step(sc, `^the read finds no text, by the module "([^"]+)"$`, func(id string) error {
+		got, err := w.result()
+		if err != nil {
+			return err
+		}
+		if got.Text != "" || len(got.Pages) != 0 {
+			return fmt.Errorf("the read gave %+v, want no text", got)
+		}
+		if module := producedBy(got); module != id {
+			return fmt.Errorf("the answer came from the module %q, want %q", module, id)
+		}
+		return nil
+	})
 	step(sc, `^the module "([^"]+)" was not asked$`, func(id string) error {
-		m, ok := w.modules[id]
-		if !ok {
+		if w.reader == nil || w.reader.id != id {
 			return fmt.Errorf("no module %q in the scenario", id)
 		}
 		if !w.read {
 			return errors.New("no document was read")
 		}
-		if m.wasAsked() {
+		if w.reader.wasAsked() {
 			return fmt.Errorf("the module %q was asked", id)
 		}
 		return nil
@@ -288,25 +310,23 @@ func useDocumentRouter(w *sendWorld, r ports.TextExtractor) {
 }
 
 // documentAnalysisSendSteps are the steps of the attachments read through
-// the router, on the send world.
+// the gate, on the send world.
 func documentAnalysisSendSteps(sc *godog.ScenarioContext, world func() *sendWorld) {
-	useRouter := useDocumentRouter
-	step(sc, `^Kleia reads attached documents through a routing table with no module for (office|pdf) documents$`, func(kind string) error {
-		other := map[string]string{"office": "pdf", "pdf": "office"}[kind]
-		r, err := newDocumentRouter(map[string][]string{other: {"reader"}}, []sceneModule{&fakeDocModule{id: "reader"}})
+	// use has the attachments read through the gate over reader, which
+	// the user chose or not.
+	use := func(reader *fakeDocModule, chosen bool) error {
+		r, err := documentGate(readerSettings(reader.id, chosen, false), reader)
 		if err != nil {
 			return err
 		}
-		useRouter(world(), r)
+		useDocumentRouter(world(), r)
 		return nil
+	}
+	step(sc, `^Kleia reads attached documents through a module that does not read (office|pdf) documents$`, func(kind string) error {
+		return use(&fakeDocModule{id: "reader", except: kind}, true)
 	})
-	step(sc, `^Kleia reads attached documents through a routing table whose module for pdf documents finds no text$`, func() error {
-		r, err := newDocumentRouter(map[string][]string{"pdf": {"reader"}}, []sceneModule{&fakeDocModule{id: "reader", fail: errDocumentNoText}})
-		if err != nil {
-			return err
-		}
-		useRouter(world(), r)
-		return nil
+	step(sc, `^Kleia reads attached documents through a module that finds no text in pdf documents$`, func() error {
+		return use(&fakeDocModule{id: "reader", fail: errDocumentNoText}, true)
 	})
 	// E38-9: the chip of a PDF no module reads warns that its text could
 	// not be read (AttachmentInfo.NoText), as for a scan.
@@ -326,13 +346,8 @@ func documentAnalysisSendSteps(sc *godog.ScenarioContext, world func() *sendWorl
 		}
 		return fmt.Errorf("the interface received no %q: %+v", name, w.infos)
 	})
-	// E38-18: the router of settings holding no table, a module registered.
-	step(sc, `^Kleia reads attached documents through its default routing table$`, func() error {
-		r, err := defaultDocumentRouter([]sceneModule{&fakeDocModule{id: "kleia_toolkit"}})
-		if err != nil {
-			return err
-		}
-		useRouter(world(), r)
-		return nil
+	// E38-18, E47-10: the module registered, the user's choice never made.
+	step(sc, `^Kleia reads attached documents through a module the user did not choose$`, func() error {
+		return use(&fakeDocModule{id: "kleia_toolkit"}, false)
 	})
 }

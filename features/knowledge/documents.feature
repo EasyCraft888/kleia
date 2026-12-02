@@ -4,10 +4,9 @@ Feature: PDF and Office documents in indexed folders
   Besides the plain-text files, the indexer indexes the PDF, Word, Excel
   and PowerPoint documents (.pdf, .docx, .xlsx, .pptx) of the chosen
   folders. Kleia ships no reader: a document goes through the document
-  analysis router (ADR 0057, 0066), and a remote module of the routing
-  table reads it only if the user consented to it (documents.consented,
-  the same consent as for attachments); otherwise the next module of the
-  route is tried.
+  analysis (ADR 0057, 0066, 0086), and its module, when it is on another
+  computer, reads it only if the user consented to it (documents.consented,
+  the same consent as for attachments); otherwise nothing reads it.
 
   A document is read again only when its bytes changed. The text of a
   paged document is chunked page by page: a passage never spans two pages,
@@ -17,9 +16,9 @@ Feature: PDF and Office documents in indexed folders
   pass goes on. Documents have their own limits: one on their bytes,
   checked before anything is read or sent, and one on their extracted text.
 
-  The scenarios run the real index, fsguard and router, with the
-  deterministic fake embedder and fake modules of document analysis: a
-  module reads the text the scenarios put in each document.
+  The scenarios run the real index, fsguard and document analysis gate,
+  with the deterministic fake embedder and a fake module of document
+  analysis: it reads the text the scenarios put in each document.
 
   Background:
     Given indexed documents are limited to 32 MiB, and their extracted text to 4 MiB
@@ -64,24 +63,19 @@ Feature: PDF and Office documents in indexed folders
       | Work/report.pdf   |
       | Work/todo.md      |
 
-  Scenario: a remote module the user did not consent to receives nothing, the next module of the route reads the document
-    Given the document analysis sends PDF documents to the module "cloud_reader", on another computer, then to "reader"
+  Scenario: a module on another computer the user did not consent to receives nothing, and its documents are skipped and reported
+    Given the document analysis sends PDF and Office documents to the module "cloud_reader", on another computer
     And the user never consented to the module "cloud_reader"
     When the indexer makes a pass
     Then the module "cloud_reader" received no document
-    And the module "reader" read "Work/report.pdf" once
-
-  Scenario: a document no module may read is skipped and reported
-    Given the document analysis sends PDF documents only to the module "cloud_reader", on another computer
-    And the user never consented to the module "cloud_reader"
-    When the indexer makes a pass
-    Then the module "cloud_reader" received no document
-    And the indexer lists "Work/report.pdf" as not indexed with the code "document_analysis.not_configured" and the type "pdf"
+    And the indexer lists as not indexed:
+      | file              | reason                           |
+      | Work/budget.xlsx  | document_analysis.not_configured |
+      | Work/deck.pptx    | document_analysis.not_configured |
+      | Work/minutes.docx | document_analysis.not_configured |
+      | Work/report.pdf   | document_analysis.not_configured |
     And the index holds exactly the files:
-      | Work/budget.xlsx  |
-      | Work/deck.pptx    |
-      | Work/minutes.docx |
-      | Work/todo.md      |
+      | Work/todo.md |
 
   Scenario: a document over the size limit is never sent to a module
     Given "Work/scans.pdf" is a PDF of 33 MiB

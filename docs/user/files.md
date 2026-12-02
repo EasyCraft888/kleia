@@ -21,8 +21,8 @@ is not a text file cannot be previewed; the panel says why).
 
 Besides text files, the assistant reads the PDF, Word, Excel, PowerPoint,
 OpenDocument and image files of the allowed folders, converted to text by
-the module that **Settings › Documents** gives their type, exactly as for an
-attached file (see [Documents](documents.md)). When no module reads the
+the Kleia toolkit once you chose it in **Settings › Documents**, exactly as
+for an attached file (see [Documents](documents.md)). When nothing reads the
 type, the file is too large or protected by a password, or no text is found
 in it, the assistant says why it cannot read it. The preview in the side
 panel still shows text files only.

@@ -1,25 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { DocumentModuleState, type DocumentsView } from '../api/documents'
-import {
-  changed,
-  currentChoices,
-  KEEP,
-  offersOf,
-  preselected,
-  takesModel,
-  TOOLKIT,
-  type SetupSections,
-} from './setupChoices'
+import type { DocumentsView } from '../api/documents'
+import { changed, currentChoices, offersOf, preselected, takesModel, TOOLKIT, type SetupSections } from './setupChoices'
 
-const documents = (routes: Record<string, string[]>): DocumentsView => ({
-  types: Object.entries(routes).map(([type, modules]) => ({ type, modules })),
-  modules: [
-    { id: TOOLKIT, remote: true, state: DocumentModuleState.DocumentModuleReady, consented: true },
-    { id: 'cloud_ocr', remote: true, state: DocumentModuleState.DocumentModuleNotConfigured, consented: false },
-  ],
+const documents = (view: Partial<DocumentsView>): DocumentsView => ({
+  provider: '',
+  remote: false,
+  consented: false,
+  types: ['pdf', 'image', 'office', 'ebook'],
+  ...view,
 })
 
-const sections = (routes: Record<string, string[]>): SetupSections =>
+const sections = (view: Partial<DocumentsView>): SetupSections =>
   ({
     transcription: { provider: 'openai', model: 'whisper-1', providers: null, toolkit: null },
     knowledge: {
@@ -27,22 +18,25 @@ const sections = (routes: Record<string, string[]>): SetupSections =>
       providers: [{ id: 'openai', remote: true }],
       toolkit: null,
     },
-    documents: documents(routes),
+    documents: documents(view),
   }) as unknown as SetupSections
 
 describe('setup choices', () => {
-  it('reads the document table as one choice', () => {
-    expect(currentChoices(sections({ pdf: [], image: [] })).document_analysis.provider).toBe('')
-    expect(currentChoices(sections({ pdf: [TOOLKIT], image: [TOOLKIT] })).document_analysis.provider).toBe(TOOLKIT)
-    expect(currentChoices(sections({ pdf: [TOOLKIT], image: [] })).document_analysis.provider).toBe(KEEP)
+  it('reads who reads documents as one choice', () => {
+    expect(currentChoices(sections({})).document_analysis.provider).toBe('')
+    expect(currentChoices(sections({ provider: TOOLKIT })).document_analysis.provider).toBe(TOOLKIT)
   })
 
-  it('offers no toolkit the backend does not send, and no module that is not ready', () => {
-    const offers = offersOf(sections({ pdf: [] }))
+  it('offers no toolkit the backend does not send, and the toolkit alone for documents', () => {
+    const offers = offersOf(sections({}))
     expect(offers.transcription).toEqual([])
     expect(offers.embedding).toEqual([{ id: 'openai', remote: true }])
-    // A remote module already consented to asks no consent again.
     expect(offers.document_analysis).toEqual([{ id: TOOLKIT, remote: false }])
+    // A toolkit on another computer asks the consent, once.
+    expect(offersOf(sections({ remote: true })).document_analysis).toEqual([{ id: TOOLKIT, remote: true }])
+    expect(offersOf(sections({ remote: true, consented: true })).document_analysis).toEqual([
+      { id: TOOLKIT, remote: false },
+    ])
   })
 
   it('keeps what the settings hold over the toolkit', () => {

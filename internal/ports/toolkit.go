@@ -4,13 +4,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/url"
-	"slices"
 	"strings"
 )
 
 // KleiaToolkit is the endpoint kind of the Kleia toolkit (ADR 0065): the
-// provider of a CapabilityChoice and the module id of the document routing
-// table that name the toolkit. No entry of Settings.Providers may take it.
+// provider of a CapabilityChoice and the module id of document analysis
+// that name the toolkit. No entry of Settings.Providers may take it.
 const KleiaToolkit = "kleia_toolkit"
 
 // DefaultToolkitURL is the base URL of the self-hosted toolkit stack
@@ -115,19 +114,14 @@ func ResolveProvider(s Settings, id string) (ProviderConfig, bool) {
 }
 
 // ToolkitUsers are the capabilities whose choice names the toolkit, in a
-// fixed order: transcription, document analysis (a type of the effective
-// routing table lists the module KleiaToolkit), embedding, vector store. A new toolkit
-// address moves them all at once.
+// fixed order: transcription, document analysis, embedding, vector store. A new toolkit address moves them all at once.
 func ToolkitUsers(s Settings) []Capability {
 	var users []Capability
 	if s.Transcription.Provider == KleiaToolkit {
 		users = append(users, CapabilityTranscription)
 	}
-	for _, ids := range s.Documents.Table() {
-		if slices.Contains(ids, KleiaToolkit) {
-			users = append(users, CapabilityDocumentAnalysis)
-			break
-		}
+	if s.Documents.Provider == KleiaToolkit {
+		users = append(users, CapabilityDocumentAnalysis)
 	}
 	if s.Knowledge.Embedder.Provider == KleiaToolkit {
 		users = append(users, CapabilityEmbedding)

@@ -35,7 +35,7 @@ func everythingSet(settings *ports.Settings) {
 	settings.Providers = []ports.ProviderConfig{{ID: "lmstudio", Kind: "openai", BaseURL: "http://127.0.0.1:1234/v1", Local: true, Models: []string{"qwen"}}}
 	settings.Transcription.CapabilityChoice = ports.CapabilityChoice{Provider: ports.KleiaToolkit}
 	settings.Knowledge.Embedder = ports.KnowledgeEmbedder{CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}, Dimensions: 8}
-	settings.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {ports.KleiaToolkit}}
+	settings.Documents.Provider = ports.KleiaToolkit
 }
 
 func TestSetupNeededOnAnEmptyConfiguration(t *testing.T) {

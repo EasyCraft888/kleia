@@ -5,138 +5,140 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc"
-	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// localToolkit builds the module "kleia_toolkit" as a fake on this
-// computer: it reads every document as one page.
-func localToolkit(ports.ToolkitSettings) docrouter.Module {
-	return docrouter.Module{ID: ports.KleiaToolkit, Extract: func(context.Context, []byte, string) (ports.ExtractedText, error) {
-		return ports.ExtractedText{Pages: []string{"page one"}}, nil
-	}}
-}
-
 const docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
-// notConfigured checks err is document_analysis.not_configured {type: t}.
-func notConfigured(t *testing.T, err error, typ string) {
+// chosen are the settings of a user who reads documents with the toolkit.
+func chosen() ports.Settings {
+	var settings ports.Settings
+	settings.Documents.Provider = ports.KleiaToolkit
+	return settings
+}
+
+// notConfigured checks err is document_analysis.not_configured {type}.
+func notConfigured(t *testing.T, err error, documentType string) {
 	t.Helper()
-	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.DocumentAnalysisNotConfigured || coded.Params["type"] != typ {
-		t.Errorf("Extract failed with %v, want document_analysis.not_configured {type: %s}", err, typ)
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.DocumentAnalysisNotConfigured || coded.Params["type"] != documentType {
+		t.Errorf("Extract failed with %v, want document_analysis.not_configured {type: %s}", err, documentType)
 	}
 }
 
-// The router follows the table of the settings, at start and on every
-// change: an id that is no registered module — the "embedded" reader
-// E38-18 removed — is dropped from its type, which then follows the usual
-// rule; the start does not fail.
-func TestDocumentAnalysisFollowsTheSettings(t *testing.T) {
-	var s ports.Settings
-	s.Documents.Routes = map[ports.DocumentType][]string{
-		ports.DocumentPDF: {"embedded", ports.KleiaToolkit}, ports.DocumentOffice: {"embedded"},
+// The toolkit's module reads the documents of the types it supports once
+// the user chose it, at start and on every change of the settings, at the
+// toolkit endpoint of the settings: on loopback with no consent; moved to
+// another host it is remote and reads nothing until consented; trusted, it
+// reads again with no consent.
+func TestDocumentAnalysisFollowsTheChoiceTheConsentAndTheEndpoint(t *testing.T) {
+	var hosts []string
+	toolkit := func(endpoint ports.ToolkitSettings) docrouter.Module {
+		return docrouter.Module{
+			ID: ports.KleiaToolkit, Remote: endpoint.LeavesMachine(),
+			Supports: func(documentType ports.DocumentType) bool { return documentType != ports.DocumentOther },
+			Extract: func(context.Context, []byte, string) (ports.ExtractedText, error) {
+				address, err := url.Parse(endpoint.BaseURL())
+				if err != nil {
+					return ports.ExtractedText{}, err
+				}
+				hosts = append(hosts, address.Host)
+				return ports.ExtractedText{Text: "toolkit text"}, nil
+			},
+		}
 	}
-	d, err := newDocumentAnalysis(s, localToolkit)
+	analysis, err := newDocumentAnalysis(ports.Settings{}, toolkit)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := d.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != ports.KleiaToolkit {
-		t.Fatalf("Extract = %+v, %v, want the next module of the type", got, err)
+	// read checks whether the toolkit reads a PDF.
+	read := func(reads bool) {
+		t.Helper()
+		got, err := analysis.Extract(context.Background(), nil, "application/pdf")
+		if !reads {
+			notConfigured(t, err, "pdf")
+		} else if err != nil || got.Module != ports.KleiaToolkit {
+			t.Errorf("Extract = %+v, %v, want the toolkit", got, err)
+		}
 	}
-	_, err = d.Extract(context.Background(), nil, docx)
+	read(false)
+	_, err = analysis.Extract(context.Background(), nil, docx)
 	notConfigured(t, err, "office")
-	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentOffice: {ports.KleiaToolkit}}
-	d.settingsSaved(s)
-	if got, err := d.Extract(context.Background(), nil, docx); err != nil || got.Module != ports.KleiaToolkit {
-		t.Errorf("Extract = %+v, %v after the change, want the toolkit", got, err)
+
+	settings := chosen()
+	analysis.settingsSaved(settings)
+	for _, mediaType := range []string{"application/pdf", docx, "image/png", ports.EPUBMediaType} {
+		if got, err := analysis.Extract(context.Background(), nil, mediaType); err != nil || got.Module != ports.KleiaToolkit {
+			t.Errorf("Extract(%s) = %+v, %v once chosen, want the toolkit", mediaType, got, err)
+		}
+	}
+	_, err = analysis.Extract(context.Background(), nil, "text/plain")
+	notConfigured(t, err, "other")
+
+	settings.Toolkit = ports.ToolkitSettings{URL: "http://toolkit.team.example:8765"}
+	analysis.settingsSaved(settings)
+	read(false)
+	settings.Toolkit.Trusted = true
+	analysis.settingsSaved(settings)
+	read(true)
+	settings.Toolkit.Trusted = false
+	settings.Documents.ConsentedAt = map[string]time.Time{ports.KleiaToolkit: time.Now()}
+	analysis.settingsSaved(settings)
+	read(true)
+	settings.Documents.Provider = ""
+	analysis.settingsSaved(settings)
+	read(false)
+
+	want := []string{"127.0.0.1:8765", "127.0.0.1:8765", "127.0.0.1:8765", "127.0.0.1:8765", "toolkit.team.example:8765", "toolkit.team.example:8765"}
+	if fmt.Sprint(hosts) != fmt.Sprint(want) {
+		t.Errorf("the toolkit was reached on %v, want %v", hosts, want)
+	}
+}
+
+// The section shows the types the toolkit's real module reads, and
+// choosing the toolkit there rebuilds the gate.
+func TestDocumentAnalysisServiceShowsTheToolkit(t *testing.T) {
+	analysis, err := newDocumentAnalysis(ports.Settings{}, documentToolkit(toolkitgrpc.New(toolkitgrpc.Options{})))
+	if err != nil {
+		t.Fatal(err)
 	}
 	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
 	if _, err := store.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if m := d.service(store, nil).View().Modules; len(m) != 1 || m[0].ID != ports.KleiaToolkit || m[0].Remote {
-		t.Errorf("the section shows the modules %+v, want the toolkit alone", m)
+	saved := 0
+	service := analysis.service(store, func(ports.Settings) { saved++ })
+	view := service.View()
+	if view.Provider != "" || view.Remote || !slices.Equal(view.Types, []string{"pdf", "image", "office", "ebook"}) {
+		t.Errorf("the section shows %+v, want no reader, the toolkit on this computer, reading pdf, image, office and ebook", view)
 	}
-}
-
-// With no table, Kleia reads no document (E38-18): every type is
-// document_analysis.not_configured, whatever the modules registered.
-func TestDocumentAnalysisWithNoTableReadsNothing(t *testing.T) {
-	d, err := newDocumentAnalysis(ports.Settings{}, localToolkit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = d.Extract(context.Background(), nil, "application/pdf")
+	_, err = analysis.Extract(context.Background(), []byte("%PDF-1.7\n"), "application/pdf")
 	notConfigured(t, err, "pdf")
-	_, err = d.Extract(context.Background(), nil, docx)
-	notConfigured(t, err, "office")
-}
-
-// The toolkit's module follows the toolkit endpoint of the settings, on
-// every change: on loopback it is ready, not remote and reads with no
-// consent; moved to another host it is remote, in the section and in the
-// router at once, and reads nothing until consented; trusted, it reads
-// again with no consent.
-func TestDocumentAnalysisToolkitFollowsTheEndpoint(t *testing.T) {
-	var hosts []string
-	toolkit := func(e ports.ToolkitSettings) docrouter.Module {
-		return docrouter.Module{
-			ID: ports.KleiaToolkit, Remote: e.LeavesMachine(),
-			Extract: func(context.Context, []byte, string) (ports.ExtractedText, error) {
-				u, err := url.Parse(e.BaseURL())
-				if err != nil {
-					return ports.ExtractedText{}, err
-				}
-				hosts = append(hosts, u.Host)
-				return ports.ExtractedText{Text: "toolkit text"}, nil
-			},
-		}
-	}
-	var s ports.Settings
-	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {ports.KleiaToolkit}}
-	d, err := newDocumentAnalysis(s, toolkit)
-	if err != nil {
+	if err := service.SetProvider(ports.KleiaToolkit); err != nil {
 		t.Fatal(err)
 	}
-	// read checks the module that reads a PDF; "" is none: the toolkit
-	// gated, the type is not configured.
-	read := func(want string, remote bool) {
-		t.Helper()
-		got, err := d.Extract(context.Background(), nil, "application/pdf")
-		if want == "" {
-			notConfigured(t, err, "pdf")
-		} else if err != nil || got.Module != want {
-			t.Errorf("Extract = %+v, %v, want the module %s", got, err, want)
-		}
-		reg := d.modulesNow()
-		last := reg[len(reg)-1]
-		if last != (wails.DocumentModule{ID: ports.KleiaToolkit, Remote: remote, State: wails.DocumentModuleReady}) {
-			t.Errorf("the section shows %+v, want kleia_toolkit ready, remote %t", last, remote)
-		}
+	if saved != 1 || service.View().Provider != ports.KleiaToolkit {
+		t.Errorf("after the choice: %d saves followed, view %+v", saved, service.View())
 	}
-	read(ports.KleiaToolkit, false)
-	s.Toolkit = ports.ToolkitSettings{URL: "http://toolkit.team.example:8765"}
-	d.settingsSaved(s)
-	read("", true)
-	s.Toolkit.Trusted = true
-	d.settingsSaved(s)
-	read(ports.KleiaToolkit, false)
-	s.Toolkit.Trusted = false
-	s.Documents.ConsentedAt = map[string]time.Time{ports.KleiaToolkit: time.Now()}
-	d.settingsSaved(s)
-	read(ports.KleiaToolkit, true)
-	want := []string{"127.0.0.1:8765", "toolkit.team.example:8765", "toolkit.team.example:8765"}
-	if fmt.Sprint(hosts) != fmt.Sprint(want) {
-		t.Errorf("the toolkit was reached on %v, want %v", hosts, want)
-	}
-	if m := documentToolkit(toolkitgrpc.New(toolkitgrpc.Options{}))(ports.ToolkitSettings{}); m.ID != ports.KleiaToolkit || m.Remote {
-		t.Errorf("documentToolkit = %s remote %t, want kleia_toolkit on this computer", m.ID, m.Remote)
+	// The gate was rebuilt: a type the toolkit does not read stays not
+	// configured, and nothing is sent.
+	_, err = analysis.Extract(context.Background(), nil, "text/plain")
+	notConfigured(t, err, "other")
+}
+
+// A module registered wrong fails the start.
+func TestDocumentAnalysisRefusesAModuleWithoutExtraction(t *testing.T) {
+	_, err := newDocumentAnalysis(ports.Settings{}, func(ports.ToolkitSettings) docrouter.Module {
+		return docrouter.Module{ID: ports.KleiaToolkit}
+	})
+	if err == nil {
+		t.Error("a module with no extraction was accepted")
 	}
 }

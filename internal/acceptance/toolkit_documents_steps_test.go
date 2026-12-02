@@ -33,6 +33,8 @@ type toolkitWorld struct {
 	gw *fakeGateway
 	// endpoint is the toolkit of the settings.
 	endpoint ports.ToolkitSettings
+	// chosen: the user chose the toolkit to read documents.
+	chosen bool
 	// consented: the user consented to the module "kleia_toolkit".
 	consented bool
 	// down: no gateway of the scenario's is started at the toolkit's
@@ -104,32 +106,20 @@ func (t *toolkitWorld) calls() []gatewayCall {
 	return t.gw.received()
 }
 
-// toolkitDocumentRouter is the router of the scenario when it holds the
-// module "kleia_toolkit": the real module, the other modules fakes.
+// toolkitDocumentRouter is the gate of the scenario over the real module
+// "kleia_toolkit", chosen by the user or not, with their consent or
+// without.
 func (w *docWorld) toolkitDocumentRouter() (ports.TextExtractor, error) {
-	modules := make([]sceneModule, 0, len(w.order))
-	for _, id := range w.order {
-		if id == ports.KleiaToolkit {
-			continue
-		}
-		modules = append(modules, w.modules[id])
-	}
 	var s ports.Settings
 	s.Toolkit = w.toolkit.endpoint
-	s.Documents.Routes = map[ports.DocumentType][]string{}
-	for t, ids := range w.table {
-		s.Documents.Routes[ports.DocumentType(t)] = ids
-	}
-	if w.toolkit.consented {
-		s.Documents.ConsentedAt = map[string]time.Time{ports.KleiaToolkit: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)}
-	}
+	s.Documents = readerSettings(ports.KleiaToolkit, w.toolkit.chosen, w.toolkit.consented)
 	if err := w.toolkit.gateway(); err != nil {
 		return nil, err
 	}
 	if w.toolkit.client == nil {
 		w.toolkit.client = toolkitgrpc.New(toolkitgrpc.Options{Dialer: gatewayDialer, Jobs: w.toolkit.options, Secrets: w.toolkit.secrets})
 	}
-	return toolkitRouter(s, w.toolkit.client, modules)
+	return toolkitRouter(s, w.toolkit.client)
 }
 
 // toolkitDocumentSteps are the steps of the toolkit's document module, on
@@ -172,6 +162,14 @@ func toolkitDocumentSteps(sc *godog.ScenarioContext, world func() *docWorld) {
 			return err
 		}
 		t.endpoint = ports.ToolkitSettings{URL: url, Trusted: trust == "trusted"}
+		return nil
+	})
+	step(sc, `^the user chose (the Kleia toolkit|no one) to read documents$`, func(who string) error {
+		t, err := toolkit()
+		if err != nil {
+			return err
+		}
+		t.chosen = who != "no one"
 		return nil
 	})
 	step(sc, `^the user (consented|did not consent) to the module "kleia_toolkit"$`, func(consent string) error {

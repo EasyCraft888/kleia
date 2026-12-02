@@ -1,17 +1,8 @@
-import { consentToModule, setDocumentRoutes } from '../api/documents'
+import { consentToToolkit, setDocumentProvider } from '../api/documents'
 import { setEmbedder, testEmbedder } from '../api/knowledge'
 import { completeSetup } from '../api/setup'
 import { setTranscriptionProvider } from '../api/transcription'
-import {
-  changed,
-  everyType,
-  KEEP,
-  offersOf,
-  TOOLKIT,
-  type SetupCapability,
-  type SetupChoice,
-  type SetupSections,
-} from './setupChoices'
+import { changed, offersOf, TOOLKIT, type SetupCapability, type SetupChoice, type SetupSections } from './setupChoices'
 
 /**
  * Saves the choices of the wizard that change the settings, each through
@@ -33,11 +24,11 @@ export async function saveSetup(
     )
   }
   const d = choices.document_analysis
-  if (d.provider !== KEEP && changed(current.document_analysis, d)) {
+  if (changed(current.document_analysis, d)) {
     if (offersOf(sections).document_analysis.some((o) => o.id === d.provider && o.remote)) {
-      await consentToModule(d.provider)
+      await consentToToolkit()
     }
-    await setDocumentRoutes(everyType(sections.documents, d.provider))
+    await setDocumentProvider(d.provider)
   }
   const e = choices.embedding
   if (changed(current.embedding, e)) {

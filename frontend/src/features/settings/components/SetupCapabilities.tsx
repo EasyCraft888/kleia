@@ -17,7 +17,6 @@ import { saveSetup } from '../model/saveSetup'
 import {
   changed,
   currentChoices,
-  KEEP,
   offersOf,
   preselected,
   SETUP_CAPABILITIES,
@@ -143,7 +142,6 @@ function Choices({ sections, health, onRetry, onBack, onDone, onOpenGuide }: Cho
           capability={c}
           choice={choices[c]}
           offers={offers[c]}
-          keep={current[c].provider === KEEP}
           kept={current[c]}
           onChange={(next) => {
             setTouched({ ...touched, [c]: next })
@@ -232,19 +230,17 @@ interface CapabilityChoiceProps {
   capability: SetupCapability
   choice: SetupChoice
   offers: SetupOffer[]
-  /** The settings hold a document table of their own: it may be kept as it is. */
-  keep: boolean
   /** What the settings hold, offered even when no longer among the offers. */
   kept: SetupChoice
   onChange: (next: SetupChoice) => void
 }
 
-function CapabilityChoice({ capability, choice, offers, keep, kept, onChange }: CapabilityChoiceProps) {
+function CapabilityChoice({ capability, choice, offers, kept, onChange }: CapabilityChoiceProps) {
   const { t } = useTranslation()
   const name = useProviderName()
   const label = t(CAPABILITY_KEYS[capability])
   const ids = offers.map((o) => o.id)
-  const extra = kept.provider !== '' && kept.provider !== KEEP && !ids.includes(kept.provider) ? [kept.provider] : []
+  const extra = kept.provider !== '' && !ids.includes(kept.provider) ? [kept.provider] : []
   return (
     <div className="flex flex-col gap-1.5">
       <label className="flex items-center gap-2">
@@ -258,7 +254,6 @@ function CapabilityChoice({ capability, choice, offers, keep, kept, onChange }: 
           }}
         >
           <option value="">{t('settings.setup.capabilities.skip')}</option>
-          {keep && <option value={KEEP}>{t('settings.setup.capabilities.keep')}</option>}
           {[...ids, ...extra].map((id) => (
             <option key={id} value={id}>
               {name(id)}
@@ -304,7 +299,7 @@ function Consent({ open, onOpenChange, remote, choices, ffmpeg, onConfirm }: Con
           ? t('settings.transcription.consentSound', { provider })
           : t('settings.transcription.consentFile', { provider })
       case 'document_analysis':
-        return t('settings.documents.consent.descriptionAll', { module: provider })
+        return t('settings.documents.consent.description')
       case 'embedding':
         return t('settings.knowledge.embedder.remote', { provider })
     }

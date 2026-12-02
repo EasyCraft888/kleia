@@ -122,8 +122,8 @@ pages. A model that reads PDFs itself (Claude, and the models of other
 providers that say they do, see
 [Images and PDF documents a model reads](configuration.md#images-and-pdf-documents-a-model-reads))
 receives the document. Any other model, local ones included, receives its
-text, read by the module you chose for PDFs in
-[Documents](documents.md), page by page, each page marked with its
+text, read by the Kleia toolkit (see
+[Documents](documents.md)), page by page, each page marked with its
 number; a page without text (a scanned page) is marked as such. A
 PDF that is only scanned pages has no text to extract: its chip warns "This
 PDF contains no selectable text" while the selected model does not read
@@ -137,11 +137,11 @@ says which.
 
 Kleia takes office documents too: Word (.docx), Excel (.xlsx), PowerPoint
 (.pptx) and their OpenDocument equivalents (.odt, .ods, .odp). No office
-suite is needed: the module you chose for Office documents in
-[Documents](documents.md) reads their text, and every model, local ones
-included, receives it, marked with the file's name. With no module, an
-Office document is refused when you attach it. A document keeps its
-headings, lists and tables as the module reads them. Nothing in a
+suite is needed: the Kleia toolkit (see [Documents](documents.md)) reads
+their text, and every model, local ones included, receives it, marked with
+the file's name. Without the toolkit, an Office document is refused when you
+attach it. A document keeps its headings, lists and tables as the toolkit
+reads them. Nothing in a
 document ever runs: files with macros (.docm,
 .xlsm, .pptm, and OpenDocument files holding macros) are refused. A sheet longer than the row limit of
 [Attachment limits](configuration.md#attachment-limits) reaches the model

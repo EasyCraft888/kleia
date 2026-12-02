@@ -148,21 +148,13 @@ export function sourceOf(draft: EmailDraft): EmailSource {
 }
 
 /**
- * The document types an attachment of an indexed email is read as, through
- * the routes of document analysis (ADR 0068 § Attachments): the documents
- * the index reads. A plain-text attachment is read as it is.
+ * Whether the attachments of the indexed emails are sent off this
+ * computer to be read (ADR 0068 § Attachments): the Kleia toolkit reads
+ * documents, is on another computer, and has the user's consent (without
+ * it, it reads nothing).
  */
-const ATTACHMENT_TYPES = new Set(['pdf', 'office', 'ebook'])
-
-/**
- * The remote modules the routes give an attachment of an indexed email
- * to: those listed for its types that already have their consent (a
- * remote module without one reads nothing), in the order of the routes.
- */
-export function attachmentModules(documents: DocumentsView | undefined): string[] {
-  const consented = new Set((documents?.modules ?? []).filter((m) => m.remote && m.consented).map((m) => m.id))
-  const ids = (documents?.types ?? []).filter((t) => ATTACHMENT_TYPES.has(t.type)).flatMap((t) => t.modules ?? [])
-  return [...new Set(ids.filter((id) => consented.has(id)))]
+export function attachmentsLeave(documents: DocumentsView | undefined): boolean {
+  return documents !== undefined && documents.provider !== '' && documents.remote && documents.consented
 }
 
 /** A place the indexed emails go off this computer: their content, or only their attachments. */
@@ -174,20 +166,21 @@ export interface EmailDestination {
 /**
  * Where indexed emails go off this computer: their content to the
  * embedder, when remote (named by `name`), and to the store's host, when
- * remote and not trusted; their attachments to the remote modules of
- * `modules` (attachmentModules, named). Empty: they stay here.
+ * remote and not trusted; their attachments to `readers`, the named
+ * readers of documents off this computer (attachmentsLeave). Empty: they
+ * stay here.
  */
 export function emailDestinations(
   view: KnowledgeView,
   name: (provider: string) => string,
-  modules: string[] = [],
+  readers: string[] = [],
 ): EmailDestination[] {
   const embedder = remoteEmbedder(view)
   const store = remoteStore(view)
   const content = [...(embedder === undefined ? [] : [name(embedder)]), ...(store === undefined ? [] : [store])]
   return [
     ...content.map((host) => ({ host, attachments: false })),
-    ...modules.map((host) => ({ host, attachments: true })),
+    ...readers.map((host) => ({ host, attachments: true })),
   ]
 }
 

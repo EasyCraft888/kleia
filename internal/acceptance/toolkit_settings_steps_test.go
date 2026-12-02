@@ -296,12 +296,7 @@ func initToolkitSettings(sc *godog.ScenarioContext) {
 			return fmt.Errorf("semantic search offers %+v", k.Toolkit)
 		}
 		w.offers["semantic search"] = k.Toolkit.Remote
-		d := w.documents.View()
-		i := slices.IndexFunc(d.Modules, func(m wails.DocumentModuleView) bool { return m.ID == ports.KleiaToolkit })
-		if i < 0 {
-			return fmt.Errorf("documents offer %+v", d.Modules)
-		}
-		w.offers["documents"] = d.Modules[i].Remote
+		w.offers["documents"] = w.documents.View().Remote
 		return nil
 	})
 	step(sc, `^each section offers the Kleia toolkit, (staying on|leaving) this computer$`, func(where string) error {
@@ -327,11 +322,7 @@ func initToolkitSettings(sc *godog.ScenarioContext) {
 		case "embedding":
 			return w.knowledge.SetEmbedder(wails.KnowledgeEmbedderView{Provider: ports.KleiaToolkit, Dimensions: 8})
 		}
-		routes := map[string][]string{}
-		for _, t := range ports.DocumentTypes() {
-			routes[string(t)] = []string{ports.KleiaToolkit}
-		}
-		return w.documents.SetRoutes(routes)
+		return w.documents.SetProvider(ports.KleiaToolkit)
 	})
 	step(sc, `^the configuration file names "([^"]+)" for (transcription|document analysis|embedding), with no model$`, func(ctx context.Context, id, capability string) error {
 		s, err := toolkitReload(ctx)
@@ -345,12 +336,7 @@ func initToolkitSettings(sc *godog.ScenarioContext) {
 		case "embedding":
 			got = s.Knowledge.Embedder.CapabilityChoice
 		default:
-			for _, t := range ports.DocumentTypes() {
-				if ids := s.Documents.Table()[t]; !slices.Equal(ids, []string{id}) {
-					return fmt.Errorf("the type %s reads with %v", t, ids)
-				}
-			}
-			return nil
+			got = ports.CapabilityChoice{Provider: s.Documents.Provider}
 		}
 		if got != (ports.CapabilityChoice{Provider: id}) {
 			return fmt.Errorf("%s chooses %+v", capability, got)
@@ -458,7 +444,7 @@ func initToolkitSettings(sc *godog.ScenarioContext) {
 		_, w.embed = embedder.Select(s, nil, nil, w.client.Embedder)
 		w.readSent = &refusingDialer{}
 		m := toolkitgrpc.New(toolkitgrpc.Options{Dialer: w.readSent.dial}).DocumentModule(s.Toolkit)
-		r, _, err := docrouter.FromSettings(s.Documents, m)
+		r, err := docrouter.FromSettings(s.Documents, m)
 		if err != nil {
 			return err
 		}
@@ -526,16 +512,11 @@ func newToolkitSettingsWorld(ctx context.Context, at string) error {
 	w.documents = wails.NewDocumentsService(wails.DocumentsDeps{
 		Store: w.store,
 		Now:   clock,
-		Modules: func() []wails.DocumentModule {
-			return []wails.DocumentModule{
-				{ID: ports.KleiaToolkit, Remote: w.store.Current().Toolkit.LeavesMachine(), State: wails.DocumentModuleReady},
-			}
-		},
 	})
 	return nil
 }
 
-// toolkitUsedBy makes transcription, document analysis (PDF) and embedding
+// toolkitUsedBy makes transcription, document analysis and embedding
 // choose the toolkit at t, each with a consent dated at (none when zero).
 func toolkitUsedBy(s *ports.Settings, t ports.ToolkitSettings, at time.Time) {
 	s.Toolkit = t
@@ -543,7 +524,7 @@ func toolkitUsedBy(s *ports.Settings, t ports.ToolkitSettings, at time.Time) {
 	s.Knowledge.Embedder = ports.KnowledgeEmbedder{
 		CapabilityChoice: ports.CapabilityChoice{Provider: ports.KleiaToolkit}, Dimensions: 8, ConsentedAt: at,
 	}
-	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {ports.KleiaToolkit}}
+	s.Documents.Provider = ports.KleiaToolkit
 	if !at.IsZero() {
 		s.Transcription.ConsentedAt, s.Transcription.ConsentedTo = at, t.BaseURL()
 		s.Documents.ConsentedAt = map[string]time.Time{ports.KleiaToolkit: at}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"log/slog"
 	"sync/atomic"
 
 	"github.com/easycraft/kleia/internal/adapters/docrouter"
@@ -21,35 +20,31 @@ func documentToolkit(client *toolkitgrpc.Client) func(ports.ToolkitSettings) doc
 	return client.DocumentModule
 }
 
-// documentAnalysis is the router of document analysis (E38-4) every reader
-// of documents asks, rebuilt from the routing table of the settings at
-// start and on every change (E38-9), over the toolkit's module, the only
-// one (ADR 0086), built from the settings' toolkit endpoint on every
-// change (E38-5).
+// documentAnalysis is the extractor every reader of documents asks: the
+// gate of document analysis over the toolkit's module, the only reader
+// (ADR 0086), rebuilt at start and on every change of the settings from
+// the user's choice, their consent and the settings' toolkit endpoint.
 type documentAnalysis struct {
-	// toolkit builds the module "kleia_toolkit" of an endpoint; nil: none.
+	// toolkit builds the module "kleia_toolkit" of an endpoint.
 	toolkit func(ports.ToolkitSettings) docrouter.Module
 	state   atomic.Pointer[documentState]
 }
 
-// documentState is the router of the settings last applied and the module
-// registry it was built over: swapped together, the section and the
-// router never disagree on a module's remote flag.
+// documentState is the gate of the settings last applied and the module
+// it was built over: swapped together, so the address a document is sent
+// to is always the one its remote flag and the consent were judged on.
 type documentState struct {
-	router   *docrouter.Router
-	registry []wails.DocumentModule
+	router *docrouter.Router
+	module docrouter.Module
 }
 
 var _ ports.TextExtractor = (*documentAnalysis)(nil)
 
-// newDocumentAnalysis builds the router of the settings over the toolkit's
-// module, when toolkit is not nil. Kleia embeds no reader (E38-18): with
-// no table, no type has a module.
-//
-// The toolkit's module has its endpoint (Settings.Toolkit, ADR 0065): it
-// is built again from the settings on every change, remote only off
-// loopback and not trusted, and always ready (an empty URL is the default
-// one). Remote, the router runs it only once the user consented
+// newDocumentAnalysis builds the gate of the settings over the toolkit's
+// module. Kleia embeds no reader (E38-18): until the user chooses the
+// toolkit to read documents, every type is
+// document_analysis.not_configured. The module is remote only off loopback
+// and not trusted; remote, the gate runs it only once the user consented
 // (docrouter.Module.Remote, ADR 0057).
 func newDocumentAnalysis(settings ports.Settings, toolkit func(ports.ToolkitSettings) docrouter.Module) (*documentAnalysis, error) {
 	analysis := &documentAnalysis{toolkit: toolkit}
@@ -59,37 +54,30 @@ func newDocumentAnalysis(settings ports.Settings, toolkit func(ports.ToolkitSett
 	return analysis, nil
 }
 
-// apply rebuilds the router from the table of settings, over the toolkit's
-// module of settings.Toolkit. An id of the table that is no registered
-// module (a reader ADR 0086 removed, a typo) is dropped from its type
-// (docrouter.FromSettings) and named in one warning; only modules
-// registered wrong fail.
+// apply rebuilds the gate from the choice and the consent of settings,
+// over the toolkit's module of settings.Toolkit (an empty URL is the
+// default one).
 func (analysis *documentAnalysis) apply(settings ports.Settings) error {
-	var (
-		modules  []docrouter.Module
-		registry []wails.DocumentModule
-	)
-	if analysis.toolkit != nil {
-		module := analysis.toolkit(settings.Toolkit)
-		modules = append(modules, module)
-		// The section shows the module with the remote flag the router
-		// gates on: the two never disagree.
-		registry = append(registry, wails.DocumentModule{ID: module.ID, Remote: module.Remote, State: wails.DocumentModuleReady})
-	}
-	router, dropped, err := docrouter.FromSettings(settings.Documents, modules...)
+	module := analysis.toolkit(settings.Toolkit)
+	router, err := docrouter.FromSettings(settings.Documents, module)
 	if err != nil {
 		return fmt.Errorf("document analysis: %w", err)
 	}
-	if len(dropped) > 0 {
-		slog.Warn("document analysis: the routing table names unknown modules, left out", "modules", dropped)
-	}
-	analysis.state.Store(&documentState{router: router, registry: registry})
+	analysis.state.Store(&documentState{router: router, module: module})
 	return nil
 }
 
-// modulesNow is the module registry of the settings last applied.
-func (analysis *documentAnalysis) modulesNow() []wails.DocumentModule {
-	return analysis.state.Load().registry
+// types are the document types the toolkit's module reads, in the order
+// the settings name them.
+func (analysis *documentAnalysis) types() []ports.DocumentType {
+	module := analysis.state.Load().module
+	var types []ports.DocumentType
+	for _, documentType := range ports.DocumentTypes() {
+		if module.Supports == nil || module.Supports(documentType) {
+			types = append(types, documentType)
+		}
+	}
+	return types
 }
 
 // settingsSaved is apply for the services that save the settings.
@@ -99,18 +87,18 @@ func (analysis *documentAnalysis) settingsSaved(settings ports.Settings) {
 	}
 }
 
-// Extract reads the document through the current router.
+// Extract reads the document through the current gate.
 func (analysis *documentAnalysis) Extract(ctx context.Context, data []byte, mediaType string) (ports.ExtractedText, error) {
-	return analysis.state.Load().router.Extract(ctx, data, mediaType) //nolint:wrapcheck // the router's coded error, as is
+	return analysis.state.Load().router.Extract(ctx, data, mediaType) //nolint:wrapcheck // the gate's coded error, as is
 }
 
-// service is the Documents section of the settings, on the module registry;
-// then, if set, follows each save once the router is rebuilt (the indexer
-// retries the documents it could not index, ADR 0066).
+// service is the Documents section of the settings; then, if set, follows
+// each save once the gate is rebuilt (the indexer retries the documents it
+// could not index, ADR 0066).
 func (analysis *documentAnalysis) service(store wails.SettingsStore, then func(ports.Settings)) *wails.DocumentsService {
 	return wails.NewDocumentsService(wails.DocumentsDeps{
-		Store:   store,
-		Modules: analysis.modulesNow,
+		Store: store,
+		Types: analysis.types,
 		Applied: func(settings ports.Settings) {
 			analysis.settingsSaved(settings)
 			if then != nil {

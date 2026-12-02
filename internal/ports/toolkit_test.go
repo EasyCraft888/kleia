@@ -58,7 +58,7 @@ func TestToolkitUsers(t *testing.T) {
 	}
 	s.Transcription.Provider = ports.KleiaToolkit
 	s.Knowledge.Embedder.Provider = ports.KleiaToolkit
-	s.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {"embedded", ports.KleiaToolkit}, ports.DocumentImage: {ports.KleiaToolkit}}
+	s.Documents.Provider = ports.KleiaToolkit
 	want := []ports.Capability{ports.CapabilityTranscription, ports.CapabilityDocumentAnalysis, ports.CapabilityEmbedding}
 	if users := ports.ToolkitUsers(s); !slices.Equal(users, want) {
 		t.Errorf("users = %v, want %v", users, want)

@@ -83,8 +83,8 @@ func (p *Progress) notIndexed(n NotIndexed) {
 }
 
 // Retry forgets the documents that could not be indexed and asks for a
-// pass (Trigger): the routing table of the document analysis or a consent
-// to a module changed, so a document no module read may be read now.
+// pass (Trigger): the reader of documents or the consent to it changed, so
+// a document nothing read may be read now.
 // Otherwise a failed document is tried again only when its bytes change,
 // or after a restart.
 func (ix *Indexer) Retry() {

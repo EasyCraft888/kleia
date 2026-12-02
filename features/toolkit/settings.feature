@@ -6,7 +6,7 @@ Feature: The Kleia toolkit endpoint in the settings
   E38-20), and whether it is trusted. It tells whether the toolkit's
   gateway answers its grpc.health.v1 check (ADR 0084), asked apart from the
   section so that a toolkit that does not answer never holds the settings. Transcription, document
-  analysis (the module "kleia_toolkit" of the routing table) and embedding
+  analysis and embedding
   each choose the toolkit in their own section, by the name
   "kleia_toolkit", with no model, through the same validation and log line
   as any other choice.

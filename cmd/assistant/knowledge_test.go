@@ -8,12 +8,11 @@ import (
 )
 
 // The documents the indexer could not index are retried only when what
-// they read with changed: the routing table, a consent, the toolkit's
+// they read with changed: who reads documents, a consent, the toolkit's
 // address or trust, a limit (ADR 0066).
-func TestDocumentInputsChangeWithTheRoutesTheConsentsAndTheLimits(t *testing.T) {
+func TestDocumentInputsChangeWithTheReaderTheConsentsAndTheLimits(t *testing.T) {
 	k := &knowledgeEngine{}
 	base := ports.Settings{Documents: ports.DocumentAnalysisSettings{
-		Routes:      map[ports.DocumentType][]string{ports.DocumentPDF: {"cloud", ports.KleiaToolkit}},
 		ConsentedAt: map[string]time.Time{},
 	}}
 	k.rememberDocuments(base.Clone())
@@ -24,21 +23,21 @@ func TestDocumentInputsChangeWithTheRoutesTheConsentsAndTheLimits(t *testing.T) 
 		t.Error("the embedder changed: the documents read the same, want no retry")
 	}
 	consented := unrelated.Clone()
-	consented.Documents.ConsentedAt["cloud"] = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	consented.Documents.ConsentedAt[ports.KleiaToolkit] = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	if !k.rememberDocuments(consented) {
 		t.Error("a consent given: want a retry")
 	}
 	again := consented.Clone()
-	again.Documents.ConsentedAt["cloud"] = time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
+	again.Documents.ConsentedAt[ports.KleiaToolkit] = time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
 	if k.rememberDocuments(again) {
 		t.Error("the same consent dated again: want no retry")
 	}
-	routed := again.Clone()
-	routed.Documents.Routes[ports.DocumentPDF] = []string{ports.KleiaToolkit, "cloud"}
-	if !k.rememberDocuments(routed) {
-		t.Error("the order of the route changed: want a retry")
+	chosen := again.Clone()
+	chosen.Documents.Provider = ports.KleiaToolkit
+	if !k.rememberDocuments(chosen) {
+		t.Error("the toolkit chosen to read documents: want a retry")
 	}
-	limited := routed.Clone()
+	limited := chosen.Clone()
 	limited.Knowledge.MaxExtractedTextBytes = 8 << 20
 	if !k.rememberDocuments(limited) {
 		t.Error("a limit changed: want a retry")

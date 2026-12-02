@@ -10,7 +10,9 @@ ligne :
   [plus bas](#modele-de-transcription)) ;
 - l'**analyse de documents** : PDF, scans, images et documents Office
   transformés en texte, avec OCR (docling), et livres EPUB découpés en
-  chapitres (pandoc) ;
+  chapitres (pandoc). La boîte à outils est le seul lecteur de documents de
+  Kleia : sans elle, Kleia ne lit un PDF ou une image qu'à travers un modèle
+  qui l'accepte en pièce jointe (voir [Documents](documents.md)) ;
 - les **embeddings** de la recherche sémantique (le modèle multilingue
   granite, celui que Kleia utilise sur cet ordinateur), et, avec Qdrant,
   l'**index sémantique** lui-même.
@@ -213,8 +215,9 @@ Ouvrez **Réglages › Boîte à outils Kleia** et gardez l'adresse
 ordinateur, ou saisissez l'adresse `https://` de votre serveur et sa clé
 (voir [Configuration](configuration.md#boite-a-outils-kleia)). Choisissez
 ensuite la boîte à outils Kleia pour les capacités voulues :
-transcription, analyse de documents, recherche sémantique (les embeddings,
-et le stockage des vecteurs).
+transcription, analyse de documents (**Réglages › Documents**, **Utiliser
+la boîte à outils Kleia**), recherche sémantique (les embeddings, et le
+stockage des vecteurs).
 
 Si la boîte à outils ne tourne pas, Kleia le dit et n'envoie votre contenu
 nulle part ailleurs. Si elle est occupée (trop de documents en attente, ou

@@ -22,118 +22,130 @@ func newDocumentsService(t *testing.T) (*wails.DocumentsService, *yamlconfig.Sto
 	}
 	applied := 0
 	return wails.NewDocumentsService(wails.DocumentsDeps{
-		Store: store,
-		Modules: func() []wails.DocumentModule {
-			return []wails.DocumentModule{
-				{ID: "reader", State: wails.DocumentModuleReady},
-				{ID: "cloud", Remote: true, State: wails.DocumentModuleNeedsAccount},
-			}
-		},
+		Store:   store,
+		Types:   func() []ports.DocumentType { return []ports.DocumentType{ports.DocumentPDF, ports.DocumentOffice} },
 		Applied: func(ports.Settings) { applied++ },
 		Now:     func() time.Time { return time.Date(2026, 11, 26, 9, 0, 0, 500, time.UTC) },
 	}), store, &applied
 }
 
-func TestDocumentsViewListsEveryTypeAndModule(t *testing.T) {
+// moveToolkit saves the toolkit's address in the settings.
+func moveToolkit(t *testing.T, store *yamlconfig.Store, toolkit ports.ToolkitSettings) {
+	t.Helper()
+	settings := store.Current()
+	settings.Toolkit = toolkit
+	if err := store.Save(settings); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// With no choice, the section shows no reader, the toolkit on this
+// computer, and the types it would read.
+func TestDocumentsViewWithNoReader(t *testing.T) {
 	service, _, _ := newDocumentsService(t)
 	view := service.View()
-	var types []string
-	for _, documentType := range view.Types {
-		types = append(types, documentType.Type)
-		if documentType.Modules == nil {
-			t.Errorf("type %s has nil modules: the interface reads a list", documentType.Type)
-		}
-	}
-	if !slices.Equal(types, []string{"pdf", "image", "office", "ebook", "other"}) || len(view.Modules) != 2 ||
-		view.Modules[1] != (wails.DocumentModuleView{ID: "cloud", Remote: true, State: wails.DocumentModuleNeedsAccount}) {
+	if view.Provider != "" || view.Remote || view.Consented || !slices.Equal(view.Types, []string{"pdf", "office"}) {
 		t.Errorf("view %+v", view)
+	}
+	// A service given no types shows a list, never null.
+	store := yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))
+	if _, err := store.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	bare := wails.NewDocumentsService(wails.DocumentsDeps{Store: store})
+	if types := bare.View().Types; types == nil || len(types) != 0 {
+		t.Errorf("types %v, want an empty list", types)
+	}
+}
+
+// Choosing the toolkit on this computer needs no consent and records
+// none; choosing no one turns document analysis off.
+func TestDocumentsSetProvider(t *testing.T) {
+	service, store, applied := newDocumentsService(t)
+	if err := service.SetProvider(ports.KleiaToolkit); err != nil {
+		t.Fatal(err)
+	}
+	analysis := store.Current().Documents
+	if analysis.Provider != ports.KleiaToolkit || len(analysis.ConsentedAt) != 0 || *applied != 1 || service.View().Provider != ports.KleiaToolkit {
+		t.Fatalf("documents %+v, applied %d: want the toolkit chosen and no consent", analysis, *applied)
+	}
+	if !slices.Contains(ports.ToolkitUsers(store.Current()), ports.CapabilityDocumentAnalysis) {
+		t.Error("document analysis is not among the capabilities that use the toolkit")
+	}
+	// On this computer the consent is not needed, and not recorded.
+	if err := service.Consent(); err != nil || len(store.Current().Documents.ConsentedAt) != 0 || *applied != 1 {
+		t.Errorf("Consent on this computer = %v, documents %+v, applied %d", err, store.Current().Documents, *applied)
+	}
+	if err := service.SetProvider(""); err != nil {
+		t.Fatal(err)
+	}
+	if store.Current().Documents.Chosen() || *applied != 2 {
+		t.Errorf("after choosing no one %+v, applied %d", store.Current().Documents, *applied)
+	}
+	if coded, ok := errcode.As(service.SetProvider("cloud_ocr")); !ok || coded.Code != errcode.SettingsUnknownProvider || coded.Params["id"] != "cloud_ocr" {
+		t.Errorf("SetProvider(cloud_ocr) = %v, want settings.unknown_provider", coded)
+	}
+	if store.Current().Documents.Chosen() || *applied != 2 {
+		t.Error("a refused provider was saved")
 	}
 }
 
 // The consent comes from Consent alone, the user's answer to the dialog:
-// saving a table, even one that lists a remote module, records none.
+// choosing a toolkit off this computer records none, and the gate of the
+// saved settings then sends it nothing.
 func TestDocumentsConsentOnlyThroughConsent(t *testing.T) {
 	service, store, applied := newDocumentsService(t)
-	if err := service.SetRoutes(map[string][]string{"pdf": {"cloud", "reader"}}); err != nil {
+	moveToolkit(t, store, ports.ToolkitSettings{URL: "http://toolkit.team.example:8765"})
+	if err := service.SetProvider(ports.KleiaToolkit); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.SetRoutes(map[string][]string{"pdf": {"cloud", "reader"}, "office": {"reader"}}); err != nil {
-		t.Fatal(err)
+	view := service.View()
+	if !view.Remote || view.Consented || len(store.Current().Documents.ConsentedAt) != 0 {
+		t.Fatalf("view %+v, documents %+v: want a remote toolkit chosen with no consent", view, store.Current().Documents)
 	}
-	analysis := store.Current().Documents
-	if !slices.Equal(analysis.Routes[ports.DocumentPDF], []string{"cloud", "reader"}) || len(analysis.ConsentedAt) != 0 || *applied != 2 {
-		t.Fatalf("documents %+v, applied %d: want the table saved and no consent", analysis, *applied)
-	}
-	if service.View().Modules[1].Consented {
-		t.Error("the section shows a consent never given")
-	}
-	// The gate still holds: the router of the saved settings does not run
-	// the remote module.
 	var asked int
-	cloud := docrouter.Module{ID: "cloud", Remote: true, Extract: func(context.Context, []byte, string) (ports.ExtractedText, error) {
+	toolkit := docrouter.Module{ID: ports.KleiaToolkit, Remote: true, Extract: func(context.Context, []byte, string) (ports.ExtractedText, error) {
 		asked++
 		return ports.ExtractedText{Text: "sent away"}, nil
 	}}
-	router, _, err := docrouter.FromSettings(analysis, cloud, docrouter.Module{ID: "reader", Extract: cloud.Extract})
-	if err != nil {
-		t.Fatal(err)
+	read := func() error {
+		router, err := docrouter.FromSettings(store.Current().Documents, toolkit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = router.Extract(context.Background(), nil, "application/pdf")
+		return err
 	}
-	if got, err := router.Extract(context.Background(), nil, "application/pdf"); err != nil || got.Module != "reader" || asked != 1 {
-		t.Errorf("Extract = %+v, %v: want the local module, the remote one skipped", got, err)
+	if coded, ok := errcode.As(read()); !ok || coded.Code != errcode.DocumentAnalysisNotConfigured || asked != 0 {
+		t.Errorf("without consent: %v (asked %d), want document_analysis.not_configured and nothing sent", coded, asked)
 	}
-	if err := service.Consent("cloud"); err != nil {
+	if err := service.Consent(); err != nil {
 		t.Fatal(err)
 	}
 	want := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
-	if err := service.Consent("reader"); err != nil {
-		t.Fatal(err)
+	analysis := store.Current().Documents
+	if !analysis.ConsentedAt[ports.KleiaToolkit].Equal(want) || len(analysis.ConsentedAt) != 1 || *applied != 2 || !service.View().Consented {
+		t.Fatalf("documents %+v, applied %d: want the consent to the toolkit, dated", analysis, *applied)
 	}
-	analysis = store.Current().Documents
-	if !analysis.ConsentedAt["cloud"].Equal(want) || len(analysis.ConsentedAt) != 1 || *applied != 3 {
-		t.Fatalf("documents %+v, applied %d: want the consent to cloud alone", analysis, *applied)
+	if err := read(); err != nil || asked != 1 {
+		t.Errorf("once consented: %v (asked %d), want the toolkit asked", err, asked)
 	}
-	if coded, ok := errcode.As(service.Consent("gone")); !ok || coded.Code != errcode.SettingsUnknownModule {
-		t.Errorf("Consent(gone) = %v, want settings.unknown_module", coded)
+	// A consent given before keeps its date, and saves nothing.
+	if err := service.Consent(); err != nil || *applied != 2 {
+		t.Errorf("Consent again = %v, applied %d", err, *applied)
 	}
-	if err := service.Reset(); err != nil {
-		t.Fatal(err)
-	}
-	analysis = store.Current().Documents
-	if analysis.Routes != nil || !analysis.ConsentedAt["cloud"].Equal(want) || !service.View().Modules[1].Consented {
-		t.Errorf("after reset %+v", analysis)
+	// Choosing no one keeps the consent.
+	if err := service.SetProvider(""); err != nil || !store.Current().Documents.ConsentedAt[ports.KleiaToolkit].Equal(want) {
+		t.Errorf("after choosing no one: %v, documents %+v", err, store.Current().Documents)
 	}
 }
 
-// The section shows the table the router reads: an id that is no
-// registered module is left out.
-func TestDocumentsViewLeavesOutAnUnknownModule(t *testing.T) {
+// A trusted toolkit off loopback does not leave this computer for the
+// consent rule.
+func TestDocumentsViewRemoteFollowsTheToolkit(t *testing.T) {
 	service, store, _ := newDocumentsService(t)
-	settings := store.Current()
-	settings.Documents.Routes = map[ports.DocumentType][]string{ports.DocumentPDF: {"gone", "reader"}}
-	if err := store.Save(settings); err != nil {
-		t.Fatal(err)
-	}
-	if got := service.View().Types[0]; got.Type != "pdf" || !slices.Equal(got.Modules, []string{"reader"}) {
-		t.Errorf("pdf lists %+v, want the reader alone", got)
-	}
-}
-
-func TestDocumentsSetRoutesRefusesABadTable(t *testing.T) {
-	service, store, applied := newDocumentsService(t)
-	for name, testCase := range map[string]struct {
-		routes map[string][]string
-		code   errcode.Code
-	}{
-		"unknown type":   {map[string][]string{"scans": {"reader"}}, errcode.SettingsInvalid},
-		"unknown module": {map[string][]string{"pdf": {"gone"}}, errcode.SettingsUnknownModule},
-		"listed twice":   {map[string][]string{"pdf": {"reader", "reader"}}, errcode.SettingsInvalid},
-	} {
-		err := service.SetRoutes(testCase.routes)
-		if coded, ok := errcode.As(err); !ok || coded.Code != testCase.code {
-			t.Errorf("%s: %v, want %s", name, err, testCase.code)
-		}
-	}
-	if store.Current().Documents.Routes != nil || *applied != 0 {
-		t.Error("a refused table was saved")
+	moveToolkit(t, store, ports.ToolkitSettings{URL: "http://toolkit.team.example:8765", Trusted: true})
+	if service.View().Remote {
+		t.Error("a trusted toolkit is shown as leaving this computer")
 	}
 }
