@@ -1,10 +1,9 @@
 # Projets
 
-Un projet regroupe des conversations qui partagent les mêmes réglages : ce
-que l'assistante peut faire, là où elle cherche, les dossiers où elle
-travaille, des instructions et un modèle. Une conversation n'est dans aucun
-projet ou dans un seul, et vous pouvez la déplacer. C'est vous seul qui créez
-et modifiez les projets ; l'assistante ne les voit jamais, pas même leur nom.
+Un projet regroupe des conversations qui partagent les mêmes permissions :
+ce que l'assistante peut faire. Une conversation n'est dans aucun projet ou
+dans un seul, et vous pouvez la déplacer. C'est vous seul qui créez et
+modifiez les projets ; l'assistante ne les voit jamais, pas même leur nom.
 
 ## Créer un projet
 
@@ -49,17 +48,12 @@ Déplacer une conversation :
 - lui donne les réglages de son nouveau projet, ou aucun hors d'un projet ;
 - retire ses règles de permission plus larges que ce que le nouveau projet
   permet, et les permissions « toujours » que le nouveau projet interdit ;
-- la fait chercher dans le périmètre du nouveau projet, ou dans votre
-  périmètre par défaut hors d'un projet ;
-- la fait passer sur le modèle du nouveau projet, s'il en a un ; la sortir
-  d'un projet garde son modèle ;
 - oublie ses accords « Pour cette session ».
 
-Ses propres instructions, ses fichiers, et ses notes, tâches et souvenirs
-ne changent pas. Le panneau dit ensuite où la conversation est allée et ce
-que le déplacement a retiré, par exemple « Les règles plus larges que ce
-que le projet permet ont été retirées : » suivi des règles, ou « La
-conversation utilise désormais le modèle du projet. »
+Ses propres instructions, son modèle, son périmètre de recherche et ses
+fichiers ne changent pas. Le panneau dit ensuite où la conversation est
+allée et ce que le déplacement a retiré, par exemple « Les règles plus
+larges que ce que le projet permet ont été retirées : » suivi des règles.
 
 Une conversation [incognito](incognito.md) ne peut jamais être dans un
 projet : un projet est un lieu durable, l'incognito ne laisse pas de trace.
@@ -102,46 +96,3 @@ proposer **Pour ce projet** ou **Ce projet** : la règle est enregistrée dans
 le projet et vaut pour toutes ses conversations. C'est le seul moyen de
 dépasser le plafond du projet, jamais vos propres permissions. Voir
 [Valider les actions](validation.md#quand-l-assistante-demande-une-permission).
-
-## Périmètre de recherche
-
-La section **Périmètre de recherche** choisit où l'assistante cherche dans
-vos documents dans les conversations du projet : l'un de vos
-[périmètres de recherche](semantic-search.md#perimetres-de-recherche), ou
-**Utiliser mon périmètre par défaut**. **Créer un périmètre pour ce
-projet** crée un périmètre au nom du projet et le choisit ; ses sources se
-modifient dans Réglages › Recherche sémantique.
-
-Une conversation du projet ne choisit pas son propre périmètre : son onglet
-**Sources** montre celui du projet. Si le périmètre du projet est supprimé,
-votre périmètre par défaut s'applique et la section le signale.
-
-Dans une conversation d'un projet, la recherche ne trouve que les notes et
-les souvenirs de ce projet, en plus des autres sources du périmètre.
-
-## Instructions et modèle
-
-- **Instructions pour ce projet** : un texte ajouté aux instructions de
-  l'assistante dans chaque conversation du projet, avant celles de la
-  conversation, à partir du message suivant. Cliquez sur **Enregistrer**
-  pour le garder.
-- **Modèle du projet** : le modèle sur lequel démarrent les nouvelles
-  conversations du projet, et celui sur lequel passe une conversation
-  déplacée dans le projet. **Utiliser le modèle par défaut** laisse le
-  choix habituel. Si le modèle n'est plus proposé, la section le signale et
-  les nouvelles conversations démarrent sur le modèle par défaut.
-
-## Dossiers de travail
-
-Par défaut, les outils de fichiers atteignent tous les dossiers que vous
-autorisez dans la [configuration](configuration.md#dossiers-autorises).
-**Ajouter un dossier…** les restreint, dans les conversations du projet,
-aux dossiers listés ici. Un dossier de travail doit se trouver dans l'un de
-vos dossiers autorisés, et hors des dossiers propres à Kleia.
-
-Si vous retirez plus tard un dossier autorisé dans les réglages, les
-dossiers de travail qu'il contient cessent aussitôt de compter. Quand il
-n'en reste aucun, les outils de fichiers n'atteignent plus aucun dossier
-dans le projet : ils ne reviennent jamais à tous vos dossiers autorisés.
-Retirez un dossier de travail avec sa corbeille ; sans aucun, le projet ne
-restreint rien.

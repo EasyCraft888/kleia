@@ -1,6 +1,9 @@
 package acceptance_test
 
 import (
+	"context"
+
+	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/email"
 	"github.com/easycraft/kleia/internal/modules/files"
 )
@@ -16,8 +19,8 @@ import (
 // multipart upload of messages/send under (gmailUploadPrefix).
 
 // withAttachmentGuard gives email.send the files tools' guard: the same
-// allowed folders and protected zones as files.read (ADR 0082).
+// allowed folders and protected zones as files.read (ADR 0085).
 func withAttachmentGuard(d email.Deps, f files.Deps) email.Deps {
-	d.Guard = f.Guard
+	d.Guard = func(context.Context) (*fsguard.Guard, error) { return f.Guard() }
 	return d
 }

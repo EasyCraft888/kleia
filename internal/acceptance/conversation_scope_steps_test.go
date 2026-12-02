@@ -69,7 +69,7 @@ func newConvScopeWorld(ctx context.Context) (*convScopeWorld, error) {
 	current := func() ports.KnowledgeSettings { return w.knowledge }
 	w.search, err = core.Wrap(knowledge.NewSearch(knowledge.SearchDeps{
 		Index: w.index, Embedder: func() (ports.Embedder, error) { return emb, nil },
-		Scope: knowledge.ConversationScope(current, base.hist.Settings(), nil),
+		Scope: knowledge.ConversationScope(current, base.hist.Settings()),
 	}))
 	if err != nil {
 		return nil, err

@@ -98,7 +98,6 @@ Feature: Projects and their conversations
       | files.*    | auto    |
       | email.send | confirm |
     And the conversation trusts "files.read" even when contaminated in its settings
-    And the conversation searches in its own scope "Legal"
     And the user has since made their rules for projects:
       | pattern    | level     |
       | files.*    | confirm   |
@@ -110,7 +109,6 @@ Feature: Projects and their conversations
       | pattern    | level   |
       | email.send | confirm |
     And the conversation no longer trusts any tool when contaminated
-    And the conversation no longer chooses its search scope
     And the user is told the move dropped the rules "files.*" and the grants "files.read"
     And the conversation's session approvals are forgotten
 

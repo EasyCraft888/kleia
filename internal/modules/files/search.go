@@ -107,11 +107,11 @@ func (s *Search) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if q.Limit <= 0 {
 		q.Limit = DefaultLimit
 	}
-	g, err := s.deps.Guard(ctx)
+	g, err := s.deps.Guard()
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.search: %w", err)
 	}
-	roots, err := s.roots(ctx, g, q.Folder)
+	roots, err := s.roots(g, q.Folder)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.search: %w", err)
 	}
@@ -126,7 +126,7 @@ func (s *Search) Run(ctx context.Context, args json.RawMessage) (command.Output,
 }
 
 // roots returns the folders to search, resolved and checked.
-func (s *Search) roots(ctx context.Context, g *fsguard.Guard, folder string) ([]string, error) {
+func (s *Search) roots(g *fsguard.Guard, folder string) ([]string, error) {
 	if folder != "" {
 		root, err := check(g, folder)
 		if err != nil {
@@ -137,10 +137,7 @@ func (s *Search) roots(ctx context.Context, g *fsguard.Guard, folder string) ([]
 		}
 		return []string{root}, nil
 	}
-	allowed, err := s.deps.allowed(ctx)
-	if err != nil {
-		return nil, err
-	}
+	allowed := s.deps.allowed()
 	if len(allowed) == 0 {
 		return nil, refusal("", fsguard.ErrNoFolder)
 	}

@@ -1,9 +1,8 @@
 # Projects
 
-A project groups conversations that share the same settings: what the
-assistant may do, where it searches, which folders it works in, extra
-instructions and a model. A conversation is in no project or in one, and
-you can move it.
+A project groups conversations that share the same permissions: what the
+assistant may do. A conversation is in no project or in one, and you can
+move it.
 Only you create and change projects; the assistant never sees them, not
 even their names.
 
@@ -50,16 +49,12 @@ Moving a conversation:
 - gives it the settings of its new project, or none outside a project;
 - removes its permission rules looser than the new project allows, and the
   "always" permissions the new project forbids;
-- makes it search the new project's scope, or your default one outside a
-  project;
-- switches it to the new project's model, if the project has one; moving
-  out of a project keeps its model;
 - forgets its "For this session" approvals.
 
-Its own instructions, its files, and its notes, tasks and memories do not
+Its own instructions, its model, its search scope and its files do not
 change. The panel then says where the conversation went and what the move
 removed, for example "Rules looser than the project allows were removed:"
-followed by the rules, or "The conversation now uses the project's model."
+followed by the rules.
 
 An [incognito](incognito.md) conversation can never be in a project: a
 project is a lasting place, incognito leaves no trace. While incognito
@@ -99,43 +94,3 @@ project** or **This project**: the rule is saved in the project and holds
 for all its conversations. It is the only way to go above the project's
 ceiling, never above your own permissions. See
 [Validating actions](validation.md#when-the-assistant-asks-for-a-permission).
-
-## Search scope
-
-The **Search scope** section chooses where the assistant searches your
-documents in the project's conversations: one of your
-[search scopes](semantic-search.md#search-scopes), or **Use my default**.
-**Create a scope for this project** creates a scope named after the project
-and chooses it; its sources are edited in Settings › Semantic search.
-
-A conversation of the project does not choose its own scope: its
-**Sources** tab shows the project's. If the project's scope is deleted, your
-default scope applies and the section says so.
-
-In a project conversation, the search finds only the notes and memories of
-that project, besides the other sources of the scope.
-
-## Instructions and model
-
-- **Instructions for this project**: text added to the assistant's
-  instructions in every conversation of the project, before the
-  conversation's own, from the next message on. Click **Save** to keep it.
-- **Model of the project**: the model new conversations of the project
-  start on, and the one a conversation moved into the project switches to.
-  **Use the default model** leaves the usual choice. If the model is no
-  longer offered, the section says so and new conversations start on the
-  default model.
-
-## Working folders
-
-By default, the files tools reach every folder you allow in the
-[configuration](configuration.md#allowed-folders). **Add a folder…** narrows
-them, in the project's conversations, to the folders you list here. A
-working folder must be inside one of your allowed folders, and outside
-Kleia's own folders.
-
-If you later remove an allowed folder in the settings, the working folders
-inside it stop counting at once. When none is left, the files tools reach
-no folder at all in the project: they never fall back to all your allowed
-folders. Remove a working folder with its bin; with none, the project does
-not narrow anything.

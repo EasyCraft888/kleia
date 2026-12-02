@@ -2098,7 +2098,7 @@ neither names, reads nor changes it. `cmd/assistant` wires
 `command.Invocation` (a sub-agent's calls carry its parent's), its settings
 read through `History.Settings()`, and `scope.ForConversation` — the scope
 the settings name (`ConversationSettings.Scope`) while it exists, else the
-default scope (`scope.Active`; the project's scope once E30 exists). A
+default scope (`scope.Active`). A
 scope deleted since falls back to the default; settings that cannot be read
 refuse the search (`command.conversation_settings_unavailable`) rather than
 widen it.
@@ -2501,11 +2501,11 @@ and never touches the running mode.
 
 ## Projects
 
-A project groups conversations and gives them shared settings
-([ADR 0082](../adr/0082-projects.md), epic E30). E30-2 lays the pieces the
-other tickets build on:
+A project groups conversations and gives them a shared permission ceiling
+([ADR 0082](../adr/0082-projects.md), epic E30; superseded by
+[ADR 0086](../adr/0086-refocus.md), which removes projects):
 
-- `ports.Project` (every field of the epic), `ports.ProjectStore` and
+- `ports.Project`, `ports.ProjectStore` and
   `ports.ConversationProjects` live in `internal/ports/project.go`. The
   SQLite store implements the store on `kleia.db` (`sqlite/projects.go`):
   migration 12 creates the whole `projects` table and the column
@@ -2524,11 +2524,10 @@ other tickets build on:
   `project.not_found`, `project.archived`, `project.not_empty`), creates a
   conversation in a project through `History.OpenIn` and moves one
   (`Move`): in one `History.UpdateConversationSettings`, the project is set,
-  `policy.Clamp` drops the rules looser than the new ceiling, the dedicated
-  grants on a tool it forbids go and the scope is cleared; then the session
-  approvals are forgotten. It returns a `MoveReport`. Its hook points are
-  `Service.ceiling` (the user's policy under the project's, E30-3) and
-  `Service.applyModel` (a no-op until E30-6).
+  `policy.Clamp` drops the rules looser than the new ceiling and the
+  dedicated grants on a tool it forbids go; then the session approvals are
+  forgotten. It returns a `MoveReport`. `Service.ceiling` is the user's
+  policy under the project's (E30-3).
 - `project.Resolver` (`NewResolver(History.Settings(), store)`) is the
   `ports.ConversationProjects` every reader of a project's settings uses,
   live, at each call; a failed lookup is an error, never "no project".

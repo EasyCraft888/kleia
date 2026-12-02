@@ -90,7 +90,7 @@ func TestTargetsRefuseUnreadableArguments(t *testing.T) {
 			t.Errorf("%T: %v", h, err)
 		}
 	}
-	g, err := f.deps.Guard(context.Background())
+	g, err := f.deps.Guard()
 	if err != nil {
 		t.Fatal(err)
 	}

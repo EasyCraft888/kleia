@@ -107,12 +107,6 @@ export function ConversationProject({ conversationId, projectId, projects }: Con
           {moved.report.droppedGrants.length > 0 && (
             <p>{t('projects.move.droppedGrants', { list: moved.report.droppedGrants.join(', ') })}</p>
           )}
-          {moved.report.modelChanged && <p>{t('projects.move.modelChanged')}</p>}
-          {moved.report.modelError !== '' && (
-            <p>
-              {t('projects.move.modelError')} <ErrorMessage error={{ code: moved.report.modelError }} />
-            </p>
-          )}
         </div>
       )}
       {error !== undefined && (

@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderInLocale } from '@/shared/i18n/testing'
@@ -25,11 +25,6 @@ const backend = vi.hoisted(() => {
     id,
     name,
     archived: false,
-    scope: '',
-    folders: null as string[] | null,
-    instructions: '',
-    provider: '',
-    model: '',
     createdAt: '2026-11-27T09:00:00Z',
     updatedAt: '2026-11-27T09:00:00Z',
   })
@@ -74,8 +69,6 @@ const backend = vi.hoisted(() => {
         Promise.resolve({
           droppedRules: ['files.*'],
           droppedGrants: null,
-          modelChanged: false,
-          modelError: 'model.not_configured',
         }),
     },
   }
@@ -105,7 +98,7 @@ describe('the projects api', () => {
   it('maps the backend rows', async () => {
     expect(await listProjects()).toEqual([])
     const created = await createProject('Globex')
-    expect(created).toMatchObject({ id: 'p2', name: 'Globex', folders: [] })
+    expect(created).toMatchObject({ id: 'p2', name: 'Globex', archived: false })
     expect(created.createdAt).toEqual(new Date('2026-11-27T09:00:00Z'))
     expect(await projectConversations('p1')).toEqual([
       { id: 'c1', title: 'Kick-off', pinned: false, tainted: false, updatedAt: new Date('2026-11-27T10:00:00Z') },
@@ -114,8 +107,6 @@ describe('the projects api', () => {
     expect(await moveConversation('c1', '')).toEqual({
       droppedRules: ['files.*'],
       droppedGrants: [],
-      modelChanged: false,
-      modelError: 'model.not_configured',
     })
   })
 
@@ -160,7 +151,6 @@ describe('ProjectPage', () => {
 describe('ConversationProject', () => {
   const project = (id: string, name: string, archived = false) => ({
     ...backend.row(id, name),
-    folders: [],
     archived,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -181,10 +171,6 @@ describe('ConversationProject', () => {
     const status = await screen.findByRole('status')
     expect(status).toHaveTextContent('Moved out of the project.')
     expect(status).toHaveTextContent('Rules looser than the project allows were removed: files.*.')
-    expect(status).toHaveTextContent('The conversation keeps its model: the project’s could not be selected.')
-    expect(within(status).getByRole('alert')).toHaveTextContent(
-      'No model is configured. Add a provider in the settings.',
-    )
   })
 
   it('offers no archived project, and says when there is no other', async () => {
@@ -251,7 +237,6 @@ describe('ProjectsNav', () => {
     const archived = {
       ...backend.row('p1', 'Acme'),
       archived: true,
-      folders: [],
       createdAt: new Date(),
       updatedAt: new Date(),
     }

@@ -5,7 +5,6 @@ import (
 	"time"
 
 	projectsvc "github.com/easycraft/kleia/internal/domain/project"
-	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -14,36 +13,19 @@ import (
 // moved in or out).
 const ProjectsChangedEvent = "projects:changed"
 
-// ProjectView is a project as the interface shows it (ADR 0082). Its
-// settings are read as stored; each is changed by its own method.
+// ProjectView is a project as the interface shows it (ADR 0082).
 type ProjectView struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Archived bool   `json:"archived"`
-	// Scope is the id of the search scope of its conversations, "" for the
-	// default one (E30-4).
-	Scope string `json:"scope"`
-	// Folders narrow the files tools of its conversations (E30-5).
-	Folders []string `json:"folders"`
-	// Instructions are added to the prompt of its conversations (E30-6).
-	Instructions string `json:"instructions"`
-	// Provider and Model are the model its new conversations start on,
-	// "" for none (E30-6).
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
 	// CreatedAt and UpdatedAt are RFC 3339 dates.
 	CreatedAt string `json:"createdAt"`
 	UpdatedAt string `json:"updatedAt"`
 }
 
 func projectView(project ports.Project) ProjectView {
-	folders := project.Folders
-	if folders == nil {
-		folders = []string{}
-	}
 	return ProjectView{
-		ID: string(project.ID), Name: project.Name, Archived: project.Archived, Scope: project.Scope, Folders: folders,
-		Instructions: project.Instructions, Provider: project.Provider, Model: project.Model,
+		ID: string(project.ID), Name: project.Name, Archived: project.Archived,
 		CreatedAt: project.CreatedAt.Format(time.RFC3339), UpdatedAt: project.UpdatedAt.Format(time.RFC3339),
 	}
 }
@@ -57,12 +39,6 @@ type MoveReportView struct {
 	// DroppedGrants are the tools of its dedicated grants the new ceiling
 	// forbids.
 	DroppedGrants []string `json:"droppedGrants"`
-	// ModelChanged: it now runs on the project's model.
-	ModelChanged bool `json:"modelChanged"`
-	// ModelError is the code of why it could not be switched to the
-	// project's model, "" when it was or did not have to be; the move
-	// stands.
-	ModelError errcode.Code `json:"modelError"`
 }
 
 // ProjectService lets the user manage the projects and the conversations
@@ -74,7 +50,6 @@ type ProjectService struct {
 	conversations ports.ConversationStore
 	notify        func(event string)
 	now           func() time.Time
-	folders       projectFolders         // E30-5, projects_folders.go
 	permissions   ProjectPermissionsDeps // E30-3
 }
 
@@ -203,17 +178,8 @@ func (service *ProjectService) MoveConversation(ctx context.Context, conversatio
 	}
 	service.changed(true)
 	return MoveReportView{
-		DroppedRules: nonNil(report.DroppedRules), DroppedGrants: nonNil(report.DroppedGrants), ModelChanged: report.ModelChanged,
-		ModelError: modelError(report.ModelErr),
+		DroppedRules: nonNil(report.DroppedRules), DroppedGrants: nonNil(report.DroppedGrants),
 	}, nil
-}
-
-// modelError is the code of a failed model switch, "" for none.
-func modelError(err error) errcode.Code {
-	if err == nil {
-		return ""
-	}
-	return Classify(err).Code
 }
 
 func nonNil(values []string) []string {

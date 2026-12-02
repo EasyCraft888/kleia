@@ -244,7 +244,7 @@ func TestMove(t *testing.T) {
 	if _, err := f.svc.Move(ctx, "c1", &unknown); code(err) != errcode.ProjectNotFound {
 		t.Fatalf("unknown project: %v", err)
 	}
-	if _, err := f.svc.Move(ctx, "c1", &acme.ID); err != nil || f.settings.m["c1"].Project != acme.ID || f.settings.m["c1"].Scope != "" {
+	if _, err := f.svc.Move(ctx, "c1", &acme.ID); err != nil || f.settings.m["c1"].Project != acme.ID || f.settings.m["c1"].Scope != "s1" {
 		t.Fatalf("move: %v, %+v", err, f.settings.m["c1"])
 	}
 	f.settings.m["c1"] = ports.ConversationSettings{Project: acme.ID, Scope: "kept"}

@@ -25,11 +25,6 @@ const backend = vi.hoisted(() => {
     id: 'p1',
     name: state.name,
     archived: state.archived,
-    scope: '',
-    folders: null,
-    instructions: '',
-    provider: '',
-    model: '',
     createdAt: '2026-11-27T09:00:00Z',
     updatedAt: '2026-11-27T09:00:00Z',
   })

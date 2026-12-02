@@ -3,7 +3,6 @@ package ports
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 )
 
@@ -23,19 +22,7 @@ type Project struct {
 	Permissions []PermissionRule
 	// ContaminatedGrants are the tools the project trusts even in its
 	// contaminated conversations (E30-3, ADR 0079).
-	ContaminatedGrants []Grant
-	// Scope is the id of the search scope of its conversations (E30-4),
-	// "" for the default scope.
-	Scope string
-	// Folders narrow the files tools of its conversations (E30-5):
-	// absolute, cleaned; empty: no narrowing.
-	Folders []string
-	// Instructions are added to the system prompt of its conversations
-	// (E30-6).
-	Instructions string
-	// Provider and Model are the model its new conversations start on
-	// (E30-6); "" for none.
-	Provider, Model      string
+	ContaminatedGrants   []Grant
 	CreatedAt, UpdatedAt time.Time
 }
 
@@ -43,7 +30,6 @@ type Project struct {
 func (p Project) Clone() Project {
 	p.Permissions = ClonePermissions(p.Permissions)
 	p.ContaminatedGrants = CloneGrants(p.ContaminatedGrants)
-	p.Folders = slices.Clone(p.Folders)
 	return p
 }
 

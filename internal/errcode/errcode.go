@@ -759,22 +759,6 @@ const (
 	// be read, the call is refused (ADR 0082).
 	CommandProjectUnavailable Code = "command.project_unavailable"
 
-	// Search scope of a project (E30-4, ADR 0082).
-
-	// SettingsScopeSetByProject: the conversation is in a project, whose
-	// search scope applies; it does not choose its own.
-	SettingsScopeSetByProject Code = "settings.scope_set_by_project"
-	// Working folders of a project (E30-5, ADR 0082).
-
-	// ProjectFolderNotAllowed: the {folder} is not inside one of the
-	// user's allowed folders.
-	ProjectFolderNotAllowed Code = "project.folder_not_allowed"
-	// ProjectFolderProtected: the {folder} is in a protected zone of the
-	// application.
-	ProjectFolderProtected Code = "project.folder_protected"
-	// ProjectFolderInvalid: the {folder} is not an absolute path.
-	ProjectFolderInvalid Code = "project.folder_invalid"
-
 	// Jobs of the toolkit gateway (E45-3, ADR 0084).
 
 	// SettingsProviderBusy: the toolkit {id} is busy (its queue is full or
@@ -860,10 +844,6 @@ func Catalogue() []Code {
 		// E30-2
 		ProjectNotFound, ProjectNameEmpty, ProjectNameTooLong, ProjectNameTaken, ProjectArchived,
 		ProjectIncognito, ProjectNotEmpty, CommandProjectUnavailable,
-		// E30-4
-		SettingsScopeSetByProject,
-		// E30-5
-		ProjectFolderNotAllowed, ProjectFolderProtected, ProjectFolderInvalid,
 		// E45-3
 		SettingsProviderBusy, SettingsProviderTimeout,
 	}

@@ -23,7 +23,7 @@ const backend = vi.hoisted(() => {
   const state = {
     conversations: [] as Conversation[],
     projects: [] as Project[],
-    report: { droppedRules: [] as string[], droppedGrants: [] as string[], modelChanged: false, modelError: '' },
+    report: { droppedRules: [] as string[], droppedGrants: [] as string[] },
     listeners: new Map<string, Set<() => void>>(),
     next: 0,
   }
@@ -38,11 +38,6 @@ const backend = vi.hoisted(() => {
     Promise.reject(new Error(code, { cause: { code, params } }))
   const view = (p: Project) => ({
     ...p,
-    scope: '',
-    folders: null,
-    instructions: '',
-    provider: '',
-    model: '',
     createdAt: '2026-11-27T09:00:00Z',
     updatedAt: '2026-11-27T09:00:00Z',
   })
@@ -53,7 +48,7 @@ const backend = vi.hoisted(() => {
     reset() {
       state.conversations = []
       state.projects = []
-      state.report = { droppedRules: [], droppedGrants: [], modelChanged: false, modelError: '' }
+      state.report = { droppedRules: [], droppedGrants: [] }
       state.listeners.clear()
       state.next = 0
     },
@@ -141,7 +136,6 @@ const backend = vi.hoisted(() => {
           custom: true,
           scope: '',
           scopeMissing: false,
-          scopeFromProject: false,
         }),
       Tools: () => Promise.resolve([]),
       Scopes: () => Promise.resolve([{ id: 's-all', name: 'Everything', default: true }]),
@@ -360,15 +354,12 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       const section = await within(screen.getByRole('main')).findByRole('region', { name: 'Conversations' })
       expect(await within(section).findByRole('button', { name: row(title) })).toBeVisible()
     })
-    And(
-      'the page shows the sections {string}, {string} and {string}',
-      async (_ctx, a: string, b: string, c: string) => {
-        const main = screen.getByRole('main')
-        for (const name of [a, b, c]) {
-          expect(await within(main).findByRole('region', { name })).toBeVisible()
-        }
-      },
-    )
+    And('the page shows the sections {string} and {string}', async (_ctx, a: string, b: string) => {
+      const main = screen.getByRole('main')
+      for (const name of [a, b]) {
+        expect(await within(main).findByRole('region', { name })).toBeVisible()
+      }
+    })
   })
 
   Scenario('start a conversation in the project from its page', ({ Given, And, When, Then }) => {
@@ -404,7 +395,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     And(
       'moving into {string} removes the rule {string} and the permission of {string}',
       (_ctx, _name: string, rule: string, tool: string) => {
-        backend.state.report = { droppedRules: [rule], droppedGrants: [tool], modelChanged: false, modelError: '' }
+        backend.state.report = { droppedRules: [rule], droppedGrants: [tool] }
       },
     )
     When(

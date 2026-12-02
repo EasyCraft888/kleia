@@ -12,10 +12,11 @@ import (
 
 var _ ports.ProjectStore = (*Store)(nil)
 
-// projectColumns are the columns of projects, in the order scanProject
-// reads them.
-const projectColumns = `id, name, archived, permissions, contaminated_grants, scope, folders,
-	instructions, provider, model, created_at, updated_at`
+// projectColumns are the columns of projects the store reads and writes,
+// in the order scanProject reads them. The scope, folders, instructions,
+// provider and model columns of migration 12 are left as they are: nothing
+// reads them (ADR 0086).
+const projectColumns = `id, name, archived, permissions, contaminated_grants, created_at, updated_at`
 
 // Projects implements ports.ProjectStore: every project, archived ones
 // included, by name whatever its case.
@@ -46,7 +47,7 @@ func (store *Store) Project(ctx context.Context, id ports.ProjectID) (ports.Proj
 
 // CreateProject implements ports.ProjectStore.
 func (store *Store) CreateProject(ctx context.Context, project ports.Project) error {
-	if err := writeProject(ctx, store.database, `INSERT INTO projects (`+projectColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, project); err != nil {
+	if err := writeProject(ctx, store.database, `INSERT INTO projects (`+projectColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?)`, project); err != nil {
 		return fmt.Errorf("sqlite: project %s: %w", project.ID, err)
 	}
 	return nil
@@ -79,7 +80,7 @@ func (store *Store) UpdateProject(ctx context.Context, id ports.ProjectID, chang
 	}
 	project.ID = id
 	if err := writeProject(ctx, transaction, `UPDATE projects SET id = ?, name = ?, archived = ?, permissions = ?, contaminated_grants = ?,
-	scope = ?, folders = ?, instructions = ?, provider = ?, model = ?, created_at = ?, updated_at = ? WHERE id = ?`, project, string(id)); err != nil {
+	created_at = ?, updated_at = ? WHERE id = ?`, project, string(id)); err != nil {
 		return ports.Project{}, fmt.Errorf("sqlite: project %s: %w", id, err)
 	}
 	if err := transaction.Commit(); err != nil {
@@ -141,12 +142,11 @@ func projectIn(ctx context.Context, querier execQuerier, id ports.ProjectID) (po
 
 func scanProject(row rowScanner) (ports.Project, error) {
 	var (
-		project                         ports.Project
-		id, permissions, granted, roots string
-		created, updated                int64
+		project                  ports.Project
+		id, permissions, granted string
+		created, updated         int64
 	)
-	if err := row.Scan(&id, &project.Name, &project.Archived, &permissions, &granted, &project.Scope, &roots,
-		&project.Instructions, &project.Provider, &project.Model, &created, &updated); err != nil {
+	if err := row.Scan(&id, &project.Name, &project.Archived, &permissions, &granted, &created, &updated); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ports.Project{}, err //nolint:wrapcheck // read by projectIn
 		}
@@ -155,12 +155,8 @@ func scanProject(row rowScanner) (ports.Project, error) {
 	project.ID, project.CreatedAt, project.UpdatedAt = ports.ProjectID(id), fromUnixNano(created), fromUnixNano(updated)
 	var rules []permissionRow
 	var grants []grantRow
-	if err := errors.Join(json.Unmarshal([]byte(permissions), &rules), json.Unmarshal([]byte(granted), &grants),
-		json.Unmarshal([]byte(roots), &project.Folders)); err != nil {
+	if err := errors.Join(json.Unmarshal([]byte(permissions), &rules), json.Unmarshal([]byte(granted), &grants)); err != nil {
 		return ports.Project{}, fmt.Errorf("sqlite: project %s: %w", id, err)
-	}
-	if len(project.Folders) == 0 {
-		project.Folders = nil
 	}
 	for _, rule := range rules {
 		project.Permissions = append(project.Permissions, rule.rule())
@@ -182,18 +178,15 @@ func writeProject(ctx context.Context, querier execQuerier, query string, projec
 	for _, grant := range project.ContaminatedGrants {
 		grants = append(grants, grantRowOf(grant))
 	}
-	folders := project.Folders
-	if folders == nil {
-		folders = []string{}
-	}
 	permissions, permissionsErr := json.Marshal(rules)
 	granted, grantsErr := json.Marshal(grants)
-	roots, foldersErr := json.Marshal(folders)
-	if err := errors.Join(permissionsErr, grantsErr, foldersErr); err != nil {
+	if err := errors.Join(permissionsErr, grantsErr); err != nil {
 		return err //nolint:wrapcheck // wrapped by the callers
 	}
-	arguments := append([]any{string(project.ID), project.Name, project.Archived, string(permissions), string(granted), project.Scope, string(roots),
-		project.Instructions, project.Provider, project.Model, unixNano(project.CreatedAt), unixNano(project.UpdatedAt)}, extra...)
+	arguments := append([]any{
+		string(project.ID), project.Name, project.Archived, string(permissions), string(granted),
+		unixNano(project.CreatedAt), unixNano(project.UpdatedAt),
+	}, extra...)
 	_, err := querier.ExecContext(ctx, query, arguments...)
 	return err //nolint:wrapcheck // wrapped by the callers
 }

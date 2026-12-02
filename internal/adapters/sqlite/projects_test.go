@@ -15,8 +15,7 @@ func sampleProject(id ports.ProjectID, name string) ports.Project {
 	return ports.Project{ID: id, Name: name, CreatedAt: when, UpdatedAt: when}
 }
 
-// Every column of the projects table, the ones of the later tickets of E30
-// included, survives a write and a read.
+// Every field of a project survives a write and a read.
 func TestProjectRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	store, path := openTest(t)
@@ -27,8 +26,6 @@ func TestProjectRoundTrip(t *testing.T) {
 		{Pattern: "email.send", Level: ports.LevelForbidden},
 	}
 	want.ContaminatedGrants = []ports.Grant{{Tool: "files.read"}}
-	want.Scope, want.Folders, want.Instructions = "s-acme", []string{"/home/u/Acme"}, "Answer in French."
-	want.Provider, want.Model = "anthropic", "claude-sonnet-5-5"
 	if err := store.CreateProject(ctx, want); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +56,7 @@ func TestProjectsByNameAndUnknown(t *testing.T) {
 		}
 	}
 	list, err := store.Projects(ctx)
-	if err != nil || len(list) != 2 || list[0].Name != "Acme" || list[1].Name != "globex" || list[0].Folders != nil {
+	if err != nil || len(list) != 2 || list[0].Name != "Acme" || list[1].Name != "globex" {
 		t.Fatalf("projects = %+v, %v", list, err)
 	}
 	if _, err := store.Project(ctx, "nope"); !errors.Is(err, ports.ErrProjectNotFound) {
@@ -89,10 +86,10 @@ func TestUpdateProject(t *testing.T) {
 		t.Fatalf("change error: %v", err)
 	}
 	got, err := store.UpdateProject(ctx, "p1", func(project *ports.Project) error {
-		project.ID, project.Scope = "other", "s-1"
+		project.ID, project.Archived = "other", true
 		return nil
 	})
-	if err != nil || got.ID != "p1" || got.Name != "Acme" || got.Scope != "s-1" {
+	if err != nil || got.ID != "p1" || got.Name != "Acme" || !got.Archived {
 		t.Fatalf("updated %+v, %v", got, err)
 	}
 	if _, err := store.Project(ctx, "other"); !errors.Is(err, ports.ErrProjectNotFound) {

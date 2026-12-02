@@ -27,9 +27,7 @@ The search scope of this conversation: where the assistant looks when it
 searches your documents, notes, past conversations and emails (see
 [Semantic search](semantic-search.md)). Choose one of your scopes, or
 **Use my default**. If the chosen scope is deleted later, the conversation
-goes back to your default scope and the tab says so. In a conversation of a
-[project](projects.md#search-scope), the tab shows the project's scope and
-you cannot change it here.
+goes back to your default scope and the tab says so.
 
 ## Permissions
 

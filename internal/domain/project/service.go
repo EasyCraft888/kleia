@@ -70,14 +70,8 @@ type Deps struct {
 	// also called under the history's lock, from Open's apply: it must not
 	// take it.
 	Incognito func() bool
-	// Knowledge returns the user's current search settings: the scopes a
-	// project may name (E30-4). Optional: nil, none.
-	Knowledge func() ports.KnowledgeSettings
-	// Models are the models a project may name, and the switch of a
-	// conversation's model (E30-6). Optional: nil, a project names none.
-	Models Models
-	Now    func() time.Time       // optional
-	NewID  func() ports.ProjectID // optional
+	Now       func() time.Time       // optional
+	NewID     func() ports.ProjectID // optional
 }
 
 // MoveReport is what a move dropped from the conversation's own settings,
@@ -89,12 +83,6 @@ type MoveReport struct {
 	// DroppedGrants are the tools of the dedicated grants the new ceiling
 	// forbids.
 	DroppedGrants []string
-	// ModelChanged: the conversation now runs on the project's model
-	// (E30-6).
-	ModelChanged bool
-	// ModelErr is why the conversation could not be switched to the
-	// project's model; the move stands (E30-6).
-	ModelErr error
 }
 
 // Service creates, changes and deletes projects and moves conversations
@@ -232,8 +220,7 @@ func (s *Service) freeName(ctx context.Context, id ports.ProjectID, name string)
 
 // CreateConversation creates a conversation in the project and makes it
 // current: it starts from the copy of the user's defaults (ADR 0069),
-// moved into the project, on the project's model when it has a usable one
-// (E30-6). An archived project is project.archived; while
+// moved into the project. An archived project is project.archived; while
 // a new conversation would be incognito, project.incognito.
 func (s *Service) CreateConversation(ctx context.Context, id ports.ProjectID) (ports.ConversationID, error) {
 	p, err := s.Get(ctx, id)
@@ -250,14 +237,13 @@ func (s *Service) CreateConversation(ctx context.Context, id ports.ProjectID) (p
 	if err != nil {
 		return "", err
 	}
-	conv, err := s.d.Open(ctx, func(c *ports.Conversation, set *ports.ConversationSettings) error {
+	conv, err := s.d.Open(ctx, func(_ *ports.Conversation, set *ports.ConversationSettings) error {
 		// Again under the history's lock, which turning incognito on
 		// takes: the mode cannot change between this check and the save.
 		if s.d.Incognito != nil && s.d.Incognito() {
 			return refuse(errcode.ProjectIncognito)
 		}
 		s.settle(set, p.ID, ceiling)
-		s.startOn(c, &p)
 		return nil
 	})
 	if err != nil {
@@ -272,10 +258,9 @@ var errSameProject = errors.New("project: already there")
 // Move moves a conversation into the project to, nil for out of any
 // project; the same project is a no-op. It re-applies the new project's
 // defaults to the conversation's own settings, in one read-modify-write:
-// its rules looser than the new ceiling are dropped, its dedicated grants
-// on a tool the new ceiling forbids too, and its search scope is cleared.
-// Then its session approvals are forgotten and its model becomes the
-// project's (E30-6).
+// its rules looser than the new ceiling are dropped, and its dedicated
+// grants on a tool the new ceiling forbids too. Then its session approvals
+// are forgotten.
 func (s *Service) Move(ctx context.Context, conv ports.ConversationID, to *ports.ProjectID) (MoveReport, error) {
 	if s.d.IsIncognito != nil && s.d.IsIncognito(conv) {
 		return MoveReport{}, refuse(errcode.ProjectIncognito)
@@ -310,18 +295,15 @@ func (s *Service) Move(ctx context.Context, conv ports.ConversationID, to *ports
 	if err != nil {
 		return MoveReport{}, fmt.Errorf("project: %w", err)
 	}
-	// The move is committed: its old project's session approvals go now,
-	// whatever happens to the model.
+	// The move is committed: its old project's session approvals go now.
 	if s.d.Forget != nil {
 		s.d.Forget(conv)
 	}
-	// A model that cannot be switched does not undo the move: it is told.
-	report.ModelChanged, report.ModelErr = s.applyModel(ctx, conv, target)
 	return report, nil
 }
 
 // settle puts a conversation's settings in the project to ("" for none)
-// under its ceiling: the move, steps 1 to 4 (ADR 0082).
+// under its ceiling: the move (ADR 0082).
 func (s *Service) settle(set *ports.ConversationSettings, to ports.ProjectID, ceiling *policy.Policy) MoveReport {
 	var report MoveReport
 	set.Project = to
@@ -339,7 +321,6 @@ func (s *Service) settle(set *ports.ConversationSettings, to ports.ProjectID, ce
 		grants = append(grants, g)
 	}
 	set.ContaminatedGrants = grants
-	set.Scope = ""
 	return report
 }
 

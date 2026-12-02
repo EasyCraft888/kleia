@@ -19,13 +19,6 @@ import (
 
 func newProjectService(t *testing.T) (*wails.ProjectService, *[]string) {
 	t.Helper()
-	return newProjectServiceWith(t, nil)
-}
-
-// newProjectServiceWith is newProjectService with the conversations'
-// models switched by models (nil: none).
-func newProjectServiceWith(t *testing.T, models project.Models) (*wails.ProjectService, *[]string) {
-	t.Helper()
 	ctx := context.Background()
 	database, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "kleia.db"))
 	if err != nil {
@@ -49,7 +42,6 @@ func newProjectServiceWith(t *testing.T, models project.Models) (*wails.ProjectS
 		},
 		Ceiling: func() *policy.Policy { return nil },
 		Tools:   func() []string { return nil },
-		Models:  models,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +54,7 @@ func TestProjectServiceEventsAndViews(t *testing.T) {
 	ctx := context.Background()
 	service, events := newProjectService(t)
 	created, err := service.Create(ctx, "Acme")
-	if err != nil || created.Name != "Acme" || created.Folders == nil || created.CreatedAt == "" {
+	if err != nil || created.Name != "Acme" || created.CreatedAt == "" {
 		t.Fatalf("create %+v, %v", created, err)
 	}
 	if got, err := service.Get(ctx, created.ID); err != nil || got.ID != created.ID {
@@ -83,45 +75,6 @@ func TestProjectServiceEventsAndViews(t *testing.T) {
 	}
 	if err := service.Delete(ctx, created.ID, ""); err != nil {
 		t.Fatalf("delete empty: %v", err)
-	}
-}
-
-// failingModels offers every model and fails each switch.
-type failingModels struct{}
-
-func (failingModels) Offered(string, string) bool { return true }
-func (failingModels) Usable(string, string) bool  { return true }
-func (failingModels) Switch(context.Context, ports.ConversationID, string, string) (bool, error) {
-	return false, errcode.New(errcode.ModelFailed)
-}
-
-// A model that cannot be switched does not fail the move: its code is in
-// the report and the change is told.
-func TestProjectServiceMoveReportsAFailedModelSwitch(t *testing.T) {
-	ctx := context.Background()
-	service, events := newProjectServiceWith(t, failingModels{})
-	created, err := service.Create(ctx, "Acme")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := service.SetModel(ctx, created.ID, "anthropic", "opus"); err != nil {
-		t.Fatal(err)
-	}
-	other, err := service.Create(ctx, "Globex")
-	if err != nil {
-		t.Fatal(err)
-	}
-	summary, err := service.CreateConversation(ctx, other.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := len(*events)
-	report, err := service.MoveConversation(ctx, summary.ID, created.ID)
-	if err != nil || report.ModelChanged || report.ModelError != errcode.ModelFailed {
-		t.Fatalf("move %+v, %v", report, err)
-	}
-	if len(*events) == before {
-		t.Fatal("the move is told")
 	}
 }
 

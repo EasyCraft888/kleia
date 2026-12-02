@@ -3,9 +3,7 @@
 L'assistante ne travaille sur vos fichiers que dans les dossiers que vous avez
 autorisés dans la [configuration](configuration.md#dossiers-autorises). Les
 dossiers propres à Kleia (réglages, journal, conversations) ne sont jamais
-ouverts, même s'ils se trouvent dans un dossier autorisé. Dans une
-conversation d'un projet qui a des dossiers de travail, l'assistante
-n'atteint que ceux-là (voir [Projets](projects.md#dossiers-de-travail)).
+ouverts, même s'ils se trouvent dans un dossier autorisé.
 
 ## Résultats de recherche
 

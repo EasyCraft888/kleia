@@ -1,7 +1,6 @@
 package files
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"time"
@@ -59,7 +58,7 @@ type written struct {
 func (d Deps) ConversationFiles(c ports.Conversation) ConversationFiles {
 	paths := writtenPaths(c.Messages)
 	out := ConversationFiles{Files: []ConversationFile{}, Attachments: attachments(c.Messages)}
-	g, err := d.Guard(context.Background())
+	g, err := d.Guard()
 	if err != nil {
 		g = nil // the settings cannot be read: no path is reported existing
 	}

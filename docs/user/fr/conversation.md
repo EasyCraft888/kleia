@@ -28,9 +28,7 @@ dans vos documents, vos notes, vos conversations passées et vos emails (voir
 [Recherche sémantique](semantic-search.md)). Choisissez l'un de vos
 périmètres, ou **Utiliser mon périmètre par défaut**. Si le périmètre choisi
 est supprimé plus tard, la conversation revient à votre périmètre par défaut
-et l'onglet le signale. Dans une conversation d'un
-[projet](projects.md#perimetre-de-recherche), l'onglet montre le périmètre
-du projet et vous ne pouvez pas le changer ici.
+et l'onglet le signale.
 
 ## Permissions
 

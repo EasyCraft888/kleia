@@ -6,15 +6,6 @@ export interface Project {
   id: string
   name: string
   archived: boolean
-  /** The search scope of its conversations, "" for the default one (E30-4). */
-  scope: string
-  /** The folders its conversations' files tools are bounded to (E30-5). */
-  folders: string[]
-  /** The instructions added to its conversations' prompt (E30-6). */
-  instructions: string
-  /** The model its new conversations start on, "" for none (E30-6). */
-  provider: string
-  model: string
   createdAt: Date
   updatedAt: Date
 }
@@ -32,9 +23,6 @@ export interface ProjectConversation {
 export interface MoveReport {
   droppedRules: string[]
   droppedGrants: string[]
-  modelChanged: boolean
-  /** The error code of a model switch that failed, "" for none: the move stands. */
-  modelError: string
 }
 
 /** What deleting a project does with its conversations ("" when it has none). */
@@ -44,11 +32,6 @@ interface ProjectRow {
   id: string
   name: string
   archived: boolean
-  scope: string
-  folders: string[] | null
-  instructions: string
-  provider: string
-  model: string
   createdAt: string
   updatedAt: string
 }
@@ -64,7 +47,6 @@ interface ConversationRow {
 function fromProject(row: ProjectRow): Project {
   return {
     ...row,
-    folders: row.folders ?? [],
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
   }
@@ -118,8 +100,6 @@ export async function moveConversation(conversation: string, project: string): P
   return {
     droppedRules: report.droppedRules ?? [],
     droppedGrants: report.droppedGrants ?? [],
-    modelChanged: report.modelChanged,
-    modelError: report.modelError,
   }
 }
 

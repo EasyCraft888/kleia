@@ -37,7 +37,7 @@ Feature: Projects in the interface
     When I open the project "Acme" from the sidebar
     Then the page of the project "Acme" is shown
     And the page lists the conversation "Kick-off"
-    And the page shows the sections "Conversations", "Search scope" and "Working folders"
+    And the page shows the sections "Conversations" and "Permissions"
 
   Scenario: start a conversation in the project from its page
     Given the project "Acme" with the conversation "Kick-off"

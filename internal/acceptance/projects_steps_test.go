@@ -78,14 +78,6 @@ func initProjectsGiven(sc *godog.ScenarioContext) {
 			})
 		})
 	})
-	step(sc, `^the conversation searches in its own scope "([^"]+)"$`, func(ctx context.Context, id string) error {
-		return withProjects(func(w *projectsWorld) error {
-			return w.hist.UpdateConversationSettings(ctx, w.conv, func(set *ports.ConversationSettings, _ bool) error {
-				set.Scope = id
-				return nil
-			})
-		})
-	})
 	step(sc, `^the user works in an incognito conversation$`, func(ctx context.Context) error {
 		return withProjects(func(w *projectsWorld) error {
 			if err := w.hist.Activate(ctx); err != nil {
@@ -281,15 +273,6 @@ func initProjectsMoveThen(sc *godog.ScenarioContext) {
 			set, err := w.ownSettings()
 			if err != nil || len(set.ContaminatedGrants) > 0 {
 				return fmt.Errorf("grants %+v, %w", set.ContaminatedGrants, err)
-			}
-			return nil
-		})
-	})
-	step(sc, `^the conversation no longer chooses its search scope$`, func() error {
-		return withProjects(func(w *projectsWorld) error {
-			set, err := w.ownSettings()
-			if err != nil || set.Scope != "" {
-				return fmt.Errorf("scope %q, %w", set.Scope, err)
 			}
 			return nil
 		})

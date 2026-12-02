@@ -112,8 +112,7 @@
       "unknown_account_kind": "Le type de compte « {{kind}} » n’existe pas.",
       "account_test_unsupported": "Les comptes du module « {{module}} » ne peuvent pas être testés.",
       "sign_in_required": "Connectez le compte « {{id}} » avant de l’enregistrer.",
-      "invalid_subagents": "Choisissez entre 1 et {{max}} sous-agents à la fois.",
-      "scope_set_by_project": "Cette conversation fait partie d’un projet : son périmètre de recherche est fixé par le projet."
+      "invalid_subagents": "Choisissez entre 1 et {{max}} sous-agents à la fois."
     },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides.",
@@ -385,10 +384,7 @@
       "name_taken": "Un projet s’appelle déjà « {{name}} ».",
       "archived": "Ce projet est archivé : désarchivez-le pour y ajouter des conversations.",
       "incognito": "Une conversation incognito ne peut pas appartenir à un projet.",
-      "not_empty": "Ce projet contient encore des conversations : choisissez de les en sortir ou de les supprimer.",
-      "folder_not_allowed": "« {{folder}} » n’est dans aucun dossier que vous autorisez dans les réglages.",
-      "folder_protected": "« {{folder}} » est dans une zone protégée de Kleia.",
-      "folder_invalid": "« {{folder}} » n’est pas le chemin absolu d’un dossier."
+      "not_empty": "Ce projet contient encore des conversations : choisissez de les en sortir ou de les supprimer."
     }
   },
   "errorLinks": {
@@ -2140,9 +2136,7 @@
       "useDefault": "Utiliser mon périmètre par défaut ({{name}})",
       "useDefaultUnnamed": "Utiliser mon périmètre par défaut",
       "missing": "Le périmètre choisi pour cette conversation a été supprimé : votre périmètre par défaut s’applique.",
-      "noScopes": "Vous n’avez encore aucun périmètre de recherche : créez-en un dans Réglages › Recherche sémantique.",
-      "fromProject": "Cette conversation fait partie d’un projet : elle cherche dans le périmètre du projet.",
-      "fromProjectMissing": "Le périmètre du projet de cette conversation a été supprimé : votre périmètre par défaut s’applique."
+      "noScopes": "Vous n’avez encore aucun périmètre de recherche : créez-en un dans Réglages › Recherche sémantique."
     },
     "permissions": {
       "description": "Ce que l’assistant peut faire dans cette conversation. Une conversation peut seulement être plus stricte que vos permissions.",
@@ -2303,36 +2297,6 @@
       "loading": "Chargement du projet…",
       "back": "Revenir aux conversations"
     },
-    "instructions": {
-      "title": "Instructions et modèle",
-      "label": "Instructions pour ce projet",
-      "hint": "Ajoutées aux instructions de l’assistant dans chaque conversation de ce projet, avant celles de la conversation, dès le prochain message.",
-      "save": "Enregistrer",
-      "saved": "Enregistré.",
-      "model": "Modèle du projet",
-      "defaultModel": "Utiliser le modèle par défaut",
-      "modelOption": "{{model}} ({{provider}})",
-      "modelHint": "Les nouvelles conversations de ce projet démarrent sur ce modèle ; une conversation déplacée dans le projet passe sur ce modèle.",
-      "modelMissing": "Le modèle de ce projet n’est plus proposé : ses nouvelles conversations démarrent sur le modèle par défaut."
-    },
-    "scope": {
-      "title": "Périmètre de recherche",
-      "description": "Là où l’assistant cherche quand il consulte vos documents dans les conversations de ce projet.",
-      "label": "Périmètre de recherche du projet",
-      "useDefault": "Utiliser mon périmètre par défaut ({{name}})",
-      "useDefaultUnnamed": "Utiliser mon périmètre par défaut",
-      "missing": "Le périmètre de ce projet a été supprimé : votre périmètre par défaut s’applique.",
-      "create": "Créer un périmètre pour ce projet",
-      "sources": "Les sources d’un périmètre se modifient dans Réglages › Recherche sémantique."
-    },
-    "folders": {
-      "title": "Dossiers de travail",
-      "description": "Dans les conversations de ce projet, les outils de fichiers n’atteignent que ces dossiers, parmi ceux que vous autorisez dans les réglages.",
-      "notAllowed": "Plus autorisé : retirez-le",
-      "empty": "Aucun dossier de travail : les outils de fichiers atteignent tous les dossiers que vous autorisez dans les réglages.",
-      "add": "Ajouter un dossier…",
-      "remove": "Retirer {{path}}"
-    },
     "sidebar": {
       "title": "Projets",
       "new": "Nouveau projet",
@@ -2384,9 +2348,7 @@
       "moved": "Déplacée vers « {{name}} ».",
       "movedOut": "Sortie du projet.",
       "droppedRules": "Les règles plus larges que ce que le projet permet ont été retirées : {{list}}.",
-      "droppedGrants": "Les permissions que le projet interdit ont été retirées : {{list}}.",
-      "modelChanged": "La conversation utilise désormais le modèle du projet.",
-      "modelError": "La conversation garde son modèle : celui du projet n’a pas pu être choisi."
+      "droppedGrants": "Les permissions que le projet interdit ont été retirées : {{list}}."
     }
   }
 }
