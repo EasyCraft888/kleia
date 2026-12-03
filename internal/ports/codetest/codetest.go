@@ -38,3 +38,43 @@ func (engine *Engine) Runs() []ports.CodeRun {
 	defer engine.mu.Unlock()
 	return append([]ports.CodeRun(nil), engine.runs...)
 }
+
+// Staged is a ports.StagedFiles double: the files by conversation and
+// handle, as the in-memory adapter keeps them.
+type Staged struct {
+	mu    sync.Mutex
+	files map[ports.ConversationID]map[string]ports.CodeFile
+}
+
+var _ ports.StagedFiles = (*Staged)(nil)
+
+// Put implements ports.StagedFiles.
+func (staged *Staged) Put(conversation ports.ConversationID, handle string, file ports.CodeFile) {
+	staged.mu.Lock()
+	defer staged.mu.Unlock()
+	if staged.files == nil {
+		staged.files = map[ports.ConversationID]map[string]ports.CodeFile{}
+	}
+	if staged.files[conversation] == nil {
+		staged.files[conversation] = map[string]ports.CodeFile{}
+	}
+	staged.files[conversation][handle] = file
+}
+
+// Get implements ports.StagedFiles.
+func (staged *Staged) Get(conversation ports.ConversationID, handle string) (ports.CodeFile, error) {
+	staged.mu.Lock()
+	defer staged.mu.Unlock()
+	file, ok := staged.files[conversation][handle]
+	if !ok {
+		return ports.CodeFile{}, ports.ErrStagedNotFound
+	}
+	return file, nil
+}
+
+// DropConversation implements ports.StagedFiles.
+func (staged *Staged) DropConversation(conversation ports.ConversationID) {
+	staged.mu.Lock()
+	defer staged.mu.Unlock()
+	delete(staged.files, conversation)
+}

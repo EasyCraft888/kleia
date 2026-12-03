@@ -193,6 +193,15 @@ const (
 	CodeEngineUnavailable Code = "code.engine_unavailable"
 	// CodeRunNotFound: the code run {id} is no longer waiting for the engine.
 	CodeRunNotFound Code = "code.run_not_found"
+	// CodeInputTooLarge: the input {name} is over the {mib} MiB a run may
+	// read, alone or with the other inputs.
+	CodeInputTooLarge Code = "code.input_too_large"
+	// CodeOutputTooLarge: the files the code wrote weigh more than the
+	// {mib} MiB a run may return.
+	CodeOutputTooLarge Code = "code.output_too_large"
+	// CodeStagedNotFound: no file of a run of this conversation is held
+	// under {handle}.
+	CodeStagedNotFound Code = "code.staged_not_found"
 
 	// Artifacts (ADR 0088).
 
@@ -824,6 +833,7 @@ func Catalogue() []Code {
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
 		QuestionNotFound, QuestionInvalidAnswer,
 		CodeTimeout, CodeMemory, CodeOutputLimit, CodeRunsExhausted, CodeEngineUnavailable, CodeRunNotFound,
+		CodeInputTooLarge, CodeOutputTooLarge, CodeStagedNotFound,
 		ArtifactExternalReference, ArtifactUnsupportedKind, ArtifactPassageNotFound, ArtifactPassageAmbiguous,
 		ArtifactFileMissing, ArtifactNotFound,
 		ArtifactFetchRefused, ArtifactFetchBlocked, ArtifactFetchTooLarge, ArtifactFetchTimeout, ArtifactFetchLimit,

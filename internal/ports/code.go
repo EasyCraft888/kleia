@@ -24,6 +24,18 @@ type CodeRun struct {
 	Conversation ConversationID
 	Code         string
 	Limits       CodeLimits
+	// Inputs are the files the code reads, copied under /in/<Name>.
+	Inputs []CodeFile
+	// Outputs are the names of the files under /out the engine reads back
+	// once the run ends.
+	Outputs []string
+}
+
+// CodeFile is a file given to a run or produced by one: Name is a file
+// name, never a path.
+type CodeFile struct {
+	Name string
+	Data []byte
 }
 
 // CodeLimits are the caps of a run (ADR 0087). The engine stops the run at
@@ -35,6 +47,9 @@ type CodeLimits struct {
 	HeapBytes int64
 	// TextBytes caps what the run prints, its result and its error together.
 	TextBytes int
+	// OutputBytes caps the files read back from /out, all together: past
+	// it, the engine reads none and ends with CodeOutputTooLarge.
+	OutputBytes int64
 }
 
 // CodeOutcome is how a run ended.
@@ -52,6 +67,9 @@ const (
 	CodeMemory CodeOutcome = "memory"
 	// CodeOutputLimit: the run printed more than its text cap and was stopped.
 	CodeOutputLimit CodeOutcome = "output_limit"
+	// CodeOutputTooLarge: the files named as outputs weigh more than the
+	// OutputBytes cap; none is returned.
+	CodeOutputTooLarge CodeOutcome = "output_too_large"
 )
 
 // CodeResult is what a run produced. Output is what it printed, Value the
@@ -62,4 +80,10 @@ type CodeResult struct {
 	Output  string
 	Value   string
 	Error   string
+	// Files are the outputs the code wrote under /out, among those the run
+	// names; a named output the code did not write is missing from it.
+	Files []CodeFile
+	// Unnamed are the files the code left in /out without the run naming
+	// them: dropped, never returned.
+	Unnamed []string
 }

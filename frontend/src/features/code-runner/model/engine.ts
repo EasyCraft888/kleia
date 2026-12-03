@@ -1,4 +1,11 @@
+import { fromBase64, toBase64 } from '@/shared/lib/base64'
 import type { IsolatedFrame } from '@/shared/sandbox'
+
+/** A file of a run, its bytes in base64 (wails.CodeFileView). */
+export interface CodeRunFile {
+  name: string
+  data: string | null
+}
 
 /** A run as the core hands it over (wails.CodeRunView). */
 export interface CodeRunRequest {
@@ -7,9 +14,15 @@ export interface CodeRunRequest {
   timeMs: number
   heapBytes: number
   textBytes: number
+  /** The cap of the files read back from /out, all together. */
+  outputBytes?: number
+  /** Copied under /in before the code runs. */
+  inputs?: CodeRunFile[] | null
+  /** The names under /out read back once it ends. */
+  outputs?: string[] | null
 }
 
-export type CodeRunOutcome = 'ok' | 'error' | 'memory' | 'timeout' | 'output_limit'
+export type CodeRunOutcome = 'ok' | 'error' | 'memory' | 'timeout' | 'output_limit' | 'output_too_large'
 
 /** A run's result (wails.CodeResultView); stopped: the core stopped it. */
 export interface CodeRunResult {
@@ -17,8 +30,18 @@ export interface CodeRunResult {
   output: string
   value: string
   error: string
+  /** The named outputs the code wrote. */
+  files: CodeRunFile[]
+  /** The files left in /out without being named: dropped. */
+  unnamed: string[]
   unavailable: boolean
   stopped: boolean
+}
+
+/** A file as the worker reads it back. */
+interface WorkerFile {
+  name: string
+  data: Uint8Array
 }
 
 /** The files of public/pyodide, by path, and what to load from them. */
@@ -57,6 +80,8 @@ const empty: CodeRunResult = {
   output: '',
   value: '',
   error: '',
+  files: [],
+  unnamed: [],
   unavailable: false,
   stopped: false,
 }
@@ -202,7 +227,11 @@ export class CodeEngine {
             return
           }
           unsubscribe = frame.onMessage((message) => {
-            const data = message as { type?: string; text?: string; result?: Partial<CodeRunResult> }
+            const data = message as {
+              type?: string
+              text?: string
+              result?: Omit<Partial<CodeRunResult>, 'files'> & { files?: WorkerFile[] }
+            }
             if (data.type === 'output' && typeof data.text === 'string') {
               output += data.text
               if (bytesOf(output) > request.textBytes) {
@@ -213,6 +242,8 @@ export class CodeEngine {
                 outcome: data.result.outcome ?? 'error',
                 value: cut(data.result.value ?? '', request.textBytes),
                 error: cut(data.result.error ?? '', request.textBytes),
+                files: (data.result.files ?? []).map((file) => ({ name: file.name, data: toBase64(file.data) })),
+                unnamed: data.result.unnamed ?? [],
               })
             }
           })
@@ -220,7 +251,17 @@ export class CodeEngine {
           timer = setTimeout(() => {
             finish({ outcome: 'timeout' })
           }, request.timeMs)
-          frame.post({ type: 'run', code: request.code })
+          const inputs = (request.inputs ?? []).map((input) => ({ name: input.name, data: fromBase64(input.data) }))
+          frame.post(
+            {
+              type: 'run',
+              code: request.code,
+              inputs,
+              outputs: request.outputs ?? [],
+              outputBytes: request.outputBytes ?? 0,
+            },
+            inputs.map((input) => input.data.buffer),
+          )
         },
         () => {
           finish({ unavailable: true })

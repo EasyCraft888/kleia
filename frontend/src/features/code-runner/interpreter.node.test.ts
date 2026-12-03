@@ -5,7 +5,7 @@
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bootInterpreter, capHeap, runCode, type Interpreter } from './model/interpreter.js'
+import { bootInterpreter, capHeap, readOutputs, runCode, writeInputs, type Interpreter } from './model/interpreter.js'
 
 const root = fileURLToPath(new URL('../../../public/pyodide/', import.meta.url))
 
@@ -64,6 +64,36 @@ describe('interpreter', () => {
       'int(frame.groupby("region")["units"].sum()["N"])',
     ].join('\n')
     expect(await run(code)).toMatchObject({ outcome: 'ok', value: '4' })
+  })
+
+  it('reads a CSV under /in and writes a workbook under /out, read back by name', async () => {
+    writeInputs(interpreter, [{ name: 'sales.csv', data: new TextEncoder().encode('month,total\njan,10\nfeb,32\n') }])
+    const code = [
+      'import csv, openpyxl',
+      'rows = list(csv.DictReader(open("/in/sales.csv")))',
+      'book = openpyxl.Workbook()',
+      'book.active.append(["total", sum(int(row["total"]) for row in rows)])',
+      'book.save("/out/summary.xlsx")',
+      'open("/out/debug.txt", "w").write("left behind")',
+      'len(rows)',
+    ].join('\n')
+    expect(await run(code)).toMatchObject({ outcome: 'ok', value: '2' })
+    const outputs = readOutputs(interpreter, ['summary.xlsx', 'missing.xlsx'], 50 * 1024 * 1024)
+    expect(outputs.tooLarge).toBe(false)
+    // This interpreter ran the tests above: their files are unnamed too.
+    expect(outputs.unnamed).toContain('debug.txt')
+    expect(outputs.unnamed).not.toContain('summary.xlsx')
+    expect(outputs.files.map((file) => file.name)).toEqual(['summary.xlsx'])
+    const workbook = outputs.files[0]?.data ?? new Uint8Array()
+    // A workbook is a zip archive: "PK".
+    expect(String.fromCharCode(workbook[0] ?? 0, workbook[1] ?? 0)).toBe('PK')
+    // It reads back as the workbook the code wrote.
+    writeInputs(interpreter, [{ name: 'summary.xlsx', data: workbook }])
+    expect(await run('import openpyxl\nopenpyxl.load_workbook("/in/summary.xlsx").active["B1"].value')).toMatchObject({
+      outcome: 'ok',
+      value: '42',
+    })
+    expect(readOutputs(interpreter, ['summary.xlsx'], 10)).toMatchObject({ files: [], tooLarge: true })
   })
 
   it('returns a library that is not bundled as an error the model reads', async () => {

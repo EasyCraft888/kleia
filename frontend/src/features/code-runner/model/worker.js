@@ -48,10 +48,20 @@ async function boot(message) {
 }
 
 async function run(message) {
+  api.writeInputs(interpreter, message.inputs || [])
   const result = await api.runCode(interpreter, message.code, (text) => {
     self.postMessage({ type: 'output', text })
   })
-  self.postMessage({ type: 'result', result })
+  const outputs = api.readOutputs(interpreter, message.outputs || [], message.outputBytes)
+  result.files = outputs.files
+  result.unnamed = outputs.unnamed
+  if (outputs.tooLarge) {
+    result.outcome = 'output_too_large'
+  }
+  self.postMessage(
+    { type: 'result', result },
+    outputs.files.map((file) => file.data.buffer),
+  )
 }
 
 self.onmessage = (event) => {

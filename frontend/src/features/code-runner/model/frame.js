@@ -14,12 +14,21 @@ addEventListener('message', (event) => {
   if (message.type === 'boot') {
     const url = URL.createObjectURL(new Blob([message.workerSource], { type: 'text/javascript' }))
     worker = new Worker(url)
-    worker.onmessage = (workerEvent) => toHost(workerEvent.data)
+    worker.onmessage = (workerEvent) => {
+      const files = (workerEvent.data.result && workerEvent.data.result.files) || []
+      toHost(
+        workerEvent.data,
+        files.map((file) => file.data.buffer),
+      )
+    }
     worker.onerror = (error) => toHost({ type: 'unavailable', error: 'worker: ' + (error.message || 'failed') })
     const buffers = Object.values(message.boot.files)
     worker.postMessage(message.boot, buffers)
   } else if (message.type === 'run' && worker !== null) {
-    worker.postMessage(message)
+    worker.postMessage(
+      message,
+      (message.inputs || []).map((input) => input.data.buffer),
+    )
   } else if (message.type === 'kill') {
     if (worker !== null) {
       worker.terminate()

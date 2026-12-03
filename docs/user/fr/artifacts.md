@@ -40,6 +40,20 @@ nom, sa nature et sa taille, et ces actions :
 Quand le fichier a été déplacé ou supprimé depuis, la carte indique **Ce
 fichier n'est plus là.** et ses actions sont désactivées.
 
+## Classeurs, documents et présentations
+
+L'assistante crée un classeur Excel (`.xlsx`), un document Word (`.docx`)
+ou une présentation PowerPoint (`.pptx`) avec
+[Python](code.md#fichiers-en-entree-et-en-sortie), puis écrit le fichier
+produit par le programme comme un artefact : il arrive dans le dossier des
+artefacts comme une page, avec sa fiche, et apparaît sous forme de carte à
+**Ouvrir** ou **Afficher dans le dossier** ; Kleia n'a pas de visionneuse
+pour lui. Pour le modifier, l'assistante relance un programme et remplace le
+fichier entier ; un fichier que vous avez modifié vous-même n'est jamais
+écrasé sans vous le demander, comme ci-dessous. Un fichier créé dans une
+conversation qui avait lu du [contenu externe](external-content.md) garde
+cette marque, comme une page.
+
 ## Modifier une page
 
 Demandez à l'assistante de modifier une page qu'elle a créée, dans la même

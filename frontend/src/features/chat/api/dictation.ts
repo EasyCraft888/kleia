@@ -1,7 +1,7 @@
 import { System, type CancellablePromise } from '@wailsio/runtime'
 import * as DictationService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/dictationservice'
 import type { Platform } from '../model/dictation'
-import { toBase64 } from './chat'
+import { toBase64 } from '@/shared/lib/base64'
 
 /** A transcription being made: cancelling it cancels the transcription. */
 export type PendingTranscription = CancellablePromise<string>

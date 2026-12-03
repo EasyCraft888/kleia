@@ -1,7 +1,9 @@
 // Package artifact is the module of the files the assistant makes for the
 // user (ADR 0088): a file on the user's disk, in the artifacts folder or
 // another allowed folder, plus a light record of where it came from. This
-// version writes and changes web pages (artifact.create, artifact.update).
+// version writes and changes web pages, and writes the spreadsheets,
+// documents and presentations code.run produced (artifact.create,
+// artifact.update).
 package artifact
 
 import (
@@ -80,6 +82,10 @@ type Deps struct {
 	// Changed is told the path of an artifact's file each time a change
 	// rewrites it, for an open card or viewer to follow; nil: nobody is.
 	Changed func(path string)
+	// Staged are the files code runs produced: artifact.create and
+	// artifact.update write one given by its handle (from). Nil: no handle
+	// is known.
+	Staged ports.StagedFiles
 }
 
 // Handlers returns the module's tools.
@@ -118,10 +124,11 @@ func (deps Deps) recording() bool {
 
 const createSchema = `{
   "type": "object",
-  "required": ["name", "content"],
+  "required": ["name"],
   "properties": {
-    "name": {"type": "string", "minLength": 1, "description": "File name of the page, e.g. \"budget.html\"; .html is added when it has no extension. A name, not a path."},
-    "content": {"type": "string", "description": "The whole page: one self-contained HTML document, its CSS and JavaScript inline."},
+    "name": {"type": "string", "minLength": 1, "description": "File name, e.g. \"budget.html\" or \"summary.xlsx\"; without an extension, .html for content, the extension of the file for from. A name, not a path."},
+    "content": {"type": "string", "description": "The whole page: one self-contained HTML document, its CSS and JavaScript inline. Give either content or from."},
+    "from": {"type": "string", "minLength": 1, "description": "The handle of a file code.run produced, \"run:<run id>/<name>\": a .xlsx, .docx, .pptx or .html file, written as it is. The name must have the same extension. Give either content or from."},
     "folder": {"type": "string", "description": "An allowed folder to write the page to, only when the user asked for another place. Default: the artifacts folder."}
   },
   "additionalProperties": false
@@ -142,6 +149,8 @@ func (create *Create) Spec() command.Spec {
 	return command.Spec{
 		Name: CreateName,
 		Description: "Make a web page for the user: a new .html file the user can view in Kleia, open and keep. " +
+			"Also writes a spreadsheet (.xlsx), document (.docx) or presentation (.pptx) code.run produced: give its handle as from, " +
+			"and a name with the same extension; the user opens it from its card. " +
 			"Write one self-contained HTML document: CSS in <style>, JavaScript in <script>, images as data: URLs. " +
 			"The page has no network in Kleia's viewer: a script, style sheet, font, image or frame loaded from " +
 			"http, https or // is refused, and nothing is written; inline it instead. Links the user clicks are fine. " +
@@ -203,7 +212,11 @@ func (create *Create) Escalate(ctx context.Context, args json.RawMessage) (comma
 	if err := json.Unmarshal(args, &input); err != nil {
 		return command.Escalation{}, fmt.Errorf("%s: %w", CreateName, command.ErrInvalidArgs)
 	}
-	found := artifact.Scripts(input.Content)
+	made, err := create.made(ctx, input)
+	if err != nil || made.kind != ports.ArtifactPage {
+		return command.Escalation{}, nil //nolint:nilerr // Run fails on the same arguments, with its code
+	}
+	found := artifact.Scripts(string(made.data))
 	if len(found) == 0 {
 		return command.Escalation{}, nil
 	}
@@ -214,9 +227,41 @@ func (create *Create) Escalate(ctx context.Context, args json.RawMessage) (comma
 }
 
 type createInput struct {
-	Name    string `json:"name"`
-	Content string `json:"content"`
-	Folder  string `json:"folder"`
+	Name    string  `json:"name"`
+	Content *string `json:"content"`
+	From    string  `json:"from"`
+	Folder  string  `json:"folder"`
+}
+
+// madeFile is the file a call makes: its name, kind and content.
+type madeFile struct {
+	name string
+	kind ports.ArtifactKind
+	data []byte
+}
+
+// made is the file the arguments make: a page from content, or the file
+// code.run staged under from, of the kind of its name.
+func (create *Create) made(ctx context.Context, input createInput) (madeFile, error) {
+	if (input.Content == nil) == (input.From == "") {
+		return madeFile{}, fmt.Errorf("%s: give either content or from: %w", CreateName, command.ErrInvalidArgs)
+	}
+	if input.Content != nil {
+		name, err := pageName(input.Name)
+		if err != nil {
+			return madeFile{}, err
+		}
+		return madeFile{name: name, kind: ports.ArtifactPage, data: []byte(*input.Content)}, nil
+	}
+	staged, err := files.StagedFile(ctx, create.deps.Staged, input.From)
+	if err != nil {
+		return madeFile{}, fmt.Errorf("%s: %w", CreateName, err)
+	}
+	name, kind, err := stagedName(input.Name, staged.Name)
+	if err != nil {
+		return madeFile{}, err
+	}
+	return madeFile{name: name, kind: kind, data: staged.Data}, nil
 }
 
 // Card is the structured result of artifact.create and artifact.update
@@ -248,11 +293,11 @@ func (create *Create) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	if err := json.Unmarshal(args, &input); err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", CreateName, command.ErrInvalidArgs)
 	}
-	name, err := pageName(input.Name)
+	made, err := create.made(ctx, input)
 	if err != nil {
 		return command.Output{}, err
 	}
-	if reference, found := artifact.ExternalReference(input.Content); found {
+	if reference, found := externalReference(made.kind, made.data); found {
 		return command.Output{}, fmt.Errorf("%s: the page loads %s from the network, which the viewer forbids; inline it (a data: URL, CSS in <style>, JavaScript in <script>) and call again; nothing was written: %w",
 			CreateName, reference, errcode.New(errcode.ArtifactExternalReference, "reference", reference))
 	}
@@ -271,7 +316,7 @@ func (create *Create) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	if err := ctx.Err(); err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", CreateName, err)
 	}
-	card, hash, err := create.deps.writePage(ctx, folder, name, []byte(input.Content))
+	card, hash, err := create.deps.writeArtifact(ctx, folder, made)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", CreateName, err)
 	}
@@ -280,41 +325,41 @@ func (create *Create) Run(ctx context.Context, args json.RawMessage) (command.Ou
 		return command.Output{}, fmt.Errorf("%s: %w", CreateName, err)
 	}
 	return command.Output{
-		Text:    fmt.Sprintf("Created the page %s (%d bytes). The user sees it as a card in the conversation, with a viewer.", card.Path, card.Size),
+		Text:    fmt.Sprintf("Created the %s %s (%d bytes). The user sees it as a card in the conversation, %s.", card.Kind, card.Path, card.Size, cardUse(card.Kind)),
 		Data:    raw,
 		Journal: facts(card, hash),
 	}, nil
 }
 
-// writePage writes a new page to the first free name of folder, and keeps
-// its record outside incognito. It returns the page's card and the hash of
-// data.
-func (deps Deps) writePage(ctx context.Context, folder, name string, data []byte) (Card, string, error) {
-	path, err := writeNew(folder, name, data)
+// writeArtifact writes a new artifact to the first free name of folder,
+// and keeps its record outside incognito. It returns the artifact's card
+// and the hash of its content.
+func (deps Deps) writeArtifact(ctx context.Context, folder string, made madeFile) (Card, string, error) {
+	path, err := writeNew(folder, made.name, made.data)
 	if err != nil {
 		return Card{}, "", err
 	}
-	hash := artifact.Hash(data)
-	card := Card{Path: path, Name: filepath.Base(path), Kind: ports.ArtifactPage, Size: int64(len(data))}
+	hash := artifact.Hash(made.data)
+	card := Card{Path: path, Name: filepath.Base(path), Kind: made.kind, Size: int64(len(made.data))}
 	if deps.recording() {
-		card.ID, err = deps.record(ctx, path, hash)
+		card.ID, err = deps.record(ctx, path, made.kind, hash)
 		if err != nil {
 			// A file Kleia wrote outside incognito always has its record:
 			// without one, its origin would be lost (ADR 0088).
 			_ = os.Remove(path)
-			return Card{}, "", fmt.Errorf("the page's record could not be kept; nothing was written: %w", err)
+			return Card{}, "", fmt.Errorf("the %s's record could not be kept; nothing was written: %w", made.kind, err)
 		}
 	}
 	return card, hash, nil
 }
 
-// record keeps the record of a page written in the running call's
+// record keeps the record of an artifact written in the running call's
 // conversation, with its contamination.
-func (deps Deps) record(ctx context.Context, path, hash string) (string, error) {
+func (deps Deps) record(ctx context.Context, path string, kind ports.ArtifactKind, hash string) (string, error) {
 	invocation, _ := command.InvocationFrom(ctx)
 	now := deps.now()
 	record := ports.Artifact{
-		ID: newID(), Path: path, Kind: ports.ArtifactPage, Conversation: invocation.Conversation,
+		ID: newID(), Path: path, Kind: kind, Conversation: invocation.Conversation,
 		Hash: hash, Contaminated: invocation.Contaminated, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := deps.Store.SaveArtifact(ctx, record); err != nil {
@@ -334,9 +379,8 @@ func facts(card Card, hash string) map[string]string {
 // no extension, of a kind this tool writes.
 func pageName(raw string) (string, error) {
 	name := strings.TrimSpace(raw)
-	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) || filepath.Base(name) != name {
-		return "", fmt.Errorf("%s: the name is a file name such as \"report.html\", not a path; use folder for another place: %w",
-			CreateName, command.ErrInvalidArgs)
+	if err := fileName(name); err != nil {
+		return "", err
 	}
 	if filepath.Ext(name) == "" {
 		name += artifact.PageExtension
@@ -346,6 +390,52 @@ func pageName(raw string) (string, error) {
 			CreateName, name, errcode.New(errcode.ArtifactUnsupportedKind, "name", name))
 	}
 	return name, nil
+}
+
+// stagedName checks the name of an artifact written from a staged file: a
+// file name, the staged file's extension added when it has none, of the
+// same kind as the staged file.
+func stagedName(raw, staged string) (string, ports.ArtifactKind, error) {
+	name := strings.TrimSpace(raw)
+	if err := fileName(name); err != nil {
+		return "", "", err
+	}
+	if filepath.Ext(name) == "" {
+		name += filepath.Ext(staged)
+	}
+	kind, ok := artifact.KindOf(name)
+	stagedKind, stagedOK := artifact.KindOf(staged)
+	if !ok || !stagedOK || kind != stagedKind {
+		return "", "", fmt.Errorf("%s: %s cannot be written as %s: an artifact is a .html, .xlsx, .docx or .pptx file of the kind of the file code.run produced; nothing was written: %w",
+			CreateName, staged, name, errcode.New(errcode.ArtifactUnsupportedKind, "name", name))
+	}
+	return name, kind, nil
+}
+
+// fileName refuses a name that is a path.
+func fileName(name string) error {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) || filepath.Base(name) != name {
+		return fmt.Errorf("%s: the name is a file name such as \"report.html\", not a path; use folder for another place: %w",
+			CreateName, command.ErrInvalidArgs)
+	}
+	return nil
+}
+
+// externalReference is the first network resource a page loads; only a
+// page is checked.
+func externalReference(kind ports.ArtifactKind, data []byte) (string, bool) {
+	if kind != ports.ArtifactPage {
+		return "", false
+	}
+	return artifact.ExternalReference(string(data))
+}
+
+// cardUse is what the user does with the card of a kind, for the model.
+func cardUse(kind ports.ArtifactKind) string {
+	if kind == ports.ArtifactPage {
+		return "with a viewer"
+	}
+	return "to open it or show it in its folder"
 }
 
 // writeNew writes data to the first free name of folder (artifact.Candidate)

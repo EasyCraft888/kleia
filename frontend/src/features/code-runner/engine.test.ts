@@ -105,10 +105,60 @@ describe('code engine', () => {
     expect(message.boot.files['pyodide.mjs']).not.toBe(assets.files['pyodide.mjs'])
     expect(boot?.transfer).toHaveLength(2)
 
-    expect(frame.sent('run')[0]?.message).toEqual({ type: 'run', code: 'print(1)' })
+    expect(frame.sent('run')[0]?.message).toEqual({
+      type: 'run',
+      code: 'print(1)',
+      inputs: [],
+      outputs: [],
+      outputBytes: 0,
+    })
     frame.say({ type: 'output', text: 'rows: 3\n' })
     frame.say({ type: 'result', result: { outcome: 'ok', value: '42', error: '' } })
     await expect(result).resolves.toMatchObject({ outcome: 'ok', output: 'rows: 3\n', value: '42', stopped: false })
+  })
+
+  it('moves the inputs to the frame and returns the outputs it read back, in base64', async () => {
+    const result = engine.run(
+      request({
+        inputs: [{ name: 'sales.csv', data: btoa('month,total') }],
+        outputs: ['summary.xlsx'],
+        outputBytes: 50 << 20,
+      }),
+    )
+    const frame = await bootedFrame(0)
+    const [run] = frame.sent('run')
+    const message = run?.message as {
+      inputs: { name: string; data: Uint8Array }[]
+      outputs: string[]
+      outputBytes: number
+    }
+    expect(message.inputs[0]?.name).toBe('sales.csv')
+    expect(new TextDecoder().decode(message.inputs[0]?.data)).toBe('month,total')
+    expect(message.outputs).toEqual(['summary.xlsx'])
+    expect(message.outputBytes).toBe(50 << 20)
+    expect(run?.transfer).toHaveLength(1)
+    frame.say({
+      type: 'result',
+      result: {
+        outcome: 'ok',
+        value: '',
+        error: '',
+        files: [{ name: 'summary.xlsx', data: new TextEncoder().encode('PK summary') }],
+        unnamed: ['debug.png'],
+      },
+    })
+    await expect(result).resolves.toMatchObject({
+      outcome: 'ok',
+      files: [{ name: 'summary.xlsx', data: btoa('PK summary') }],
+      unnamed: ['debug.png'],
+    })
+  })
+
+  it('returns no file for a run that ends without', async () => {
+    const result = engine.run(request())
+    const frame = await bootedFrame(0)
+    frame.say({ type: 'result', result: { outcome: 'output_too_large', value: '', error: '' } })
+    await expect(result).resolves.toMatchObject({ outcome: 'output_too_large', files: [], unnamed: [] })
   })
 
   it('destroys the interpreter after each run and prepares the next one', async () => {
@@ -219,7 +269,13 @@ describe('code engine', () => {
     frame.say({ type: 'result', result: { outcome: 'ok', value: '1', error: '' } })
     await first
     const next = await bootedFrame(1)
-    expect(next.sent('run')[0]?.message).toEqual({ type: 'run', code: 'second' })
+    expect(next.sent('run')[0]?.message).toEqual({
+      type: 'run',
+      code: 'second',
+      inputs: [],
+      outputs: [],
+      outputBytes: 0,
+    })
     next.say({ type: 'result', result: { outcome: 'ok', value: '2', error: '' } })
     await expect(second).resolves.toMatchObject({ value: '2' })
   })

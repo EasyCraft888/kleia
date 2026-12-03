@@ -40,10 +40,11 @@ type DeleteResult struct {
 
 const createSchema = `{
   "type": "object",
-  "required": ["path", "content"],
+  "required": ["path"],
   "properties": {
     "path": {"type": "string", "minLength": 1, "description": "Path of the file: absolute, or relative to the first allowed folder. Missing folders are created."},
-    "content": {"type": "string", "description": "Text content of the file."},
+    "content": {"type": "string", "description": "Text content of the file. Give either content or from."},
+    "from": {"type": "string", "minLength": 1, "description": "The handle of a file a code.run produced, \"run:<run id>/<name>\": its bytes are written as they are (a spreadsheet, a document). Give either content or from."},
     "overwrite": {"type": "boolean", "description": "Replace the file if it already exists (default false: an existing file is refused)."}
   },
   "additionalProperties": false
@@ -82,7 +83,8 @@ type Create struct {
 func (c *Create) Spec() command.Spec {
 	return command.Spec{
 		Name: CreateName,
-		Description: "Create a text file in the folders the user allowed, with its missing folders. " +
+		Description: "Create a file in the folders the user allowed, with its missing folders: a text file from content, " +
+			"or a file code.run produced from its handle (from). " +
 			"An existing file is refused unless overwrite is true. " +
 			"Paths outside the allowed folders or in the application's own folders are refused.",
 		InputSchema: json.RawMessage(createSchema),
@@ -97,12 +99,16 @@ func (c *Create) Effects() command.Effects {
 // Run implements command.Handler.
 func (c *Create) Run(ctx context.Context, args json.RawMessage) (command.Output, error) {
 	var in struct {
-		Path      string `json:"path"`
-		Content   string `json:"content"`
-		Overwrite bool   `json:"overwrite"`
+		Path      string  `json:"path"`
+		Content   *string `json:"content"`
+		From      string  `json:"from"`
+		Overwrite bool    `json:"overwrite"`
 	}
 	if err := json.Unmarshal(args, &in); err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %w", command.ErrInvalidArgs)
+	}
+	if (in.Content == nil) == (in.From == "") {
+		return command.Output{}, fmt.Errorf("files.create: give either content or from: %w", command.ErrInvalidArgs)
 	}
 	g, err := c.deps.Guard()
 	if err != nil {
@@ -112,10 +118,20 @@ func (c *Create) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %w", err)
 	}
+	var data []byte
+	if in.Content != nil {
+		data = []byte(*in.Content)
+	} else {
+		staged, err := StagedFile(ctx, c.deps.Staged, in.From)
+		if err != nil {
+			return command.Output{}, fmt.Errorf("files.create: %w", err)
+		}
+		data = staged.Data
+	}
 	if err := ctx.Err(); err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %w", err)
 	}
-	res, err := create(path, []byte(in.Content), in.Overwrite)
+	res, err := create(path, data, in.Overwrite)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %s: %w", in.Path, err)
 	}

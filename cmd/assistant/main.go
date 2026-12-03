@@ -359,16 +359,6 @@ func run() error {
 	if err := tools.Register(askUser, permissionRequest); err != nil {
 		return fmt.Errorf("tools: %w", err)
 	}
-	// Python for the model (ADR 0087): each run goes to the engine of the
-	// frontend, a fresh interpreter in an isolated frame.
-	codeRuns, codeEngine := wails.NewCodeRuns(desktop.Emit)
-	runCode, err := core.Wrap(coderun.New(codeEngine))
-	if err != nil {
-		return fmt.Errorf("code.run: %w", err)
-	}
-	if err := tools.Register(runCode); err != nil {
-		return fmt.Errorf("tools: %w", err)
-	}
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
 	filesDeps := filesDeps(config.Current, dirs, documents)
@@ -383,6 +373,22 @@ func run() error {
 	// It marks the attachments that came from the Internet as the files
 	// tools detect them, for the approval view (ADR 0085).
 	mail.Downloaded = filesDeps.Downloaded
+	// The files code runs produce, held in memory for their conversation
+	// until a write tool writes one (ADR 0087); gone when the conversation
+	// is deleted, or when Kleia quits.
+	staged := memstore.NewStagedFiles()
+	filesDeps.Staged = staged
+	// Python for the model (ADR 0087): each run goes to the engine of the
+	// frontend, a fresh interpreter in an isolated frame. Its inputs are
+	// read as files.read reads them.
+	codeRuns, codeEngine := wails.NewCodeRuns(desktop.Emit)
+	runCode, err := core.Wrap(coderun.New(codeEngine).WithFiles(filesDeps, staged))
+	if err != nil {
+		return fmt.Errorf("code.run: %w", err)
+	}
+	if err := tools.Register(runCode); err != nil {
+		return fmt.Errorf("tools: %w", err)
+	}
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -392,6 +398,7 @@ func run() error {
 	if err := registerTools(core, tools, artifact.Handlers(artifact.Deps{
 		Settings: config.Current, Protected: dirs.Protected(), Store: store, Incognito: incog,
 		Changed: func(path string) { desktop.EmitData(wails.ArtifactChangedEvent, path) },
+		Staged:  staged,
 	})); err != nil {
 		return fmt.Errorf("artifacts: %w", err)
 	}
@@ -587,7 +594,12 @@ func run() error {
 				if err := sessions.Stop(ctx, id); err != nil {
 					return err //nolint:wrapcheck // the context's error, classified at the boundary
 				}
-				return attachments.DeleteConversation(ctx, id) //nolint:wrapcheck // already coded
+				if err := attachments.DeleteConversation(ctx, id); err != nil {
+					return err //nolint:wrapcheck // already coded
+				}
+				// The files its code runs produced go with it.
+				staged.DropConversation(id)
+				return nil
 			}),
 		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),

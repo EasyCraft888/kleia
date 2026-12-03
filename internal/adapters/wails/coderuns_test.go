@@ -102,6 +102,59 @@ func TestTheEngineTakesARunOnceAndCompletesIt(t *testing.T) {
 	}
 }
 
+func TestTheFilesOfARunGoThroughTheQueue(t *testing.T) {
+	service, engine := wails.NewCodeRuns(nil)
+	done := make(chan codeRunOutcome, 1)
+	go func() {
+		result, err := engine.Run(context.Background(), ports.CodeRun{
+			ID: "r1", Code: "summarise()",
+			Limits:  ports.CodeLimits{Time: 2 * time.Second, OutputBytes: 50 << 20},
+			Inputs:  []ports.CodeFile{{Name: "sales.csv", Data: []byte("month,total")}},
+			Outputs: []string{"summary.xlsx"},
+		})
+		done <- codeRunOutcome{result, err}
+	}()
+	queue := waitForQueue(t, service, func(queue wails.CodeQueueView) bool { return len(queue.Runs) == 1 })
+	run := queue.Runs[0]
+	if run.OutputBytes != 50<<20 || len(run.Inputs) != 1 || run.Inputs[0].Name != "sales.csv" ||
+		string(run.Inputs[0].Data) != "month,total" || len(run.Outputs) != 1 || run.Outputs[0] != "summary.xlsx" {
+		t.Fatalf("run %+v", run)
+	}
+	if err := service.Start("r1"); err != nil {
+		t.Fatal(err)
+	}
+	result := wails.CodeResultView{
+		Outcome: "ok", Files: []wails.CodeFileView{{Name: "summary.xlsx", Data: []byte("PK summary")}}, Unnamed: []string{"debug.png"},
+	}
+	if err := service.Complete("r1", result); err != nil {
+		t.Fatal(err)
+	}
+	outcome := receive(t, done)
+	files := outcome.result.Files
+	if outcome.err != nil || len(files) != 1 || files[0].Name != "summary.xlsx" || string(files[0].Data) != "PK summary" ||
+		len(outcome.result.Unnamed) != 1 || outcome.result.Unnamed[0] != "debug.png" {
+		t.Fatalf("outcome %+v", outcome)
+	}
+	if err := service.Complete("r1", result); err == nil {
+		t.Fatal("a run was completed twice")
+	}
+}
+
+func TestOutputsOverTheCapAreAnOutcome(t *testing.T) {
+	service, engine := wails.NewCodeRuns(nil)
+	done := startCodeRun(context.Background(), engine, "r1", "x")
+	waitForQueue(t, service, func(queue wails.CodeQueueView) bool { return len(queue.Runs) == 1 })
+	if err := service.Start("r1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Complete("r1", wails.CodeResultView{Outcome: "output_too_large"}); err != nil {
+		t.Fatal(err)
+	}
+	if outcome := receive(t, done); outcome.result.Outcome != ports.CodeOutputTooLarge {
+		t.Fatalf("outcome %+v", outcome)
+	}
+}
+
 func TestARunNotTakenCannotBeCompleted(t *testing.T) {
 	service, engine := wails.NewCodeRuns(nil)
 	ctx, cancel := context.WithCancel(context.Background())

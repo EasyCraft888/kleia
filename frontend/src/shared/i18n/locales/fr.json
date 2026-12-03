@@ -140,7 +140,10 @@
       "output_limit": "Le code a affiché plus de {{kib}} Kio et a été arrêté.",
       "runs_exhausted": "Les {{max}} exécutions de code permises pour un message ont été utilisées.",
       "engine_unavailable": "Python n'a pas pu démarrer sur cet ordinateur.",
-      "run_not_found": "Cette exécution de code n'est plus en attente."
+      "run_not_found": "Cette exécution de code n'est plus en attente.",
+      "input_too_large": "Le fichier {{name}} est trop gros pour le code : une exécution lit au plus {{mib}} Mio.",
+      "output_too_large": "Les fichiers écrits par le code dépassent les {{mib}} Mio qu'une exécution peut rendre.",
+      "staged_not_found": "Aucun fichier d'une exécution de code de cette conversation n'est gardé sous {{handle}}."
     },
     "artifact": {
       "external_reference": "La page charge {{reference}} depuis internet ; rien n'a été écrit.",

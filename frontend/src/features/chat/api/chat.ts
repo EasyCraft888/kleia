@@ -11,6 +11,7 @@ import type {
 } from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/models'
 import { Code } from '@/bindings/github.com/easycraft/kleia/internal/errcode/models'
 import * as ModelService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice'
+import { toBase64 } from '@/shared/lib/base64'
 
 export type { AgentEvent, AttachmentInfo, AttachmentRef, AttachResult, ChatState, MessageEstimate, SummaryEstimate }
 
@@ -262,16 +263,6 @@ export interface ComposerLimits {
 
 export async function attachmentLimits(): Promise<ComposerLimits> {
   return ChatService.AttachmentLimits()
-}
-
-/** Wails sends bytes as base64. */
-export function toBase64(data: Uint8Array): string {
-  let binary = ''
-  const chunk = 0x8000
-  for (let i = 0; i < data.length; i += chunk) {
-    binary += String.fromCharCode(...data.subarray(i, i + chunk))
-  }
-  return btoa(binary)
 }
 
 /**

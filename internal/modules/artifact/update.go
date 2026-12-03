@@ -35,7 +35,7 @@ const updateSchema = `{
   "type": "object",
   "required": ["artifact"],
   "properties": {
-    "artifact": {"type": "string", "minLength": 1, "description": "The page to change: the id of its card, or the absolute path of its file."},
+    "artifact": {"type": "string", "minLength": 1, "description": "The artifact to change: the id of its card, or the absolute path of its file."},
     "replace": {
       "type": "object",
       "required": ["old", "new"],
@@ -44,9 +44,10 @@ const updateSchema = `{
         "new": {"type": "string", "description": "What replaces it."}
       },
       "additionalProperties": false,
-      "description": "A targeted change. Give either replace or content."
+      "description": "A targeted change of a page. Give one of replace, content and from."
     },
-    "content": {"type": "string", "description": "The whole new page, for a rewrite. Give either replace or content."},
+    "content": {"type": "string", "description": "The whole new page, for a rewrite. Give one of replace, content and from."},
+    "from": {"type": "string", "minLength": 1, "description": "The handle of a file code.run produced, \"run:<run id>/<name>\", of the artifact's kind: it replaces the whole file. The only way to change a spreadsheet, document or presentation. Give one of replace, content and from."},
     "beside": {"type": "boolean", "description": "Write the result as a new page next to the file and leave the file as it is. Default false: the file is changed in place."}
   },
   "additionalProperties": false
@@ -66,6 +67,7 @@ type updateInput struct {
 	Artifact string   `json:"artifact"`
 	Replace  *passage `json:"replace"`
 	Content  *string  `json:"content"`
+	From     string   `json:"from"`
 	Beside   bool     `json:"beside"`
 }
 
@@ -79,6 +81,7 @@ type passage struct {
 // read or kept).
 type target struct {
 	path   string
+	kind   ports.ArtifactKind
 	record *ports.Artifact
 }
 
@@ -91,6 +94,8 @@ func (update *Update) Spec() command.Spec {
 			"For a targeted change, give replace: a passage copied exactly from the page, which must occur once, and its replacement; " +
 			"add context to the passage when it occurs more than once. For a rewrite, give the whole new page as content. " +
 			"The same rules as a new page apply: no script, style sheet, font, image or frame loaded from the network. " +
+			"To replace a whole artifact with a file code.run produced (the only way to change a spreadsheet, document or presentation), " +
+			"give its handle as from; it must be of the artifact's kind. " +
 			"If the user edited the file since Kleia wrote it, they are asked first and may have the change written as a new page beside it.",
 		InputSchema: json.RawMessage(updateSchema),
 	}
@@ -113,7 +118,7 @@ func (update *Update) Targets(ctx context.Context, args json.RawMessage) (ports.
 	if err != nil {
 		return ports.Targets{}, err
 	}
-	found, err := update.resolve(ctx, input.Artifact)
+	found, err := update.resolve(ctx, input)
 	if err != nil {
 		return ports.Targets{}, err
 	}
@@ -130,7 +135,7 @@ func (update *Update) Escalate(ctx context.Context, args json.RawMessage) (comma
 	if err != nil {
 		return command.Escalation{}, err
 	}
-	found, err := update.resolve(ctx, input.Artifact)
+	found, err := update.resolve(ctx, input)
 	if err != nil {
 		return command.Escalation{}, nil //nolint:nilerr // Run fails on the same resolution, with its code
 	}
@@ -144,9 +149,9 @@ func (update *Update) Escalate(ctx context.Context, args json.RawMessage) (comma
 		escalation.Details[FileDetail] = filepath.Base(found.path)
 	}
 	invocation, _ := command.InvocationFrom(ctx)
-	if invocation.Contaminated {
-		if result, err := changed(string(current), input); err == nil {
-			if scripts := artifact.Scripts(result); len(scripts) > 0 {
+	if invocation.Contaminated && found.kind == ports.ArtifactPage {
+		if result, err := update.result(ctx, found, current, input); err == nil {
+			if scripts := artifact.Scripts(string(result)); len(scripts) > 0 {
 				escalation.Reasons = append(escalation.Reasons, EscalationPageHasScript, EscalationConversationContaminated)
 				escalation.Details[ScriptDetail] = strings.Join(scripts, ", ")
 			}
@@ -164,7 +169,7 @@ func (update *Update) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	if err != nil {
 		return command.Output{}, err
 	}
-	found, err := update.resolve(ctx, input.Artifact)
+	found, err := update.resolve(ctx, input)
 	if err != nil {
 		return command.Output{}, err
 	}
@@ -176,11 +181,11 @@ func (update *Update) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: cannot read the file: %w", UpdateName, err)
 	}
-	result, err := changed(string(current), input)
+	result, err := update.result(ctx, found, current, input)
 	if err != nil {
 		return command.Output{}, err
 	}
-	if reference, external := artifact.ExternalReference(result); external {
+	if reference, external := externalReference(found.kind, result); external {
 		return command.Output{}, fmt.Errorf("%s: the page would load %s from the network, which the viewer forbids; inline it and call again; nothing was changed: %w",
 			UpdateName, reference, errcode.New(errcode.ArtifactExternalReference, "reference", reference))
 	}
@@ -188,9 +193,27 @@ func (update *Update) Run(ctx context.Context, args json.RawMessage) (command.Ou
 		return command.Output{}, fmt.Errorf("%s: %w", UpdateName, err)
 	}
 	if input.Beside {
-		return update.writeBeside(ctx, found.path, []byte(result))
+		return update.writeBeside(ctx, found, result)
 	}
-	return update.rewrite(ctx, found, current, []byte(result))
+	return update.rewrite(ctx, found, current, result)
+}
+
+// result is the new content of the artifact: the staged file of from, of
+// the artifact's kind, or the page changed.
+func (update *Update) result(ctx context.Context, found target, current []byte, input updateInput) ([]byte, error) {
+	if input.From == "" {
+		result, err := changed(string(current), input)
+		return []byte(result), err
+	}
+	staged, err := files.StagedFile(ctx, update.deps.Staged, input.From)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", UpdateName, err)
+	}
+	if kind, ok := artifact.KindOf(staged.Name); !ok || kind != found.kind {
+		return nil, fmt.Errorf("%s: %s is not a %s, the kind of %s; nothing was changed: %w",
+			UpdateName, staged.Name, found.kind, filepath.Base(found.path), errcode.New(errcode.ArtifactUnsupportedKind, "name", staged.Name))
+	}
+	return staged.Data, nil
 }
 
 // rewrite overwrites the file of the artifact with data and has its record
@@ -200,7 +223,7 @@ func (update *Update) rewrite(ctx context.Context, found target, previous, data 
 		return command.Output{}, fmt.Errorf("%s: cannot write the file: %w", UpdateName, err)
 	}
 	hash := artifact.Hash(data)
-	card := Card{Path: found.path, Name: filepath.Base(found.path), Kind: ports.ArtifactPage, Size: int64(len(data)), Changed: true}
+	card := Card{Path: found.path, Name: filepath.Base(found.path), Kind: found.kind, Size: int64(len(data)), Changed: true}
 	if found.record != nil {
 		invocation, _ := command.InvocationFrom(ctx)
 		record := *found.record
@@ -211,27 +234,28 @@ func (update *Update) rewrite(ctx context.Context, found target, previous, data 
 			// back rather than leave a change Kleia cannot tell from the
 			// user's.
 			_ = files.WriteAtomic(found.path, previous, filePerm)
-			return command.Output{}, fmt.Errorf("%s: the page's record could not be updated; nothing was changed: %w", UpdateName, err)
+			return command.Output{}, fmt.Errorf("%s: the %s's record could not be updated; nothing was changed: %w", UpdateName, found.kind, err)
 		}
 		card.ID = record.ID
 	}
 	update.notify(found.path)
 	journal := facts(card, hash)
 	journal["previous_hash"] = artifact.Hash(previous)
-	return update.output(card, journal, fmt.Sprintf("Changed the page %s (%d bytes). The user's card and viewer show the new version.", card.Path, card.Size))
+	return update.output(card, journal, fmt.Sprintf("Changed the %s %s (%d bytes). The user's card shows the new version.", card.Kind, card.Path, card.Size))
 }
 
-// writeBeside writes the change as a new page next to the file, which stays
-// as the user left it.
-func (update *Update) writeBeside(ctx context.Context, path string, data []byte) (command.Output, error) {
-	card, hash, err := update.deps.writePage(ctx, filepath.Dir(path), filepath.Base(path), data)
+// writeBeside writes the change as a new artifact next to the file, which
+// stays as the user left it.
+func (update *Update) writeBeside(ctx context.Context, found target, data []byte) (command.Output, error) {
+	path := found.path
+	card, hash, err := update.deps.writeArtifact(ctx, filepath.Dir(path), madeFile{name: filepath.Base(path), kind: found.kind, data: data})
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", UpdateName, err)
 	}
 	journal := facts(card, hash)
 	journal["beside"] = path
-	return update.output(card, journal, fmt.Sprintf("The user chose to keep %s as they edited it: the change was written as a new page, %s (%d bytes). The user sees it as a card in the conversation.",
-		path, card.Path, card.Size))
+	return update.output(card, journal, fmt.Sprintf("The user chose to keep %s as they edited it: the change was written as a new %s, %s (%d bytes). The user sees it as a card in the conversation.",
+		path, card.Kind, card.Path, card.Size))
 }
 
 func (update *Update) output(card Card, journal map[string]string, text string) (command.Output, error) {
@@ -253,8 +277,8 @@ func (update *Update) notify(path string) {
 // an absolute path. In incognito no record is read: an absolute path to a
 // page inside the allowed folders is changed as it is. The file's path is
 // checked by the guard for writing.
-func (update *Update) resolve(ctx context.Context, reference string) (target, error) {
-	reference = strings.TrimSpace(reference)
+func (update *Update) resolve(ctx context.Context, input updateInput) (target, error) {
+	reference := strings.TrimSpace(input.Artifact)
 	guard, err := update.deps.guard()
 	if err != nil {
 		return target{}, fmt.Errorf("%s: %w", UpdateName, err)
@@ -273,10 +297,13 @@ func (update *Update) resolve(ctx context.Context, reference string) (target, er
 	if found.record != nil {
 		kind, ok = found.record.Kind, true
 	}
-	if !ok || kind != ports.ArtifactPage {
-		return target{}, fmt.Errorf("%s: %s is not a web page; this tool changes pages only; nothing was changed: %w",
+	// A spreadsheet, document or presentation is only replaced whole, by a
+	// file code.run produced.
+	if !ok || kind != ports.ArtifactPage && input.From == "" {
+		return target{}, fmt.Errorf("%s: %s is not a web page; this tool changes pages, and replaces other artifacts whole from a file code.run produced (from); nothing was changed: %w",
 			UpdateName, found.path, errcode.New(errcode.ArtifactUnsupportedKind, "name", filepath.Base(found.path)))
 	}
+	found.kind = kind
 	found.path, err = files.CheckAccess(guard, found.path, fsguard.Write)
 	if err != nil {
 		return target{}, fmt.Errorf("%s: %w", UpdateName, err)
@@ -321,8 +348,14 @@ func parseUpdate(args json.RawMessage) (updateInput, error) {
 	if err := json.Unmarshal(args, &input); err != nil {
 		return updateInput{}, fmt.Errorf("%s: %w", UpdateName, command.ErrInvalidArgs)
 	}
-	if strings.TrimSpace(input.Artifact) == "" || (input.Replace == nil) == (input.Content == nil) {
-		return updateInput{}, fmt.Errorf("%s: name the artifact, and give either replace or content: %w", UpdateName, command.ErrInvalidArgs)
+	given := 0
+	for _, present := range []bool{input.Replace != nil, input.Content != nil, input.From != ""} {
+		if present {
+			given++
+		}
+	}
+	if strings.TrimSpace(input.Artifact) == "" || given != 1 {
+		return updateInput{}, fmt.Errorf("%s: name the artifact, and give one of replace, content and from: %w", UpdateName, command.ErrInvalidArgs)
 	}
 	return input, nil
 }

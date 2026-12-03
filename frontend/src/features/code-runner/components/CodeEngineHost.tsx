@@ -54,6 +54,8 @@ export function CodeEngineHost({ deps }: CodeEngineHostProps) {
         output: result.output,
         value: result.value,
         error: result.error,
+        files: result.files,
+        unnamed: result.unnamed,
         unavailable: result.unavailable,
       })
     }

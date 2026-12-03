@@ -83,3 +83,38 @@ export async function runCode(pyodide, code, onOutput) {
     return { outcome: memory ? 'memory' : 'error', value: '', error: text }
   }
 }
+
+/** Copies the inputs of a run under /in, by their file names. */
+export function writeInputs(pyodide, inputs) {
+  for (const input of inputs) {
+    pyodide.FS.writeFile('/in/' + input.name, input.data)
+  }
+}
+
+/**
+ * Reads back the files a run named among those the code left in /out: the
+ * others are listed as unnamed, never read. Past `limitBytes` all together,
+ * none is read and tooLarge says so. A named file the code did not write is
+ * missing from the files.
+ */
+export function readOutputs(pyodide, names, limitBytes) {
+  const left = pyodide.FS.readdir('/out').filter((entry) => entry !== '.' && entry !== '..')
+  const named = []
+  const unnamed = []
+  let total = 0
+  for (const entry of left) {
+    const path = '/out/' + entry
+    const isFile = pyodide.FS.isFile(pyodide.FS.stat(path).mode)
+    if (!names.includes(entry) || !isFile) {
+      unnamed.push(entry)
+      continue
+    }
+    named.push(path)
+    total += pyodide.FS.stat(path).size
+  }
+  if (total > limitBytes) {
+    return { files: [], unnamed, tooLarge: true }
+  }
+  const files = named.map((path) => ({ name: path.slice('/out/'.length), data: pyodide.FS.readFile(path) }))
+  return { files, unnamed, tooLarge: false }
+}

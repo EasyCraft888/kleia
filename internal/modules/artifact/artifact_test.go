@@ -15,6 +15,7 @@ import (
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/artifact"
 	"github.com/easycraft/kleia/internal/ports"
+	"github.com/easycraft/kleia/internal/ports/codetest"
 	"github.com/easycraft/kleia/internal/ports/incognitotest"
 )
 
@@ -75,6 +76,7 @@ type fixture struct {
 	allowed   string
 	store     *records
 	incognito *incognitotest.Incognito
+	staged    *codetest.Staged
 	handler   command.Handler
 	// update is artifact.update; changed, the paths it told it rewrote.
 	update  command.Handler
@@ -92,6 +94,7 @@ func newFixture(t *testing.T) *fixture {
 		allowed:   filepath.Join(root, "Projects"),
 		store:     &records{},
 		incognito: incognitotest.New(),
+		staged:    &codetest.Staged{},
 	}
 	if err := os.MkdirAll(world.allowed, 0o700); err != nil {
 		t.Fatal(err)
@@ -104,6 +107,7 @@ func newFixture(t *testing.T) *fixture {
 		Incognito: world.incognito,
 		Now:       func() time.Time { return now },
 		Changed:   func(path string) { world.changed = append(world.changed, path) },
+		Staged:    world.staged,
 	})
 	world.handler, world.update = handlers[0], handlers[1]
 	return world

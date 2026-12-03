@@ -36,6 +36,18 @@ and its size, and these actions:
 When the file was moved or deleted since, the card says **This file is no
 longer there.** and its actions are off.
 
+## Spreadsheets, documents and presentations
+
+The assistant makes an Excel spreadsheet (`.xlsx`), a Word document
+(`.docx`) or a PowerPoint presentation (`.pptx`) with
+[Python](code.md#files-in-and-out), then writes the file the program made
+as an artifact: it lands in the artifacts folder like a page, with its
+record, and shows as a card to **Open** or **Show in folder**; Kleia has no
+viewer for it. To change it, the assistant runs a program again and
+replaces the whole file; a file you edited yourself is never overwritten
+without asking, as below. A file made in a conversation that had read
+[external content](external-content.md) keeps that mark, as a page does.
+
 ## Changing a page
 
 Ask the assistant to change a page it made, in the same conversation or

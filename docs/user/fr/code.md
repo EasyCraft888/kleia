@@ -24,7 +24,8 @@ l'exécution. Rien n'est gardé d'une exécution à l'autre.
 
 Un programme **ne peut pas** :
 
-- lire ni écrire les fichiers de votre ordinateur ;
+- lire ni écrire les fichiers de votre ordinateur, sauf les copies décrites
+  plus bas ;
 - joindre Internet ni votre réseau local ;
 - lancer un autre programme ou une commande ;
 - atteindre Kleia : vos conversations, vos réglages, vos comptes.
@@ -35,13 +36,64 @@ fournies avec Kleia : `numpy`, `pandas`, `matplotlib`, `openpyxl`,
 ne peut être installé ; un programme qui importe une autre bibliothèque
 reçoit une erreur, et l'assistant s'en passe.
 
+## Fichiers en entrée et en sortie
+
+Un programme peut travailler sur vos fichiers et en produire de nouveaux :
+un classeur de totaux tiré d'un export CSV, un document Word, une
+présentation PowerPoint.
+
+**Fichiers en entrée.** L'assistant nomme les fichiers dont le programme a
+besoin. Kleia lit chacun comme l'assistant lit un fichier : seulement dans
+vos [dossiers autorisés](configuration.md#dossiers-autorises) ou le
+[dossier des artefacts](artifacts.md#ou-arrivent-les-fichiers), et dans les
+dossiers de vos [permissions](configuration.md#regles-de-validation) pour
+`code.run`. Un fichier hors de ceux-ci est refusé, et le programme ne
+s'exécute pas. Le programme reçoit une **copie** de chaque fichier, dans
+son dossier `/in` ; votre fichier n'est jamais modifié. Deux fichiers de
+même nom reçoivent des noms distincts, comme `ventes.csv` et
+`ventes (2).csv`.
+
+Un fichier [téléchargé](external-content.md), ou un
+[artefact](artifacts.md#relire-une-page) créé dans une conversation qui
+avait lu du contenu externe, compte comme du contenu externe : la
+conversation est traitée comme l'ayant lu, comme quand l'assistant lit ce
+fichier lui-même.
+
+**Fichiers en sortie.** L'assistant nomme les fichiers que le programme
+écrit, dans son dossier `/out`. À la fin de l'exécution, Kleia garde ces
+fichiers **en mémoire, pour cette conversation seulement**, et donne à
+l'assistant leur nom et leur taille. Un fichier que le programme laisse
+dans `/out` sans que l'assistant l'ait nommé est abandonné, et l'assistant
+en est informé.
+
+**L'étape d'écriture.** Rien n'arrive sur votre disque tant que
+l'assistant n'écrit pas le fichier, dans un second temps : comme un
+fichier ordinaire dans un de vos dossiers autorisés, ou comme un
+[artefact](artifacts.md), par exemple une carte de classeur dans la
+conversation. Cette écriture est un appel d'outil à part entière, avec vos
+permissions, confirmations et dossiers habituels et le
+[journal](validation.md#ce-que-garde-le-journal), et un artefact que vous
+avez modifié vous-même n'est jamais écrasé sans vous le demander. Les
+fichiers produits par un programme sont oubliés quand vous supprimez la
+conversation, et quand Kleia se ferme ; une autre conversation ne peut pas
+les écrire.
+
+Le [journal](validation.md#ce-que-garde-le-journal) garde les chemins des
+fichiers lus par une exécution, et les noms et tailles des fichiers qu'elle
+a produits, jamais leur contenu.
+
 ## Limites
 
 Une exécution est arrêtée, et l'assistant apprend pourquoi, quand elle :
 
 - dure plus de **120 secondes** ;
 - demande plus de **1 Gio** de mémoire ;
-- affiche plus de **64 Kio** de texte.
+- affiche plus de **64 Kio** de texte ;
+- écrit plus de **50 Mio** de fichiers, tous ensemble, parmi ceux qu'elle
+  nomme : aucun n'est gardé.
+
+Une exécution ne démarre pas quand un de ses fichiers dépasse **20 Mio**,
+ou tous ensemble **50 Mio**.
 
 L'assistant peut lancer au plus **10** programmes pour répondre à un message,
 sous-agents compris.
@@ -52,10 +104,11 @@ de suite.
 
 ## Permissions
 
-Exécuter du Python est automatique par défaut : un programme ne change rien
-en dehors de lui-même. Comme pour tout outil, vous pouvez lui faire demander
-votre confirmation, ou l'interdire, dans **Réglages › Permissions** avec le
-motif `code.run`.
+Exécuter du Python est automatique par défaut, comme lire un fichier : un
+programme ne change rien en dehors de lui-même. Comme pour tout outil, vous
+pouvez lui faire demander votre confirmation, ou l'interdire, dans
+**Réglages › Permissions** avec le motif `code.run`, et borner les dossiers
+d'où ses fichiers sont lus.
 
 Si Python ne peut pas démarrer sur votre ordinateur, l'assistant en est
 informé et répond sans lui.

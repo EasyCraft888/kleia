@@ -34,6 +34,19 @@ type CodeRunView struct {
 	TimeMs    int64 `json:"timeMs"`
 	HeapBytes int64 `json:"heapBytes"`
 	TextBytes int   `json:"textBytes"`
+	// OutputBytes caps the files read back from /out, all together.
+	OutputBytes int64 `json:"outputBytes"`
+	// Inputs are copied under /in before the code runs; Outputs are the
+	// names under /out read back after it.
+	Inputs  []CodeFileView `json:"inputs"`
+	Outputs []string       `json:"outputs"`
+}
+
+// CodeFileView is a file of a run: a file name and its bytes (base64 in
+// JSON).
+type CodeFileView struct {
+	Name string `json:"name"`
+	Data []byte `json:"data"`
 }
 
 // CodeQueueView is what the engine has to do: runs to start, runs to stop.
@@ -48,8 +61,28 @@ type CodeResultView struct {
 	Output  string `json:"output"`
 	Value   string `json:"value"`
 	Error   string `json:"error"`
+	// Files are the named outputs the code wrote; Unnamed, the names of
+	// the files it left in /out without the run naming them.
+	Files   []CodeFileView `json:"files"`
+	Unnamed []string       `json:"unnamed"`
 	// Unavailable: the engine could not start an interpreter.
 	Unavailable bool `json:"unavailable"`
+}
+
+func codeFileViews(files []ports.CodeFile) []CodeFileView {
+	views := make([]CodeFileView, 0, len(files))
+	for _, file := range files {
+		views = append(views, CodeFileView{Name: file.Name, Data: file.Data})
+	}
+	return views
+}
+
+func codeFiles(views []CodeFileView) []ports.CodeFile {
+	files := make([]ports.CodeFile, 0, len(views))
+	for _, view := range views {
+		files = append(files, ports.CodeFile{Name: view.Name, Data: view.Data})
+	}
+	return files
 }
 
 type codeRun struct {
@@ -113,7 +146,8 @@ func (engine codeEngine) Run(ctx context.Context, request ports.CodeRun) (ports.
 	run := &codeRun{
 		view: CodeRunView{
 			ID: request.ID, Code: request.Code, TimeMs: request.Limits.Time.Milliseconds(),
-			HeapBytes: request.Limits.HeapBytes, TextBytes: request.Limits.TextBytes,
+			HeapBytes: request.Limits.HeapBytes, TextBytes: request.Limits.TextBytes, OutputBytes: request.Limits.OutputBytes,
+			Inputs: codeFileViews(request.Inputs), Outputs: append([]string{}, request.Outputs...),
 		},
 		queued:  time.Now(),
 		result:  make(chan CodeResultView, 1),
@@ -135,6 +169,7 @@ func (engine codeEngine) Run(ctx context.Context, request ports.CodeRun) (ports.
 			}
 			return ports.CodeResult{
 				Outcome: ports.CodeOutcome(result.Outcome), Output: result.Output, Value: result.Value, Error: result.Error,
+				Files: codeFiles(result.Files), Unnamed: result.Unnamed,
 			}, nil
 		case <-unclaimed.C:
 			service.mu.Lock()
@@ -228,7 +263,7 @@ func (bound *CodeRunService) Complete(id string, result CodeResultView) error {
 		return fail(errcode.New(errcode.CodeRunNotFound, "id", id))
 	}
 	switch ports.CodeOutcome(result.Outcome) {
-	case ports.CodeOK, ports.CodeError, ports.CodeTimeout, ports.CodeMemory, ports.CodeOutputLimit:
+	case ports.CodeOK, ports.CodeError, ports.CodeTimeout, ports.CodeMemory, ports.CodeOutputLimit, ports.CodeOutputTooLarge:
 	default:
 		if !result.Unavailable {
 			result = CodeResultView{Outcome: string(ports.CodeError), Error: "the engine returned an unknown outcome: " + result.Outcome}

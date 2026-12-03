@@ -140,7 +140,10 @@
       "output_limit": "The code printed more than {{kib}} KiB and was stopped.",
       "runs_exhausted": "The {{max}} code runs allowed for one message were used.",
       "engine_unavailable": "Python could not start on this computer.",
-      "run_not_found": "This code run is no longer waiting."
+      "run_not_found": "This code run is no longer waiting.",
+      "input_too_large": "The file {{name}} is too large for the code: a run reads at most {{mib}} MiB.",
+      "output_too_large": "The files the code wrote are over the {{mib}} MiB a run may return.",
+      "staged_not_found": "No file of a code run of this conversation is held under {{handle}}."
     },
     "artifact": {
       "external_reference": "The page loads {{reference}} from the internet; nothing was written.",

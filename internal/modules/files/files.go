@@ -58,6 +58,9 @@ type Deps struct {
 	// Origins tells an artifact whose reading contaminates (ADR 0088,
 	// "Reading an artifact back"). Nil: no file is one.
 	Origins ports.ArtifactOrigins
+	// Staged are the files code runs produced: files.create writes one
+	// given by its handle (from). Nil: no handle is known.
+	Staged ports.StagedFiles
 }
 
 // Handlers returns the module's tools.
