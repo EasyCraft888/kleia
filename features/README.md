@@ -12,7 +12,7 @@ Scenarios are written in English (`# language: en`, see
 | --- | --- |
 | `security/` | Command, argument validation, policy, taint, registry |
 | `agent/` | agent loop, event stream, summary, delegation to sub-agents |
-| `providers/` | LLM adapters, replayed from `testdata/`; model failures named from hand-written error fixtures; timeouts of the model client |
+| `providers/` | LLM adapters, replayed from `testdata/`; model failures named from hand-written error fixtures; timeouts of the model client; connection test of a provider |
 | `config/` | configuration, secrets, forbidden zones, external changes |
 | `persistence/` | conversations, search, journal, costs |
 | `interface/` | Wails boundary: chat, validation, notifications, settings, forms, error codes |

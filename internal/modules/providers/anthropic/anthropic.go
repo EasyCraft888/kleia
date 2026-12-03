@@ -187,7 +187,8 @@ func (a *Adapter) client(key string) sdk.Client {
 }
 
 // ListModels returns the models the API key can use, newest first, as the
-// Models API lists them. An API error is an *APIError.
+// Models API lists them. An API error is an *APIError; the deadline of ctx
+// is a ports.ErrModelTimeout.
 func (a *Adapter) ListModels(ctx context.Context) ([]string, error) {
 	key, err := a.key(ctx)
 	if err != nil {
@@ -200,6 +201,11 @@ func (a *Adapter) ListModels(ctx context.Context) ([]string, error) {
 		out = append(out, pager.Current().ID)
 	}
 	if err := pager.Err(); err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			// The listing's deadline (catalog.ListTimeout): the API sent
+			// nothing in time, as for the OpenAI-compatible listing.
+			return nil, a.modelError(ports.ErrModelTimeout, fmt.Errorf("anthropic: %w", err))
+		}
 		return nil, a.failure(err).Err
 	}
 	return out, nil

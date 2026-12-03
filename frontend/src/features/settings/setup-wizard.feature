@@ -10,9 +10,13 @@ Feature: The setup wizard
   already configured, or be skipped: it then stays not configured. The
   vector store is not offered: it stays the local index.
 
+  The first step goes on only once the provider of the default model passed
+  its connection test (its card has a "Test" button); "Set up later" is the
+  only way on without it.
+
   Each choice is saved by the service of its settings section; a choice
-  whose content leaves this computer first shows its consent. Finishing or
-  skipping the setup records it as completed. The services of these
+  whose content leaves this computer first shows its consent. Finishing the setup
+  or setting it up later records it as completed. The services of these
   scenarios are fakes.
 
   Scenario: the first step is the providers form of the settings
@@ -22,9 +26,9 @@ Feature: The setup wizard
     When I type the key "sk-ant-test-key" for "Anthropic" and save it
     Then the key is saved for "anthropic" by the settings service
 
-  Scenario: skipping the setup saves nothing and records it as completed
+  Scenario: setting it up later saves nothing and records it as completed
     When the setup wizard opens
-    And I click "Skip the setup"
+    And I click "Set up later"
     Then the setup is recorded as completed
     And the wizard is done
     And no capability choice is saved
@@ -109,6 +113,28 @@ Feature: The setup wizard
     Given the Kleia toolkit answers on this computer
     When the setup wizard opens in French
     Then it shows "Étape 1 sur 2" and the title "Votre modèle de conversation"
+
+  @F1-4
+  Scenario: Next waits for a passing test of the provider of the default model
+    Given the default model "ollama/qwen2.5:7b", whose provider failed its last test
+    When the setup wizard opens
+    Then "Next" is disabled and says "Test the provider of your model to go on, or set it up later."
+
+  @F1-4
+  Scenario: testing the provider in the wizard lets the user go on
+    Given the default model "ollama/qwen2.5:7b", whose provider failed its last test
+    And the next test of "ollama" passes
+    When the setup wizard opens and I click "Test" in the card "Ollama"
+    Then the settings service tested "ollama" once
+    And "Next" is enabled
+
+  @F1-4
+  Scenario: "Set up later" goes on without a passing test
+    Given the default model "ollama/qwen2.5:7b", whose provider failed its last test
+    When the setup wizard opens and I click "Set up later"
+    Then the setup is recorded as completed
+    And the wizard is done
+    And no connection test was run
 
   Scenario: the settings reopen the wizard
     When I open the settings section "General"

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
@@ -20,8 +20,10 @@ export interface SetupWizardProps {
  * The setup wizard of the first launch (E38-15, ADR 0057): the
  * conversation model, then who transcribes, reads documents and computes
  * the embeddings. Each choice is saved by the service of its settings
- * section. Skipping the setup or finishing it records it as completed: it
- * no longer opens on its own, the settings reopen it.
+ * section. The first step goes on once the provider of the default model
+ * passed its connection test (F1-4). Setting it up later or finishing it
+ * records the setup as completed: it no longer opens on its own, the
+ * settings reopen it.
  */
 export function SetupWizard({ onDone, onOpenGuide }: SetupWizardProps) {
   const { t } = useTranslation()
@@ -65,10 +67,17 @@ export function SetupWizard({ onDone, onOpenGuide }: SetupWizardProps) {
   )
 }
 
-/** The conversation model: the user's own provider and key, in the providers section of the settings. */
+/**
+ * The conversation model: the user's own provider and key, in the providers
+ * section of the settings. Next waits for a passing test of the provider of
+ * the default model; "Set up later" is the only way on without it.
+ */
 function LlmStep({ onNext, onSkip }: { onNext: () => void; onSkip: () => void }) {
   const { t } = useTranslation()
-  const { settings, models, failure, run } = useSettings()
+  const hintId = useId()
+  const { settings, models, failure, run, check } = useSettings()
+  const providerId = settings?.defaultModel.split('/')[0]
+  const ready = settings?.providers?.find((provider) => provider.id === providerId)?.lastTest?.ok === true
   return (
     <div className="flex flex-col gap-5">
       <p className="text-muted-foreground">{t('settings.setup.llm.description')}</p>
@@ -77,12 +86,18 @@ function LlmStep({ onNext, onSkip }: { onNext: () => void; onSkip: () => void })
           <ErrorMessage error={failure} />
         </p>
       )}
-      {settings !== undefined && <ProvidersSection {...providersSectionProps(settings, models, run)} />}
+      {settings !== undefined && <ProvidersSection {...providersSectionProps(settings, models, run, check)} />}
+      {/* Next stays disabled, so out of the focus order: its hint is a
+          visible status, read in place and announced when it appears,
+          besides describing Next. */}
+      <p id={hintId} role="status" className="text-[12px] text-muted-foreground empty:hidden">
+        {!ready && t('settings.setup.llm.testFirst')}
+      </p>
       <div className="flex gap-2">
         <Button variant="secondary" onClick={onSkip}>
-          {t('settings.setup.skipAll')}
+          {t('settings.setup.later')}
         </Button>
-        <Button variant="primary" onClick={onNext}>
+        <Button variant="primary" disabled={!ready} aria-describedby={ready ? undefined : hintId} onClick={onNext}>
           {t('settings.setup.next')}
         </Button>
       </div>

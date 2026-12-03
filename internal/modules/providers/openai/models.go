@@ -2,14 +2,21 @@ package openai
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // ListModels returns the models the server offers for chat, sorted. Ollama's
 // /api/tags and LM Studio's /api/v0/models are read first: they tell the
 // embedding models apart, which are left out. Any other server is asked for
-// the OpenAI-compatible /models list. It needs no configured model.
+// the OpenAI-compatible /models list. It needs no configured model. A
+// failure is a *ports.ModelError naming the provider and, when known, its
+// cause (listFailure); a cancellation is returned as is.
 func (a *Adapter) ListModels(ctx context.Context) ([]string, error) {
 	var err error
 	for _, list := range []func(context.Context) ([]string, error){a.listOllama, a.listLMStudio, a.listModels} {
@@ -23,7 +30,44 @@ func (a *Adapter) ListModels(ctx context.Context) ([]string, error) {
 		}
 	}
 	// The error of the last API, the OpenAI-compatible one every server has.
-	return nil, err
+	// A cancellation stays in the chain even when an earlier API failed
+	// otherwise (a 404 of /api/tags): it is the cause.
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return nil, fmt.Errorf("openai: %w", errors.Join(ctx.Err(), err))
+	}
+	return nil, a.modelError(listFailure(ctx, err))
+}
+
+// listFailure names the cause of a listing failure with the
+// ports.ErrModel* sentinels, as a model call does: a key missing from the
+// vault or refused (401) is unauthorized, a 404 (a wrong address) not
+// found, no HTTP answer unreachable, the listing's deadline a timeout
+// (F1-3). Any other status or an unreadable list has no named cause.
+func listFailure(ctx context.Context, err error) error {
+	var (
+		status    *StatusError
+		transport *url.Error
+	)
+	switch {
+	case errors.Is(err, ports.ErrSecretNotFound):
+		return fmt.Errorf("%w: %w", ports.ErrModelUnauthorized, err)
+	case errors.As(err, &status):
+		if sentinel := cause(status.Status, nil); sentinel != nil {
+			return fmt.Errorf("%w: %w", sentinel, err)
+		}
+		return err
+	case errors.Is(err, ErrModelNotFound):
+		return fmt.Errorf("%w: %w", ports.ErrModelNotFound, err)
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return fmt.Errorf("%w: %w", ports.ErrModelTimeout, err)
+	case errors.Is(err, ports.ErrModelUnreachable):
+		// A timeout of the model client (F1-3) is already named.
+		return err
+	case ctx.Err() == nil && errors.As(err, &transport):
+		// No HTTP answer: connection refused, DNS, TLS, connection lost.
+		return fmt.Errorf("%w: %w", ports.ErrModelUnreachable, err)
+	}
+	return err
 }
 
 // listOllama reads GET /api/tags, next to /v1.

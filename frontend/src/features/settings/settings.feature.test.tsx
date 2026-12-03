@@ -61,7 +61,7 @@ const backend = vi.hoisted(() => {
       SaveProviderModels: record('providerModels'),
       SaveProviderKey: record('providerKey'),
       SaveProviderURL: record('providerURL'),
-      ProviderModels: () => Promise.resolve([]),
+      TestProvider: () => Promise.resolve({ ok: true, testedAt: '2026-12-03T10:42:00Z', models: [] }),
       Modules: () => Promise.resolve(state.modules),
       SaveModuleConfig: () =>
         state.moduleError === undefined

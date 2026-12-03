@@ -61,7 +61,7 @@ const backend = vi.hoisted(() => {
         state.calls.push(['delete', name])
         return Promise.resolve()
       },
-      ProviderModels: () => Promise.resolve([]),
+      TestProvider: () => Promise.resolve({ ok: true, testedAt: '2026-12-03T10:42:00Z', models: [] }),
       Modules: () => Promise.resolve([]),
     },
     models: { List: () => Promise.resolve(state.models) },

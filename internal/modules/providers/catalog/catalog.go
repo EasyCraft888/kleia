@@ -94,58 +94,58 @@ func key(provider, model string) string { return provider + "\x00" + model }
 // DiscoveryRetry. Concurrent calls for a model share one discovery, and the
 // other models of a server are asked through the API it answered with.
 // Anthropic models are declared, never discovered.
-func (c *Catalog) Discover(ctx context.Context, m session.Model) {
-	p, ok := c.provider(m.Provider)
+func (catalog *Catalog) Discover(ctx context.Context, m session.Model) {
+	p, ok := catalog.provider(m.Provider)
 	if !ok || p.Kind != "openai" {
 		return
 	}
 	k := key(m.Provider, m.Model)
-	c.mu.Lock()
+	catalog.mu.Lock()
 	for {
-		if d, ok := c.discovered[k]; ok && sameServer(d.config, p) && (d.retryAt.IsZero() || c.now().Before(d.retryAt)) {
-			c.mu.Unlock()
+		if d, ok := catalog.discovered[k]; ok && sameServer(d.config, p) && (d.retryAt.IsZero() || catalog.now().Before(d.retryAt)) {
+			catalog.mu.Unlock()
 			return
 		}
-		running, busy := c.inflight[k]
+		running, busy := catalog.inflight[k]
 		if !busy {
 			break
 		}
-		c.mu.Unlock()
+		catalog.mu.Unlock()
 		select {
 		case <-running:
 		case <-ctx.Done():
 			return
 		}
-		c.mu.Lock()
+		catalog.mu.Lock()
 	}
 	done := make(chan struct{})
-	c.inflight[k] = done
-	flavor := c.flavors[p.BaseURL]
-	c.mu.Unlock()
+	catalog.inflight[k] = done
+	flavor := catalog.flavors[p.BaseURL]
+	catalog.mu.Unlock()
 	defer func() {
-		c.mu.Lock()
-		delete(c.inflight, k)
-		c.mu.Unlock()
+		catalog.mu.Lock()
+		delete(catalog.inflight, k)
+		catalog.mu.Unlock()
 		close(done)
 	}()
 
-	d, answered, ok := c.ask(ctx, p, m.Model, flavor)
+	d, answered, ok := catalog.ask(ctx, p, m.Model, flavor)
 	if !ok {
 		return
 	}
-	c.mu.Lock()
-	c.discovered[k] = d
+	catalog.mu.Lock()
+	catalog.discovered[k] = d
 	if answered != "" {
-		c.flavors[p.BaseURL] = answered
+		catalog.flavors[p.BaseURL] = answered
 	}
-	c.mu.Unlock()
+	catalog.mu.Unlock()
 }
 
 // ask runs one discovery; ok is false when there is nothing to keep (the
 // caller gave up).
-func (c *Catalog) ask(ctx context.Context, p ports.ProviderConfig, model string, flavor openai.Flavor) (discovery, openai.Flavor, bool) {
-	a, err := openai.New(c.secrets, openai.Config{
-		ProviderID: p.ID, BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model, HTTPClient: c.httpClient,
+func (catalog *Catalog) ask(ctx context.Context, p ports.ProviderConfig, model string, flavor openai.Flavor) (discovery, openai.Flavor, bool) {
+	a, err := openai.New(catalog.secrets, openai.Config{
+		ProviderID: p.ID, BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model, HTTPClient: catalog.httpClient,
 	})
 	if err != nil {
 		return discovery{}, "", false
@@ -161,7 +161,7 @@ func (c *Catalog) ask(ctx context.Context, p ports.ProviderConfig, model string,
 	case ctx.Err() != nil:
 		return discovery{}, "", false
 	default:
-		d.caps, d.retryAt = openai.DefaultCapabilities(), c.now().Add(DiscoveryRetry)
+		d.caps, d.retryAt = openai.DefaultCapabilities(), catalog.now().Add(DiscoveryRetry)
 	}
 	return d, answered, true
 }
@@ -170,17 +170,17 @@ func (c *Catalog) ask(ctx context.Context, p ports.ProviderConfig, model string,
 // discovered (OpenAI-compatible, the defaults until then), then the
 // provider's native_attachments setting, when set, replaces the attachment
 // kinds.
-func (c *Catalog) capabilities(p ports.ProviderConfig, model string) ports.Capabilities {
+func (catalog *Catalog) capabilities(p ports.ProviderConfig, model string) ports.Capabilities {
 	var caps ports.Capabilities
 	if p.Kind == "anthropic" {
 		caps = anthropic.ModelCapabilities(model)
 	} else {
 		caps = openai.DefaultCapabilities()
-		c.mu.Lock()
-		if d, ok := c.discovered[key(p.ID, model)]; ok && sameServer(d.config, p) {
+		catalog.mu.Lock()
+		if d, ok := catalog.discovered[key(p.ID, model)]; ok && sameServer(d.config, p) {
 			caps = d.caps
 		}
-		c.mu.Unlock()
+		catalog.mu.Unlock()
 	}
 	if p.NativeAttachments != nil {
 		caps.Images = slices.Contains(p.NativeAttachments, ports.AttachmentImage)
@@ -198,8 +198,8 @@ type withCapabilities struct {
 
 func (w *withCapabilities) Capabilities() ports.Capabilities { return w.caps() }
 
-func (c *Catalog) provider(id string) (ports.ProviderConfig, bool) {
-	for _, p := range c.settings().Providers {
+func (catalog *Catalog) provider(id string) (ports.ProviderConfig, bool) {
+	for _, p := range catalog.settings().Providers {
 		if p.ID == id {
 			return p, true
 		}
@@ -209,26 +209,26 @@ func (c *Catalog) provider(id string) (ports.ProviderConfig, bool) {
 
 // LLM implements session.Models. Adapters are cached per provider and model,
 // and rebuilt when the provider's settings change.
-func (c *Catalog) LLM(providerID, model string) (ports.LLM, error) {
-	p, ok := c.provider(providerID)
+func (catalog *Catalog) LLM(providerID, model string) (ports.LLM, error) {
+	p, ok := catalog.provider(providerID)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrUnknownProvider, providerID)
 	}
 	k := key(providerID, model)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if hit, ok := c.cache[k]; ok && sameConfig(hit.config, p) {
+	catalog.mu.Lock()
+	defer catalog.mu.Unlock()
+	if hit, ok := catalog.cache[k]; ok && sameConfig(hit.config, p) {
 		return hit.llm, nil
 	}
-	inner, err := build(p, model, c.secrets, c.httpClient)
+	inner, err := build(p, model, catalog.secrets, catalog.httpClient)
 	if err != nil {
 		return nil, err
 	}
 	llm := &withCapabilities{LLM: retry.Wrap(inner, retry.Config{}), caps: func() ports.Capabilities {
-		current, _ := c.provider(providerID)
-		return c.capabilities(current, model)
+		current, _ := catalog.provider(providerID)
+		return catalog.capabilities(current, model)
 	}}
-	c.cache[k] = cached{config: p, llm: llm}
+	catalog.cache[k] = cached{config: p, llm: llm}
 	return llm, nil
 }
 
@@ -268,8 +268,8 @@ func build(p ports.ProviderConfig, model string, secrets ports.Secrets, client *
 
 // Default implements session.Models: the effective default model of the
 // settings (see EffectiveDefault).
-func (c *Catalog) Default() (session.Model, bool) {
-	return EffectiveDefault(c.settings())
+func (catalog *Catalog) Default() (session.Model, bool) {
+	return EffectiveDefault(catalog.settings())
 }
 
 // EffectiveDefault is the model a new conversation gets: the default_model
@@ -324,9 +324,9 @@ func Resolve(s ports.Settings, name string) (session.Model, bool) {
 
 // Available implements session.Models: the models of every provider, in
 // the order of the settings.
-func (c *Catalog) Available() []session.ModelInfo {
+func (catalog *Catalog) Available() []session.ModelInfo {
 	var out []session.ModelInfo
-	s := c.settings()
+	s := catalog.settings()
 	// The default Claude model is offered only when it is the default: an
 	// Anthropic provider without ticked models offers nothing otherwise.
 	implicit, _ := EffectiveDefault(s)
@@ -337,7 +337,7 @@ func (c *Catalog) Available() []session.ModelInfo {
 		}
 		for _, m := range models {
 			out = append(out, session.ModelInfo{
-				Model: session.Model{Provider: p.ID, Model: m}, Local: cost.IsLocal(p), Capabilities: c.capabilities(p, m),
+				Model: session.Model{Provider: p.ID, Model: m}, Local: cost.IsLocal(p), Capabilities: catalog.capabilities(p, m),
 			})
 		}
 	}

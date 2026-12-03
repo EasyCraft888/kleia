@@ -139,7 +139,7 @@ export function SettingsView({
   const [moduleId, setModuleId] = useState<string | undefined>(initialModule)
   // The account a "Reconnect" opens in its module's page, until another page is shown.
   const [editAccount, setEditAccount] = useState<string | undefined>(undefined)
-  const { settings, models, modules, failure, run, reload } = useSettings()
+  const { settings, models, modules, failure, run, check, reload } = useSettings()
   const current = modules.find((m) => m.id === moduleId) ?? modules[0]
   const moduleName = (id: string) => {
     const key = `modules.${id}.name`
@@ -170,7 +170,7 @@ export function SettingsView({
         )
         break
       case 'providers':
-        content = <ProvidersSection {...providersSectionProps(settings, models, run)} />
+        content = <ProvidersSection {...providersSectionProps(settings, models, run, check)} />
         break
       case 'permissions':
         content = (

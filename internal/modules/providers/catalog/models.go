@@ -4,12 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
-	sdk "github.com/anthropics/anthropic-sdk-go/v2"
-
-	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/providers/anthropic"
 	"github.com/easycraft/kleia/internal/modules/providers/openai"
 	"github.com/easycraft/kleia/internal/ports"
@@ -19,71 +15,61 @@ import (
 const ListTimeout = 10 * time.Second
 
 // ListModels asks the server of a provider configuration which models it
-// offers, so the user picks them instead of typing their names. The
-// configuration need not be saved yet. An error carries its code:
-// settings.provider_key_missing, settings.provider_unauthorized or
-// settings.provider_unreachable.
-func (c *Catalog) ListModels(ctx context.Context, p ports.ProviderConfig) ([]string, error) {
+// offers, so the user picks them instead of typing their names; it is the
+// connection test of the provider (F1-4): no model is asked, no token
+// spent. The configuration need not be saved yet. A failure is a
+// *ports.ModelError naming the provider, its cause one of the
+// ports.ErrModel* sentinels when known (a missing or refused key, a server
+// out of reach or silent, a wrong address); a cancellation is returned as
+// is.
+func (catalog *Catalog) ListModels(ctx context.Context, provider ports.ProviderConfig) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, ListTimeout)
 	defer cancel()
+	if provider.APIKey != "" && catalog.secrets != nil {
+		if key, keyError := catalog.secrets.Get(ctx, provider.APIKey); keyError != nil || key == "" {
+			if keyError == nil {
+				keyError = errors.New("empty key")
+			}
+			return nil, listError(provider, fmt.Errorf("%w: %w", ports.ErrModelUnauthorized, keyError))
+		}
+	}
 	var (
 		models []string
 		err    error
 	)
-	if p.APIKey != "" && c.secrets != nil {
-		if key, kerr := c.secrets.Get(ctx, p.APIKey); kerr != nil || key == "" {
-			return nil, fmt.Errorf("catalog: %w", errcode.Wrap(errcode.SettingsProviderKeyMissing, kerr, "id", p.ID))
-		}
-	}
-	switch p.Kind {
+	switch provider.Kind {
 	case "anthropic":
-		var a *anthropic.Adapter
-		if a, err = anthropic.New(c.secrets, anthropic.Config{
-			ProviderID: p.ID, APIKey: p.APIKey, BaseURL: p.BaseURL, HTTPClient: c.httpClient,
+		if provider.APIKey == "" {
+			return nil, listError(provider, fmt.Errorf("%w: no key", ports.ErrModelUnauthorized))
+		}
+		var adapter *anthropic.Adapter
+		if adapter, err = anthropic.New(catalog.secrets, anthropic.Config{
+			ProviderID: provider.ID, APIKey: provider.APIKey, BaseURL: provider.BaseURL, HTTPClient: catalog.httpClient,
 		}); err == nil {
-			models, err = a.ListModels(ctx)
+			models, err = adapter.ListModels(ctx)
 		}
 	case "openai":
-		var a *openai.Adapter
-		if a, err = openai.New(c.secrets, openai.Config{
-			ProviderID: p.ID, BaseURL: p.BaseURL, APIKey: p.APIKey, HTTPClient: c.httpClient,
+		var adapter *openai.Adapter
+		if adapter, err = openai.New(catalog.secrets, openai.Config{
+			ProviderID: provider.ID, BaseURL: provider.BaseURL, APIKey: provider.APIKey, HTTPClient: catalog.httpClient,
 		}); err == nil {
-			models, err = a.ListModels(ctx)
+			models, err = adapter.ListModels(ctx)
 		}
 	default:
-		err = fmt.Errorf("catalog: %s: unknown kind %q", p.ID, p.Kind)
+		err = fmt.Errorf("unknown kind %q", provider.Kind)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("catalog: %w", errcode.Wrap(listCode(p, err), err, "id", p.ID))
+		return nil, listError(provider, err)
 	}
 	return models, nil
 }
 
-// listCode classifies a listing failure.
-func listCode(p ports.ProviderConfig, err error) errcode.Code {
-	return FailureCode(p, err)
-}
-
-// FailureCode classifies a failure of a provider's server, a listing or a
-// model call: an Anthropic provider without a key is
-// settings.provider_key_missing, an HTTP 401 or 403 of either adapter
-// settings.provider_unauthorized, anything else
-// settings.provider_unreachable.
-func FailureCode(p ports.ProviderConfig, err error) errcode.Code {
-	if p.APIKey == "" && p.Kind == "anthropic" {
-		return errcode.SettingsProviderKeyMissing
+// listError names the provider of a listing failure, unless an adapter
+// already did; a cancellation stays as is.
+func listError(provider ports.ProviderConfig, err error) error {
+	var named *ports.ModelError
+	if errors.Is(err, context.Canceled) || errors.As(err, &named) {
+		return fmt.Errorf("catalog: %w", err)
 	}
-	status := 0
-	var openaiErr *openai.StatusError
-	var sdkErr *sdk.Error
-	switch {
-	case errors.As(err, &openaiErr):
-		status = openaiErr.Status
-	case errors.As(err, &sdkErr):
-		status = sdkErr.StatusCode
-	}
-	if status == http.StatusUnauthorized || status == http.StatusForbidden {
-		return errcode.SettingsProviderUnauthorized
-	}
-	return errcode.SettingsProviderUnreachable
+	return fmt.Errorf("catalog: %w", &ports.ModelError{Provider: provider.ID, Err: err})
 }

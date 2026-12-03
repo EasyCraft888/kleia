@@ -55,6 +55,34 @@ providers:
   dont le modèle n'est plus proposé (fournisseur retiré, modèle décoché)
   continue avec le modèle par défaut.
 
+### Test de connexion et suppression de la clé
+
+Le test de connexion demande au serveur du fournisseur les modèles qu'il
+propose : aucun modèle n'est sollicité, aucun jeton n'est dépensé. Dans
+**Réglages › Fournisseurs et modèles**, la carte d'un fournisseur affiche le
+résultat de son dernier test et son heure ; un test en échec en donne la
+cause :
+
+- le fournisseur a refusé la clé, ou aucune clé n'est enregistrée ;
+- le serveur est injoignable (arrêté, hôte inconnu, pas de réseau), ou n'a
+  rien envoyé à temps ;
+- le serveur répond mais ne connaît pas son adresse (un mauvais chemin,
+  comme un `/v1` manquant), ou un modèle que vous avez coché n'est pas
+  proposé par le serveur : vérifiez l'adresse, ou décochez le modèle ;
+- toute autre cause, avec le message du fournisseur dans le journal de
+  l'application.
+
+Enregistrer une clé la teste : une notification confirme l'enregistrement
+avec le résultat du test. Une clé refusée est tout de même enregistrée, pour
+que vous puissiez la vérifier et la remplacer.
+
+**Supprimer**, à côté d'une clé enregistrée, la retire du trousseau du
+système après confirmation. Le fournisseur garde ses modèles cochés ; tant
+que vous n'enregistrez pas de nouvelle clé, une conversation qui l'utilise
+signale que la clé est refusée. Une clé qui vient d'une variable
+d'environnement `KLEIA_SECRET_…` n'est pas dans le trousseau : elle ne peut
+pas être supprimée ici.
+
 ### Images et documents PDF lus par un modèle
 
 Kleia sait quels modèles lisent eux-mêmes les images et les documents PDF :
@@ -546,11 +574,14 @@ nouvelles conversations (voir
   ensuite (`sk-ant-••••7f3a`). L'adresse part de celle, habituelle, du
   fournisseur (`http://localhost:11434/v1` pour Ollama) ; changez-la quand le
   serveur est ailleurs. Les modèles sont lus sur le serveur du fournisseur
+  par son [test de connexion](#test-de-connexion-et-suppression-de-la-cle)
   (une fois la clé enregistrée, pour un fournisseur qui en demande une) :
   cochez ceux à proposer dans le sélecteur. Les modèles d'embedding sont
-  écartés. Un serveur injoignable, ou une clé refusée, est signalé avec un
-  bouton **Réessayer** ; un modèle coché que le serveur ne propose plus est
-  marqué « Absent du serveur » jusqu'à ce que vous le décochiez. Les premiers
+  écartés. Une carte sans résultat est testée à son ouverture, et **Tester**
+  la teste à nouveau ; la carte affiche le résultat du dernier test et son
+  heure (**Fonctionne**, **Échec** avec la cause), non conservé quand vous
+  quittez Kleia. Un modèle coché que le serveur ne propose plus est marqué
+  « Absent du serveur » jusqu'à ce que vous le décochiez. Les premiers
   modèles cochés deviennent le modèle par défaut quand aucun n'est choisi.
 - **Permissions** : pour chaque outil ou motif, Automatique, À confirmer ou
   Interdit. La règle la plus précise l'emporte ; dans une conversation

@@ -1,10 +1,11 @@
 # language: en
 @E7-9
 Feature: The models of a provider are picked from its server
-  The models offered in the selector are read from the provider's server,
-  never typed: the user ticks the ones to enable. A server that cannot list
-  them says why, with a retry, and a saved model the server no longer
-  offers stays listed, flagged, so it can be unticked.
+  The models offered in the selector are read from the provider's server by
+  its connection test, never typed: the user ticks the ones to enable. A
+  server that cannot list them says why, and its "Test" button asks it
+  again; a saved model the server no longer offers stays listed, flagged,
+  so it can be unticked.
 
   Scenario: the models of the server are listed and a ticked one is saved
     Given the server of "ollama" offers "llama3.2:3b, qwen2.5:7b"
@@ -25,9 +26,9 @@ Feature: The models of a provider are picked from its server
   Scenario: a server out of reach says why and can be asked again
     Given the server of "ollama" is out of reach
     When I open the providers and models
-    Then the card "Ollama" shows "The server did not answer: check that it is running and its address."
+    Then the card "Ollama" shows "Ollama could not be reached: check your connection, or that its server is running."
     Given the server of "ollama" offers "qwen2.5:7b"
-    When I retry in "Ollama"
+    When I test "Ollama" again
     Then the card "Ollama" lists "qwen2.5:7b"
 
   Scenario: a provider without a key is not asked

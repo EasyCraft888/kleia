@@ -23,6 +23,11 @@ const backend = vi.hoisted(() => {
     documentsRemote: false,
     transcriptionRefusal: undefined as Refusal | undefined,
     calls: [] as [string, unknown[]][],
+    // The providers and default model of the settings: by default, the
+    // provider of the default model passed its connection test (F1-4).
+    providers: [] as Record<string, unknown>[],
+    defaultModel: '',
+    nextTest: undefined as Record<string, unknown> | undefined,
   }
   const record =
     (name: string, answer?: unknown) =>
@@ -96,10 +101,8 @@ const backend = vi.hoisted(() => {
     settings: {
       Get: () =>
         Promise.resolve({
-          providers: [
-            { id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: false, keyRequired: true },
-          ],
-          defaultModel: '',
+          providers: structuredClone(state.providers),
+          defaultModel: state.defaultModel,
           permissions: [],
           allowedFolders: [],
           notifications: { native: true, sources: {} },
@@ -109,7 +112,15 @@ const backend = vi.hoisted(() => {
         }),
       Modules: () => Promise.resolve([]),
       SaveProviderKey: record('saveProviderKey'),
-      ProviderModels: () => Promise.resolve([]),
+      TestProvider: (id: string) => {
+        state.calls.push(['testProvider', [id]])
+        const test = state.nextTest ?? { ok: true, testedAt: '2026-12-03T10:42:00Z', models: [] }
+        const tested = state.providers.find((provider) => provider['id'] === id)
+        if (tested !== undefined) {
+          tested['lastTest'] = test
+        }
+        return Promise.resolve(test)
+      },
     },
     models: { List: () => Promise.resolve([]) },
   }
@@ -218,12 +229,39 @@ const answers = (on: boolean) => () => {
   backend.state.answers = on
 }
 
+const ollama = (lastTest: Record<string, unknown>) => ({
+  id: 'ollama',
+  kind: 'openai',
+  baseUrl: 'http://localhost:11434/v1',
+  local: true,
+  models: ['qwen2.5:7b'],
+  configured: true,
+  keyRequired: false,
+  lastTest,
+})
+
+const passed = { ok: true, testedAt: '2026-12-03T10:42:00Z', models: ['qwen2.5:7b'] }
+const failed = {
+  ok: false,
+  testedAt: '2026-12-03T10:42:00Z',
+  models: [],
+  error: { code: 'model.unreachable', params: { provider: 'ollama' } },
+}
+
+const nextButton = () => screen.getByRole('button', { name: 'Next' })
+
 describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   BeforeEachScenario(() => {
     backend.state.calls = []
     backend.state.answers = true
     backend.state.documentsRemote = false
     backend.state.transcriptionRefusal = undefined
+    backend.state.providers = [
+      { id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: false, keyRequired: true },
+      ollama(passed),
+    ]
+    backend.state.defaultModel = 'ollama/qwen2.5:7b'
+    backend.state.nextTest = undefined
     asked.done = 0
     asked.guide = []
     asked.setup = 0
@@ -249,9 +287,9 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
-  Scenario('skipping the setup saves nothing and records it as completed', ({ When, Then, And }) => {
+  Scenario('setting it up later saves nothing and records it as completed', ({ When, Then, And }) => {
     When('the setup wizard opens', openWizard)
-    And('I click "Skip the setup"', click('Skip the setup'))
+    And('I click "Set up later"', click('Set up later'))
     Then('the setup is recorded as completed', completed)
     And('the wizard is done', async () => {
       await waitFor(() => {
@@ -467,6 +505,69 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
     Then('it shows "Étape 1 sur 2" and the title "Votre modèle de conversation"', () => {
       expect(screen.getByText('Étape 1 sur 2')).toBeVisible()
+    })
+  })
+
+  Scenario('Next waits for a passing test of the provider of the default model', ({ Given, When, Then }) => {
+    Given('the default model {string}, whose provider failed its last test', (_ctx, model: string) => {
+      backend.state.defaultModel = model
+      backend.state.providers = [ollama(failed)]
+    })
+    When('the setup wizard opens', openWizard)
+    Then('{string} is disabled and says {string}', async (_ctx, name: string, hint: string) => {
+      const button = await screen.findByRole('button', { name })
+      await waitFor(() => {
+        expect(button).toBeDisabled()
+      })
+      expect(button).toHaveAccessibleDescription(hint)
+    })
+  })
+
+  Scenario('testing the provider in the wizard lets the user go on', ({ Given, And, When, Then }) => {
+    Given('the default model {string}, whose provider failed its last test', (_ctx, model: string) => {
+      backend.state.defaultModel = model
+      backend.state.providers = [ollama(failed)]
+    })
+    And('the next test of {string} passes', () => {
+      backend.state.nextTest = passed
+    })
+    When(
+      'the setup wizard opens and I click {string} in the card {string}',
+      async (_ctx, button: string, name: string) => {
+        await openWizard()
+        const card = await screen.findByRole('region', { name })
+        await userEvent.click(within(card).getByRole('button', { name: button }))
+      },
+    )
+    Then('the settings service tested {string} once', async (_ctx, id: string) => {
+      await waitFor(() => {
+        expect(calls('testProvider')).toEqual([[id]])
+      })
+    })
+    And('{string} is enabled', async () => {
+      await waitFor(() => {
+        expect(nextButton()).toBeEnabled()
+      })
+    })
+  })
+
+  Scenario('"Set up later" goes on without a passing test', ({ Given, When, Then, And }) => {
+    Given('the default model {string}, whose provider failed its last test', (_ctx, model: string) => {
+      backend.state.defaultModel = model
+      backend.state.providers = [ollama(failed)]
+    })
+    When('the setup wizard opens and I click {string}', async (_ctx, name: string) => {
+      await openWizard()
+      await userEvent.click(screen.getByRole('button', { name }))
+    })
+    Then('the setup is recorded as completed', completed)
+    And('the wizard is done', async () => {
+      await waitFor(() => {
+        expect(asked.done).toBe(1)
+      })
+    })
+    And('no connection test was run', () => {
+      expect(calls('testProvider')).toEqual([])
     })
   })
 

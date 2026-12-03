@@ -42,6 +42,24 @@ type ProviderView struct {
 	KeyRequired bool `json:"keyRequired"`
 	// KeyMasked shows the stored key, e.g. "sk-ant-••••7f3a"; never the key.
 	KeyMasked string `json:"keyMasked,omitempty"`
+	// LastTest is the provider's last connection test this session (F1-4);
+	// absent: not tested since the application started, or since its
+	// address or key changed.
+	LastTest *ProviderTestView `json:"lastTest,omitempty"`
+}
+
+// ProviderTestView is the result of a provider's connection test (F1-4):
+// the models its server listed, or the cause of the failure, with a model.*
+// code and the provider (model.unauthorized, model.unreachable,
+// model.not_found when a ticked model is not listed, model.failed).
+type ProviderTestView struct {
+	OK bool `json:"ok"`
+	// TestedAt is when the test ran, RFC 3339 in UTC.
+	TestedAt string `json:"testedAt"`
+	// Models are the chat models the server listed; null when the listing
+	// failed (an empty list: it lists none).
+	Models []string      `json:"models"`
+	Error  *ErrorPayload `json:"error,omitempty"`
 }
 
 // PermissionView is a rule of the permissions table.
@@ -236,6 +254,9 @@ type SettingsService struct {
 	// connections are the sign-ins not saved yet (ADR 0028).
 	connections *connections
 	lister      ModelLister
+	// checks are the last connection tests of the providers, this session
+	// only (F1-4).
+	checks *providerChecks
 	// standard are the agents Kleia ships (nil: none).
 	standard AgentCatalog
 	// users are the user's own agents (nil: none, E39-3).
@@ -265,11 +286,11 @@ func NewSettingsService(store SettingsStore, secrets SecretStore, applied func(p
 	if applied == nil {
 		applied = func(ports.Settings) {}
 	}
-	return &SettingsService{store: store, secrets: secrets, applied: applied, modules: modules, connections: newConnections(time.Now)}
+	return &SettingsService{store: store, secrets: secrets, applied: applied, modules: modules, connections: newConnections(time.Now), checks: newProviderChecks()}
 }
 
-// WithModelLister lets the service list the models of a provider's server
-// (ProviderModels). A function, not a method: Wails would bind a method.
+// WithModelLister lets the service list the models of a provider's server,
+// its connection test (TestProvider). A function, not a method: Wails would bind a method.
 func WithModelLister(service *SettingsService, lister ModelLister) *SettingsService {
 	service.lister = lister
 	return service
@@ -340,25 +361,6 @@ func (service *SettingsService) PickPresentationTemplate() (string, error) {
 func WithStandardAgents(service *SettingsService, agents AgentCatalog) *SettingsService {
 	service.standard = agents
 	return service
-}
-
-// ProviderModels returns the models the server of a provider offers, for the
-// user to pick: a provider not enabled yet is asked at its known address.
-// A failure carries its code (settings.provider_unreachable…).
-func (service *SettingsService) ProviderModels(ctx context.Context, id string) ([]string, error) {
-	settings := service.store.Current()
-	provider, err := service.provider(&settings, id)
-	if err != nil {
-		return nil, err
-	}
-	if service.lister == nil {
-		return nil, fail(errcode.New(errcode.SettingsProviderUnreachable, "id", id))
-	}
-	models, err := service.lister.ListModels(ctx, *provider)
-	if err != nil {
-		return nil, fail(err)
-	}
-	return models, nil
 }
 
 // Mask hides a secret: its prefix ("sk-ant-") and its last 4 characters.
@@ -437,6 +439,10 @@ func (service *SettingsService) providerView(ctx context.Context, provider ports
 		if key, err := service.secrets.Get(ctx, provider.APIKey); err == nil && key != "" {
 			view.KeyMasked = Mask(key)
 		}
+	}
+	if check, ok := service.checks.lastOf(provider.ID); ok {
+		test := testView(provider, check)
+		view.LastTest = &test
 	}
 	return view
 }
@@ -776,7 +782,12 @@ func (service *SettingsService) SaveProviderURL(id, raw string) error {
 		return fail(errcode.New(errcode.SettingsInvalidURL))
 	}
 	provider.BaseURL = base
-	return service.save(settings)
+	if err := service.save(settings); err != nil {
+		return err
+	}
+	// The last test was of the former address.
+	service.checks.forget(id)
+	return nil
 }
 
 // normalizeBaseURL accepts an absolute http or https URL, or an empty
@@ -797,21 +808,27 @@ func normalizeBaseURL(raw string) (string, error) {
 }
 
 // SaveProviderKey writes a provider's API key to the system keychain; the
-// configuration only keeps its reference. The provider is enabled.
-func (service *SettingsService) SaveProviderKey(ctx context.Context, id, key string) error {
+// configuration only keeps its reference. The provider is enabled. The key
+// is then tested, and saved whatever the test says: its result is returned
+// (F1-4).
+func (service *SettingsService) SaveProviderKey(ctx context.Context, id, key string) (ProviderTestView, error) {
 	settings := service.store.Current()
 	provider, err := service.provider(&settings, id)
 	if err != nil {
-		return err
+		return ProviderTestView{}, err
 	}
 	if provider.APIKey == "" {
 		provider.APIKey = ports.SecretRef("provider/" + id)
 	}
 	if service.secrets == nil || strings.TrimSpace(key) == "" {
-		return fail(errcode.New(errcode.SettingsKeychainUnavailable))
+		return ProviderTestView{}, fail(errcode.New(errcode.SettingsKeychainUnavailable))
 	}
 	if err := service.secrets.Set(ctx, provider.APIKey, strings.TrimSpace(key)); err != nil {
-		return fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
+		return ProviderTestView{}, fail(errcode.Wrap(errcode.SettingsKeychainUnavailable, err))
 	}
-	return service.save(settings)
+	if err := service.save(settings); err != nil {
+		return ProviderTestView{}, err
+	}
+	service.checks.forget(id)
+	return service.test(ctx, *provider, service.checks.generationOf(id))
 }

@@ -95,8 +95,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   Scenario('going through the wizard returns to the chat', ({ Given, When, Then, And }) => {
     Given('the setup service says the setup is needed', needed(true))
     When('the application starts', starts)
-    And('I click "Skip the setup" in the wizard', async () => {
-      await userEvent.click(await screen.findByRole('button', { name: 'Skip the setup' }))
+    And('I click "Set up later" in the wizard', async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Set up later' }))
     })
     Then('the setup wizard is not shown', async () => {
       await wizardHidden()

@@ -8,10 +8,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
 
 	"github.com/easycraft/kleia/internal/modules/providers/anthropic"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 func listing(t *testing.T, status int, body string) *anthropic.Adapter {
@@ -52,5 +54,23 @@ func TestListModelsRefused(t *testing.T) {
 	a, _ = anthropic.New(secrets{}, anthropic.Config{APIKey: "provider/anthropic"})
 	if _, err := a.ListModels(context.Background()); err == nil {
 		t.Error("listed without a key")
+	}
+}
+
+// The deadline of the listing (catalog.ListTimeout) is a timeout of the
+// provider, as for the OpenAI-compatible listing (F1-4).
+func TestListModelsTimeout(t *testing.T) {
+	adapter := listing(t, http.StatusOK, `{"data":[],"has_more":false}`)
+	expired, cancel := context.WithDeadline(context.Background(), time.Unix(0, 0))
+	t.Cleanup(cancel)
+	_, err := adapter.ListModels(expired)
+	var named *ports.ModelError
+	if !errors.As(err, &named) || !errors.Is(err, ports.ErrModelTimeout) {
+		t.Errorf("err = %v, want a model timeout", err)
+	}
+	cancelled, stop := context.WithCancel(context.Background())
+	stop()
+	if _, err := adapter.ListModels(cancelled); !errors.Is(err, context.Canceled) || errors.Is(err, ports.ErrModelTimeout) {
+		t.Errorf("cancelled: %v", err)
 	}
 }

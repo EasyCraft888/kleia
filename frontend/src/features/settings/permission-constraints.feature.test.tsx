@@ -82,7 +82,7 @@ const backend = vi.hoisted(() => {
             accounts: state.accounts.map((id) => ({ id, kind: 'imap', config: {} })),
           },
         ]),
-      ProviderModels: () => Promise.resolve([]),
+      TestProvider: () => Promise.resolve({ ok: true, testedAt: '2026-12-03T10:42:00Z', models: [] }),
     },
     models: { List: () => Promise.resolve([]) },
     preferences: { Language: () => new Promise(() => undefined) },

@@ -2,11 +2,13 @@ package catalog_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
 
+	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
@@ -32,21 +34,43 @@ func TestListModels(t *testing.T) {
 	if err != nil || !slices.Equal(got, []string{"qwen2.5:7b"}) {
 		t.Errorf("ollama: %v, %v", got, err)
 	}
+	// A failure names its cause and the provider, as a model call does:
+	// the interface reads its model.* code, through agent.Code (F1-4).
 	cases := map[string]struct {
-		p    ports.ProviderConfig
-		want errcode.Code
+		provider ports.ProviderConfig
+		sentinel error
+		want     errcode.Code
 	}{
-		"refused":     {ports.ProviderConfig{ID: "x", Kind: "openai", BaseURL: srv.URL + "/locked/v1"}, errcode.SettingsProviderUnauthorized},
-		"unreachable": {ports.ProviderConfig{ID: "x", Kind: "openai", BaseURL: "http://127.0.0.1:1/v1"}, errcode.SettingsProviderUnreachable},
-		"no key ref":  {ports.ProviderConfig{ID: "anthropic", Kind: "anthropic"}, errcode.SettingsProviderKeyMissing},
-		"no key":      {ports.ProviderConfig{ID: "or", Kind: "openai", BaseURL: srv.URL + "/v1", APIKey: "provider/or"}, errcode.SettingsProviderKeyMissing},
-		"bad kind":    {ports.ProviderConfig{ID: "x", Kind: "mystery"}, errcode.SettingsProviderUnreachable},
+		"refused":     {ports.ProviderConfig{ID: "x", Kind: "openai", BaseURL: srv.URL + "/locked/v1"}, ports.ErrModelUnauthorized, errcode.ModelUnauthorized},
+		"unreachable": {ports.ProviderConfig{ID: "x", Kind: "openai", BaseURL: "http://127.0.0.1:1/v1"}, ports.ErrModelUnreachable, errcode.ModelUnreachable},
+		"wrong path":  {ports.ProviderConfig{ID: "x", Kind: "openai", BaseURL: srv.URL + "/nowhere/v1"}, ports.ErrModelNotFound, errcode.ModelNotFound},
+		"no key ref":  {ports.ProviderConfig{ID: "anthropic", Kind: "anthropic"}, ports.ErrModelUnauthorized, errcode.ModelUnauthorized},
+		"no key":      {ports.ProviderConfig{ID: "or", Kind: "openai", BaseURL: srv.URL + "/v1", APIKey: "provider/or"}, ports.ErrModelUnauthorized, errcode.ModelUnauthorized},
+		"bad kind":    {ports.ProviderConfig{ID: "x", Kind: "mystery"}, nil, errcode.ModelFailed},
 	}
-	for name, tc := range cases {
-		_, err := c.ListModels(ctx, tc.p)
-		if coded, ok := errcode.As(err); !ok || coded.Code != tc.want || coded.Params["id"] != tc.p.ID {
-			t.Errorf("%s: %v, want %s", name, err, tc.want)
+	for name, test := range cases {
+		_, err := c.ListModels(ctx, test.provider)
+		if test.sentinel != nil && !errors.Is(err, test.sentinel) {
+			t.Errorf("%s: %v, want %v", name, err, test.sentinel)
 		}
+		coded, ok := agent.Code(err)
+		if !ok {
+			t.Errorf("%s: no code for %v", name, err)
+			continue
+		}
+		wantProvider := test.provider.ID
+		if test.sentinel == nil {
+			wantProvider = "" // model.failed names no provider
+		}
+		if coded.Code != test.want || coded.Params["provider"] != wantProvider {
+			t.Errorf("%s: %s %v, want %s", name, coded.Code, coded.Params, test.want)
+		}
+	}
+	// A cancellation stays a cancellation.
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := c.ListModels(cancelled, ports.ProviderConfig{ID: "ollama", Kind: "openai", BaseURL: srv.URL + "/v1"}); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled: %v", err)
 	}
 }
 

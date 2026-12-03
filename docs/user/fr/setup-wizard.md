@@ -15,7 +15,13 @@ OpenAI, OpenRouter), ou l'adresse d'un modèle qui tourne sur cet ordinateur
 (LM Studio, Ollama), puis cochez les modèles à proposer. La clé va dans le
 trousseau du système, jamais dans le fichier de configuration.
 
-**Passer la configuration** ferme l'assistant sans rien enregistrer d'autre.
+Chaque carte a un bouton **Tester**, qui liste les modèles du fournisseur
+(voir [Test de connexion](configuration.md#test-de-connexion-et-suppression-de-la-cle)) ;
+une carte sans résultat est testée à son ouverture. **Suivant** est proposé
+une fois que le fournisseur de votre modèle par défaut a réussi son test.
+
+**Configurer plus tard** ferme l'assistant sans rien enregistrer d'autre,
+qu'un test ait réussi ou non.
 
 ## Étape 2 : transcription, documents et recherche sémantique
 
@@ -47,7 +53,7 @@ ordinateur ne demande aucun accord.
 
 ## L'ouvrir à nouveau
 
-Une fois terminé ou passé, l'assistant ne s'ouvre plus de lui-même, même si
+Une fois terminé, ou remis à plus tard, l'assistant ne s'ouvre plus de lui-même, même si
 une capacité n'est toujours pas configurée. Pour l'ouvrir à nouveau :
 **Réglages › Général › Ouvrir l'assistant de configuration**.
 

@@ -22,11 +22,11 @@ Feature: The models of a provider are read from its server
   Scenario: a server out of reach answers with its code
     Given the Ollama server is stopped
     When the settings list the models of "ollama"
-    Then the listing fails with the error code "settings.provider_unreachable"
+    Then the listing fails with the error code "model.unreachable"
 
   Scenario: a provider whose key is missing is not asked
     When the settings list the models of "openrouter"
-    Then the listing fails with the error code "settings.provider_key_missing"
+    Then the listing fails with the error code "model.unauthorized"
 
   Scenario: a conversation started on a model no longer offered continues with the default model
     Given a conversation started on "anthropic" with "claude-opus-5-5"

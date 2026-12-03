@@ -962,10 +962,7 @@
       "keychain": "Keys are stored in the system keychain, never in the configuration.",
       "defaultModel": "Default model",
       "noModel": "No model",
-      "connected": "Connected",
       "notConfigured": "Not configured",
-      "connectedModels_one": "Connected · {{count}} model",
-      "connectedModels_other": "Connected · {{count}} models",
       "keychainName": "macOS Keychain",
       "replace": "Replace",
       "apiKey": "API key of {{provider}}",
@@ -976,10 +973,28 @@
       "cancel": "Cancel",
       "keyFirst": "Save an API key to list the models of this provider.",
       "loadingModels": "Loading the models from the server…",
-      "retry": "Retry",
       "noServerModel": "The server offers no model.",
       "filterModels": "Filter the models",
-      "notOnServer": "Not on the server"
+      "notOnServer": "Not on the server",
+      "test": "Test",
+      "testing": "Testing…",
+      "works": "Works",
+      "failed": "Failed",
+      "notTested": "Not tested",
+      "noKey": "No key",
+      "testedModels_one": "Tested at {{time}}: {{count}} model offered.",
+      "testedModels_other": "Tested at {{time}}: {{count}} models offered.",
+      "testedFailed": "Tested at {{time}}:",
+      "removeKey": "Remove",
+      "confirmRemove": {
+        "title": "Remove the key of {{provider}}?",
+        "description": "The key is deleted from the system keychain. {{provider}} no longer answers until you save a key again; its ticked models stay.",
+        "confirm": "Remove the key"
+      },
+      "keySaved": {
+        "ok": "Key of {{provider}} saved: the connection works.",
+        "failed": "Key of {{provider}} saved, but the connection test failed: {{reason}}"
+      }
     },
     "permissions": {
       "description": "What the assistant can do without asking you. The most specific rule wins.",
@@ -1579,7 +1594,7 @@
     "setup": {
       "title": "Set up Kleia",
       "progress": "Step {{step}} of {{count}}",
-      "skipAll": "Skip the setup",
+      "later": "Set up later",
       "next": "Next",
       "back": "Back",
       "finish": "Finish",
@@ -1587,7 +1602,8 @@
       "reopenHint": "The setup wizard of the first launch: the conversation model, then who transcribes, reads documents and computes the embeddings of the semantic search.",
       "llm": {
         "title": "Your conversation model",
-        "description": "Kleia talks with the model of your choice. Save the API key of your provider, or the address of a model running on this computer, then tick the models to offer."
+        "description": "Kleia talks with the model of your choice. Save the API key of your provider, or the address of a model running on this computer, then tick the models to offer.",
+        "testFirst": "Test the provider of your model to go on, or set it up later."
       },
       "capabilities": {
         "title": "Transcription, documents and semantic search",

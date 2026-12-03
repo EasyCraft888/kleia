@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cucumber/godog"
@@ -27,9 +28,44 @@ type providerModelsWorld struct {
 	secrets keychain
 	models  *catalog.Catalog
 	service *wails.SettingsService
-	listed  []string
+	test    wails.ProviderTestView
 	failure error
 	conv    ports.Conversation
+	// compatible is the OpenAI-compatible server of the connection tests
+	// (F1-4); its requests and Ollama's are recorded.
+	compatible *httptest.Server
+	asked      requestLog
+	// askedBefore: the requests the Ollama server had received when the
+	// scenery's connection test ended.
+	askedBefore int
+	// testStart and testEnd bound the user's connection test.
+	testStart, testEnd time.Time
+}
+
+// requestLog records the requests the fake servers receive, as
+// "<server> <method> <path>".
+type requestLog struct {
+	mu       sync.Mutex
+	requests []string
+}
+
+func (log *requestLog) add(server string, request *http.Request) {
+	log.mu.Lock()
+	defer log.mu.Unlock()
+	log.requests = append(log.requests, server+" "+request.Method+" "+request.URL.Path)
+}
+
+// of returns the requests a server received, as "<method> <path>".
+func (log *requestLog) of(server string) []string {
+	log.mu.Lock()
+	defer log.mu.Unlock()
+	var out []string
+	for _, request := range log.requests {
+		if rest, ok := strings.CutPrefix(request, server+" "); ok {
+			out = append(out, rest)
+		}
+	}
+	return out
 }
 
 // initProviderModels drives the settings through their service, on the real
@@ -45,12 +81,16 @@ func initProviderModels(sc *godog.ScenarioContext) {
 		if w.ollama != nil {
 			w.ollama.Close()
 		}
+		if w.compatible != nil {
+			w.compatible.Close()
+		}
 		_ = os.RemoveAll(w.dir)
 		return ctx, nil
 	})
 	step(sc, `^an Ollama server offering "([^"]+)" and the embedding model "([^"]+)"$`, func(chat, embedder string) error {
 		tags := fmt.Sprintf(`{"models":[{"name":%q,"capabilities":["completion","tools"]},{"name":%q,"capabilities":["embedding"]}]}`, chat, embedder)
 		w.ollama = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			w.asked.add("ollama", r)
 			if r.URL.Path != "/api/tags" {
 				http.NotFound(rw, r)
 				return
@@ -74,7 +114,12 @@ func initProviderModels(sc *godog.ScenarioContext) {
 		w.ollama.Close()
 	})
 	step(sc, `^an Anthropic key is saved and no default model is set$`, func() error {
-		if err := w.service.SaveProviderKey(context.Background(), "anthropic", "sk-ant-api03-abcdefgh7f3a"); err != nil {
+		// Written as saved, not through SaveProviderKey: saving a key tests
+		// it (F1-4), and Anthropic's server is not on this computer.
+		s := w.store.Current()
+		s.Providers = append(s.Providers, ports.ProviderConfig{ID: "anthropic", Kind: "anthropic", APIKey: "provider/anthropic"})
+		w.secrets["provider/anthropic"] = "sk-ant-api03-abcdefgh7f3a"
+		if err := w.store.Save(s); err != nil {
 			return err
 		}
 		if d := w.store.Current().DefaultModel; d != "" {
@@ -83,20 +128,21 @@ func initProviderModels(sc *godog.ScenarioContext) {
 		return nil
 	})
 	step(sc, `^the settings list the models of "([^"]+)"$`, func(id string) {
-		w.listed, w.failure = w.service.ProviderModels(context.Background(), id)
+		w.test, w.failure = w.service.TestProvider(context.Background(), id)
 	})
 	step(sc, `^the models listed are "([^"]+)"$`, func(want string) error {
-		if w.failure != nil || !slices.Equal(w.listed, strings.Split(want, ", ")) {
-			return fmt.Errorf("listed %v, %w", w.listed, w.failure)
+		if w.failure != nil || !w.test.OK || !slices.Equal(w.test.Models, strings.Split(want, ", ")) {
+			return fmt.Errorf("listed %+v, %w", w.test, w.failure)
 		}
 		return nil
 	})
 	step(sc, `^the listing fails with the error code "([^"]+)"$`, func(code string) error {
-		if got := wails.Classify(w.failure); got == nil || string(got.Code) != code {
-			return fmt.Errorf("failure %w", w.failure)
+		if w.failure != nil || w.test.OK || w.test.Error == nil || string(w.test.Error.Code) != code {
+			return fmt.Errorf("test %+v, %w", w.test, w.failure)
 		}
 		return nil
 	})
+	initConnectionTest(sc, func() *providerModelsWorld { return w })
 	step(sc, `^the user picks "([^"]+)" for "([^"]+)"$`, func(model, id string) error {
 		return w.service.SaveProviderModels(id, []string{model})
 	})

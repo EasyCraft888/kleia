@@ -120,7 +120,9 @@ func initSettings(sc *godog.ScenarioContext) {
 		return nil
 	})
 	step(sc, `^the user saves the key "([^"]+)" for "([^"]+)"$`, func(key, id string) error {
-		return w.service.SaveProviderKey(context.Background(), id, key)
+		// The key is saved whatever its connection test says (F1-4).
+		_, err := w.service.SaveProviderKey(context.Background(), id, key)
+		return err
 	})
 	step(sc, `^the keychain holds the key under "([^"]+)"$`, func(ref string) error {
 		if w.secrets[ports.SecretRef(ref)] == "" {

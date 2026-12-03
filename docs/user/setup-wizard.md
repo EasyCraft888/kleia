@@ -15,7 +15,13 @@ address of a model running on this computer (LM Studio, Ollama), then tick
 the models to offer. The key goes to the system keychain, never to the
 configuration file.
 
-**Skip the setup** closes the wizard without saving anything else.
+Each card has a **Test** button, which lists the models of the provider (see
+[Connection test](configuration.md#connection-test-and-key-removal)); a card
+with no result is tested when it opens. **Next** is offered once the
+provider of your default model passed its test.
+
+**Set up later** closes the wizard without saving anything else, whether a
+test passed or not.
 
 ## Step 2: transcription, documents and semantic search
 
@@ -45,7 +51,7 @@ on this computer asks for no consent.
 
 ## Opening it again
 
-Once you finished or skipped it, the wizard no longer opens on its own,
+Once you finished it or chose to set it up later, the wizard no longer opens on its own,
 even if a capability is still not configured. To open it again: **Settings
 › General › Open the setup wizard**.
 

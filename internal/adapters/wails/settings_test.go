@@ -82,7 +82,7 @@ func TestProvidersAndKeys(t *testing.T) {
 	if len(view.Providers) != 5 || view.Providers[0].Configured || openaiProvider.ID != "openai" || openaiProvider.BaseURL != "https://api.openai.com/v1" || !openaiProvider.KeyRequired || openaiProvider.Local || !lmstudio.Local || lmstudio.KeyRequired || ollama.ID != "ollama" || ollama.BaseURL != "http://localhost:11434/v1" || !ollama.Local || ollama.KeyRequired {
 		t.Fatalf("providers %+v", view.Providers)
 	}
-	if err := service.SaveProviderKey(ctx, "anthropic", "sk-ant-api03-abcdefgh7f3a"); err != nil {
+	if _, err := service.SaveProviderKey(ctx, "anthropic", "sk-ant-api03-abcdefgh7f3a"); err != nil {
 		t.Fatal(err)
 	}
 	if secrets["provider/anthropic"] != "sk-ant-api03-abcdefgh7f3a" {
@@ -101,7 +101,7 @@ func TestProvidersAndKeys(t *testing.T) {
 	if err := service.SaveDefaultModel("lmstudio/qwen3-32b"); err != nil {
 		t.Fatal(err)
 	}
-	if code(service.SaveProviderKey(ctx, "mystery", "x")) != errcode.SettingsUnknownProvider {
+	if _, err := service.SaveProviderKey(ctx, "mystery", "x"); code(err) != errcode.SettingsUnknownProvider {
 		t.Error("unknown provider accepted")
 	}
 	current := store.Current()
@@ -136,7 +136,7 @@ func TestSaveProviderURL(t *testing.T) {
 func TestOpenAIKeyEnablesTheProvider(t *testing.T) {
 	ctx := context.Background()
 	service, store, secrets, _ := newSettings(t)
-	if err := service.SaveProviderKey(ctx, "openai", "sk-proj-abcdefghij7f3a"); err != nil {
+	if _, err := service.SaveProviderKey(ctx, "openai", "sk-proj-abcdefghij7f3a"); err != nil {
 		t.Fatal(err)
 	}
 	if secrets["provider/openai"] != "sk-proj-abcdefghij7f3a" {

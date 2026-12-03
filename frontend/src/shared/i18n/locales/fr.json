@@ -962,10 +962,7 @@
       "keychain": "Les clés sont stockées dans le trousseau du système, jamais dans la configuration.",
       "defaultModel": "Modèle par défaut",
       "noModel": "Aucun modèle",
-      "connected": "Connecté",
       "notConfigured": "Non configuré",
-      "connectedModels_one": "Connecté · {{count}} modèle",
-      "connectedModels_other": "Connecté · {{count}} modèles",
       "keychainName": "Trousseau macOS",
       "replace": "Remplacer",
       "apiKey": "Clé d'API de {{provider}}",
@@ -976,10 +973,28 @@
       "cancel": "Annuler",
       "keyFirst": "Enregistrez une clé d'API pour lister les modèles de ce fournisseur.",
       "loadingModels": "Chargement des modèles depuis le serveur…",
-      "retry": "Réessayer",
       "noServerModel": "Le serveur ne propose aucun modèle.",
       "filterModels": "Filtrer les modèles",
-      "notOnServer": "Absent du serveur"
+      "notOnServer": "Absent du serveur",
+      "test": "Tester",
+      "testing": "Test en cours…",
+      "works": "Fonctionne",
+      "failed": "Échec",
+      "notTested": "Non testé",
+      "noKey": "Pas de clé",
+      "testedModels_one": "Testé à {{time}} : {{count}} modèle proposé.",
+      "testedModels_other": "Testé à {{time}} : {{count}} modèles proposés.",
+      "testedFailed": "Testé à {{time}} :",
+      "removeKey": "Supprimer",
+      "confirmRemove": {
+        "title": "Supprimer la clé de {{provider}} ?",
+        "description": "La clé est supprimée du trousseau du système. {{provider}} ne répond plus tant que vous n’enregistrez pas de nouvelle clé ; ses modèles cochés restent.",
+        "confirm": "Supprimer la clé"
+      },
+      "keySaved": {
+        "ok": "Clé de {{provider}} enregistrée : la connexion fonctionne.",
+        "failed": "Clé de {{provider}} enregistrée, mais le test de connexion a échoué : {{reason}}"
+      }
     },
     "permissions": {
       "description": "Ce que l'assistant peut faire sans vous demander. La règle la plus précise l'emporte.",
@@ -1579,7 +1594,7 @@
     "setup": {
       "title": "Configurer Kleia",
       "progress": "Étape {{step}} sur {{count}}",
-      "skipAll": "Passer la configuration",
+      "later": "Configurer plus tard",
       "next": "Suivant",
       "back": "Retour",
       "finish": "Terminer",
@@ -1587,7 +1602,8 @@
       "reopenHint": "L’assistant de configuration du premier lancement : le modèle de conversation, puis qui transcrit, lit les documents et calcule les embeddings de la recherche sémantique.",
       "llm": {
         "title": "Votre modèle de conversation",
-        "description": "Kleia converse avec le modèle de votre choix. Enregistrez la clé d’API de votre fournisseur, ou l’adresse d’un modèle qui tourne sur cet ordinateur, puis cochez les modèles à proposer."
+        "description": "Kleia converse avec le modèle de votre choix. Enregistrez la clé d’API de votre fournisseur, ou l’adresse d’un modèle qui tourne sur cet ordinateur, puis cochez les modèles à proposer.",
+        "testFirst": "Testez le fournisseur de votre modèle pour continuer, ou configurez-le plus tard."
       },
       "capabilities": {
         "title": "Transcription, documents et recherche sémantique",

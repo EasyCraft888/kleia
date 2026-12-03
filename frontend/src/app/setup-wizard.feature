@@ -22,7 +22,7 @@ Feature: The setup wizard at startup
   Scenario: going through the wizard returns to the chat
     Given the setup service says the setup is needed
     When the application starts
-    And I click "Skip the setup" in the wizard
+    And I click "Set up later" in the wizard
     Then the setup wizard is not shown
     And the central area shows the conversation "New conversation"
 

@@ -54,6 +54,31 @@ providers:
   a model and Anthropic has a key. A conversation whose model is no longer
   offered (provider removed, model unticked) continues with the default model.
 
+### Connection test and key removal
+
+The connection test asks the provider's server which models it offers: no
+model is asked anything, so no token is spent. In **Settings › Providers
+and models**, a provider's card shows the result of its last test and when
+it ran; a failed test names its cause:
+
+- the provider refused the key, or no key is saved;
+- the server could not be reached (stopped, unknown host, no network), or
+  sent nothing in time;
+- the server answered but does not know its address (a wrong path, such as
+  a missing `/v1`), or a model you ticked is not offered by the server:
+  check the address, or untick the model;
+- anything else, with the provider's own message in the application log.
+
+Saving a key tests it: a notification confirms the save with the result of
+the test. A refused key is saved all the same, so you can check it and
+replace it.
+
+**Remove**, next to a saved key, deletes it from the system keychain after a
+confirmation. The provider keeps its ticked models; until you save a key
+again, a conversation on it reports that the key is refused. A key that
+comes from a `KLEIA_SECRET_…` environment variable is not in the keychain:
+it cannot be removed here.
+
 ### Images and PDF documents a model reads
 
 Kleia knows which models read images and PDF documents themselves: Claude
@@ -508,12 +533,15 @@ except a loosened permission, which applies to new conversations only (see
   system keychain; only its end is shown afterwards (`sk-ant-••••7f3a`). The
   address starts from the provider's usual one (`http://localhost:11434/v1`
   for Ollama); change it when the server is elsewhere. The models are read
-  from the provider's server (after the key is saved, for a provider that
-  needs one): tick the ones to offer in the selector. Embedding models are
-  left out. A server out of reach, or a refused key, is reported with a
-  **Retry** button; a ticked model the server no longer offers is flagged
-  "Not on the server" until you untick it. The first models you tick become
-  the default model when none is set.
+  from the provider's server by its
+  [connection test](#connection-test-and-key-removal) (after the key is
+  saved, for a provider that needs one): tick the ones to offer in the
+  selector. Embedding models are left out. A card with no result is tested
+  when it opens, and **Test** tests it again; the card shows the result of
+  the last test and when it ran (**Works**, **Failed** with the cause), not
+  kept after you quit Kleia. A ticked model the server no longer offers is
+  flagged "Not on the server" until you untick it. The first models you
+  tick become the default model when none is set.
 - **Permissions**: for each tool or pattern, Automatic, Ask or Forbidden.
   The most specific rule wins; in a conversation with external content,
   any action that changes something or leaves your machine asks for

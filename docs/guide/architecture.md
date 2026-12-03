@@ -2950,6 +2950,7 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | conversation too long for the model (`ports.ErrModelContextTooLong`) | `model.context_too_long` | `provider` |
 | model unknown to the provider (`ports.ErrModelNotFound`) | `model.not_found` | `provider` |
 | any other model provider failure (`agent.ErrModel`), logged on the Go side | `model.failed` | |
+| provider connection test (`SettingsService.TestProvider`), a result's `error` | `model.unauthorized` / `model.unreachable` / `model.not_found` / `model.failed` | `provider` |
 | unknown conversation (`ports.ErrConversationNotFound`) | `conversation.not_found` | `id` |
 | unknown memory (`ports.ErrMemoryNotFound`) | `memory.not_found` | `id` |
 | memory save during incognito (`memory.save`) | `memory.incognito` | |
@@ -3033,10 +3034,30 @@ coming is never cut. Both values are constants, not
 settings, and local models get the same. A timeout is a
 `ports.ErrModelTimeout`, itself a `ports.ErrModelUnreachable`: it never
 wraps the cancelled context (which would read as the user's cancellation),
-and a caller's own deadline (discovery, listing) is left as it is.
+and a caller's own deadline (discovery) is left as it is; the listing's own
+`catalog.ListTimeout` is reported as a timeout too (F1-4).
 `agent.Code` adds `reason: timeout` to `model.unreachable`, a value stored in
 the failure markers. The adapters report a timeout as not retryable, so
 `retry.Wrap` returns it at once; the user retries the failed turn.
+
+**Connection test of a model provider (F1-4).** `SettingsService.TestProvider`
+lists the provider's models (no tokens spent) and classifies a failure with
+the `model.*` codes of the turn (`ports.ErrModel*`, `agent.Code`); a ticked
+model missing from the list is derived as `model.not_found` when read. The
+last result per provider and its time are kept in memory for the session,
+never in `config.yaml`, and dropped when the provider's address or key
+changes; a result older than that change is discarded (generation per
+provider). `catalog.ListModels` returns a `ports.ModelError` and no
+`errcode` (an `errcode` wrap would hide the `model.*` code, `wails.Classify`
+reading it first); the OpenAI-compatible adapter names the cause of a
+listing failure like a model call's (`listFailure`: a missing or refused key,
+a 404 of a wrong address, no answer, the listing's deadline). A failed test
+is a result (`ProviderTestView.Error`), never an error of the bound method.
+`SaveProviderKey` saves the key, then tests it and returns the result;
+`RemoveProviderKey` deletes the key from the keychain and keeps the
+provider's configuration (key reference, ticked models). The capability
+providers (transcription, toolkit, Qdrant…) keep their `settings.provider_*`
+codes.
 
 Notifications follow the same rule: `ports.Notification` carries a code
 (`ports.NotificationCodes()`) and parameters, translated by the frontend

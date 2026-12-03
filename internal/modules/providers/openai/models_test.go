@@ -7,8 +7,10 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/modules/providers/openai"
+	"github.com/easycraft/kleia/internal/ports"
 )
 
 // server answers the given paths with their JSON body; any other path is a 404.
@@ -81,5 +83,89 @@ func TestListModelsErrors(t *testing.T) {
 	a, _ := openai.New(nil, openai.Config{BaseURL: routes(t, nil) + "/v1"})
 	if _, err := a.ListModels(ctx); err == nil {
 		t.Error("a cancelled listing succeeded")
+	}
+}
+
+// A listing failure names its cause and the provider, as a model call does
+// (F1-4): the connection test reads it.
+func TestListModelsFailureCause(t *testing.T) {
+	refused := routes(t, map[string]string{"/api/tags": "401", "/api/v0/models": "401", "/v1/models": "401"})
+	forbidden := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(forbidden.Close)
+	stopped := httptest.NewServer(http.NotFoundHandler())
+	stopped.Close()
+	expired, cancel := context.WithDeadline(context.Background(), time.Unix(0, 0))
+	t.Cleanup(cancel)
+	cases := map[string]struct {
+		base     string
+		secrets  ports.Secrets
+		ctx      context.Context
+		sentinel error
+	}{
+		"refused key":     {refused, nil, context.Background(), ports.ErrModelUnauthorized},
+		"missing key":     {routes(t, nil), missingKey{}, context.Background(), ports.ErrModelUnauthorized},
+		"wrong address":   {routes(t, nil), nil, context.Background(), ports.ErrModelNotFound},
+		"stopped server":  {stopped.URL, nil, context.Background(), ports.ErrModelUnreachable},
+		"listing timeout": {routes(t, nil), nil, expired, ports.ErrModelTimeout},
+		"forbidden":       {forbidden.URL, nil, context.Background(), nil},
+		"unreadable list": {routes(t, map[string]string{"/v1/models": "{"}), nil, context.Background(), nil},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			config := openai.Config{ProviderID: "x", BaseURL: test.base + "/v1"}
+			if test.secrets != nil {
+				config.APIKey = "provider/x"
+			}
+			adapter, err := openai.New(test.secrets, config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = adapter.ListModels(test.ctx)
+			var named *ports.ModelError
+			if !errors.As(err, &named) || named.Provider != "x" {
+				t.Fatalf("not a model error of x: %v", err)
+			}
+			if test.sentinel != nil && !errors.Is(err, test.sentinel) {
+				t.Errorf("%v, want %v", err, test.sentinel)
+			}
+			for _, sentinel := range []error{ports.ErrModelUnauthorized, ports.ErrModelNotFound, ports.ErrModelUnreachable} {
+				if test.sentinel == nil && errors.Is(err, sentinel) {
+					t.Errorf("%v named the cause %v", err, sentinel)
+				}
+			}
+		})
+	}
+}
+
+// cancellingTransport answers 404 to any request, cancelling the listing
+// once the answer is given.
+type cancellingTransport struct{ cancel context.CancelFunc }
+
+func (transport cancellingTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	transport.cancel()
+	return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody, Header: http.Header{}, Request: request}, nil
+}
+
+// A listing cancelled after an earlier API failed otherwise (a 404 of
+// /api/tags) is a cancellation, not that failure.
+func TestListModelsCancelledAfterAFailure(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	adapter, err := openai.New(nil, openai.Config{
+		ProviderID: "x", BaseURL: "http://localhost:11434/v1",
+		HTTPClient: &http.Client{Transport: cancellingTransport{cancel: cancel}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = adapter.ListModels(ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("the cancellation is lost: %v", err)
+	}
+	var named *ports.ModelError
+	if errors.As(err, &named) || errors.Is(err, ports.ErrModelNotFound) {
+		t.Errorf("a cancellation recorded as a failure: %v", err)
 	}
 }

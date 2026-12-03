@@ -15,6 +15,7 @@ import type {
   ModuleView,
   NotificationsView,
   PermissionView,
+  ProviderTestView,
   ProviderView,
   SettingsView,
   SubAgentsView,
@@ -40,6 +41,7 @@ export type {
   ModuleView,
   NotificationsView,
   PermissionView,
+  ProviderTestView,
   ProviderView,
   SettingsView,
   SubAgentsView,
@@ -64,9 +66,13 @@ export async function listModels(): Promise<ModelEntry[]> {
   return (await ModelService.List()) ?? []
 }
 
-/** The models a provider's server offers, to pick from. */
-export async function providerModels(id: string): Promise<string[]> {
-  return (await SettingsService.ProviderModels(id)) ?? []
+/**
+ * Tests the connection to a provider (F1-4): its server lists the models it
+ * offers, with no token spent. The result is also kept in the settings, as
+ * the provider's last test.
+ */
+export async function testProvider(id: string): Promise<ProviderTestView> {
+  return SettingsService.TestProvider(id)
 }
 
 export const saveSettings = {
@@ -95,7 +101,10 @@ export const saveSettings = {
   draftAgent: (description: string) => SettingsService.DraftSubAgent(description),
   defaultModel: (name: string) => SettingsService.SaveDefaultModel(name),
   providerModels: (id: string, models: string[]) => SettingsService.SaveProviderModels(id, models),
+  /** Saves a provider's key, then tests it: the result of the test (F1-4). */
   providerKey: (id: string, key: string) => SettingsService.SaveProviderKey(id, key),
+  /** Deletes a provider's key from the system keychain (F1-4). */
+  removeProviderKey: (id: string) => SettingsService.RemoveProviderKey(id),
   providerURL: (id: string, url: string) => SettingsService.SaveProviderURL(id, url),
 }
 
