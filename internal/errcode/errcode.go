@@ -223,6 +223,21 @@ const (
 	// ArtifactNotFound: no record has this id or this path; nothing was
 	// changed.
 	ArtifactNotFound Code = "artifact.not_found"
+	// ArtifactSlideFreeShape: the slide {slide} holds the shape {shape},
+	// which fills no placeholder of its layout; nothing was written.
+	ArtifactSlideFreeShape Code = "artifact.slide_free_shape"
+	// ArtifactSlideMovedPlaceholder: the slide {slide} moves or resizes the
+	// placeholder {placeholder}; nothing was written.
+	ArtifactSlideMovedPlaceholder Code = "artifact.slide_moved_placeholder"
+	// ArtifactSlideTextShrunk: the slide {slide} shrinks the text of the
+	// placeholder {placeholder}; nothing was written.
+	ArtifactSlideTextShrunk Code = "artifact.slide_text_shrunk"
+	// ArtifactSlideTextOverflow: the slide {slide} puts more in the
+	// placeholder {placeholder} than it holds; nothing was written.
+	ArtifactSlideTextOverflow Code = "artifact.slide_text_overflow"
+	// ArtifactDeckUnreadable: {name} is not a readable presentation;
+	// nothing was written.
+	ArtifactDeckUnreadable Code = "artifact.deck_unreadable"
 	// The answers of a page's brokered request (artifact.fetch), posted to
 	// the page, never shown as an error of Kleia.
 	//
@@ -836,6 +851,8 @@ func Catalogue() []Code {
 		CodeInputTooLarge, CodeOutputTooLarge, CodeStagedNotFound,
 		ArtifactExternalReference, ArtifactUnsupportedKind, ArtifactPassageNotFound, ArtifactPassageAmbiguous,
 		ArtifactFileMissing, ArtifactNotFound,
+		ArtifactSlideFreeShape, ArtifactSlideMovedPlaceholder, ArtifactSlideTextShrunk, ArtifactSlideTextOverflow,
+		ArtifactDeckUnreadable,
 		ArtifactFetchRefused, ArtifactFetchBlocked, ArtifactFetchTooLarge, ArtifactFetchTimeout, ArtifactFetchLimit,
 		ArtifactFetchInvalidURL, ArtifactFetchUnavailable, ArtifactFetchForbidden,
 		CostsInvalidMonth, MemoryNotFound, MemoryIncognito,

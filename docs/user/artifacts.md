@@ -104,6 +104,43 @@ content of a document you saved yourself comes from: the conversation that
 changes it is treated as having read [external content](external-content.md),
 as when it [reads a page back](#reading-a-page-back).
 
+## Presentations
+
+Ask for a presentation, such as "make me a deck on the quarter", and the
+assistant writes it with Python and the `python-pptx` library, then gives
+you its card: **Open** opens it in PowerPoint, Keynote or LibreOffice.
+
+To use your own template, name its file in the conversation, such as "use
+my template Brand.potx": a `.pptx` or `.potx` in one of your
+[allowed folders](files.md). The assistant gives it to the program like any
+other file; a template you downloaded makes the conversation treated as
+having read [external content](external-content.md), like any downloaded
+file. Without a template, the deck uses the plain default of `python-pptx`.
+
+Every slide uses a layout of the template (a title slide, title and
+content, two contents, comparison, section header…), and every text,
+chart, table and picture sits in a placeholder of that layout, where the
+template puts it; charts are real charts you can edit in your application.
+Text is never shrunk to fit: before writing the file, Kleia checks each
+slide and refuses one whose text would not fit its placeholder or that
+leaves the template's layouts; nothing is written, and the assistant
+splits the content into more slides or picks another layout.
+
+To change it, ask in a conversation, such as "add a slide on next steps":
+the assistant opens the file with Python, makes the change, and replaces it
+in the same place; the slides it did not change are not checked again.
+`python-pptx` keeps what it does not touch: animations, transitions and
+speaker notes stay as they are, but the assistant does not edit them.
+
+When you edited the presentation in your application since the assistant
+wrote it, Kleia asks first, as
+[for a page](#when-you-edited-the-page-yourself): **Approve** overwrites
+your version, **Write a new file beside it** writes the change to a new
+presentation such as `deck (2).pptx` and leaves yours as it is, and
+**Refuse** writes nothing. The conversation that changes a presentation you
+saved yourself is treated as having read
+[external content](external-content.md), as for a document.
+
 ## Changing a page
 
 Ask the assistant to change a page it made, in the same conversation or

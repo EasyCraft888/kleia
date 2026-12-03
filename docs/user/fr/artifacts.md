@@ -117,6 +117,51 @@ vous-même : la conversation qui le modifie est traitée comme ayant lu du
 [contenu externe](external-content.md), comme quand elle
 [relit une page](#relire-une-page).
 
+## Présentations
+
+Demandez une présentation, par exemple « fais-moi une présentation sur le
+trimestre », et l'assistante l'écrit avec Python et la bibliothèque
+`python-pptx`, puis vous donne sa carte : **Ouvrir** l'ouvre dans
+PowerPoint, Keynote ou LibreOffice.
+
+Pour utiliser votre propre modèle, nommez son fichier dans la conversation,
+par exemple « utilise mon modèle Marque.potx » : un `.pptx` ou un `.potx`
+dans l'un de vos [dossiers autorisés](files.md). L'assistante le donne au
+programme comme tout autre fichier ; un modèle que vous avez téléchargé
+fait traiter la conversation comme ayant lu du
+[contenu externe](external-content.md), comme tout fichier téléchargé. Sans
+modèle, la présentation utilise le modèle par défaut, sobre, de
+`python-pptx`.
+
+Chaque diapositive utilise une disposition du modèle (diapositive de titre,
+titre et contenu, deux contenus, comparaison, en-tête de section…), et
+chaque texte, graphique, tableau et image occupe un espace réservé de cette
+disposition, là où le modèle le place ; les graphiques sont de vrais
+graphiques que vous pouvez modifier dans votre application. Le texte n'est
+jamais réduit pour tenir : avant d'écrire le fichier, Kleia vérifie chaque
+diapositive et refuse celle dont le texte ne tiendrait pas dans son espace
+réservé ou qui sort des dispositions du modèle ; rien n'est écrit, et
+l'assistante répartit le contenu sur plus de diapositives ou choisit une
+autre disposition.
+
+Pour la modifier, demandez-le dans une conversation, par exemple « ajoute
+une diapositive sur les prochaines étapes » : l'assistante ouvre le fichier
+avec Python, fait la modification et le remplace au même endroit ; les
+diapositives qu'elle n'a pas changées ne sont pas vérifiées à nouveau.
+`python-pptx` garde ce qu'il ne touche pas : les animations, les
+transitions et les notes de l'orateur restent telles quelles, mais
+l'assistante ne les modifie pas.
+
+Quand vous avez modifié la présentation dans votre application depuis que
+l'assistante l'a écrite, Kleia demande d'abord, comme
+[pour une page](#quand-vous-avez-modifie-la-page-vous-meme) :
+**Approuver** écrase votre version, **Écrire un nouveau fichier à côté**
+écrit la modification dans une nouvelle présentation, par exemple
+`presentation (2).pptx`, et laisse la vôtre telle quelle, et **Refuser**
+n'écrit rien. La conversation qui modifie une présentation que vous avez
+enregistrée vous-même est traitée comme ayant lu du
+[contenu externe](external-content.md), comme pour un document.
+
 ## Modifier une page
 
 Demandez à l'assistante de modifier une page qu'elle a créée, dans la même

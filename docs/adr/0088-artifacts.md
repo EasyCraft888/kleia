@@ -227,11 +227,19 @@ modified by model-written Python** in the code engine of
 A change runs code that loads the artifact (an input of `code.run`) and
 saves the modified file.
 
-**A presentation is built from a designed Kleia template** with a layout
-catalog (title, section, two columns, big number, quote, image with text,
-comparison, timeline, table, chart), charts included as native charts. The
-bar is a deck the user would present as it is. Content that does not fit a
-layout is refused, never shrunk.
+**A presentation is built from a template's layouts.** The user may give
+one of their own templates (`.pptx` or `.potx`) as an input of `code.run`,
+read like any input, with the same contamination; without one, the code
+uses python-pptx's default template, until a designed Kleia template
+replaces it. Every slide uses a layout of the template and every shape sits
+in a placeholder of that layout, at its place: nothing is positioned
+freely. Charts are native charts inserted into a placeholder. Text is never
+shrunk: no autofit that shrinks, no font size below the template's.
+`artifact.create` and `artifact.update` check the presentation before
+writing it and refuse a slide that breaks these rules or whose text would
+overflow its placeholder, with an error naming the slide and the
+placeholder, so that the model splits the slide; nothing is written. A
+slide unchanged from the current file is not checked again.
 
 ## Rejected alternatives
 

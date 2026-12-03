@@ -5,17 +5,10 @@
 // its emphasis; then a change round trip, the file given back under /in.
 // With KLEIA_SAMPLE_DIR set, the files produced are written there, to be
 // opened in Word, Pages or LibreOffice.
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bootInterpreter, capHeap, readOutputs, runCode, writeInputs, type Interpreter } from './model/interpreter.js'
-
-const root = fileURLToPath(new URL('../../../public/pyodide/', import.meta.url))
-
-interface Manifest {
-  packages: string[]
-  wheels: string[]
-}
+import { bootPyodide } from '../../../test/pyodide'
+import { readOutputs, runCode, writeInputs, type Interpreter } from './model/interpreter.js'
 
 interface Paragraph {
   style: string
@@ -33,17 +26,9 @@ let interpreter: Interpreter
 let undoCap: () => void
 
 beforeAll(async () => {
-  const manifest = JSON.parse(await readFile(root + 'manifest.json', 'utf8')) as Manifest
-  const pyodide = (await import(pathToFileURL(root + 'pyodide.mjs').href)) as {
-    loadPyodide: (options: object) => Promise<Interpreter>
-  }
-  const wheels = await Promise.all(manifest.wheels.map((name) => readFile(root + 'wheels/' + name)))
-  undoCap = capHeap(WebAssembly.Memory.prototype, 768 * 1024 * 1024)
-  interpreter = await bootInterpreter({
-    load: () => pyodide.loadPyodide({ indexURL: root, packageBaseUrl: root + 'packages/' }),
-    packages: manifest.packages,
-    wheels,
-  })
+  const booted = await bootPyodide()
+  interpreter = booted.interpreter
+  undoCap = booted.undoCap
 }, 120_000)
 
 afterAll(() => {

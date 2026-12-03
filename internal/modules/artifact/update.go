@@ -104,6 +104,7 @@ func (update *Update) Spec() command.Spec {
 			"give its handle as from; it must be of the artifact's kind. " +
 			updateSpreadsheetGuide +
 			updateDocumentGuide +
+			updatePresentationGuide +
 			"If the user edited the file since Kleia wrote it, they are asked first and may have the change written as a new file beside it.",
 		InputSchema: json.RawMessage(updateSchema),
 	}
@@ -196,6 +197,9 @@ func (update *Update) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	if reference, external := externalReference(found.kind, result); external {
 		return command.Output{}, fmt.Errorf("%s: the page would load %s from the network, which the viewer forbids; inline it and call again; nothing was changed: %w",
 			UpdateName, reference, errcode.New(errcode.ArtifactExternalReference, "reference", reference))
+	}
+	if err := checkPresentation(UpdateName, filepath.Base(found.path), found.kind, result, current); err != nil {
+		return command.Output{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", UpdateName, err)

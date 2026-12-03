@@ -160,6 +160,7 @@ func (create *Create) Spec() command.Spec {
 			"and a name with the same extension; the user opens it from its card. " +
 			createSpreadsheetGuide +
 			createDocumentGuide +
+			createPresentationGuide +
 			"Write one self-contained HTML document: CSS in <style>, JavaScript in <script>, images as data: URLs. " +
 			"The page has no network in Kleia's viewer: a script, style sheet, font, image or frame loaded from " +
 			"http, https or // is refused, and nothing is written; inline it instead. Links the user clicks are fine. " +
@@ -309,6 +310,9 @@ func (create *Create) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	if reference, found := externalReference(made.kind, made.data); found {
 		return command.Output{}, fmt.Errorf("%s: the page loads %s from the network, which the viewer forbids; inline it (a data: URL, CSS in <style>, JavaScript in <script>) and call again; nothing was written: %w",
 			CreateName, reference, errcode.New(errcode.ArtifactExternalReference, "reference", reference))
+	}
+	if err := checkPresentation(CreateName, made.name, made.kind, made.data, nil); err != nil {
+		return command.Output{}, err
 	}
 	folder := create.folder(input)
 	if folder == "" {

@@ -285,7 +285,7 @@ func initDocumentArtifact(sc *godog.ScenarioContext, current func() *artifactWor
 		}
 		return nil
 	})
-	step(sc, `^the document is changed without asking the user$`, func() error {
+	step(sc, `^the (?:document|presentation) is changed without asking the user$`, func() error {
 		world := current()
 		if _, err := world.succeeded(); err != nil {
 			return err
