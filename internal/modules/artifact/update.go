@@ -103,7 +103,8 @@ func (update *Update) Spec() command.Spec {
 			"To replace a whole artifact with a file code.run produced (the only way to change a spreadsheet, document or presentation), " +
 			"give its handle as from; it must be of the artifact's kind. " +
 			updateSpreadsheetGuide +
-			"If the user edited the file since Kleia wrote it, they are asked first and may have the change written as a new page beside it.",
+			updateDocumentGuide +
+			"If the user edited the file since Kleia wrote it, they are asked first and may have the change written as a new file beside it.",
 		InputSchema: json.RawMessage(updateSchema),
 	}
 }

@@ -159,6 +159,7 @@ func (create *Create) Spec() command.Spec {
 			"Also writes a spreadsheet (.xlsx), document (.docx) or presentation (.pptx) code.run produced: give its handle as from, " +
 			"and a name with the same extension; the user opens it from its card. " +
 			createSpreadsheetGuide +
+			createDocumentGuide +
 			"Write one self-contained HTML document: CSS in <style>, JavaScript in <script>, images as data: URLs. " +
 			"The page has no network in Kleia's viewer: a script, style sheet, font, image or frame loaded from " +
 			"http, https or // is refused, and nothing is written; inline it instead. Links the user clicks are fine. " +

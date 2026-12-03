@@ -80,6 +80,30 @@ conversation **treated as having read [external content](external-content.md)**:
 Kleia can no longer tell where its content comes from, as when
 [reading a page back](#reading-a-page-back).
 
+## Documents
+
+Ask for a Word document, such as "write me a report on the quarter as a
+Word document", and the assistant writes it with Python and the
+`python-docx` library, then gives you its card: **Open** opens it in Word,
+Pages or LibreOffice. It uses the built-in styles: a title, headings your
+application lists in its outline or navigation pane, bulleted and numbered
+lists, tables with a header row, bold and italic.
+
+To change it, ask in a conversation, such as "add a summary at the end":
+the assistant opens the file with Python, makes the change, and replaces it
+in the same place. `python-docx` keeps the text, styles, lists, tables and
+images it does not touch; it does not edit tracked changes or comments, and
+a change around them may not keep them as Word shows them.
+
+When you edited the document in your application since the assistant wrote
+it, Kleia asks first, as [for a page](#when-you-edited-the-page-yourself):
+**Approve** overwrites your version, **Write a new file beside it** writes
+the change to a new document such as `report (2).docx` and leaves yours as
+it is, and **Refuse** writes nothing. Kleia can no longer tell where the
+content of a document you saved yourself comes from: the conversation that
+changes it is treated as having read [external content](external-content.md),
+as when it [reads a page back](#reading-a-page-back).
+
 ## Changing a page
 
 Ask the assistant to change a page it made, in the same conversation or

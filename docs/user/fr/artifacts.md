@@ -89,6 +89,34 @@ votre tableur fait aussi **traiter la conversation comme ayant lu du
 [contenu externe](external-content.md)** : Kleia ne peut plus savoir d'où
 vient son contenu, comme pour [relire une page](#relire-une-page).
 
+## Documents
+
+Demandez un document Word, par exemple « écris-moi un rapport sur le
+trimestre en document Word », et l'assistante l'écrit avec Python et la
+bibliothèque `python-docx`, puis vous donne sa carte : **Ouvrir** l'ouvre
+dans Word, Pages ou LibreOffice. Elle utilise les styles intégrés : un
+titre, des titres de section que votre application liste dans son plan ou
+son volet de navigation, des listes à puces et numérotées, des tableaux avec
+une ligne d'en-tête, du gras et de l'italique.
+
+Pour le modifier, demandez-le dans une conversation, par exemple « ajoute
+un résumé à la fin » : l'assistante ouvre le fichier avec Python, fait la
+modification et le remplace au même endroit. `python-docx` garde le texte,
+les styles, les listes, les tableaux et les images qu'il ne touche pas ; il
+ne modifie ni les modifications suivies ni les commentaires, et une
+modification autour d'eux peut ne pas les garder tels que Word les montre.
+
+Quand vous avez modifié le document dans votre application depuis que
+l'assistante l'a écrit, Kleia demande d'abord, comme
+[pour une page](#quand-vous-avez-modifie-la-page-vous-meme) : **Approuver**
+écrase votre version, **Écrire un nouveau fichier à côté** écrit la
+modification dans un nouveau document, par exemple `rapport (2).docx`, et
+laisse le vôtre tel quel, et **Refuser** n'écrit rien. Kleia ne peut plus
+dire d'où vient le contenu d'un document que vous avez enregistré
+vous-même : la conversation qui le modifie est traitée comme ayant lu du
+[contenu externe](external-content.md), comme quand elle
+[relit une page](#relire-une-page).
+
 ## Modifier une page
 
 Demandez à l'assistante de modifier une page qu'elle a créée, dans la même

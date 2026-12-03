@@ -145,6 +145,7 @@ func (handler *Handler) Spec() command.Spec {
 			fmt.Sprintf("Inputs: at most %d MiB a file and %d MiB together; outputs: at most %d MiB together. ",
 				InputFileBytes>>20, InputBytes>>20, handler.limits.OutputBytes>>20) +
 			"Available libraries: " + strings.Join(Libraries, ", ") + " and the standard library; nothing can be installed. " +
+			documentGuide +
 			"Use print() for intermediate values; the value of the last expression is returned too. " +
 			spreadsheetGuide +
 			fmt.Sprintf("A run is stopped after %d s, %d MiB of memory or %d KiB of text, and at most %d runs are allowed per message.",

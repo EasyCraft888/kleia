@@ -186,6 +186,7 @@ func initCodeFiles(sc *godog.ScenarioContext, current func() *artifactWorld) {
 		return ctx, nil
 	})
 	initSpreadsheet(sc, current, func() *codeFiles { return code })
+	initDocumentArtifact(sc, current, func() *codeFiles { return code })
 
 	// The user's files.
 	step(sc, `^the user keeps "([^"]+)" with "([^"]*)" in the folder "Projects"$`, func(name, content string) error {
