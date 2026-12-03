@@ -166,6 +166,7 @@ export default withMermaid(
               { text: '0085 – Email attachments', link: '/adr/0085-email-attachments' },
               { text: '0086 – Refocus', link: '/adr/0086-refocus' },
               { text: '0087 – Code execution', link: '/adr/0087-code-execution' },
+              { text: '0088 – Artifacts', link: '/adr/0088-artifacts' },
             ],
           },
         ],

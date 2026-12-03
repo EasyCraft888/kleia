@@ -666,9 +666,11 @@ By default, deleting files and sending emails are to confirm. The configuration 
 
 Through an API (Brave Search by default, Tavily as the alternative), behind a port, to switch providers easily.
 
-### 7. Generative interface
+### 7. Artifacts
 
-The model can return frontend code (React) displayed on the fly. Security: execution in an isolated iframe (sandbox) without access to the Go bindings, or as an alternative by assembling predefined components described in JSON.
+The assistant produces a finished object the user can open, keep and share: a web page (HTML, CSS and JavaScript), a spreadsheet, a Word document or a presentation ([ADR 0088](../adr/0088-artifacts.md)). An artifact is a file in a dedicated folder Kleia creates (allowed by default, changeable in the settings) plus a light record of its origin; a new one never overwrites an existing name, and a file the user edited is never overwritten without a confirmation that says so.
+
+In the thread an artifact is a card (open in the default application, show in the folder). A web page also has a viewer: it runs in a sandboxed frame with no network, no access to the surrounding page and no Go binding, under a Content-Security-Policy Kleia sets from outside the page; it reads data only through a request Kleia brokers, to hosts the user approved for that page. The Office kinds are produced by model-written Python in the code engine ([ADR 0087](../adr/0087-code-execution.md)) and have no in-app preview. A scripted page written from a contaminated conversation needs the user's confirmation, and reading an artifact of contaminated or unknown origin contaminates the reader.
 
 ### 8. Action journal
 
