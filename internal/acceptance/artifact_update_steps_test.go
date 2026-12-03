@@ -95,12 +95,12 @@ func initChangingPage(sc *godog.ScenarioContext, current func() *artifactWorld) 
 	})
 
 	// The user's answer.
-	step(sc, `^the user approves overwriting the page$`, func() {
+	step(sc, `^the user approves overwriting the (?:page|spreadsheet)$`, func() {
 		current().approver.Decide = func(context.Context, ports.ApprovalRequest) (ports.Decision, error) {
 			return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce}, nil
 		}
 	})
-	step(sc, `^the user chooses to write a new page beside it$`, func() {
+	step(sc, `^the user chooses to write a new (?:page|spreadsheet) beside it$`, func() {
 		current().approver.Decide = func(_ context.Context, request ports.ApprovalRequest) (ports.Decision, error) {
 			var args map[string]any
 			if err := json.Unmarshal(request.Args, &args); err != nil {

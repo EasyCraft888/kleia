@@ -243,3 +243,18 @@ func TestCreateTeachesTheBrokeredRequest(t *testing.T) {
 		}
 	}
 }
+
+func TestTheDescriptionsTeachTheSpreadsheetFlow(t *testing.T) {
+	handlers := artifact.Handlers(artifact.Deps{})
+	for index, parts := range [][]string{
+		{"openpyxl", "formulas as formulas", "no preview"},
+		{"openpyxl", "/in/<name>", "charts, images and pivot tables"},
+	} {
+		spec := handlers[index].Spec()
+		for _, part := range parts {
+			if !strings.Contains(spec.Description, part) {
+				t.Errorf("%s's description lacks %q", spec.Name, part)
+			}
+		}
+	}
+}

@@ -116,6 +116,22 @@ func (handler *Handler) WithLimits(limits ports.CodeLimits, runsPerMessage int) 
 	return handler
 }
 
+// spreadsheetGuide teaches the spreadsheet flow (F7-7, ADR 0088 "The Office
+// kinds"): openpyxl, typed cells, formulas the application recalculates, and a
+// change through inputs and artifact.update.
+const spreadsheetGuide = "Spreadsheets: build them with openpyxl; several sheets are fine. " +
+	"Write numbers as numbers and dates as datetime values, never as text. " +
+	"Write formulas as formulas, e.g. ws[\"B10\"] = \"=SUM(B2:B9)\" or \"='Other sheet'!B10\": " +
+	"the user's spreadsheet application computes them when it opens the file (openpyxl stores no computed value). " +
+	"Set number formats (cell.number_format) for amounts, percentages and dates. " +
+	"Save to /out/<name>.xlsx, name it in outputs, then write it with artifact.create, giving the handle as from; " +
+	"Kleia shows no preview of it. " +
+	"To change a spreadsheet, give its path in inputs, load /in/<name> with openpyxl.load_workbook, change it " +
+	"(insert_rows and delete_rows do not shift formulas: rewrite the formulas that cover the moved rows), " +
+	"save to /out/<name> and write it with artifact.update, from the handle. " +
+	"openpyxl drops the charts, images and pivot tables it did not create: " +
+	"when the workbook may hold some the user added in their application, warn them before changing it. "
+
 // Spec implements command.Handler.
 func (handler *Handler) Spec() command.Spec {
 	return command.Spec{
@@ -130,6 +146,7 @@ func (handler *Handler) Spec() command.Spec {
 				InputFileBytes>>20, InputBytes>>20, handler.limits.OutputBytes>>20) +
 			"Available libraries: " + strings.Join(Libraries, ", ") + " and the standard library; nothing can be installed. " +
 			"Use print() for intermediate values; the value of the last expression is returned too. " +
+			spreadsheetGuide +
 			fmt.Sprintf("A run is stopped after %d s, %d MiB of memory or %d KiB of text, and at most %d runs are allowed per message.",
 				int(handler.limits.Time.Seconds()), handler.limits.HeapBytes>>20, handler.limits.TextBytes>>10, handler.runs),
 		InputSchema: json.RawMessage(inputSchema),

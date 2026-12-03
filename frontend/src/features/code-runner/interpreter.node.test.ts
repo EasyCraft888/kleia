@@ -1,8 +1,10 @@
 /// <reference types="node" />
 // The interpreter on the real Pyodide files of public/pyodide (fetched by
 // `pnpm run pyodide`, which every test script runs first): the libraries,
-// errors, and the heap cap, which a Pyodide upgrade could silently lift.
-import { readFile } from 'node:fs/promises'
+// errors, and the heap cap, which a Pyodide upgrade could silently lift; and
+// the spreadsheet a model is taught to build and change (F7-7). With
+// KLEIA_SAMPLE_DIR set, the workbooks are written there, to open by hand.
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bootInterpreter, capHeap, readOutputs, runCode, writeInputs, type Interpreter } from './model/interpreter.js'
@@ -118,5 +120,136 @@ describe('interpreter', () => {
     expect(result.outcome).toBe('memory')
     expect(result.error).toContain('MemoryError')
     expect(await run('del blocks\n1 + 1')).toMatchObject({ outcome: 'ok', value: '2' })
+  })
+})
+
+// The workbook the tool descriptions teach (F7-7): several sheets, typed
+// cells, formulas the application computes on open, number formats.
+const buildBudget = String.raw`
+import datetime, openpyxl
+from openpyxl.styles import Font
+book = openpyxl.Workbook()
+budget = book.active
+budget.title = "Budget"
+budget.append(["Item", "Amount", "Due"])
+budget.append(["Rent", 1200, datetime.date(2026, 1, 1)])
+budget.append(["Food", 450.5, datetime.date(2026, 1, 15)])
+budget.append(["Total", "=SUM(B2:B3)"])
+for cell in budget[1]:
+    cell.font = Font(bold=True)
+for row in range(2, 5):
+    budget.cell(row, 2).number_format = "#,##0.00"
+for row in range(2, 4):
+    budget.cell(row, 3).number_format = "yyyy-mm-dd"
+budget.freeze_panes = "A2"
+income = book.create_sheet("Income")
+income.append(["Source", "Amount"])
+income.append(["Salary", 2500])
+income.append(["Total", "=SUM(B2:B2)"])
+summary = book.create_sheet("Summary")
+summary.append(["Left", "=Income!B3-Budget!B4"])
+summary.append(["Spent", "=Budget!B4/Income!B3"])
+summary["B2"].number_format = "0.0%"
+book.save("/out/budget.xlsx")
+`
+
+// What the workbook reads back as, printed as JSON.
+const describeWorkbook = (path: string) => String.raw`
+import json, openpyxl
+book = openpyxl.load_workbook("${path}")
+print(json.dumps({
+    "sheets": book.sheetnames,
+    "cells": {f"{sheet.title}!{cell.coordinate}": [type(cell.value).__name__, cell.value if isinstance(cell.value, (int, float, str)) else str(cell.value), cell.number_format]
+              for sheet in book for row in sheet.iter_rows() for cell in row if cell.value is not None},
+    "frozen": book["Budget"].freeze_panes,
+    "bold": book["Budget"]["A1"].font.b,
+}))
+`
+
+// A change as the descriptions teach it: the artifact as an input, a cell
+// changed, a row inserted, the formulas that cover it rewritten.
+const changeBudget = String.raw`
+import openpyxl
+book = openpyxl.load_workbook("/in/budget.xlsx")
+budget = book["Budget"]
+budget["B2"] = 1250
+budget.insert_rows(4)
+budget["A4"], budget["B4"] = "Transport", 80
+budget["B4"].number_format = "#,##0.00"
+budget["B5"] = "=SUM(B2:B4)"
+book["Summary"]["B1"] = "=Income!B3-Budget!B5"
+book["Summary"]["B2"] = "=Budget!B5/Income!B3"
+book.save("/out/budget.xlsx")
+`
+
+interface Workbook {
+  sheets: string[]
+  cells: Record<string, [string, unknown, string]>
+  frozen: string
+  bold: boolean
+}
+
+async function reload(data: Uint8Array): Promise<Workbook> {
+  writeInputs(interpreter, [{ name: 'budget.xlsx', data }])
+  const result = await run(describeWorkbook('/in/budget.xlsx'))
+  expect(result).toMatchObject({ outcome: 'ok', error: '' })
+  return JSON.parse(result.output) as Workbook
+}
+
+function produced(): Uint8Array {
+  const outputs = readOutputs(interpreter, ['budget.xlsx'], 50 * 1024 * 1024)
+  expect(outputs.files.map((file) => file.name)).toEqual(['budget.xlsx'])
+  return outputs.files[0]?.data ?? new Uint8Array()
+}
+
+async function keepSample(name: string, data: Uint8Array) {
+  const folder = process.env['KLEIA_SAMPLE_DIR']
+  if (!folder) return
+  await mkdir(folder, { recursive: true })
+  await writeFile(folder + '/' + name, data)
+}
+
+describe('a spreadsheet', () => {
+  let original: Uint8Array
+
+  it('is built with several sheets, typed cells, formulas and number formats', async () => {
+    expect(await run(buildBudget)).toMatchObject({ outcome: 'ok', error: '' })
+    original = produced()
+    await keepSample('budget.xlsx', original)
+    const workbook = await reload(original)
+    expect(workbook.sheets).toEqual(['Budget', 'Income', 'Summary'])
+    expect(workbook.cells).toMatchObject({
+      'Budget!A1': ['str', 'Item', 'General'],
+      'Budget!B2': ['int', 1200, '#,##0.00'],
+      'Budget!B3': ['float', 450.5, '#,##0.00'],
+      'Budget!C2': ['datetime', '2026-01-01 00:00:00', 'yyyy-mm-dd'],
+      'Budget!B4': ['str', '=SUM(B2:B3)', '#,##0.00'],
+      'Income!B3': ['str', '=SUM(B2:B2)', 'General'],
+      'Summary!B1': ['str', '=Income!B3-Budget!B4', 'General'],
+      'Summary!B2': ['str', '=Budget!B4/Income!B3', '0.0%'],
+    })
+    expect(workbook.frozen).toBe('A2')
+    expect(workbook.bold).toBe(true)
+  })
+
+  it('is changed from its file and keeps what it held', async () => {
+    writeInputs(interpreter, [{ name: 'budget.xlsx', data: original }])
+    expect(await run(changeBudget)).toMatchObject({ outcome: 'ok', error: '' })
+    const changed = produced()
+    await keepSample('budget-changed.xlsx', changed)
+    const workbook = await reload(changed)
+    expect(workbook.sheets).toEqual(['Budget', 'Income', 'Summary'])
+    expect(workbook.cells).toMatchObject({
+      'Budget!B2': ['int', 1250, '#,##0.00'],
+      'Budget!B3': ['float', 450.5, '#,##0.00'],
+      'Budget!C3': ['datetime', '2026-01-15 00:00:00', 'yyyy-mm-dd'],
+      'Budget!A4': ['str', 'Transport', 'General'],
+      'Budget!B4': ['int', 80, '#,##0.00'],
+      'Budget!B5': ['str', '=SUM(B2:B4)', '#,##0.00'],
+      'Summary!B1': ['str', '=Income!B3-Budget!B5', 'General'],
+      'Summary!B2': ['str', '=Budget!B5/Income!B3', '0.0%'],
+    })
+    expect(workbook.frozen).toBe('A2')
+    expect(workbook.bold).toBe(true)
   })
 })

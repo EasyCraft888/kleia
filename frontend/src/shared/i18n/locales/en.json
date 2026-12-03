@@ -835,7 +835,7 @@
         "edited_outside": "This file was changed outside Kleia since the assistant wrote it. Approving overwrites those changes."
       },
       "file": "File: <code>{{file}}</code>",
-      "writeBeside": "Write a new page beside it",
+      "writeBeside": "Write a new file beside it",
       "unknown": "Kleia asks you to confirm this action each time.",
       "script": "Script found: <code>{{script}}</code>",
       "onceOnly": "Only “Yes, this time”: no approval covers this action, it asks each time."

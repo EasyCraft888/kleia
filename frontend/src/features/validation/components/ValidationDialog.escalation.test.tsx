@@ -5,7 +5,7 @@ import { TooltipProvider } from '@/shared/ui/tooltip'
 import type { Answer, PendingApproval } from '../api/approvals'
 import { ValidationDialog } from './ValidationDialog'
 
-const BESIDE = 'Write a new page beside it'
+const BESIDE = 'Write a new file beside it'
 
 function escalated(tool: string, escalations: string[], details: Record<string, string>): PendingApproval {
   return {

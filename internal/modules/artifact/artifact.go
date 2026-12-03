@@ -144,6 +144,13 @@ var (
 	_ command.Escalator = (*Create)(nil)
 )
 
+// createSpreadsheetGuide teaches the spreadsheet flow (F7-7, ADR 0088 "The
+// Office kinds").
+const createSpreadsheetGuide = "A spreadsheet: build it in code.run with openpyxl " +
+	"(several sheets, numbers and dates as typed cells, formulas as formulas, number formats), " +
+	"save it to /out and name it in outputs, then give its handle as from. " +
+	"Kleia shows no preview of it: the user opens it in their spreadsheet application, which computes the formulas on open. "
+
 // Spec implements command.Handler.
 func (create *Create) Spec() command.Spec {
 	return command.Spec{
@@ -151,6 +158,7 @@ func (create *Create) Spec() command.Spec {
 		Description: "Make a web page for the user: a new .html file the user can view in Kleia, open and keep. " +
 			"Also writes a spreadsheet (.xlsx), document (.docx) or presentation (.pptx) code.run produced: give its handle as from, " +
 			"and a name with the same extension; the user opens it from its card. " +
+			createSpreadsheetGuide +
 			"Write one self-contained HTML document: CSS in <style>, JavaScript in <script>, images as data: URLs. " +
 			"The page has no network in Kleia's viewer: a script, style sheet, font, image or frame loaded from " +
 			"http, https or // is refused, and nothing is written; inline it instead. Links the user clicks are fine. " +

@@ -54,6 +54,41 @@ fichier entier ; un fichier que vous avez modifié vous-même n'est jamais
 conversation qui avait lu du [contenu externe](external-content.md) garde
 cette marque, comme une page.
 
+## Classeurs
+
+Demandez un classeur avec vos mots, par exemple « fais-moi un classeur de
+budget pour le voyage, une feuille pour les dépenses et une pour qui a
+payé ». L'assistante l'écrit avec [Python](code.md#fichiers-en-entree-et-en-sortie) :
+plusieurs feuilles si c'est utile, montants et dates en vrais nombres et
+vraies dates plutôt qu'en texte, totaux en **formules** (`=SUM(B2:B9)`), y
+compris d'une feuille à l'autre, et formats de nombre pour les montants, les
+pourcentages et les dates. La carte propose **Ouvrir**, qui ouvre le classeur
+dans votre tableur (Excel, Numbers, LibreOffice), et **Afficher dans le
+dossier** ; Kleia n'en montre pas d'aperçu. Votre tableur calcule les
+formules à l'ouverture du fichier.
+
+Pour le modifier, demandez-le, dans la même conversation ou une autre :
+« ajoute une ligne pour les billets de train ». L'assistante donne le
+classeur en entrée à un programme, le modifie et le réécrit dans **le même
+fichier** ; la carte le suit.
+
+Une modification garde les valeurs, les formules, les styles, les formats de
+nombre, les cellules fusionnées et les largeurs de colonne. Elle **perd les
+graphiques, les images et les tableaux croisés dynamiques ajoutés dans votre
+tableur** : la bibliothèque qu'utilise l'assistante ne les reprend pas.
+L'assistante a pour consigne de vous prévenir quand le classeur peut en
+contenir.
+
+Quand vous avez enregistré le classeur dans votre tableur depuis que
+l'assistante l'a écrit, Kleia demande avant de l'écraser, comme
+[pour une page](#quand-vous-avez-modifie-la-page-vous-meme) : **Écrire un
+nouveau fichier à côté** écrit la modification dans un nouveau fichier à côté
+du vôtre, par exemple `budget (2).xlsx`, et laisse le vôtre exactement tel
+quel, graphiques compris. Modifier un classeur que vous avez enregistré dans
+votre tableur fait aussi **traiter la conversation comme ayant lu du
+[contenu externe](external-content.md)** : Kleia ne peut plus savoir d'où
+vient son contenu, comme pour [relire une page](#relire-une-page).
+
 ## Modifier une page
 
 Demandez à l'assistante de modifier une page qu'elle a créée, dans la même
@@ -83,8 +118,8 @@ de Kleia depuis que l'assistante l'a écrit, nomme le fichier, et propose :
 - **Approuver** : la modification s'applique au fichier tel qu'il est
   maintenant. Un passage remplacé garde le reste de vos modifications ; une
   réécriture de toute la page les écrase ;
-- **Écrire une nouvelle page à côté** : la modification est écrite dans une
-  nouvelle page à côté, par exemple `budget (2).html`, avec sa propre carte,
+- **Écrire un nouveau fichier à côté** : la modification est écrite dans un
+  nouveau fichier à côté, par exemple `budget (2).html`, avec sa propre carte,
   et votre fichier reste exactement tel que vous l'avez laissé ;
 - **Refuser** : rien n'est écrit.
 

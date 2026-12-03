@@ -48,6 +48,38 @@ replaces the whole file; a file you edited yourself is never overwritten
 without asking, as below. A file made in a conversation that had read
 [external content](external-content.md) keeps that mark, as a page does.
 
+## Spreadsheets
+
+Ask for a spreadsheet in your own words, such as "make me a budget
+spreadsheet for the trip, one sheet for costs and one for who paid". The
+assistant writes it with [Python](code.md#files-in-and-out): several sheets
+if useful, amounts and dates as real numbers and dates rather than text,
+totals as **formulas** (`=SUM(B2:B9)`), even from one sheet to another, and
+number formats for amounts, percentages and dates. The card offers **Open**,
+which opens the workbook in your spreadsheet application (Excel, Numbers,
+LibreOffice), and **Show in folder**; Kleia shows no preview of it. Your
+application computes the formulas when it opens the file.
+
+To change it, ask, in the same conversation or another one: "add a row for
+the train tickets". The assistant gives the workbook to a program as an
+input, changes it and writes it back over **the same file**; the card
+follows it.
+
+A change keeps the values, formulas, styles, number formats, merged cells
+and column widths. It **loses the charts, images and pivot tables you added
+in your application**: the library the assistant uses does not carry them
+over. The assistant is told to warn you when the workbook may hold some.
+
+When you have saved the workbook in your application since the assistant
+wrote it, Kleia asks before overwriting it, as
+[for a page](#when-you-edited-the-page-yourself): **Write a new file beside
+it** writes the change as a new file next to yours, such as
+`budget (2).xlsx`, and leaves yours exactly as it is, charts included.
+Changing a workbook you saved in your application also makes the
+conversation **treated as having read [external content](external-content.md)**:
+Kleia can no longer tell where its content comes from, as when
+[reading a page back](#reading-a-page-back).
+
 ## Changing a page
 
 Ask the assistant to change a page it made, in the same conversation or
@@ -74,7 +106,7 @@ outside Kleia since the assistant wrote it, names the file, and offers:
 - **Approve**: the change is applied to the file as it is now. A replaced
   passage keeps the rest of your edits; a rewrite of the whole page
   overwrites them;
-- **Write a new page beside it**: the change is written as a new page next
+- **Write a new file beside it**: the change is written as a new file next
   to it, such as `budget (2).html`, with its own card, and your file stays
   exactly as you left it;
 - **Refuse**: nothing is written.

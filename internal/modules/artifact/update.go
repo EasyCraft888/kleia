@@ -85,6 +85,12 @@ type target struct {
 	record *ports.Artifact
 }
 
+// updateSpreadsheetGuide teaches a spreadsheet change (F7-7, ADR 0088 "The
+// Office kinds").
+const updateSpreadsheetGuide = "To change a spreadsheet: call code.run with the artifact's path in inputs, " +
+	"load /in/<name> with openpyxl, save it to /out and name it in outputs, then give the handle as from. " +
+	"openpyxl drops the charts, images and pivot tables added in the user's application: warn the user when the workbook may hold some. "
+
 // Spec implements command.Handler.
 func (update *Update) Spec() command.Spec {
 	return command.Spec{
@@ -96,6 +102,7 @@ func (update *Update) Spec() command.Spec {
 			"The same rules as a new page apply: no script, style sheet, font, image or frame loaded from the network. " +
 			"To replace a whole artifact with a file code.run produced (the only way to change a spreadsheet, document or presentation), " +
 			"give its handle as from; it must be of the artifact's kind. " +
+			updateSpreadsheetGuide +
 			"If the user edited the file since Kleia wrote it, they are asked first and may have the change written as a new page beside it.",
 		InputSchema: json.RawMessage(updateSchema),
 	}

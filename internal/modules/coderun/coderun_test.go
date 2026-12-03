@@ -172,7 +172,8 @@ func TestTheRunsOfAMessageAreCapped(t *testing.T) {
 
 func TestTheSpecTellsTheLibrariesAndTheCaps(t *testing.T) {
 	spec := coderun.New(&codetest.Engine{}).Spec()
-	for _, want := range []string{"pandas", "python-pptx", "no network", "120 s", "1024 MiB", "64 KiB", "10 runs"} {
+	for _, want := range []string{"pandas", "python-pptx", "no network", "120 s", "1024 MiB", "64 KiB", "10 runs",
+		"openpyxl", "=SUM(B2:B9)", "/in/<name>", "charts, images and pivot tables"} {
 		if !strings.Contains(spec.Description, want) {
 			t.Fatalf("the description lacks %q: %s", want, spec.Description)
 		}

@@ -835,7 +835,7 @@
         "edited_outside": "Ce fichier a été modifié en dehors de Kleia depuis que l’assistant l’a écrit. Approuver écrase ces modifications."
       },
       "file": "Fichier : <code>{{file}}</code>",
-      "writeBeside": "Écrire une nouvelle page à côté",
+      "writeBeside": "Écrire un nouveau fichier à côté",
       "unknown": "Kleia vous demande de confirmer cette action à chaque fois.",
       "script": "Script trouvé : <code>{{script}}</code>",
       "onceOnly": "Seulement « Oui, cette fois » : aucune approbation ne couvre cette action, elle demande à chaque fois."

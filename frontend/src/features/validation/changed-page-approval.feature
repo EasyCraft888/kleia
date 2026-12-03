@@ -16,6 +16,6 @@ Feature: Approval of a change to a page the user edited
 
   Scenario: the user has the change written as a new page beside it
     Given a pending change of the page "budget.html", escalated because its file was edited outside Kleia
-    When the user clicks "Write a new page beside it"
+    When the user clicks "Write a new file beside it"
     Then the change is approved this time, with the model's arguments and "beside" set
 
