@@ -173,6 +173,19 @@ instead, as an edited argument the user chooses
 ([ADR 0023](0023-edited-arguments-reported-to-the-model.md)). A change to an
 artifact whose file is missing fails with an error code.
 
+**A file saved while the confirmation waits is not overwritten either.**
+The escalation carries a `State`, what the decision rests on, compared and
+journalled but never shown: for `artifact.update`, the fingerprint of the
+file as read, filled even when nothing escalates; for `artifact.create` in
+a contaminated conversation, the fingerprint of the page it would write
+(a `from` file can change too). Just before `Run`, the core reads the
+escalation again on the arguments that will run and compares it with the
+one decided ([ADR 0005](0005-command-model.md)): if the reasons or the
+state differ, nothing is written, the call fails with
+`command.changed_while_waiting`, and the model reads the file again and
+calls again. The few milliseconds between this check and the write are an
+accepted window: no file lock.
+
 ### A page reads data through a brokered request
 
 The viewer has no network. A page that shows live data asks Kleia:

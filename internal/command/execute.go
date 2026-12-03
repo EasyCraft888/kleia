@@ -53,6 +53,12 @@ var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
 //     fixed arguments unchanged (Spec.Fixed, ADR 0023), their targets
 //     checked again: edited outside a forbidden outside, nothing runs;
 //     their escalation read again: escalated, no grant is saved;
+//     6b. re-check: a handler that implements Escalator is asked again, on
+//     the arguments that will run, just before they do; an escalation that
+//     differs from the decided one (reasons as a set, state) means what the
+//     decision rested on changed while it waited: nothing runs, the call
+//     fails with command.changed_while_waiting (ADR 0005, ADR 0088). The few
+//     milliseconds between this check and the handler's write are accepted;
 //  7. handler execution, with a maximum delay and the cancellation passed on;
 //  8. journal, whatever the outcome, with the grant the call ran on
 //     (decision granted) or the one the user saved from its dialog;
@@ -118,6 +124,11 @@ type execution struct {
 	// escalations are the codes of the reasons the call is confirmed one by
 	// one (Escalator, ADR 0088), journaled; nil: not escalated.
 	escalations []string
+	// decided is the escalation the call was decided on (Escalator): the
+	// one read for the prepared arguments, or for the edited ones once the
+	// user edited them. The re-check compares it, and the journal keeps its
+	// State.
+	decided Escalation
 	// grant is the grant the call ran on, or the one the user saved from
 	// its dialog, for the journal (ADR 0079).
 	grant *ports.GrantRecord
@@ -191,6 +202,7 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		if res != nil {
 			return *res, nil
 		}
+		e.decided = escalation
 		if len(escalation.Reasons) > 0 {
 			e.escalations = escalation.Reasons
 			e.details = merged(e.details, escalation.Details)
@@ -207,8 +219,53 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		e.decision = ports.DecisionAuto
 	}
 
+	// 6b. Re-check, just before the handler runs.
+	if res := e.recheck(ctx); res != nil {
+		return *res, nil
+	}
+
 	// 7. Execution.
 	return e.run(ctx)
+}
+
+// recheck asks the Escalator again, on the arguments about to run, and
+// compares its answer with the decided escalation: the reasons as a set and
+// the state, never the details. A non-nil result stops the call: what the
+// decision rested on changed while it waited (no second dialog in this
+// call), or the handler refused the arguments, or panicked, as on the first
+// read. A change in the few milliseconds between this check and the
+// handler's write is not seen: no lock is taken.
+func (e *execution) recheck(ctx context.Context) *Result {
+	if e.cmd.escalate == nil {
+		return nil
+	}
+	escalation, res := e.escalation(ctx, e.args)
+	if res != nil {
+		res.Note = "checked again before running: " + res.Note
+		return res
+	}
+	if sameEscalation(escalation, e.decided) {
+		return nil
+	}
+	return &Result{
+		Status: StatusFailed,
+		Note: "what this call relied on changed while it waited for the user's confirmation; nothing was done. " +
+			"Read it again, then call again.",
+		Error: errcode.New(errcode.CommandChangedWhileWaiting),
+	}
+}
+
+// sameEscalation tells whether two escalations rest on the same ground: the
+// same reasons, as a set, and the same state.
+func sameEscalation(read, decided Escalation) bool {
+	return read.State == decided.State && slices.Equal(reasonSet(read.Reasons), reasonSet(decided.Reasons))
+}
+
+// reasonSet is reasons sorted, without duplicates.
+func reasonSet(reasons []string) []string {
+	set := slices.Clone(reasons)
+	slices.Sort(set)
+	return slices.Compact(set)
 }
 
 // resolve is the level of the call under the conversation's policy, for
@@ -460,6 +517,7 @@ func (e *execution) editedEscalation(ctx context.Context, edited json.RawMessage
 		res.Note = "arguments edited by the user: " + res.Note
 		return false, res
 	}
+	e.decided = escalation
 	for _, reason := range escalation.Reasons {
 		if !slices.Contains(e.escalations, reason) {
 			e.escalations = append(e.escalations, reason)
@@ -618,6 +676,10 @@ func (e *execution) record(ctx context.Context, res Result) error {
 		entry.Facts = res.Output.Journal
 	}
 	entry.Escalations = slices.Clone(e.escalations)
+	entry.EscalationState = e.decided.State
+	if res.Error != nil {
+		entry.Error = string(res.Error.Code)
+	}
 	if e.grant == nil {
 		// What a permission request saved, whatever its outcome.
 		e.grant = e.saved.Load()

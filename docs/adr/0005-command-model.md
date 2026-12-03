@@ -29,9 +29,21 @@ Every tool execution goes through a `Command` type of the
   refuses to execute), validation of the arguments against the schema,
   permission resolution (tainted + side effect: "automatic" becomes "to
   confirm"), refusal if forbidden, call to the Approver if to confirm
-  (edited arguments validated again), execution of `Run` with a maximum
-  delay and cancellation, journal whatever the outcome, marking of the
+  (edited arguments validated again), a last check of what the decision
+  rested on, execution of `Run` with a maximum delay and cancellation, journal whatever the outcome, marking of the
   result as untrusted by the `Command`, never by the handler;
+- the last check: a handler that implements the optional `Escalator`
+  ([ADR 0088](0088-artifacts.md)) is asked again, on the arguments that
+  will run, just before `Run`. Its answer carries, besides its reasons, a
+  `State`: what the decision rests on (the fingerprint of a file), compared
+  and journalled, never shown. If the reasons (as a set) or the state differ
+  from the escalation the call was decided on (the one read for the edited
+  arguments, after an edit), `Run` is not called: the call fails with
+  `command.changed_while_waiting`, the model is told to read again and call
+  again, and no second dialog is asked in the same call. The journal keeps
+  the code of a failed call's coded error and the decided state. The few
+  milliseconds between this check and the handler's write are accepted: no
+  lock is taken;
 - for a plugin, `Run` is only a relay to the Wasm module or the process: the
   check takes place before the plugin receives the call. A module call by a
   plugin goes through the module's `Command`: double check, complete call

@@ -70,8 +70,13 @@ type artifactWorld struct {
 	permissions   *commandtest.Permissions
 	grants        *commandtest.Grants
 	defaultGrants []ports.Grant
-	llm           *llmtest.LLM
-	finished      []agent.ToolCallFinished
+	// rules are the user's permission rules, before the module's defaults.
+	rules []ports.PermissionRule
+	// whileAsked are what the user does while a confirmation waits, before
+	// answering it: run once, at the next confirmation (F7-11).
+	whileAsked []func() error
+	llm        *llmtest.LLM
+	finished   []agent.ToolCallFinished
 	// conversation is the conversation of the next call; contaminated, when
 	// it has read external content.
 	conversation ports.ConversationID
@@ -150,12 +155,12 @@ func (world *artifactWorld) call(ctx context.Context, tool string, args map[stri
 	}
 	world.tool = tool
 	world.llm = llmtest.New(llmtest.Calls("", llmtest.Call("a1", tool, string(raw))), llmtest.Text("Done."))
-	rules, err := policy.WithDefaults(nil, artifact.Defaults()...)
+	rules, err := policy.WithDefaults(world.rules, artifact.Defaults()...)
 	if err != nil {
 		return err
 	}
 	core, err := command.NewCore(command.Deps{
-		Policy: rules.WithGrants(world.defaultGrants), Approver: world.approver, Journal: world.journal,
+		Policy: rules.WithGrants(world.defaultGrants), Approver: waitingApprover{world: world}, Journal: world.journal,
 		Permissions: world.permissions, Grants: world.grants,
 	})
 	if err != nil {
@@ -297,6 +302,7 @@ func initArtifacts(sc *godog.ScenarioContext) {
 
 	initScriptedPage(sc, func() *artifactWorld { return world })
 	initChangingPage(sc, func() *artifactWorld { return world })
+	initRecheckedChange(sc, func() *artifactWorld { return world })
 	initBrokeredRequest(sc, func() *artifactWorld { return world })
 	initArtifactOrigin(sc, func() *artifactWorld { return world })
 	initCodeFiles(sc, func() *artifactWorld { return world })

@@ -119,7 +119,8 @@
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides.",
       "conversation_settings_unavailable": "Les réglages de la conversation n'ont pas pu être lus : l'outil a été refusé.",
-      "grant_unsaved": "La permission n'a pas pu être enregistrée dans les réglages de la conversation : elle n'a pas été accordée."
+      "grant_unsaved": "La permission n'a pas pu être enregistrée dans les réglages de la conversation : elle n'a pas été accordée.",
+      "changed_while_waiting": "Le fichier a changé pendant que la modification attendait votre confirmation. Rien n’a été écrit."
     },
     "approval": {
       "not_found": "Cette validation n'est plus en attente."

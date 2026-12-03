@@ -183,6 +183,10 @@ outside Kleia since the assistant wrote it, names the file, and offers:
 
 It offers **Yes, this time** only: each change of an edited page asks again.
 
+If you save the file while Kleia waits for your answer, Kleia writes
+nothing, even after **Approve**: the assistant is told, reads the file again
+and makes the change on your latest version.
+
 ## The viewer
 
 The viewer runs the page in a closed frame: the page has **no network**. On

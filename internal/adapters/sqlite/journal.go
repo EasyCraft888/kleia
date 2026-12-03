@@ -55,6 +55,12 @@ ALTER TABLE journal ADD COLUMN grant_record TEXT NOT NULL DEFAULT '';
 	{name: "journal_escalations", sql: `
 ALTER TABLE journal ADD COLUMN escalations TEXT NOT NULL DEFAULT '';
 `},
+	// The code of a failed call's coded error, and the state the call's
+	// escalation was decided on (ADR 0005, ADR 0088); '': none.
+	{name: "journal_error_state", sql: `
+ALTER TABLE journal ADD COLUMN error_code TEXT NOT NULL DEFAULT '';
+ALTER TABLE journal ADD COLUMN escalation_state TEXT NOT NULL DEFAULT '';
+`},
 }
 
 // journalGrant is the stored form of a ports.GrantRecord: metadata only;
@@ -177,11 +183,12 @@ func (journal *Journal) Record(ctx context.Context, entry ports.JournalEntry) er
 		when = journal.options.Now()
 	}
 	if _, err := journal.database.ExecContext(ctx, `
-INSERT INTO journal (at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, grant_record, escalations, detail)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+INSERT INTO journal (at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, grant_record, escalations,
+	escalation_state, error_code, detail)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		when.UnixNano(), string(entry.Conversation), encodeChain(entry.Chain), entry.Tool, entry.ArgsDigest,
 		string(entry.Decision), string(entry.Outcome), int64(entry.Duration), strings.Join(entry.Warnings, ","), facts, grant,
-		strings.Join(entry.Escalations, ","), detail,
+		strings.Join(entry.Escalations, ","), entry.EscalationState, entry.Error, detail,
 	); err != nil {
 		return fmt.Errorf("sqlite: journal: %w", err)
 	}
@@ -222,7 +229,8 @@ func (journal *Journal) Entries(ctx context.Context, conversationID ports.Conver
 		limit = -1
 	}
 	rows, err := journal.database.QueryContext(ctx, `
-SELECT at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, grant_record, escalations, detail FROM journal
+SELECT at, conversation, chain, tool, args_digest, decision, outcome, duration_ns, warnings, facts, grant_record, escalations,
+	escalation_state, error_code, detail FROM journal
 WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(conversationID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
@@ -234,7 +242,8 @@ WHERE ?1 = '' OR conversation = ?1 ORDER BY at DESC, id DESC LIMIT ?2`, string(c
 		var timestamp, duration int64
 		var conversation, chain, decision, outcome, warnings, facts, grant, escalations string
 		var detail sql.NullString
-		if err := rows.Scan(&timestamp, &conversation, &chain, &entry.Tool, &entry.ArgsDigest, &decision, &outcome, &duration, &warnings, &facts, &grant, &escalations, &detail); err != nil {
+		if err := rows.Scan(&timestamp, &conversation, &chain, &entry.Tool, &entry.ArgsDigest, &decision, &outcome, &duration, &warnings, &facts, &grant, &escalations,
+			&entry.EscalationState, &entry.Error, &detail); err != nil {
 			return nil, fmt.Errorf("sqlite: reading the journal: %w", err)
 		}
 		entry.At, entry.Duration = time.Unix(0, timestamp), time.Duration(duration)

@@ -138,7 +138,10 @@ func (update *Update) Targets(ctx context.Context, args json.RawMessage) (ports.
 // Kleia last wrote was edited outside Kleia: changing it in place is
 // confirmed, naming the file. A resulting page that holds script, from a
 // contaminated conversation, is confirmed as a new one is (ADR 0088). A
-// change that cannot be made escalates nothing: Run reports why.
+// change that cannot be made escalates nothing: Run reports why. The State
+// is the fingerprint of the file as read, even without a reason: the core
+// compares it just before Run, so a file saved while the confirmation
+// waited is not overwritten (F7-11).
 func (update *Update) Escalate(ctx context.Context, args json.RawMessage) (command.Escalation, error) {
 	input, err := parseUpdate(args)
 	if err != nil {
@@ -152,7 +155,7 @@ func (update *Update) Escalate(ctx context.Context, args json.RawMessage) (comma
 	if err != nil {
 		return command.Escalation{}, nil //nolint:nilerr // Run fails on the same read, with its code
 	}
-	escalation := command.Escalation{Details: map[string]string{}}
+	escalation := command.Escalation{Details: map[string]string{}, State: artifact.Hash(current)}
 	if found.record != nil && !input.Beside && artifact.Hash(current) != found.record.Hash {
 		escalation.Reasons = append(escalation.Reasons, EscalationEditedOutside)
 		escalation.Details[FileDetail] = filepath.Base(found.path)
@@ -167,7 +170,7 @@ func (update *Update) Escalate(ctx context.Context, args json.RawMessage) (comma
 		}
 	}
 	if len(escalation.Reasons) == 0 {
-		return command.Escalation{}, nil
+		return command.Escalation{State: escalation.State}, nil
 	}
 	return escalation, nil
 }

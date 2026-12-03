@@ -119,7 +119,8 @@
     "command": {
       "invalid_arguments": "The tool arguments are invalid.",
       "conversation_settings_unavailable": "The conversation’s settings could not be read: the tool was refused.",
-      "grant_unsaved": "The permission could not be saved in the conversation’s settings: it was not granted."
+      "grant_unsaved": "The permission could not be saved in the conversation’s settings: it was not granted.",
+      "changed_while_waiting": "The file changed while the change was waiting for your confirmation. Nothing was written."
     },
     "approval": {
       "not_found": "This validation is no longer pending."

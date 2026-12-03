@@ -93,6 +93,10 @@ const (
 	// CommandGrantUnsaved: the permission the user granted could not be
 	// saved in the conversation's settings; it was not granted (ADR 0079).
 	CommandGrantUnsaved Code = "command.grant_unsaved"
+	// CommandChangedWhileWaiting: what a confirmed call rested on changed
+	// while its confirmation waited (the file was saved): nothing was run
+	// (ADR 0005, ADR 0088).
+	CommandChangedWhileWaiting Code = "command.changed_while_waiting"
 	// SettingsAboveCeiling: the conversation rule {pattern} would make the
 	// tool {tool} looser than the user's rules (ADR 0069).
 	SettingsAboveCeiling Code = "settings.above_ceiling"
@@ -845,7 +849,7 @@ func Catalogue() []Code {
 		AgentProfileNoTools, AgentProfileUnknownTool, AgentProfileForbiddenTool, AgentProfileInvalidModel,
 		AgentProfileTooLong, AgentProfileDuplicateName, AgentProfileNotFound,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
-		CommandInvalidArguments, CommandConversationSettingsUnavailable, CommandGrantUnsaved, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
+		CommandInvalidArguments, CommandConversationSettingsUnavailable, CommandGrantUnsaved, CommandChangedWhileWaiting, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidConstraint, SettingsInvalidGrant, SettingsChangePending, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsTemplateOutsideFolders, SettingsTemplateNotPresentation,
 		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,

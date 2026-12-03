@@ -72,7 +72,14 @@ type JournalEntry struct {
 	// by one (command.Escalator, ADR 0088); never the details shown with
 	// them. Empty: not escalated.
 	Escalations []string
-	Detail      json.RawMessage
+	// EscalationState is the State of the escalation the call was decided
+	// on (command.Escalation): what the decision rested on, e.g. the
+	// fingerprint of a file. Never shown. Empty: none.
+	EscalationState string
+	// Error is the code of a failed call's coded error, e.g.
+	// "command.changed_while_waiting". Empty: no coded error.
+	Error  string
+	Detail json.RawMessage
 }
 
 // GrantRecord is what the journal keeps of a grant: metadata only, never the

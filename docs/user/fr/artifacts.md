@@ -208,6 +208,10 @@ de Kleia depuis que l'assistante l'a écrit, nomme le fichier, et propose :
 Elle ne propose que **Oui, cette fois** : chaque modification d'une page
 modifiée demande de nouveau.
 
+Si vous enregistrez le fichier pendant que Kleia attend votre réponse, Kleia
+n'écrit rien, même après **Approuver** : l'assistante en est informée, relit
+le fichier et applique la modification à votre dernière version.
+
 ## La visionneuse
 
 La visionneuse exécute la page dans un cadre fermé : la page n'a **aucun

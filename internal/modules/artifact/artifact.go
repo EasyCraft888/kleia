@@ -212,7 +212,10 @@ func (create *Create) Targets(_ context.Context, args json.RawMessage) (ports.Ta
 
 // Escalate implements command.Escalator: a page that holds script, written
 // from a contaminated conversation, is confirmed one by one, naming the
-// script found (ADR 0088). Any other page follows the ordinary policy.
+// script found (ADR 0088). Any other page follows the ordinary policy. In a
+// contaminated conversation, the State of a page is the fingerprint of the
+// content it would write, so a from file that changes while the
+// confirmation waits is not written (F7-11).
 func (create *Create) Escalate(ctx context.Context, args json.RawMessage) (command.Escalation, error) {
 	invocation, _ := command.InvocationFrom(ctx)
 	if !invocation.Contaminated {
@@ -226,13 +229,15 @@ func (create *Create) Escalate(ctx context.Context, args json.RawMessage) (comma
 	if err != nil || made.kind != ports.ArtifactPage {
 		return command.Escalation{}, nil //nolint:nilerr // Run fails on the same arguments, with its code
 	}
+	state := artifact.Hash(made.data)
 	found := artifact.Scripts(string(made.data))
 	if len(found) == 0 {
-		return command.Escalation{}, nil
+		return command.Escalation{State: state}, nil
 	}
 	return command.Escalation{
 		Reasons: []string{EscalationPageHasScript, EscalationConversationContaminated},
 		Details: map[string]string{ScriptDetail: strings.Join(found, ", ")},
+		State:   state,
 	}, nil
 }
 

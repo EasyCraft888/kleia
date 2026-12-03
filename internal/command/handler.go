@@ -181,12 +181,19 @@ type Targeter interface {
 // forbidden: no grant answers it, "once" is the only scope offered, and the
 // answer is never saved as a grant. An error refuses the call as invalid
 // arguments.
+//
+// The core asks it once more just before Run, on the arguments that will
+// run: an answer whose reasons (as a set) or State differ from the decided
+// one means what the decision rested on changed while it waited, and the
+// call fails with errcode.CommandChangedWhileWaiting without running
+// (ADR 0005, ADR 0088). A change in the few milliseconds between that check
+// and Run's write is accepted: no lock is taken.
 type Escalator interface {
 	Escalate(ctx context.Context, args json.RawMessage) (Escalation, error)
 }
 
 // Escalation is what Escalate returns. Empty Reasons: the call follows the
-// ordinary policy.
+// ordinary policy; State is compared all the same.
 type Escalation struct {
 	// Reasons are codes ("<module>.<code>") the interface translates into
 	// Kleia's own statements; the journal keeps them. A reason that is not
@@ -195,6 +202,11 @@ type Escalation struct {
 	// Details are shown in the approval window with the reasons (the
 	// script found), merged into the prepared ones: never journaled.
 	Details map[string]string
+	// State is what the decision rests on, filled by the handler even
+	// without Reasons (artifact.update: the fingerprint of the file as
+	// read). Compared by the re-check before Run and journaled, never shown
+	// in the approval request.
+	State string
 }
 
 // TargetKind is a kind of constraint a tool's calls can be bounded by
