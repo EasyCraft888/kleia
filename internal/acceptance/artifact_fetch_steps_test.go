@@ -19,6 +19,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/modules/artifact"
@@ -29,8 +30,9 @@ import (
 // Steps of the brokered request of a page (F7-5, ADR 0088, "A page reads
 // data through a brokered request"), in the world of the web page artifact:
 // the viewer's bound methods of wails.ArtifactService, artifact.fetch
-// wrapped by the real security core, the host approvals in the real SQLite
-// store. The network is the test's: netguard's client checks every address
+// wrapped by the real security core, the user's permission rules in the
+// real YAML settings store, whose saves the core follows as the composition
+// root's does (F7-12). The network is the test's: netguard's client checks every address
 // as in production, and only the name lookup and the wire under the check
 // are the scenario's, so a site "on the internet" is an httptest server and
 // nothing leaves the machine.
@@ -67,17 +69,20 @@ type brokeredWorld struct {
 	reached atomic.Bool
 	// names are the scenario's name resolution, beyond the site's names.
 	names map[string]netip.Addr
-	// rules are the user's permission rules; timeout shortens a request's
+	// config holds the user's settings, their permission rules included
+	// (created on first use, see settings); timeout shortens a request's
 	// time for the test (0: artifact.FetchTimeout).
-	rules   []ports.PermissionRule
+	config  *ruleSettings
 	timeout time.Duration
+	core    *command.Core
 	service *wails.ArtifactService
 	// session is the viewer's current opening, result the page's last
-	// answer, approveErr the outcome of the user's last "allow for the
-	// page".
+	// answer, approveErr the outcome of the user's last approval, saveErr
+	// that of the user's last save in Settings › Permissions.
 	session    wails.ArtifactSession
 	result     wails.ArtifactFetchResult
 	approveErr error
+	saveErr    error
 }
 
 func newBrokeredWorld() *brokeredWorld {
@@ -141,7 +146,7 @@ func (world *brokeredWorld) lookup(_ context.Context, host string) ([]netip.Addr
 	if address, ok := world.names[host]; ok {
 		return []netip.Addr{address}, nil
 	}
-	if strings.HasSuffix(host, ".example.com") {
+	if strings.HasSuffix(host, ".example.com") || strings.HasSuffix(host, ".github.io") {
 		return []netip.Addr{siteAddress}, nil
 	}
 	return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
@@ -177,7 +182,8 @@ func (world *brokeredWorld) open(ctx context.Context, pages *artifactWorld, name
 }
 
 func (world *brokeredWorld) newService(pages *artifactWorld) (*wails.ArtifactService, error) {
-	rules, err := policy.WithDefaults(world.rules, artifact.Defaults()...)
+	config := world.settings(pages)
+	rules, err := policy.WithDefaults(config.Current().Permissions, artifact.Defaults()...)
 	if err != nil {
 		return nil, err
 	}
@@ -188,31 +194,92 @@ func (world *brokeredWorld) newService(pages *artifactWorld) (*wails.ArtifactSer
 	if err != nil {
 		return nil, err
 	}
+	world.core = core
 	client := netguard.NewClient(netguard.Config{Lookup: world.lookup, Dial: world.dial})
 	fetch, err := core.Wrap(artifact.NewFetch(artifact.FetchDeps{Client: client, Timeout: world.timeout}))
 	if err != nil {
 		return nil, err
 	}
 	return wails.NewArtifactService(wails.ArtifactDeps{
-		Settings:  func() ports.Settings { return pages.settings },
-		Protected: pages.app.Protected(),
-		Records:   pages.store,
-		Hosts:     pages.store,
-		Fetch:     fetch,
+		Settings:      config.Current,
+		SettingsStore: config,
+		Protected:     pages.app.Protected(),
+		Records:       pages.store,
+		Fetch:         fetch,
 	}), nil
+}
+
+// settings are the user's settings the viewer reads and saves its rules
+// to: the page world's settings, with the permission rules of a real YAML
+// settings store, the store Settings › Permissions saves to. A save is
+// applied to the core, as the composition root applies it.
+func (world *brokeredWorld) settings(pages *artifactWorld) *ruleSettings {
+	if world.config == nil {
+		world.config = &ruleSettings{
+			store: yamlconfig.New(filepath.Join(pages.root, "config.yaml")),
+			pages: pages,
+			applied: func(settings ports.Settings) error {
+				if world.core == nil {
+					return nil
+				}
+				rules, err := policy.WithDefaults(settings.Permissions, artifact.Defaults()...)
+				if err != nil {
+					return err
+				}
+				world.core.SetPolicy(rules)
+				return nil
+			},
+		}
+	}
+	return world.config
+}
+
+// saveRule adds a rule to the user's permission rules, as a save in
+// Settings › Permissions does.
+func (world *brokeredWorld) saveRule(pages *artifactWorld, rule ports.PermissionRule) error {
+	config := world.settings(pages)
+	current := config.Current()
+	current.Permissions = append(current.Permissions, rule)
+	return config.Save(current)
+}
+
+// ruleSettings is wails.SettingsStore over the scenario's settings: the
+// permission rules live in the YAML store, everything else in the page
+// world's settings.
+type ruleSettings struct {
+	store   *yamlconfig.Store
+	pages   *artifactWorld
+	applied func(ports.Settings) error
+}
+
+func (config *ruleSettings) Current() ports.Settings {
+	current := config.pages.settings.Clone()
+	current.Permissions = config.store.Current().Permissions
+	return current
+}
+
+func (config *ruleSettings) Save(settings ports.Settings) error {
+	stored := config.store.Current()
+	stored.Permissions = ports.ClonePermissions(settings.Permissions)
+	if err := config.store.Save(stored); err != nil {
+		return err
+	}
+	return config.applied(stored)
+}
+
+// saved are the user's permission rules as config.yaml holds them, read
+// back from the file.
+func (config *ruleSettings) saved(ctx context.Context) ([]ports.PermissionRule, error) {
+	settings, err := yamlconfig.New(config.store.Path()).Load(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("reading config.yaml back: %w", err)
+	}
+	return settings.Permissions, nil
 }
 
 func (world *brokeredWorld) read(ctx context.Context, address string) wails.ArtifactFetchResult {
 	world.result = world.service.Fetch(ctx, world.session.ID, address)
 	return world.result
-}
-
-func (world *brokeredWorld) hosts(ctx context.Context, pages *artifactWorld, name string) ([]string, error) {
-	hosts, err := world.service.Hosts(ctx, filepath.Join(pages.artifacts, name))
-	if err != nil {
-		return nil, fmt.Errorf("the hosts of %s: %w", name, err)
-	}
-	return hosts, nil
 }
 
 func fetchSucceeded(result wails.ArtifactFetchResult) error {
@@ -241,6 +308,7 @@ func initBrokeredRequest(sc *godog.ScenarioContext, current func() *artifactWorl
 		}
 		return ctx, nil
 	})
+	initApprovedDomains(sc, current, func() *brokeredWorld { return world })
 
 	// The network.
 	step(sc, `^the site "[^"]+" answers "([^"]+)" with `+artifactQuoted+` as "([^"]+)"$`, func(path, double, single, contentType string) {
@@ -283,8 +351,8 @@ func initBrokeredRequest(sc *godog.ScenarioContext, current func() *artifactWorl
 	})
 
 	// The pages and the user's rules.
-	step(sc, `^the user's rule for "([^"]+)" is forbidden$`, func(pattern string) {
-		world.rules = append(world.rules, ports.PermissionRule{Pattern: pattern, Level: ports.LevelForbidden})
+	step(sc, `^the user's rule for "([^"]+)" is forbidden$`, func(pattern string) error {
+		return world.saveRule(current(), ports.PermissionRule{Pattern: pattern, Level: ports.LevelForbidden})
 	})
 	step(sc, `^the page "([^"]+)" (made in a contaminated conversation|edited outside Kleia since it was made|Kleia keeps no record of)$`,
 		func(ctx context.Context, name, origin string) error {
@@ -321,18 +389,7 @@ func initBrokeredRequest(sc *godog.ScenarioContext, current func() *artifactWorl
 		return world.open(ctx, current(), name)
 	})
 	step(sc, `^the user allowed "([^"]+)" this time$`, func(ctx context.Context, host string) error {
-		return world.service.ApproveHost(ctx, world.session.ID, host, false)
-	})
-	step(sc, `^the user allowed "([^"]+)" for the page$`, func(ctx context.Context, host string) error {
-		return world.service.ApproveHost(ctx, world.session.ID, host, true)
-	})
-	step(sc, `^the user allows "([^"]+)" for the page$`, func(ctx context.Context, host string) {
-		// The viewer never offers it here: whatever the service answers, it
-		// remembers nothing.
-		world.approveErr = world.service.ApproveHost(ctx, world.session.ID, host, true)
-	})
-	step(sc, `^the user revoked "([^"]+)" for the page "([^"]+)"$`, func(ctx context.Context, host, name string) error {
-		return world.service.RevokeHost(ctx, filepath.Join(current().artifacts, name), host)
+		return world.service.ApproveDomain(ctx, world.session.ID, host, wails.ApprovalOnce)
 	})
 
 	// The page's requests.
@@ -428,38 +485,11 @@ func initBrokeredRequest(sc *godog.ScenarioContext, current func() *artifactWorl
 		return nil
 	})
 
-	// The approvals.
+	// The origin.
 	step(sc, `^the viewer was told the page is of (\w+) origin$`, func(kind string) error {
 		if world.session.Origin != kind {
 			return fmt.Errorf("the viewer was told the origin %q, want %q (approval: %w)", world.session.Origin, kind, world.approveErr)
 		}
 		return nil
 	})
-	step(sc, `^the page "([^"]+)" can read from "([^"]+)"$`, func(ctx context.Context, name, host string) error {
-		hosts, err := world.hosts(ctx, current(), name)
-		if err != nil {
-			return err
-		}
-		if !slices.Equal(hosts, []string{host}) {
-			return fmt.Errorf("%s can read from %q, want %q", name, hosts, host)
-		}
-		return nil
-	})
-	step(sc, `^the page "([^"]+)" can read from no host$`, func(ctx context.Context, name string) error {
-		hosts, err := world.hosts(ctx, current(), name)
-		if err != nil {
-			return err
-		}
-		if len(hosts) > 0 {
-			return fmt.Errorf("%s can read from %q", name, hosts)
-		}
-		return nil
-	})
-	step(sc, `^once "([^"]+)" is opened again, reading "([^"]+)" asks the user about "([^"]+)"$`,
-		func(ctx context.Context, name, address, host string) error {
-			if err := world.open(ctx, current(), name); err != nil {
-				return err
-			}
-			return fetchRefused(world.read(ctx, address), "artifact.fetch_refused", host)
-		})
 }

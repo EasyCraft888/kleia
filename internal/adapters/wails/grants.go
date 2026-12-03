@@ -17,6 +17,7 @@ type GrantView struct {
 	Folders    []string `json:"folders,omitempty"`
 	Accounts   []string `json:"accounts,omitempty"`
 	Recipients []string `json:"recipients,omitempty"`
+	Domains    []string `json:"domains,omitempty"`
 }
 
 func grantViews(grants []ports.Grant) []GrantView {
@@ -25,6 +26,7 @@ func grantViews(grants []ports.Grant) []GrantView {
 		view := GrantView{Tool: grant.Tool}
 		if constraints := grant.Constraints; constraints != nil {
 			view.Folders, view.Accounts, view.Recipients = slices.Clone(constraints.Folders), slices.Clone(constraints.Accounts), slices.Clone(constraints.Recipients)
+			view.Domains = slices.Clone(constraints.Domains)
 		}
 		out = append(out, view)
 	}
@@ -37,10 +39,12 @@ func grantsOf(views []GrantView) ([]ports.Grant, error) {
 	out := make([]ports.Grant, 0, len(views))
 	for _, view := range views {
 		grant := ports.Grant{Tool: strings.TrimSpace(view.Tool)}
-		if len(view.Folders)+len(view.Accounts)+len(view.Recipients) > 0 {
-			grant.Constraints = &ports.Constraints{
-				Folders: slices.Clone(view.Folders), Accounts: slices.Clone(view.Accounts), Recipients: slices.Clone(view.Recipients),
-			}
+		constraints := &ports.Constraints{
+			Folders: slices.Clone(view.Folders), Accounts: slices.Clone(view.Accounts), Recipients: slices.Clone(view.Recipients),
+			Domains: slices.Clone(view.Domains),
+		}
+		if !constraints.Empty() {
+			grant.Constraints = constraints
 		}
 		out = append(out, grant)
 	}

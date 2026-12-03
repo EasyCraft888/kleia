@@ -172,6 +172,16 @@ func (p *Policy) Constrained(tool string) bool {
 	return false
 }
 
+// builtin is the level of tool by the built-in rules alone (WithDefaults),
+// DefaultLevel when none of them matches it.
+func (p *Policy) builtin(tool string) ports.PermissionLevel {
+	defaults, err := New(p.defaults)
+	if err != nil {
+		return DefaultLevel
+	}
+	return defaults.lookup(tool, nil).Level
+}
+
 // Forbidden reports whether a tool is forbidden by the configuration. A
 // forbidden tool is never offered to the model.
 func (p *Policy) Forbidden(tool string) bool {

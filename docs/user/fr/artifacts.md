@@ -253,22 +253,35 @@ Cela ne fonctionne **que dans la visionneuse de Kleia** : ouverte dans votre
 navigateur, la page ne reçoit aucune réponse.
 
 La première fois qu'une page demande un site, la visionneuse vous demande,
-en nommant la page et le site :
+en nommant la page et le site. Votre réponse porte sur le domaine du site :
+`data.example.com` et `api.example.com` sont tous deux `example.com`.
 
-- **Autoriser pour cette page** : Kleia s'en souvient, pour cette page telle
-  qu'elle est. Quand la page change, il redemande ;
-- **Autoriser cette fois** : jusqu'à ce que vous fermiez la visionneuse ;
-- **Refuser** : la page apprend qu'elle ne peut pas le lire.
+- **Autoriser cette fois** : le domaine, jusqu'à ce que vous fermiez la
+  visionneuse ;
+- **Autoriser example.com, ne plus demander** : Kleia enregistre une
+  [règle de permission](configuration.md#contraintes) qui laisse les pages
+  lire depuis ce domaine et ses sous-domaines, sans demander. Elle vaut pour
+  toute page que Kleia a créée dans une conversation sans contenu externe,
+  maintenant et plus tard, même une fois la page modifiée ; vous la trouvez
+  dans **Réglages › Permissions**, sur `artifact.fetch`, sous **Domaines** ;
+- **Refuser** : la page apprend qu'elle ne peut pas le lire. Rien n'est
+  retenu.
 
 Pour une page créée dans une conversation qui a lu du
 [contenu externe](external-content.md), ou une page que Kleia n'a pas créée
 ou qui a été modifiée en dehors de Kleia, la visionneuse ne propose que
-**Autoriser cette fois** et **Refuser**, et dit pourquoi : Kleia ne retient
-pas votre réponse.
+**Autoriser cette fois** et **Refuser**, et dit pourquoi : une telle page
+est interrogée sur chaque domaine, même un domaine que vos règles
+autorisent.
 
-Au-dessus de la page, **Cette page peut lire depuis :** liste les sites que
-vous lui avez autorisés ; la croix à côté d'un site le révoque, et la page
-redemande la fois suivante.
+Une règle qui interdit `artifact.fetch`, ou qui interdit les domaines en
+dehors des siens, refuse la page sans demander.
+
+Au-dessus de la page, **Cette page peut lire depuis :** liste les domaines
+que vos règles lui autorisent et ceux que vous avez autorisés cette fois ;
+la croix à côté d'un domaine le révoque (pour une règle, le domaine en
+sort, comme dans Réglages › Permissions), et la page redemande la fois
+suivante.
 
 Une adresse `http` n'est pas chiffrée : ce que la page lit ainsi peut être
 vu sur le réseau. Aucun identifiant ne voyage avec.
@@ -312,8 +325,9 @@ avec le motif `artifact.create`. Modifier un artefact est automatique aussi,
 avec le motif `artifact.update` : cela ne réécrit qu'un fichier que Kleia a
 écrit, et demande d'abord quand vous l'avez modifié.
 Une page qui lit des données est automatique aussi, avec le motif
-`artifact.fetch` : la question de la visionneuse est votre accord. Interdit,
-toute page est refusée.
+`artifact.fetch` : la question de la visionneuse est votre accord, jamais
+redemandé dans la conversation. Ses **Domaines** sont ceux que « ne plus
+demander » a enregistrés ; interdit, toute page est refusée.
 
 ## Une page avec du script, depuis une conversation avec du contenu externe
 

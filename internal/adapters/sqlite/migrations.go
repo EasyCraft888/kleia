@@ -263,4 +263,10 @@ CREATE TABLE artifact_hosts (
 	PRIMARY KEY (hash, host)
 );
 `},
+	// Version 17 (F7-12): what a page may read from beyond an opening is a
+	// permission rule of the user, bounded by domains (ADR 0088, ADR 0079);
+	// the hosts pages remembered are not converted.
+	{name: "drop artifact hosts", sql: `
+DROP TABLE IF EXISTS artifact_hosts;
+`},
 }

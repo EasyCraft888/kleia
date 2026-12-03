@@ -20,6 +20,7 @@ type grantConstraintsFile struct {
 	Folders    []string `yaml:"folders,omitempty"`
 	Accounts   []string `yaml:"accounts,omitempty"`
 	Recipients []string `yaml:"recipients,omitempty"`
+	Domains    []string `yaml:"domains,omitempty"`
 }
 
 // contaminatedGrants reads the section and reports its problems.
@@ -28,7 +29,7 @@ func contaminatedGrants(entries []grantFile, add func(string, ...any)) []ports.G
 	for i, entry := range entries {
 		grant := ports.Grant{Tool: entry.Tool}
 		if constraints := entry.Constraints; constraints != nil {
-			grant.Constraints = &ports.Constraints{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients}
+			grant.Constraints = &ports.Constraints{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Domains: constraints.Domains}
 		}
 		if err := policy.CheckGrants(append(out[:len(out):len(out)], grant)); err != nil {
 			add("contaminated_grants[%d]: %s", i, cause(err))
@@ -53,7 +54,7 @@ func contaminatedGrantsToFile(grants []ports.Grant) []grantFile {
 	for _, entry := range grants {
 		grant := grantFile{Tool: entry.Tool}
 		if constraints := entry.Constraints; constraints != nil {
-			grant.Constraints = &grantConstraintsFile{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients}
+			grant.Constraints = &grantConstraintsFile{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Domains: constraints.Domains}
 		}
 		out = append(out, grant)
 	}

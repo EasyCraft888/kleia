@@ -191,12 +191,15 @@ func run() error {
 	// asset handler, so the service exists before the window; it opens and
 	// shows files through the desktop, once there.
 	// A page's requests run as artifact.fetch through the security core,
-	// built later (pageFetch); their hosts are remembered in kleia.db.
+	// built later (pageFetch); what the user allows them beyond an opening
+	// is a rule of their settings, saved through the settings service
+	// (pageRules, F7-12).
 	shell := &desktopShell{}
 	pages := &pageFetch{}
+	rulesOfPages := &pageRules{config: config}
 	artifacts := wails.NewArtifactService(wails.ArtifactDeps{
-		Settings: config.Current, Protected: dirs.Protected(), Opener: shell, Files: shell,
-		Records: store, Hosts: store, Fetch: pages,
+		Settings: config.Current, SettingsStore: rulesOfPages, Protected: dirs.Protected(), Opener: shell, Files: shell,
+		Records: store, Fetch: pages,
 	})
 
 	desktop, err := wails.NewDesktop(kleia.Frontend, wails.DesktopOptions{
@@ -579,7 +582,7 @@ func run() error {
 			email.ID: email.KindAvailable(mail), calendar.ID: calendar.KindAvailable(cal), contacts.ID: contacts.KindAvailable(people),
 		},
 	}), models), standardAgents), userAgents, offeredTools, subagent.Forbidden()),
-		subagent.NewDrafter(models, tracker, offeredTools)), desktop.PickFolder), tools.TargetKinds),
+		subagent.NewDrafter(models, tracker, offeredTools)), desktop.PickFolder), withPageFetchKinds(tools.TargetKinds, pages)),
 		// The tools a dedicated grant of contaminated conversations may
 		// name (ADR 0079).
 		grantableTools(tools, canGrant))
@@ -589,6 +592,7 @@ func run() error {
 	// folders (F7-10).
 	wails.WithTemplatePicker(settingsService, desktop.PickPresentationTemplate)
 	defaultGrantsSaver.saveWith(func(g ports.Grant) error { return wails.SaveDefaultGrant(settingsService, g) })
+	rulesOfPages.saveWith(func(settings ports.Settings) error { return wails.SaveSettings(settingsService, settings) })
 	desktop.Bind(wails.Services{
 		Preferences: preferences,
 		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),

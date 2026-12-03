@@ -109,6 +109,29 @@ func (fetch *Fetch) Effects() command.Effects {
 	return command.Effects{Impact: command.SideEffect, Output: command.Untrusted, Source: ports.SourceWebPage}
 }
 
+// TargetKinds implements command.Targeter: a request is bounded by the
+// domains it reads from (ADR 0079, F7-12).
+func (fetch *Fetch) TargetKinds() []command.TargetKind {
+	return []command.TargetKind{command.TargetDomains}
+}
+
+// Targets implements command.Targeter: the host of the address, lowercase.
+// An address that is not one artifact.fetch reads is refused here, before
+// any level is final.
+func (fetch *Fetch) Targets(_ context.Context, args json.RawMessage) (ports.Targets, error) {
+	var input struct {
+		URL string `json:"url"`
+	}
+	if err := json.Unmarshal(args, &input); err != nil {
+		return ports.Targets{}, fmt.Errorf("%s: %w", FetchName, command.ErrInvalidArgs)
+	}
+	address, err := ParseFetchURL(input.URL)
+	if err != nil {
+		return ports.Targets{}, err
+	}
+	return ports.Targets{Domains: []string{strings.ToLower(address.Hostname())}}, nil
+}
+
 // Run implements command.Handler: one GET, with no header but Accept and
 // User-Agent and no body, the response capped at FetchMaxBytes and the
 // request at the timeout. The journal keeps the host, the status and the

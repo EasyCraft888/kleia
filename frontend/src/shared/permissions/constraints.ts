@@ -1,22 +1,24 @@
 /**
  * The constraints of a permission rule (ADR 0079): the folders a files
  * tool may touch, the email accounts an email tool may use, the recipients
- * email.send may write to, and the level of a call outside them.
+ * email.send may write to, the domains a page may read from
+ * (artifact.fetch), and the level of a call outside them.
  */
 export interface Constraints {
   folders?: string[] | null
   accounts?: string[] | null
   recipients?: string[] | null
+  domains?: string[] | null
   /** confirm (the default) or forbidden. */
   outside?: string
 }
 
-export type ConstraintKind = 'folders' | 'accounts' | 'recipients'
+export type ConstraintKind = 'folders' | 'accounts' | 'recipients' | 'domains'
 
 /** The level of a call outside the constraints. */
 export type OutsideLevel = 'confirm' | 'forbidden'
 
-const KINDS: readonly ConstraintKind[] = ['folders', 'accounts', 'recipients']
+const KINDS: readonly ConstraintKind[] = ['folders', 'accounts', 'recipients', 'domains']
 
 /**
  * The kinds of constraint among those the backend declares for a rule's
@@ -38,7 +40,7 @@ export function entries(c: Constraints | null | undefined, kind: ConstraintKind)
 
 /** Whether the constraints bound anything. */
 export function hasEntries(c: Constraints | null | undefined): boolean {
-  return entries(c, 'folders').length + entries(c, 'accounts').length + entries(c, 'recipients').length > 0
+  return countOf(c, KINDS) > 0
 }
 
 /** The level of a call outside the constraints. */
@@ -57,7 +59,7 @@ export function withEntries(
 ): Constraints | null {
   const merged: Constraints = { ...c, [kind]: list }
   const next: Constraints = { outside: outsideOf(c) }
-  for (const k of ['folders', 'accounts', 'recipients'] as const) {
+  for (const k of KINDS) {
     const values = entries(merged, k)
     if (values.length > 0) {
       next[k] = values
@@ -105,6 +107,23 @@ export function recipientWithin(recipient: string, ceiling: Constraints | null |
   }
   const value = recipient.toLowerCase()
   return allowed.includes(value) || allowed.includes(value.slice(value.indexOf('@')))
+}
+
+/**
+ * A domain as a rule may name it: a host name or an IP address, no scheme,
+ * path nor space. Whether it is a public suffix is the backend's to say.
+ */
+export function isDomain(value: string): boolean {
+  return (
+    /^[\p{L}\p{N}_.:[\]-]+$/u.test(value) && !value.startsWith('.') && !value.endsWith('.') && !value.includes('..')
+  )
+}
+
+/** Whether a domain is inside the ceiling's domains (none: any): one of them, or a subdomain of one. */
+export function domainWithin(domain: string, ceiling: Constraints | null | undefined): boolean {
+  const allowed = entries(ceiling, 'domains').map((d) => d.toLowerCase())
+  const value = domain.toLowerCase()
+  return allowed.length === 0 || allowed.some((d) => value === d || value.endsWith(`.${d}`))
 }
 
 /** The accounts to choose from: the ceiling's, when it names some. */

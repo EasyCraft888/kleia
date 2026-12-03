@@ -34,7 +34,7 @@ export function onArtifactChanged(listener: (path: string) => void): () => void 
   })
 }
 
-/** Where a page comes from: Kleia remembers the hosts of a clean page only. */
+/** Where a page comes from: only a clean page reads by the user's rules, and may save one. */
 export type PageOrigin = 'clean' | 'contaminated' | 'unknown'
 
 /** An opening of a page in the viewer: its requests go with its id. */
@@ -44,10 +44,22 @@ export interface PageSession {
   origin: PageOrigin
 }
 
-/** Kleia's answer to a request of the page; ask names a host the user has not answered about yet. */
+/**
+ * Kleia's answer to a request of the page; ask names a host the user has
+ * not answered about yet, and domain the domain an answer approves.
+ */
 export type PageFetchResult =
   | { ok: true; status: number; contentType: string; body: string; encoding?: 'base64' }
-  | { ok: false; error: string; ask?: string }
+  | { ok: false; error: string; ask?: string; domain?: string }
+
+/** The user's answer about a domain: this opening only, or a rule saved for good. */
+export type DomainApproval = 'once' | 'always'
+
+/** A domain the page's opening may read from: by a rule of the user, or allowed this time. */
+export interface PageDomain {
+  domain: string
+  scope: 'rule' | 'once'
+}
 
 const ORIGINS: readonly PageOrigin[] = ['clean', 'contaminated', 'unknown']
 
@@ -63,7 +75,10 @@ export async function fetchForPage(session: string, url: string): Promise<PageFe
   const result = await ArtifactService.Fetch(session, url)
   if (!result.ok) {
     const error = result.error ?? 'artifact.fetch_unavailable'
-    return result.ask === undefined ? { ok: false, error } : { ok: false, error, ask: result.ask }
+    if (result.ask === undefined) {
+      return { ok: false, error }
+    }
+    return { ok: false, error, ask: result.ask, ...(result.domain === undefined ? {} : { domain: result.domain }) }
   }
   return {
     ok: true,
@@ -74,17 +89,18 @@ export async function fetchForPage(session: string, url: string): Promise<PageFe
   }
 }
 
-/** Allows the page's opening to read from host; remember keeps it for the page. */
-export async function approvePageHost(session: string, host: string, remember: boolean): Promise<void> {
-  await ArtifactService.ApproveHost(session, host, remember)
+/** Allows the domain of host: for this opening of the page ('once'), or for good by a rule of the user ('always'). */
+export async function approvePageDomain(session: string, host: string, scope: DomainApproval): Promise<void> {
+  await ArtifactService.ApproveDomain(session, host, scope)
 }
 
-/** The hosts the page of path may read from without asking. */
-export async function pageHosts(path: string): Promise<string[]> {
-  return (await ArtifactService.Hosts(path)) ?? []
+/** The domains the page's opening may read from without asking. */
+export async function pageDomains(session: string): Promise<PageDomain[]> {
+  const domains = (await ArtifactService.Domains(session)) ?? []
+  return domains.map(({ domain, scope }) => ({ domain, scope: scope === 'rule' ? 'rule' : 'once' }))
 }
 
-/** Forgets that the page of path may read from host. */
-export async function revokePageHost(path: string, host: string): Promise<void> {
-  await ArtifactService.RevokeHost(path, host)
+/** Forgets the domain for the page's opening: this time's approval, and the user's rule for it. */
+export async function revokePageDomain(session: string, domain: string): Promise<void> {
+  await ArtifactService.RevokeDomain(session, domain)
 }

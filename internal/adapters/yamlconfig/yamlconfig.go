@@ -443,6 +443,7 @@ type constraintsFile struct {
 	Folders    []string `yaml:"folders,omitempty"`
 	Accounts   []string `yaml:"accounts,omitempty"`
 	Recipients []string `yaml:"recipients,omitempty"`
+	Domains    []string `yaml:"domains,omitempty"`
 	Outside    string   `yaml:"outside,omitempty"`
 }
 
@@ -450,14 +451,14 @@ func (constraints *constraintsFile) constraints() *ports.Constraints {
 	if constraints == nil {
 		return nil
 	}
-	return &ports.Constraints{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Outside: ports.PermissionLevel(constraints.Outside)}
+	return &ports.Constraints{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Domains: constraints.Domains, Outside: ports.PermissionLevel(constraints.Outside)}
 }
 
 func constraintsToFile(constraints *ports.Constraints) *constraintsFile {
 	if constraints == nil {
 		return nil
 	}
-	return &constraintsFile{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Outside: string(constraints.Outside)}
+	return &constraintsFile{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Domains: constraints.Domains, Outside: string(constraints.Outside)}
 }
 
 // homeDirectory is the user's home folder, against which "~" expands in the

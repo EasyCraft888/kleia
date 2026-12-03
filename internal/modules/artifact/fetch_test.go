@@ -258,3 +258,23 @@ func TestTheDescriptionsTeachTheSpreadsheetFlow(t *testing.T) {
 		}
 	}
 }
+
+func TestAFetchIsBoundedByTheHostItReads(t *testing.T) {
+	fetch, ok := artifact.NewFetch(artifact.FetchDeps{}).(command.Targeter)
+	if !ok {
+		t.Fatal("artifact.fetch declares no targets")
+	}
+	if kinds := fetch.TargetKinds(); len(kinds) != 1 || kinds[0] != command.TargetDomains {
+		t.Errorf("kinds %v", kinds)
+	}
+	targets, err := fetch.Targets(context.Background(), json.RawMessage(`{"url":"https://Data.Example.com:8443/prices.json"}`))
+	if err != nil || len(targets.Domains) != 1 || targets.Domains[0] != "data.example.com" || targets.Folders != nil {
+		t.Errorf("targets %+v, %v", targets, err)
+	}
+	if _, err := fetch.Targets(context.Background(), json.RawMessage(`{"url":"file:///etc/passwd"}`)); err == nil {
+		t.Error("a file address has targets")
+	}
+	if _, err := fetch.Targets(context.Background(), json.RawMessage(`[]`)); err == nil {
+		t.Error("invalid arguments have targets")
+	}
+}

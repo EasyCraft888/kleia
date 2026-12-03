@@ -13,6 +13,7 @@ export interface DedicatedGrant {
   folders?: string[] | null
   accounts?: string[] | null
   recipients?: string[] | null
+  domains?: string[] | null
 }
 
 export interface ContaminatedGrantsProps {
@@ -27,7 +28,7 @@ export interface ContaminatedGrantsProps {
 
 /** The bounds of a grant, in one line; empty for an unbounded one. */
 function boundsOf(g: DedicatedGrant): string {
-  return [...(g.folders ?? []), ...(g.accounts ?? []), ...(g.recipients ?? [])].join(', ')
+  return [...(g.folders ?? []), ...(g.accounts ?? []), ...(g.recipients ?? []), ...(g.domains ?? [])].join(', ')
 }
 
 /**

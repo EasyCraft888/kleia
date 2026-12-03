@@ -123,6 +123,13 @@ permissions:
 - `recipients` : pour `email.send`, chaque destinataire (à, cc, cci) doit
   être l'une de ces adresses, ou appartenir à un `@domaine` indiqué (pas à
   ses sous-domaines). La casse ne compte pas.
+- `domains` : pour `artifact.fetch`, les données qu'une
+  [page](artifacts.md#une-page-qui-lit-des-donnees) lit : le site doit être
+  l'un de ces domaines ou un sous-domaine (`example.com` couvre
+  `api.example.com`) ; une adresse IP ne couvre qu'elle-même. Un domaine
+  partagé par de nombreux sites, comme `com`, `co.uk` ou `github.io`, est
+  refusé ; `user.github.io` convient, et ne couvre pas `other.github.io`. Le
+  « ne plus demander » de la visionneuse ajoute un domaine ici.
 - `outside` : ce que devient une action hors des contraintes : `confirm`
   (par défaut) vous la demande, `forbidden` la refuse. Une action hors des
   contraintes ne s'exécute jamais sans votre accord : vous l'approuvez, ou
@@ -145,11 +152,11 @@ Dans **Réglages › Permissions**, **Contraintes** sur la ligne d'une règle
 ouvre ses contraintes : **Choisir un dossier…** ouvre le sélecteur de
 dossiers de votre système, **Comptes e-mail** liste vos comptes configurés à
 cocher, **Destinataires** prend une adresse (`nom@exemple.fr`) ou un domaine
-(`@exemple.fr`), et **En dehors de ces contraintes** choisit **À confirmer**
+(`@exemple.fr`), **Domaines** prend un domaine (`example.com`), et **En dehors de ces contraintes** choisit **À confirmer**
 ou **Interdit** (une règle à **À confirmer** demande déjà : elle ne propose
 qu'**Interdit**). Seuls les types qui peuvent borner les outils installés de
 la règle sont proposés (dossiers pour `files.*`, comptes, destinataires et
-dossiers pour `email.send`) ; une règle dont les outils n'en ont aucun, ou
+dossiers pour `email.send`, domaines pour `artifact.fetch`) ; une règle dont les outils n'en ont aucun, ou
 une règle interdite, n'a pas de **Contraintes**. Pour une règle sur
 plusieurs sortes d'outils, comme `*`, l'éditeur prévient qu'un outil n'est
 borné que par les types qu'il a : une contrainte de dossiers ne borne pas

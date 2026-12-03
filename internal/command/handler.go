@@ -218,6 +218,7 @@ const (
 	TargetFolders    TargetKind = "folders"
 	TargetAccounts   TargetKind = "accounts"
 	TargetRecipients TargetKind = "recipients"
+	TargetDomains    TargetKind = "domains"
 )
 
 type invocationKey struct{}

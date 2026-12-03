@@ -43,6 +43,7 @@ touch:
 | `folders` | the files tools | every path of the call is the root or inside it, path element by path element, after the handler resolved it (absolute, cleaned) |
 | `accounts` | the email tools | the account the call uses, its default resolved, by id |
 | `recipients` | `email.send` | every `to`, `cc`, `bcc` address: an exact address, or `@domain` for every address of that domain (not its subdomains); case-insensitive |
+| `domains` | `artifact.fetch` ([ADR 0088](0088-artifacts.md)) | the host the request reads from: the domain itself or any subdomain of it, an IP address only itself; case-insensitive. A public suffix of the Public Suffix List (`com`, `co.uk`, `github.io`) is refused at save, with `permissions.domain_public_suffix` `{domain}` |
 
 ```go
 type PermissionRule struct {
@@ -55,6 +56,7 @@ type Constraints struct {
     Folders    []string
     Accounts   []string
     Recipients []string
+    Domains    []string
     // Outside is the level of a call outside the constraints: confirm
     // (the default) or forbidden.
     Outside PermissionLevel

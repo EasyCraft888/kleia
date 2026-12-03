@@ -116,6 +116,9 @@
       "sign_in_required": "Connectez le compte « {{id}} » avant de l’enregistrer.",
       "invalid_subagents": "Choisissez entre 1 et {{max}} sous-agents à la fois."
     },
+    "permissions": {
+      "domain_public_suffix": "« {{domain}} » est partagé par de nombreux sites (un suffixe public comme com, co.uk ou github.io) : une règle ne peut pas l’autoriser. Indiquez le domaine propre d’un site, comme example.com."
+    },
     "command": {
       "invalid_arguments": "Les arguments de l'outil sont invalides.",
       "conversation_settings_unavailable": "Les réglages de la conversation n'ont pas pu être lus : l'outil a été refusé.",
@@ -167,7 +170,7 @@
       "fetch_limit": "La page a fait toutes les requêtes qu'une ouverture permet.",
       "fetch_invalid_url": "La page a demandé une adresse qui n'est ni http ni https.",
       "fetch_unavailable": "Le site est injoignable.",
-      "fetch_forbidden": "Vos règles interdisent aux pages de lire des données (artifact.fetch)."
+      "fetch_forbidden": "Vos règles interdisent aux pages de lire des données sur ce site (artifact.fetch)."
     },
     "memory": {
       "not_found": "Ce souvenir n'existe plus.",
@@ -2199,6 +2202,12 @@
       "placeholder": "nom@exemple.fr ou @exemple.fr",
       "add": "Ajouter"
     },
+    "domains": {
+      "label": "Domaines",
+      "new": "Nouveau domaine",
+      "placeholder": "example.com",
+      "add": "Ajouter"
+    },
     "outside": {
       "label": "En dehors de ces contraintes",
       "confirm": "À confirmer",
@@ -2208,7 +2217,9 @@
     "problem": {
       "folderOutside": "Ce dossier est en dehors des dossiers que vos permissions autorisent.",
       "recipientInvalid": "Indiquez une adresse (nom@exemple.fr) ou un domaine (@exemple.fr).",
-      "recipientOutside": "Ce destinataire est en dehors des destinataires que vos permissions autorisent."
+      "recipientOutside": "Ce destinataire est en dehors des destinataires que vos permissions autorisent.",
+      "domainInvalid": "Indiquez un domaine (example.com) ou une adresse IP, sans http:// ni chemin.",
+      "domainOutside": "Ce domaine est en dehors des domaines que vos permissions autorisent."
     },
     "toggle": "{{label}} de {{pattern}}",
     "editor": "Modifier les contraintes de {{pattern}}",
@@ -2332,15 +2343,17 @@
     "changed": "{{name}} modifié",
     "fetch": {
       "question": "{{page}} veut lire des données sur {{host}}.",
-      "allowPage": "Autoriser pour cette page",
       "allowOnce": "Autoriser cette fois",
+      "allowAlways": "Autoriser {{domain}}, ne plus demander",
       "refuse": "Refuser",
-      "contaminated": "Cette page a été créée dans une conversation qui a lu du contenu externe : Kleia ne retiendra pas votre réponse.",
-      "unknown": "Kleia ne sait pas d'où vient cette page, ou elle a été modifiée en dehors de Kleia : Kleia ne retiendra pas votre réponse."
+      "contaminated": "Cette page a été créée dans une conversation qui a lu du contenu externe : votre réponse ne vaut que pour cette fois, et vos règles ne la laissent pas lire sans demander.",
+      "unknown": "Kleia ne sait pas d'où vient cette page, ou elle a été modifiée en dehors de Kleia : votre réponse ne vaut que pour cette fois, et vos règles ne la laissent pas lire sans demander."
     },
-    "hosts": {
+    "domains": {
       "label": "Cette page peut lire depuis :",
-      "revoke": "Révoquer {{host}}"
+      "revoke": "Révoquer {{domain}}",
+      "byRule": "Autorisé par vos règles (Réglages › Permissions)",
+      "thisTime": "Autorisé cette fois"
     }
   }
 }

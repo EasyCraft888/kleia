@@ -600,28 +600,39 @@ A page reads data through a brokered request (F7-5). The page posts
 frame's window (`event.source`) and that one type, with string `id` and
 `url` of bounded length, and posts `{kleia: "fetch-result", id, ...}` back
 with target `*` (an opaque origin). The viewer (`PageViewer`,
-`usePageRequests`) opens a session on the first request
+`usePageRequests`) opens a session when it opens
 (`ArtifactService.OpenSession`: the file's SHA-256 and its origin, `clean`,
 `contaminated`, or `unknown` without a record or with a hash mismatch) and
-asks `ArtifactService.Fetch(session, url)`. A host not allowed yet is
-`artifact.fetch_refused` with `ask`: the viewer asks the user, in the
-viewer, "Allow for this page" (a clean page only), "Allow this time" or
-"Refuse", then `ApproveHost(session, host, remember)` and retries. A
-remembered approval is a row of `artifact_hosts` (migration 16,
-`ports.ArtifactHostStore`) keyed by the page's hash and the host, so a
-changed page asks again; the viewer lists them (`Hosts(path)`) with a
-revoke (`RevokeHost(path, host)`). An opening makes 50 requests at most
-(`wails.FetchesPerSession`).
+asks `ArtifactService.Fetch(session, url)`. The service first resolves
+`artifact.fetch` on the user's rules with the host as target
+(`policy.LevelOf`, the core's function): forbidden is
+`artifact.fetch_forbidden`, asked about never. A host whose registrable
+domain (`policy.RegistrableDomain`, eTLD+1 from
+`golang.org/x/net/publicsuffix`) this opening allowed, or, for a clean page,
+that an allow rule bounded by `domains` covers, is read; any other is
+`artifact.fetch_refused` with `ask` (the host) and `domain`. The viewer then
+asks: "Allow this time", "Allow `<domain>`, don't ask again" (a clean page
+only) or "Refuse", calls `ApproveDomain(session, host, "once"|"always")` and
+retries. "Always" adds the domain to the user's `artifact.fetch` rule (level
+auto, `constraints.domains`) and saves the settings through the settings
+service (`wails.SaveSettings`, its lock, the policy applied at once). Above
+the page, `Domains(session)` lists the rule's domains (scope `rule`, a clean
+page only) and this opening's (`once`); `RevokeDomain(session, domain)`
+forgets both. Migration 17 drops F7-5's `artifact_hosts`. An opening makes
+50 requests at most (`wails.FetchesPerSession`).
 
 The request itself is `artifact.fetch` (`artifact.NewFetch`): a
 `SideEffect`, `Untrusted` command (`web_page` source), automatic by default,
 wrapped by the core but never registered in the model's registry; the
-composition root hands the wrapped `Command` to the service. The service
-invokes it in the record's conversation, never marked contaminated: the
-consent is the viewer's host prompt, never remembered for a page of
-contaminated origin, and a second approval in the thread would ask again
-about the same request. A user rule `forbidden` refuses it
-(`artifact.fetch_forbidden`). One `GET`, `http` or `https`, with only
+composition root hands the wrapped `Command` to the service, and adds its
+kinds (`domains`, `command.Targeter`) to those Settings › Permissions reads.
+The service invokes it in the record's conversation, never marked
+contaminated and with `Invocation.UserApproved`: the consent is the viewer's
+question, and a second approval in the thread would ask again about the
+same request. So, outside the domains of a rule whose Outside is confirm,
+`policy.Resolve` gives the call the tool's built-in level (auto) rather than
+confirm; no other caller sets the flag. A user rule `forbidden`, or a
+forbidden outside, refuses it (`artifact.fetch_forbidden`). One `GET`, `http` or `https`, with only
 `Accept` and `User-Agent`, no stored credential and no cookie jar; the
 response is capped at 5 MiB (`artifact.fetch_too_large`) and 20 s
 (`artifact.fetch_timeout`); a text response (`text/*`, JSON, XML,

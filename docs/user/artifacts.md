@@ -225,20 +225,32 @@ This works **only inside Kleia's viewer**: opened in your browser, the page
 gets no answer.
 
 The first time a page asks for a site, the viewer asks you, naming the page
-and the site:
+and the site. Your answer is about the site's domain: `data.example.com` and
+`api.example.com` are both `example.com`.
 
-- **Allow for this page**: Kleia remembers it, for this page as it is now.
-  When the page changes, it asks again;
-- **Allow this time**: until you close the viewer;
-- **Refuse**: the page is told it may not read from it.
+- **Allow this time**: the domain, until you close the viewer;
+- **Allow example.com, don’t ask again**: Kleia saves a
+  [permission rule](configuration.md#constraints) that lets pages read from
+  this domain and its subdomains, without asking. It holds for every page
+  Kleia made in a conversation without external content, now and later,
+  even once the page changes; you find it in **Settings › Permissions**, on
+  `artifact.fetch`, under **Domains**;
+- **Refuse**: the page is told it may not read from it. Nothing is
+  remembered.
 
 For a page made in a conversation that read
 [external content](external-content.md), or a page Kleia did not make or
 that was changed outside Kleia, the viewer offers only **Allow this time**
-and **Refuse**, and says why: Kleia does not remember your answer.
+and **Refuse**, and says why: such a page is asked about every domain, even
+one your rules allow.
 
-Above the page, **This page can read from:** lists the sites you allowed for
-it; the cross next to a site revokes it, and the page asks again next time.
+A rule that forbids `artifact.fetch`, or forbids the domains outside its
+own, refuses the page without asking.
+
+Above the page, **This page can read from:** lists the domains your rules
+allow it and those you allowed this time; the cross next to a domain revokes
+it (for a rule, the domain leaves it, as in Settings › Permissions), and the
+page asks again next time.
 
 An `http` address is not encrypted: what the page reads that way can be
 seen on the network. No credential travels with it.
@@ -280,7 +292,9 @@ or forbid it, in **Settings › Permissions** with the pattern
 `artifact.update`: it only rewrites a file Kleia wrote, and asks first when
 you edited it.
 A page reading data is automatic too, with the pattern `artifact.fetch`:
-the viewer's question is your consent. Forbidden, every page is refused.
+the viewer's question is your consent, and never asked again in the
+conversation. Its **Domains** are those "don’t ask again" saved; forbidden,
+every page is refused.
 
 ## A page with script, from a conversation with external content
 

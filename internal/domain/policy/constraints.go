@@ -18,6 +18,7 @@ const (
 	KindFolders    = "folders"
 	KindAccounts   = "accounts"
 	KindRecipients = "recipients"
+	KindDomains    = "domains"
 	KindOutside    = "outside"
 	KindLevel      = "level"
 	KindEmpty      = "empty"
@@ -25,8 +26,10 @@ const (
 
 // checkConstraints validates the constraints of a rule (ADR 0079): none on
 // a forbidden rule, Outside confirm (or unset, its default) or forbidden, at
-// least one entry, absolute folders, ids, addresses or "@domain". A refusal
-// is settings.invalid_constraint {pattern, kind}.
+// least one entry, absolute folders, ids, addresses or "@domain", lowercase
+// domains or IP addresses. A refusal is settings.invalid_constraint
+// {pattern, kind}; a domain that is a public suffix is
+// permissions.domain_public_suffix {domain}.
 func checkConstraints(r ports.PermissionRule) error {
 	c := r.Constraints
 	if c == nil {
@@ -40,7 +43,7 @@ func checkConstraints(r ports.PermissionRule) error {
 		return invalid(KindLevel)
 	case c.Outside != "" && c.Outside != ports.LevelConfirm && c.Outside != ports.LevelForbidden:
 		return invalid(KindOutside)
-	case len(c.Folders)+len(c.Accounts)+len(c.Recipients) == 0:
+	case c.Empty():
 		return invalid(KindEmpty)
 	}
 	for _, f := range c.Folders {
@@ -56,6 +59,11 @@ func checkConstraints(r ports.PermissionRule) error {
 	for _, rc := range c.Recipients {
 		if !validRecipient(rc) {
 			return invalid(KindRecipients)
+		}
+	}
+	for _, domain := range c.Domains {
+		if err := checkDomain(domain, invalid); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -103,6 +111,9 @@ func allows(c *ports.Constraints, t ports.Targets) bool {
 		return false
 	}
 	if len(c.Recipients) > 0 && t.Recipients != nil && !all(t.Recipients, func(r string) bool { return toRecipients(r, c.Recipients) }) {
+		return false
+	}
+	if len(c.Domains) > 0 && t.Domains != nil && !all(t.Domains, func(host string) bool { return inDomains(host, c.Domains) }) {
 		return false
 	}
 	return true
@@ -170,7 +181,8 @@ func toRecipients(address string, recipients []string) bool {
 
 // NormalizeConstraints returns a copy of rules whose constraints are in the
 // form they are saved in (ADR 0079): a folder "~" or "~/…" expanded against
-// home and cleaned, entries trimmed, an unset Outside made confirm. Rules
+// home and cleaned, entries trimmed, domains lowercased, an unset Outside
+// made confirm. Rules
 // without constraints are unchanged; nothing is validated (New does).
 func NormalizeConstraints(rules []ports.PermissionRule, home string) []ports.PermissionRule {
 	out := ports.ClonePermissions(rules)
@@ -187,6 +199,9 @@ func NormalizeConstraints(rules []ports.PermissionRule, home string) []ports.Per
 		}
 		for j, r := range c.Recipients {
 			c.Recipients[j] = strings.TrimSpace(r)
+		}
+		for j, domain := range c.Domains {
+			c.Domains[j] = strings.ToLower(strings.TrimSpace(domain))
 		}
 		if c.Outside == "" {
 			c.Outside = ports.LevelConfirm

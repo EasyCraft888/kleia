@@ -117,6 +117,12 @@ permissions:
 - `recipients`: for `email.send`, every recipient (to, cc, bcc) must be one
   of these addresses, or belong to a `@domain` given (not its subdomains).
   Case does not matter.
+- `domains`: for `artifact.fetch`, the data a [page](artifacts.md#a-page-that-reads-data)
+  reads: the site must be one of these domains or a subdomain of one
+  (`example.com` covers `api.example.com`); an IP address covers only
+  itself. A domain shared by many sites, such as `com`, `co.uk` or
+  `github.io`, is refused; `user.github.io` is fine, and does not cover
+  `other.github.io`. The viewer's "don’t ask again" adds a domain here.
 - `outside`: what happens to an action outside the constraints: `confirm`
   (the default) asks you, `forbidden` refuses it. An action outside the
   constraints never runs without your approval: either you approve it, or
@@ -138,11 +144,13 @@ search scope for it.
 In **Settings › Permissions**, **Constraints** on a rule's row opens its
 constraints: **Choose a folder…** opens the folder picker of your system,
 **Email accounts** lists your configured accounts to tick, **Recipients**
-takes an address (`name@example.com`) or a domain (`@example.com`), and
+takes an address (`name@example.com`) or a domain (`@example.com`),
+**Domains** takes a domain (`example.com`), and
 **Outside these constraints** chooses **Ask** or **Forbidden** (a rule at
 **Ask** already asks, so it offers **Forbidden** only). Only the kinds the
 rule's installed tools can be bounded by are offered (folders for `files.*`,
-accounts, recipients and folders for `email.send`); a rule whose tools have
+accounts, recipients and folders for `email.send`, domains for
+`artifact.fetch`); a rule whose tools have
 none, or a forbidden rule, has no **Constraints**. For a rule over several
 kinds of tools, such as `*`, the editor warns that a tool is bounded only by
 the kinds it has: a folder constraint does not bound `email.list`, an

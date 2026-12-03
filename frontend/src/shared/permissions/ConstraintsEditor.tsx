@@ -6,9 +6,11 @@ import { Checkbox } from '@/shared/ui/checkbox'
 import { Input } from '@/shared/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 import {
+  domainWithin,
   entries,
   folderWithin,
   hasEntries,
+  isDomain,
   isRecipient,
   kindsOf,
   offeredAccounts,
@@ -19,7 +21,37 @@ import {
   type Constraints,
 } from './constraints'
 
-type Problem = 'folderOutside' | 'recipientInvalid' | 'recipientOutside'
+type Problem = 'folderOutside' | 'recipientInvalid' | 'recipientOutside' | 'domainInvalid' | 'domainOutside'
+
+/** A kind whose entries the user types: its checks and its texts. */
+interface TypedKind {
+  kind: 'recipients' | 'domains'
+  /** The entry as it is saved. */
+  normalize: (entry: string) => string
+  valid: (entry: string) => boolean
+  within: (entry: string, ceiling: Constraints | null | undefined) => boolean
+  invalid: Problem
+  outside: Problem
+}
+
+const TYPED: readonly TypedKind[] = [
+  {
+    kind: 'recipients',
+    normalize: (entry) => entry,
+    valid: isRecipient,
+    within: recipientWithin,
+    invalid: 'recipientInvalid',
+    outside: 'recipientOutside',
+  },
+  {
+    kind: 'domains',
+    normalize: (entry) => entry.toLowerCase(),
+    valid: isDomain,
+    within: domainWithin,
+    invalid: 'domainInvalid',
+    outside: 'domainOutside',
+  },
+]
 
 export interface ConstraintsEditorProps {
   /** The rule's pattern or tool. */
@@ -46,8 +78,8 @@ export interface ConstraintsEditorProps {
 const keyOf = (c: Constraints | null | undefined) => JSON.stringify(c ?? null)
 
 /**
- * The constraints of one rule (ADR 0079): the folders, accounts and
- * recipients it bounds, of the kinds its tools declare, and the level of a
+ * The constraints of one rule (ADR 0079): the folders, accounts,
+ * recipients and domains it bounds, of the kinds its tools declare, and the level of a
  * call outside them. Under a ceiling, only values within the ceiling's
  * constraints are offered. Edits build on a local draft, one save at a
  * time, so fast edits never build on a value not reloaded yet.
@@ -65,7 +97,7 @@ export function ConstraintsEditor({
   onError,
 }: ConstraintsEditorProps) {
   const { t } = useTranslation()
-  const [recipient, setRecipient] = useState('')
+  const [typed, setTyped] = useState<Partial<Record<TypedKind['kind'], string>>>({})
   const [problem, setProblem] = useState<Problem | undefined>(undefined)
   const [draft, setDraft] = useState(value)
   const [busy, setBusy] = useState(false)
@@ -115,18 +147,18 @@ export function ConstraintsEditor({
       })
       .catch(onError)
   }
-  const addRecipient = () => {
-    const entry = recipient.trim()
-    if (!isRecipient(entry)) {
-      setProblem('recipientInvalid')
+  const addTyped = (typedKind: TypedKind) => {
+    const entry = typedKind.normalize((typed[typedKind.kind] ?? '').trim())
+    if (!typedKind.valid(entry)) {
+      setProblem(typedKind.invalid)
       return
     }
-    if (!recipientWithin(entry, ceiling)) {
-      setProblem('recipientOutside')
+    if (!typedKind.within(entry, ceiling)) {
+      setProblem(typedKind.outside)
       return
     }
-    add('recipients', entry)
-    setRecipient('')
+    add(typedKind.kind, entry)
+    setTyped((current) => ({ ...current, [typedKind.kind]: '' }))
   }
 
   const list = (kind: ConstraintKind) => (
@@ -205,36 +237,44 @@ export function ConstraintsEditor({
           </ul>
         </div>
       )}
-      {shown.includes('recipients') && (
-        <div role="group" aria-label={t('constraints.recipients.label')} className="flex flex-col gap-1">
-          <span className="font-medium">{t('constraints.recipients.label')}</span>
-          {ceilingLine('recipients')}
-          {list('recipients')}
-          <form
-            className="flex items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (!busy) {
-                addRecipient()
-              }
-            }}
+      {TYPED.filter((typedKind) => shown.includes(typedKind.kind)).map((typedKind) => {
+        const value = typed[typedKind.kind] ?? ''
+        return (
+          <div
+            key={typedKind.kind}
+            role="group"
+            aria-label={t(`constraints.${typedKind.kind}.label`)}
+            className="flex flex-col gap-1"
           >
-            <Input
-              aria-label={t('constraints.recipients.new')}
-              placeholder={t('constraints.recipients.placeholder')}
-              className="h-7 max-w-xs font-mono text-[12px]"
-              value={recipient}
-              onChange={(e) => {
-                setRecipient(e.target.value)
+            <span className="font-medium">{t(`constraints.${typedKind.kind}.label`)}</span>
+            {ceilingLine(typedKind.kind)}
+            {list(typedKind.kind)}
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (!busy) {
+                  addTyped(typedKind)
+                }
               }}
-            />
-            <Button size="sm" type="submit" disabled={busy || recipient.trim() === ''}>
-              <Plus aria-hidden className="size-3.5" />
-              {t('constraints.recipients.add')}
-            </Button>
-          </form>
-        </div>
-      )}
+            >
+              <Input
+                aria-label={t(`constraints.${typedKind.kind}.new`)}
+                placeholder={t(`constraints.${typedKind.kind}.placeholder`)}
+                className="h-7 max-w-xs font-mono text-[12px]"
+                value={value}
+                onChange={(e) => {
+                  setTyped((current) => ({ ...current, [typedKind.kind]: e.target.value }))
+                }}
+              />
+              <Button size="sm" type="submit" disabled={busy || value.trim() === ''}>
+                <Plus aria-hidden className="size-3.5" />
+                {t(`constraints.${typedKind.kind}.add`)}
+              </Button>
+            </form>
+          </div>
+        )
+      })}
       {problem !== undefined && (
         <p role="alert" className="text-[12px] text-destructive">
           {t(`constraints.problem.${problem}`)}

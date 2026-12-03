@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { approvePageHost, fetchForPage, openPageSession, pageHosts, revokePageHost } from './artifacts'
+import { approvePageDomain, fetchForPage, openPageSession, pageDomains, revokePageDomain } from './artifacts'
 
 const service = vi.hoisted(() => ({
   OpenSession: vi.fn((): Promise<unknown> => Promise.resolve({ id: 's1', name: 'feed.html', origin: 'clean' })),
   Fetch: vi.fn((): Promise<unknown> => Promise.resolve({ ok: true })),
-  ApproveHost: vi.fn(() => Promise.resolve()),
-  Hosts: vi.fn((): Promise<string[] | null> => Promise.resolve(null)),
-  RevokeHost: vi.fn(() => Promise.resolve()),
+  ApproveDomain: vi.fn(() => Promise.resolve()),
+  Domains: vi.fn((): Promise<{ domain: string; scope: string }[] | null> => Promise.resolve(null)),
+  RevokeDomain: vi.fn(() => Promise.resolve()),
 }))
 
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/artifactservice', () => service)
@@ -47,17 +47,35 @@ describe('the brokered requests of a page', () => {
       error: 'artifact.fetch_refused',
       ask: 'a.example',
     })
+    service.Fetch.mockResolvedValueOnce({
+      ok: false,
+      error: 'artifact.fetch_refused',
+      ask: 'data.a.example',
+      domain: 'a.example',
+    })
+    expect(await fetchForPage('s1', 'https://data.a.example/')).toEqual({
+      ok: false,
+      error: 'artifact.fetch_refused',
+      ask: 'data.a.example',
+      domain: 'a.example',
+    })
     service.Fetch.mockResolvedValueOnce({ ok: false })
     expect(await fetchForPage('s1', 'https://a.example/')).toEqual({ ok: false, error: 'artifact.fetch_unavailable' })
   })
 
-  it('approves, lists and revokes the hosts of a page', async () => {
-    await approvePageHost('s1', 'a.example', true)
-    expect(service.ApproveHost).toHaveBeenCalledWith('s1', 'a.example', true)
-    expect(await pageHosts('/p/feed.html')).toEqual([])
-    service.Hosts.mockResolvedValueOnce(['a.example'])
-    expect(await pageHosts('/p/feed.html')).toEqual(['a.example'])
-    await revokePageHost('/p/feed.html', 'a.example')
-    expect(service.RevokeHost).toHaveBeenCalledWith('/p/feed.html', 'a.example')
+  it('approves, lists and revokes the domains of an opening', async () => {
+    await approvePageDomain('s1', 'data.a.example', 'always')
+    expect(service.ApproveDomain).toHaveBeenCalledWith('s1', 'data.a.example', 'always')
+    expect(await pageDomains('s1')).toEqual([])
+    service.Domains.mockResolvedValueOnce([
+      { domain: 'a.example', scope: 'rule' },
+      { domain: 'b.example', scope: 'once' },
+    ])
+    expect(await pageDomains('s1')).toEqual([
+      { domain: 'a.example', scope: 'rule' },
+      { domain: 'b.example', scope: 'once' },
+    ])
+    await revokePageDomain('s1', 'a.example')
+    expect(service.RevokeDomain).toHaveBeenCalledWith('s1', 'a.example')
   })
 })

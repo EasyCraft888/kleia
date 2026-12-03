@@ -27,8 +27,11 @@ const backend = vi.hoisted(() => ({
     }),
     artifactViewToken: vi.fn((path: string) => Promise.resolve(backend.tokens.get(path) ?? '')),
     onArtifactChanged: vi.fn(() => () => undefined),
-    /** The viewer of a page lists the hosts it may read from (F7-5): none here. */
-    pageHosts: vi.fn(() => Promise.resolve([])),
+    /** The viewer of a page opens its session and lists the domains it may read from (F7-12): none here. */
+    openPageSession: vi.fn((path: string) =>
+      Promise.resolve({ id: 'session-1', name: path.slice(path.lastIndexOf('/') + 1), origin: 'clean' }),
+    ),
+    pageDomains: vi.fn(() => Promise.resolve([])),
   },
 }))
 

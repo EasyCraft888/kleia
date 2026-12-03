@@ -116,6 +116,9 @@
       "sign_in_required": "Sign the account “{{id}}” in before saving it.",
       "invalid_subagents": "Choose between 1 and {{max}} sub-agents at once."
     },
+    "permissions": {
+      "domain_public_suffix": "“{{domain}}” is shared by many sites (a public suffix such as com, co.uk or github.io): a rule cannot allow it. Give a site’s own domain, such as example.com."
+    },
     "command": {
       "invalid_arguments": "The tool arguments are invalid.",
       "conversation_settings_unavailable": "The conversation’s settings could not be read: the tool was refused.",
@@ -167,7 +170,7 @@
       "fetch_limit": "The page made all the requests one opening allows.",
       "fetch_invalid_url": "The page asked for an address that is not http or https.",
       "fetch_unavailable": "The site could not be reached.",
-      "fetch_forbidden": "Your rules forbid pages to read data (artifact.fetch)."
+      "fetch_forbidden": "Your rules forbid pages to read data from this site (artifact.fetch)."
     },
     "memory": {
       "not_found": "This memory no longer exists.",
@@ -2199,6 +2202,12 @@
       "placeholder": "name@example.com or @example.com",
       "add": "Add"
     },
+    "domains": {
+      "label": "Domains",
+      "new": "New domain",
+      "placeholder": "example.com",
+      "add": "Add"
+    },
     "outside": {
       "label": "Outside these constraints",
       "confirm": "Ask",
@@ -2208,7 +2217,9 @@
     "problem": {
       "folderOutside": "This folder is outside the folders your permissions allow.",
       "recipientInvalid": "Give an address (name@example.com) or a domain (@example.com).",
-      "recipientOutside": "This recipient is outside the recipients your permissions allow."
+      "recipientOutside": "This recipient is outside the recipients your permissions allow.",
+      "domainInvalid": "Give a domain (example.com) or an IP address, with no http:// nor path.",
+      "domainOutside": "This domain is outside the domains your permissions allow."
     },
     "toggle": "{{label}} of {{pattern}}",
     "editor": "Edit the constraints of {{pattern}}",
@@ -2332,15 +2343,17 @@
     "changed": "{{name}} changed",
     "fetch": {
       "question": "{{page}} wants to read data from {{host}}.",
-      "allowPage": "Allow for this page",
       "allowOnce": "Allow this time",
+      "allowAlways": "Allow {{domain}}, don’t ask again",
       "refuse": "Refuse",
-      "contaminated": "This page was made in a conversation that read external content: Kleia will not remember your answer.",
-      "unknown": "Kleia does not know where this page comes from, or it was changed outside Kleia: Kleia will not remember your answer."
+      "contaminated": "This page was made in a conversation that read external content: your answer holds for this time only, and your rules do not let it read without asking.",
+      "unknown": "Kleia does not know where this page comes from, or it was changed outside Kleia: your answer holds for this time only, and your rules do not let it read without asking."
     },
-    "hosts": {
+    "domains": {
       "label": "This page can read from:",
-      "revoke": "Revoke {{host}}"
+      "revoke": "Revoke {{domain}}",
+      "byRule": "Allowed by your rules (Settings › Permissions)",
+      "thisTime": "Allowed this time"
     }
   }
 }

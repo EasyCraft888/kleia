@@ -15,7 +15,7 @@ import (
 type ToolKinds func() map[string][]string
 
 // constraintKinds are the kinds of constraints, in the order they are shown.
-var constraintKinds = []string{"folders", "accounts", "recipients"}
+var constraintKinds = []string{"folders", "accounts", "recipients", "domains"}
 
 // matches reports whether a rule's pattern (exact, "prefix.*" or "*")
 // matches tool.
@@ -74,7 +74,9 @@ func checkKinds(rules, before []ports.PermissionRule, kinds map[string][]string)
 		if !matched {
 			continue
 		}
-		for kind, entries := range map[string][]string{"folders": constraints.Folders, "accounts": constraints.Accounts, "recipients": constraints.Recipients} {
+		for kind, entries := range map[string][]string{
+			"folders": constraints.Folders, "accounts": constraints.Accounts, "recipients": constraints.Recipients, "domains": constraints.Domains,
+		} {
 			if len(entries) > 0 && !slices.Contains(union, kind) {
 				return fmt.Errorf("settings: %w", errcode.New(errcode.SettingsInvalidConstraint, "pattern", rule.Pattern, "kind", kind))
 			}
@@ -98,7 +100,10 @@ func project(constraints *ports.Constraints, kinds []string) *ports.Constraints 
 	if !slices.Contains(kinds, "recipients") {
 		out.Recipients = nil
 	}
-	if len(out.Folders)+len(out.Accounts)+len(out.Recipients) == 0 {
+	if !slices.Contains(kinds, "domains") {
+		out.Domains = nil
+	}
+	if out.Empty() {
 		return nil
 	}
 	return out

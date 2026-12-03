@@ -58,9 +58,11 @@ type ArtifactDeps struct {
 	// Records are the artifacts' records: the origin of a page the viewer
 	// opens; nil: every page is of unknown origin.
 	Records ports.ArtifactStore
-	// Hosts keeps the hosts a page may read from without asking; nil:
-	// nothing is remembered.
-	Hosts ports.ArtifactHostStore
+	// SettingsStore holds the user's settings, the permission rules a
+	// page's requests are decided on and the viewer's "don't ask again"
+	// saves to (ADR 0088, F7-12); nil: the rules of Settings, and nothing
+	// can be saved.
+	SettingsStore SettingsStore
 	// Fetch runs a page's request: artifact.fetch wrapped by the security
 	// core; nil: every request is artifact.fetch_unavailable.
 	Fetch ArtifactFetcher
@@ -81,6 +83,8 @@ type ArtifactService struct {
 	// first in opened (a page's brokered request, ADR 0088).
 	sessions map[string]*pageSession
 	opened   []string
+	// rulesMu serialises the viewer's changes of the user's rules.
+	rulesMu sync.Mutex
 }
 
 // NewArtifactService creates the service.

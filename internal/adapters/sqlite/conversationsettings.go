@@ -27,6 +27,7 @@ type constraintsRow struct {
 	Folders    []string `json:"folders,omitempty"`
 	Accounts   []string `json:"accounts,omitempty"`
 	Recipients []string `json:"recipients,omitempty"`
+	Domains    []string `json:"domains,omitempty"`
 	Outside    string   `json:"outside,omitempty"`
 }
 
@@ -47,7 +48,7 @@ func grantRowOf(grant ports.Grant) grantRow {
 func (row permissionRow) rule() ports.PermissionRule {
 	rule := ports.PermissionRule{Pattern: row.Pattern, Level: ports.PermissionLevel(row.Level)}
 	if constraints := row.Constraints; constraints != nil {
-		rule.Constraints = &ports.Constraints{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Outside: ports.PermissionLevel(constraints.Outside)}
+		rule.Constraints = &ports.Constraints{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Domains: constraints.Domains, Outside: ports.PermissionLevel(constraints.Outside)}
 	}
 	return rule
 }
@@ -55,7 +56,7 @@ func (row permissionRow) rule() ports.PermissionRule {
 func rowOf(rule ports.PermissionRule) permissionRow {
 	row := permissionRow{Pattern: rule.Pattern, Level: string(rule.Level)}
 	if constraints := rule.Constraints; constraints != nil {
-		row.Constraints = &constraintsRow{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Outside: string(constraints.Outside)}
+		row.Constraints = &constraintsRow{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Domains: constraints.Domains, Outside: string(constraints.Outside)}
 	}
 	return row
 }

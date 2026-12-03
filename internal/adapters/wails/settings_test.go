@@ -452,6 +452,26 @@ func TestSaveDefaultGrant(t *testing.T) {
 	}
 }
 
+// Settings saved from outside the settings window (the viewer's "don't
+// ask again", F7-12) are applied at once, and refused while an external
+// change waits for approval.
+func TestSaveSettings(t *testing.T) {
+	store := &pendingStore{}
+	var applied []ports.Settings
+	service := wails.NewSettingsService(store, memorySecrets{}, func(settings ports.Settings) { applied = append(applied, settings) }, nil)
+	rule := ports.PermissionRule{Pattern: "artifact.fetch", Level: ports.LevelAuto, Constraints: &ports.Constraints{Domains: []string{"example.com"}}}
+	if err := wails.SaveSettings(service, ports.Settings{Permissions: []ports.PermissionRule{rule}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.settings.Permissions) != 1 || len(applied) != 1 {
+		t.Fatalf("saved %+v, applied %d", store.settings.Permissions, len(applied))
+	}
+	store.pending = true
+	if err := wails.SaveSettings(service, ports.Settings{}); code(err) != errcode.SettingsChangePending || len(store.settings.Permissions) != 1 {
+		t.Fatalf("pending: %v", err)
+	}
+}
+
 // A tool a dedicated grant may not name is refused when added; one already
 // held is kept so the others can be revoked.
 func TestSaveContaminatedGrantsRefusesUngrantableTools(t *testing.T) {

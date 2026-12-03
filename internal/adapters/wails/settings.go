@@ -66,6 +66,7 @@ type ConstraintsView struct {
 	Folders    []string `json:"folders,omitempty"`
 	Accounts   []string `json:"accounts,omitempty"`
 	Recipients []string `json:"recipients,omitempty"`
+	Domains    []string `json:"domains,omitempty"`
 	Outside    string   `json:"outside,omitempty"` // confirm (default) or forbidden
 }
 
@@ -74,7 +75,7 @@ func permissionView(rule ports.PermissionRule) PermissionView {
 	view := PermissionView{Pattern: rule.Pattern, Level: string(rule.Level)}
 	if constraints := rule.Constraints; constraints != nil {
 		view.Constraints = &ConstraintsView{Folders: slices.Clone(constraints.Folders), Accounts: slices.Clone(constraints.Accounts),
-			Recipients: slices.Clone(constraints.Recipients), Outside: string(constraints.Outside)}
+			Recipients: slices.Clone(constraints.Recipients), Domains: slices.Clone(constraints.Domains), Outside: string(constraints.Outside)}
 	}
 	return view
 }
@@ -89,7 +90,10 @@ func permissionRules(views []PermissionView) []ports.PermissionRule {
 	for _, view := range views {
 		rule := ports.PermissionRule{Pattern: strings.TrimSpace(view.Pattern), Level: ports.PermissionLevel(view.Level)}
 		if constraints := view.Constraints; constraints != nil && rule.Level != ports.LevelForbidden {
-			rule.Constraints = &ports.Constraints{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Outside: ports.PermissionLevel(constraints.Outside)}
+			rule.Constraints = &ports.Constraints{
+				Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Domains: constraints.Domains,
+				Outside: ports.PermissionLevel(constraints.Outside),
+			}
 		}
 		out = append(out, rule)
 	}
@@ -435,6 +439,21 @@ func (service *SettingsService) providerView(ctx context.Context, provider ports
 		}
 	}
 	return view
+}
+
+// SaveSettings saves settings changed outside the settings window (the
+// viewer's "don't ask again", F7-12) under the settings' own lock, and
+// applies them at once; refused while a change of the file made outside
+// Kleia waits. A function, not a method: Wails would bind a method.
+func SaveSettings(service *SettingsService, settings ports.Settings) error {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if change, ok := service.store.(pendingChange); ok {
+		if _, pending := change.Pending(); pending {
+			return fail(errcode.New(errcode.SettingsChangePending))
+		}
+	}
+	return service.saveLocked(settings)
 }
 
 func (service *SettingsService) save(settings ports.Settings) error {

@@ -278,6 +278,7 @@ func (e *execution) resolve(targets *ports.Targets) policy.Resolution {
 		Contaminated: e.inv.Contaminated,
 		OnceOnly:     c.spec.OnceOnly,
 		Targets:      targets,
+		UserApproved: e.inv.UserApproved,
 	})
 }
 
@@ -290,7 +291,7 @@ func (e *execution) refused(resolution policy.Resolution) *Result {
 	case ports.LevelForbidden:
 		e.decision = ports.DecisionForbidden
 		if resolution.Reason == ports.ReasonConstraint {
-			return &Result{Status: StatusForbidden, Note: "outside the folders, accounts or recipients the user's configuration allows for this tool"}
+			return &Result{Status: StatusForbidden, Note: "outside the folders, accounts, recipients or domains the user's configuration allows for this tool"}
 		}
 		return &Result{Status: StatusForbidden, Note: "tool forbidden by the user's configuration"}
 	default:
@@ -498,7 +499,7 @@ func (e *execution) editedOutside(ctx context.Context, edited json.RawMessage, c
 	}
 	if e.resolve(targets).Level == ports.LevelForbidden {
 		e.decision = ports.DecisionForbidden
-		return &Result{Status: StatusForbidden, Note: "arguments edited by the user: outside the folders, accounts or recipients the user's configuration allows for this tool"}
+		return &Result{Status: StatusForbidden, Note: "arguments edited by the user: outside the folders, accounts, recipients or domains the user's configuration allows for this tool"}
 	}
 	return nil
 }

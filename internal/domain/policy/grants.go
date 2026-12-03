@@ -129,7 +129,7 @@ func checkGrant(g ports.Grant) error {
 	if c.Outside != "" {
 		return fmt.Errorf("a grant of %q has no outside level", g.Tool)
 	}
-	if len(c.Folders)+len(c.Accounts)+len(c.Recipients) == 0 {
+	if c.Empty() {
 		return fmt.Errorf("the constraints of %q bound nothing", g.Tool)
 	}
 	// The same bounds as a rule's (ADR 0079).
@@ -199,7 +199,8 @@ func intersect(a, b *ports.Constraints) (*ports.Constraints, bool) {
 	folders, okF := both(a.Folders, b.Folders, inFolders)
 	accounts, okA := both(a.Accounts, b.Accounts, func(x string, in []string) bool { return slices.Contains(in, x) })
 	recipients, okR := both(a.Recipients, b.Recipients, recipientIn)
-	return &ports.Constraints{Folders: folders, Accounts: accounts, Recipients: recipients}, okF && okA && okR
+	domains, okD := both(a.Domains, b.Domains, inDomains)
+	return &ports.Constraints{Folders: folders, Accounts: accounts, Recipients: recipients, Domains: domains}, okF && okA && okR && okD
 }
 
 // both keeps the entries of each list the other allows (inside), or a

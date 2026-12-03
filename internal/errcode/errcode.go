@@ -105,9 +105,13 @@ const (
 	// SettingsInvalidPattern: the permission pattern {pattern} is invalid.
 	SettingsInvalidPattern Code = "settings.invalid_pattern"
 	// SettingsInvalidConstraint: the constraints of the rule {pattern} are
-	// invalid, for the {kind} (folders, accounts, recipients, outside, level:
-	// constraints on a forbidden rule, empty: no constraint given) (ADR 0079).
+	// invalid, for the {kind} (folders, accounts, recipients, domains,
+	// outside, level: constraints on a forbidden rule, empty: no constraint
+	// given) (ADR 0079).
 	SettingsInvalidConstraint Code = "settings.invalid_constraint"
+	// PermissionsDomainPublicSuffix: {domain} is a public suffix (com,
+	// co.uk, github.io), never a domain a rule may allow (ADR 0079, F7-12).
+	PermissionsDomainPublicSuffix Code = "permissions.domain_public_suffix"
 	// SettingsInvalidGrant: the dedicated grant of {tool} is invalid: not an
 	// exact tool name, given twice, or with empty or relative constraints
 	// (ADR 0079).
@@ -251,7 +255,9 @@ const (
 	// The answers of a page's brokered request (artifact.fetch), posted to
 	// the page, never shown as an error of Kleia.
 	//
-	// ArtifactFetchRefused: the user has not allowed the host, or refused it.
+	// ArtifactFetchRefused: the user has not allowed the host, or refused
+	// it; or "don't ask again" asked for a page that may not save a rule
+	// (one of any origin but clean).
 	ArtifactFetchRefused Code = "artifact.fetch_refused"
 	// ArtifactFetchBlocked: the address is on the machine or its local
 	// network.
@@ -853,7 +859,7 @@ func Catalogue() []Code {
 		AgentProfileTooLong, AgentProfileDuplicateName, AgentProfileNotFound,
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, CommandConversationSettingsUnavailable, CommandGrantUnsaved, CommandChangedWhileWaiting, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
-		SettingsInvalidPattern, SettingsInvalidConstraint, SettingsInvalidGrant, SettingsChangePending, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
+		SettingsInvalidPattern, SettingsInvalidConstraint, PermissionsDomainPublicSuffix, SettingsInvalidGrant, SettingsChangePending, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsTemplateOutsideFolders, SettingsTemplateNotPresentation,
 		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,
 		SettingsConsentRequired, SettingsInsecureTransport, SettingsToolkitOutdated,

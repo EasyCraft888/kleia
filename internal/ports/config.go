@@ -238,9 +238,19 @@ type Constraints struct {
 	// address, or "@domain" for every address of that domain (not its
 	// subdomains); case-insensitive.
 	Recipients []string
+	// Domains are the domains artifact.fetch may read from, never a
+	// public suffix (the viewer saves registrable domains, eTLD+1): a
+	// domain covers itself and every subdomain, an IP address only
+	// itself; case-insensitive.
+	Domains []string
 	// Outside is the level of a call outside the constraints: confirm
 	// (the default) or forbidden.
 	Outside PermissionLevel
+}
+
+// Empty reports whether c bounds nothing: no entry of any kind.
+func (c *Constraints) Empty() bool {
+	return c == nil || len(c.Folders)+len(c.Accounts)+len(c.Recipients)+len(c.Domains) == 0
 }
 
 // Clone returns a copy that shares no slice with c; nil stays nil.
@@ -252,6 +262,7 @@ func (c *Constraints) Clone() *Constraints {
 	out.Folders = slices.Clone(c.Folders)
 	out.Accounts = slices.Clone(c.Accounts)
 	out.Recipients = slices.Clone(c.Recipients)
+	out.Domains = slices.Clone(c.Domains)
 	return &out
 }
 
@@ -306,6 +317,8 @@ type Targets struct {
 	Accounts []string
 	// Recipients are every to, cc and bcc address of an email to send.
 	Recipients []string
+	// Domains are the hosts a request reads from, lowercase.
+	Domains []string
 }
 
 // NotificationSettings configures notifications.

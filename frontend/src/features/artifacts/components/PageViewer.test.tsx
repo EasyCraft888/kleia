@@ -8,28 +8,28 @@ const URL_ASKED = 'https://data.example.com/prices.json'
 
 const backend = vi.hoisted(() => ({
   origin: 'clean',
-  /** The hosts allowed, this time or for the page. */
+  /** The domains allowed, this time or by a rule. */
   allowed: new Set<string>(),
-  remembered: [] as string[],
+  domains: [] as { domain: string; scope: 'rule' | 'once' }[],
   api: {
     openPageSession: vi.fn(() => Promise.resolve({ id: 's1', name: 'feed.html', origin: backend.origin })),
     fetchForPage: vi.fn((_session: string, url: string) => {
       const host = new URL(url).hostname
+      const domain = host.split('.').slice(-2).join('.')
       return Promise.resolve(
-        backend.allowed.has(host)
+        backend.allowed.has(domain)
           ? { ok: true, status: 200, contentType: 'image/png', body: 'iVBO', encoding: 'base64' }
-          : { ok: false, error: 'artifact.fetch_refused', ask: host },
+          : { ok: false, error: 'artifact.fetch_refused', ask: host, domain },
       )
     }),
-    approvePageHost: vi.fn((_session: string, host: string, remember: boolean) => {
-      backend.allowed.add(host)
-      if (remember) {
-        backend.remembered.push(host)
-      }
+    approvePageDomain: vi.fn((_session: string, host: string, scope: 'once' | 'always') => {
+      const domain = host.split('.').slice(-2).join('.')
+      backend.allowed.add(domain)
+      backend.domains.push({ domain, scope: scope === 'always' ? 'rule' : 'once' })
       return Promise.resolve()
     }),
-    pageHosts: vi.fn(() => Promise.resolve([...backend.remembered])),
-    revokePageHost: vi.fn(() => Promise.resolve()),
+    pageDomains: vi.fn(() => Promise.resolve([...backend.domains])),
+    revokePageDomain: vi.fn(() => Promise.resolve()),
   },
 }))
 
@@ -42,7 +42,7 @@ describe('PageViewer', () => {
   beforeEach(() => {
     backend.origin = 'clean'
     backend.allowed.clear()
-    backend.remembered.length = 0
+    backend.domains.length = 0
     vi.clearAllMocks()
   })
 
@@ -65,7 +65,7 @@ describe('PageViewer', () => {
     })
   }
 
-  it('allows a host this time, retries the request and posts its result, base64 kept', async () => {
+  it('allows a domain this time, retries the request and posts its result, base64 kept', async () => {
     const user = userEvent.setup()
     await viewing()
     await asks('q1')
@@ -84,18 +84,34 @@ describe('PageViewer', () => {
         '*',
       )
     })
-    expect(backend.api.approvePageHost).toHaveBeenCalledWith('s1', 'data.example.com', false)
+    expect(backend.api.approvePageDomain).toHaveBeenCalledWith('s1', 'data.example.com', 'once')
     expect(screen.queryByRole('button', { name: 'Refuse' })).toBeNull()
-    expect(screen.queryByText('This page can read from:')).toBeNull()
+    expect(await screen.findByRole('button', { name: 'Revoke example.com' })).toBeEnabled()
+    expect(screen.getByTitle('Allowed this time')).toBeVisible()
   })
 
-  it('remembers a host for the page and lists it', async () => {
+  it('asks once about the domain of several hosts, and a rule lists it', async () => {
     const user = userEvent.setup()
     await viewing()
     await asks('q1')
-    await user.click(await screen.findByRole('button', { name: 'Allow for this page' }))
-    expect(await screen.findByRole('button', { name: 'Revoke data.example.com' })).toBeEnabled()
-    expect(backend.api.approvePageHost).toHaveBeenCalledWith('s1', 'data.example.com', true)
+    await asks('q2', 'https://api.example.com/rates.json')
+    await user.click(await screen.findByRole('button', { name: 'Allow example.com, don’t ask again' }))
+    await waitFor(() => {
+      expect(posted).toHaveBeenCalledTimes(2)
+    })
+    expect(backend.api.approvePageDomain).toHaveBeenCalledTimes(1)
+    expect(backend.api.approvePageDomain).toHaveBeenCalledWith('s1', 'data.example.com', 'always')
+    expect(await screen.findByTitle('Allowed by your rules (Settings › Permissions)')).toBeVisible()
+  })
+
+  it('revokes a domain of the opening', async () => {
+    backend.domains.push({ domain: 'example.com', scope: 'rule' })
+    const user = userEvent.setup()
+    await viewing()
+    await user.click(await screen.findByRole('button', { name: 'Revoke example.com' }))
+    await waitFor(() => {
+      expect(backend.api.revokePageDomain).toHaveBeenCalledWith('s1', 'example.com')
+    })
   })
 
   it('refuses a host: every waiting request is refused, and the opening does not ask again', async () => {
@@ -121,21 +137,22 @@ describe('PageViewer', () => {
       )
     })
     expect(screen.queryByRole('button', { name: 'Refuse' })).toBeNull()
-    expect(backend.api.approvePageHost).not.toHaveBeenCalled()
+    expect(backend.api.approvePageDomain).not.toHaveBeenCalled()
     expect(backend.api.openPageSession).toHaveBeenCalledTimes(1)
   })
 
-  it('says a page of unknown origin is not remembered', async () => {
+  it('says a page of unknown origin is never offered "don’t ask again"', async () => {
     backend.origin = 'unknown'
     await viewing()
     await asks('q1')
     expect(await screen.findByText(/Kleia does not know where this page comes from/)).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Allow for this page' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /don’t ask again/ })).toBeNull()
   })
 
   it('posts unavailable when Kleia cannot open the page, and opens it again on the next request', async () => {
-    backend.api.openPageSession.mockRejectedValueOnce(new Error('gone'))
-    backend.allowed.add('data.example.com')
+    // Opening the viewer, then the first request, fail to open the page.
+    backend.api.openPageSession.mockRejectedValueOnce(new Error('gone')).mockRejectedValueOnce(new Error('gone'))
+    backend.allowed.add('example.com')
     await viewing()
     await asks('q1')
     await waitFor(() => {

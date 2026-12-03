@@ -20,12 +20,13 @@ export interface PageViewerProps {
 /**
  * The viewer of a page (ADR 0088): a large dialog running the page in a
  * sandboxed frame Kleia serves with no network. The page reads data by
- * asking the viewer, which asks the user about each new host, and lists the
- * hosts the page may read from, each with its revoke.
+ * asking the viewer, which asks the user about each new domain, and lists
+ * the domains the page may read from, by a rule of the user or this time,
+ * each with its revoke.
  */
 export function PageViewer({ path, name, token, revision = 0, onClose }: PageViewerProps) {
   const { t } = useTranslation()
-  const { onRequest, question, answer, hosts, revoke } = usePageRequests(path, revision, token !== undefined)
+  const { onRequest, question, answer, domains, revoke } = usePageRequests(path, revision, token !== undefined)
   return (
     <Dialog
       open={token !== undefined}
@@ -41,19 +42,23 @@ export function PageViewer({ path, name, token, revision = 0, onClose }: PageVie
           <DialogDescription className="sr-only">{t('artifacts.viewer', { name })}</DialogDescription>
         </DialogHeader>
         {question !== undefined && <HostPrompt question={question} onAnswer={answer} />}
-        {hosts.length > 0 && (
+        {domains.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-            <span>{t('artifacts.hosts.label')}</span>
-            {hosts.map((host) => (
-              <span key={host} className="inline-flex items-center gap-0.5 rounded-md border pl-2">
-                <span>{host}</span>
+            <span>{t('artifacts.domains.label')}</span>
+            {domains.map(({ domain, scope }) => (
+              <span
+                key={domain}
+                className="inline-flex items-center gap-0.5 rounded-md border pl-2"
+                title={t(scope === 'rule' ? 'artifacts.domains.byRule' : 'artifacts.domains.thisTime')}
+              >
+                <span>{domain}</span>
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   className="size-6"
-                  aria-label={t('artifacts.hosts.revoke', { host })}
+                  aria-label={t('artifacts.domains.revoke', { domain })}
                   onClick={() => {
-                    revoke(host)
+                    revoke(domain)
                   }}
                 >
                   <X aria-hidden className="size-3" />
@@ -77,9 +82,10 @@ export function PageViewer({ path, name, token, revision = 0, onClose }: PageVie
 }
 
 /**
- * The question about a host, in the viewer: naming the page and the host.
- * A page of contaminated or unknown origin is never offered "Allow for this
- * page", and the question says why.
+ * The question about a host, in the viewer, naming the page and the host,
+ * with Claude Code's answers: "Allow this time", "Allow <domain>, don't ask
+ * again" and "Refuse". A page of contaminated or unknown origin is never
+ * offered "don't ask again", and the question says why.
  */
 function HostPrompt({
   question,
@@ -101,14 +107,14 @@ function HostPrompt({
         </p>
       )}
       <div className="flex flex-wrap gap-1.5">
-        {question.origin === 'clean' && (
-          <Button size="sm" variant="primary" onClick={choose('page')}>
-            {t('artifacts.fetch.allowPage')}
-          </Button>
-        )}
-        <Button size="sm" variant={question.origin === 'clean' ? 'secondary' : 'primary'} onClick={choose('once')}>
+        <Button size="sm" variant="primary" onClick={choose('once')}>
           {t('artifacts.fetch.allowOnce')}
         </Button>
+        {question.origin === 'clean' && (
+          <Button size="sm" variant="secondary" onClick={choose('always')}>
+            {t('artifacts.fetch.allowAlways', { domain: question.domain })}
+          </Button>
+        )}
         <Button size="sm" onClick={choose('refuse')}>
           {t('artifacts.fetch.refuse')}
         </Button>

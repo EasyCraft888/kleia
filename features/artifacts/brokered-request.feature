@@ -7,8 +7,8 @@ Feature: A page reads data through a brokered request
   core, in the page's conversation, journaled with its host, status and size,
   never its body, and is never offered to the model. Kleia attaches no stored
   credential nor cookie. The first request to a host asks the user in the
-  viewer; an approval for the page is bound to the page's content hash, and a
-  page of contaminated or unknown origin never has one remembered. Addresses
+  viewer; what is remembered beyond an opening is a permission rule of the
+  user (F7-12, approved-domains.feature). Addresses
   of the machine or its local network are refused, through a redirect or a
   name that resolves to one too, and a response, its duration and the
   requests of one opening are capped (ADR 0088, "A page reads data through a
@@ -56,45 +56,6 @@ Feature: A page reads data through a brokered request
     When the page reads "http://data.example.com/prices.json"
     Then the page is refused with "artifact.fetch_refused", the viewer asking the user about "data.example.com"
     And the site received nothing
-
-  Scenario: a host allowed for the page is read in a later opening without asking again
-    Given the user opened "prices.html" in the viewer
-    And the user allowed "data.example.com" for the page
-    And the user opened "prices.html" in the viewer again
-    When the page reads "http://data.example.com/prices.json"
-    Then the page receives 200 "application/json" with '{"eur": 1.08}'
-    And the page "prices.html" can read from "data.example.com"
-
-  Scenario: a page changed since the approval asks again
-    Given the user opened "prices.html" in the viewer
-    And the user allowed "data.example.com" for the page
-    And the model since rewrote the page "prices.html" with "<script>show(2)</script>"
-    And the user opened "prices.html" in the viewer again
-    When the page reads "http://data.example.com/prices.json"
-    Then the page is refused with "artifact.fetch_refused", the viewer asking the user about "data.example.com"
-    And the page "prices.html" can read from no host
-
-  Scenario: revoked, a host is asked about again
-    Given the user opened "prices.html" in the viewer
-    And the user allowed "data.example.com" for the page
-    And the user revoked "data.example.com" for the page "prices.html"
-    And the user opened "prices.html" in the viewer again
-    When the page reads "http://data.example.com/prices.json"
-    Then the page is refused with "artifact.fetch_refused", the viewer asking the user about "data.example.com"
-
-  Scenario Outline: the approval of a page <origin> is never remembered
-    Given the page "feed.html" <origin>
-    And the user opened "feed.html" in the viewer
-    When the user allows "data.example.com" for the page
-    Then the viewer was told the page is of <kind> origin
-    And the page "feed.html" can read from no host
-    And once "feed.html" is opened again, reading "http://data.example.com/prices.json" asks the user about "data.example.com"
-
-    Examples:
-      | origin                                | kind         |
-      | made in a contaminated conversation   | contaminated |
-      | edited outside Kleia since it was made | unknown      |
-      | Kleia keeps no record of              | unknown      |
 
   Scenario: a page of a contaminated conversation reads a host allowed this time, with no confirmation in the thread
     Given the page "feed.html" made in a contaminated conversation

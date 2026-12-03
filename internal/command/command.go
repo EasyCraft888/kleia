@@ -128,6 +128,13 @@ type Invocation struct {
 	// itself, or the delegate call of a sub-agent for each of its calls
 	// (E37-3); empty for a call the model did not make.
 	CallID string
+	// UserApproved: the user approved this very call in Kleia's own window
+	// before it was made, never the model: only the viewer of a page sets
+	// it, for a request the user allowed (artifact.fetch, ADR 0088). A
+	// call outside a constraint whose Outside is confirm then gets its
+	// tool's built-in level instead of a second question in the thread
+	// (policy.Call.UserApproved); every other step is unchanged.
+	UserApproved bool
 }
 
 // Status is the outcome of a call, as presented to the model.

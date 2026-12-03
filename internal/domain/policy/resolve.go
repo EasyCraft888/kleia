@@ -12,6 +12,11 @@ type Call struct {
 	// Targets are what the call touches (command.Targeter), checked against
 	// the rules' constraints (ADR 0079); nil: not known, the rules' levels.
 	Targets *ports.Targets
+	// UserApproved: the user approved this very call in Kleia's own window
+	// before it was made (command.Invocation.UserApproved): outside a
+	// constraint whose Outside is confirm, the call gets its tool's
+	// built-in level instead of a second question.
+	UserApproved bool
 }
 
 // Resolution is the effective level of a call.
@@ -34,9 +39,20 @@ type Resolution struct {
 // tool stays so in every case. A once-only tool is offered the scope "once"
 // only, in every conversation. A call outside the constraints of its rule
 // gets their Outside level, with the reason ports.ReasonConstraint, also
-// set on a refusal it causes (ADR 0079).
+// set on a refusal it causes (ADR 0079); a call the user already approved
+// outside the thread gets its tool's built-in level there instead of
+// confirm (Call.UserApproved).
 func (p *Policy) Resolve(c Call) Resolution {
 	match := p.LevelOf(c.Tool, c.Targets)
+	if c.UserApproved && match.Outside && match.Level == ports.LevelConfirm {
+		// The question outside the constraints is already answered: the
+		// viewer asked the user about this very request (ADR 0088). The
+		// call gets the level its tool has with no rule of the user (auto
+		// for artifact.fetch, confirm for a tool with no built-in rule); a
+		// forbidden outside still refuses, and inside the constraints the
+		// rule's own level applies as for any call.
+		match = Match{Level: p.builtin(c.Tool), Pattern: match.Pattern}
+	}
 	res := Resolution{Level: match.Level, Pattern: match.Pattern, Contaminated: c.Contaminated}
 	switch match.Level {
 	case ports.LevelForbidden:
