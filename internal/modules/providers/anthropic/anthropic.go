@@ -309,8 +309,12 @@ func (a *Adapter) failure(err error) ports.Failure {
 	if errors.Is(err, context.Canceled) {
 		return ports.Failure{Err: a.modelError(nil, fmt.Errorf("anthropic: %w", err))}
 	}
-	// Connection error or interrupted stream.
-	return ports.Failure{Err: a.modelError(ports.ErrModelUnreachable, fmt.Errorf("anthropic: %w", err)), Retryable: true}
+	// Connection error or interrupted stream; a timeout of the model client
+	// (F1-3) is never retried on its own.
+	return ports.Failure{
+		Err:       a.modelError(ports.ErrModelUnreachable, fmt.Errorf("anthropic: %w", err)),
+		Retryable: !errors.Is(err, ports.ErrModelTimeout),
+	}
 }
 
 // apiCause is the cause an API error names, from its status or its error

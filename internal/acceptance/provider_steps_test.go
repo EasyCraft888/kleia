@@ -24,6 +24,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/providers/anthropic"
 	"github.com/easycraft/kleia/internal/modules/providers/cassette"
 	"github.com/easycraft/kleia/internal/modules/providers/external"
+	"github.com/easycraft/kleia/internal/modules/providers/modelhttp"
 	"github.com/easycraft/kleia/internal/modules/providers/openai"
 	"github.com/easycraft/kleia/internal/modules/providers/retry"
 	"github.com/easycraft/kleia/internal/ports"
@@ -77,6 +78,9 @@ type providerWorld struct {
 	withKey   bool
 	noKey     bool // the key reference points to nothing in the keychain
 	transport *replayTransport
+	// inactivity is how long the model client waits without data (F1-3);
+	// zero: the application's own value.
+	inactivity time.Duration
 
 	maxAttempts int // zero: no retries
 	delays      []time.Duration
@@ -506,7 +510,13 @@ func (w *providerWorld) build() error {
 	if w.noKey {
 		vault = emptyKeychain{}
 	}
-	client := &http.Client{Transport: w.transport}
+	// The model client of the application (F1-3), around the in-memory
+	// provider: every scenario runs through its watchdog.
+	inactivity := w.inactivity
+	if inactivity == 0 {
+		inactivity = modelhttp.InactivityTimeout
+	}
+	client := &http.Client{Transport: &modelhttp.Transport{Inner: w.transport, Inactivity: inactivity}}
 	var key ports.SecretRef
 	if w.withKey {
 		key = "provider/key"
@@ -686,7 +696,9 @@ func (w *providerWorld) expectFailure(word, attempts string) error {
 // In-memory transport.
 
 // replay is a replayed response: connection error, recorded cassette, or
-// status and body.
+// status and body. A stalling provider (F1-3) either hangs before answering,
+// or streams stallAfter then sends nothing more, or streams paced chunks
+// gap apart; each waits on the request's context, never on its own.
 type replay struct {
 	err         error
 	cassette    string
@@ -694,6 +706,11 @@ type replay struct {
 	contentType string
 	body        []byte
 	retryAfter  string
+
+	hang       bool
+	stallAfter []byte
+	paced      [][]byte
+	gap        time.Duration
 }
 
 // sentRequest is a request received by the fake provider.
@@ -743,7 +760,7 @@ func (t *replayTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		r = t.responses[min(n, len(t.responses))-1]
 	}
 	t.mu.Unlock()
-	if r.err == nil && r.cassette == "" && r.status == 0 {
+	if r.err == nil && r.cassette == "" && r.status == 0 && !r.hang && r.stallAfter == nil && r.paced == nil {
 		return nil, errors.New("no response planned by the scenario")
 	}
 	return r.response(req)
@@ -758,6 +775,13 @@ func (t *replayTransport) received() []sentRequest {
 func (r replay) response(req *http.Request) (*http.Response, error) {
 	if r.err != nil {
 		return nil, r.err
+	}
+	if r.hang {
+		<-req.Context().Done()
+		return nil, req.Context().Err()
+	}
+	if r.stallAfter != nil || r.paced != nil {
+		return streamingResponse(req, &stallingBody{ctx: req.Context(), pending: r.stallAfter, paced: r.paced, gap: r.gap}), nil
 	}
 	if r.cassette != "" {
 		// When recording, the cassette would call the real provider.

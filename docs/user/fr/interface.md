@@ -341,11 +341,21 @@ et dit quoi faire :
 | Le fournisseur a refusé la clé d'API, ou aucune clé n'est enregistrée | **Ouvrir Réglages › Fournisseurs et modèles** et enregistrer une clé valide. Pas de **Réessayer** : l'échec serait le même. |
 | Le fournisseur ne connaît pas le modèle, ou son adresse est fausse | **Ouvrir Réglages › Fournisseurs et modèles** et vérifier le modèle et l'adresse. Pas de **Réessayer**. |
 | Le fournisseur est injoignable | Vérifiez votre connexion, ou lancez le serveur local (LM Studio, Ollama), puis **Réessayer**. |
+| Le fournisseur n'a pas répondu à temps | Vérifiez votre connexion, ou que son serveur tourne, puis **Réessayer**. |
 | Le fournisseur limite les requêtes | Attendez le temps qu'il a demandé, s'il l'a dit, puis **Réessayer**. |
 | La conversation est trop longue pour le modèle | Retirez des pièces jointes, commencez une nouvelle conversation ou choisissez un modèle au contexte plus grand. |
 
 Toute autre erreur du fournisseur affiche « Le fournisseur du modèle a
 renvoyé une erreur. » et propose **Réessayer**.
+
+Kleia abandonne un fournisseur auquel il ne peut se connecter à temps (dix
+secondes pour le joindre, dix de plus pour sécuriser la connexion), ou qui
+n'envoie rien pendant deux minutes, avant son premier mot comme entre deux
+morceaux de la réponse : la réponse indique alors que le fournisseur « n'a pas
+répondu à temps » et propose **Réessayer**. Une longue réponse qui continue
+d'arriver n'est jamais coupée. Un modèle local qui se charge pour la
+première fois peut dépasser ce délai : **Réessayez** une fois qu'il est
+chargé.
 
 Sous la dernière réponse, un bouton la reprend là où elle s'est arrêtée :
 

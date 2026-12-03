@@ -70,6 +70,7 @@
       "not_configured": "Aucun modèle n'est configuré. Ajoutez un fournisseur dans les réglages.",
       "unauthorized": "{{provider}} a refusé la clé d'API, ou aucune clé n'est enregistrée.",
       "unreachable": "Impossible de joindre {{provider}} : vérifiez votre connexion, ou que son serveur tourne.",
+      "unreachable§timeout": "{{provider}} n'a pas répondu à temps : vérifiez votre connexion, ou que son serveur tourne, puis réessayez.",
       "rate_limited": "{{provider}} limite les requêtes : il a demandé d'attendre {{retry_after}} secondes.",
       "rate_limited_one": "{{provider}} limite les requêtes : il a demandé d'attendre {{retry_after}} seconde.",
       "rate_limited§unknown": "{{provider}} limite les requêtes : attendez un moment, puis réessayez.",

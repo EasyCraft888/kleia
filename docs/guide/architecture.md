@@ -2945,7 +2945,7 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | user cancellation (`context.Canceled`) | `cancelled` | |
 | agent turn limit (`agent.TurnLimitError`) | `agent.turn_limit` | `max` |
 | model provider refused the key, or none is saved (`ports.ErrModelUnauthorized`) | `model.unauthorized` | `provider` |
-| model provider out of reach (`ports.ErrModelUnreachable`) | `model.unreachable` | `provider` |
+| model provider out of reach (`ports.ErrModelUnreachable`) | `model.unreachable` | `provider`, `reason` (`timeout` when the provider sent nothing in time, `ports.ErrModelTimeout`) |
 | model provider limits requests (`ports.ErrModelRateLimited`) | `model.rate_limited` | `provider`, `retry_after` (seconds, when the provider sent it) |
 | conversation too long for the model (`ports.ErrModelContextTooLong`) | `model.context_too_long` | `provider` |
 | model unknown to the provider (`ports.ErrModelNotFound`) | `model.not_found` | `provider` |
@@ -3017,6 +3017,26 @@ interface decides from the code: a refused key or an unknown model links to
 the providers' settings and offers no "Retry", the other causes offer it.
 `retry.Wrap` retries transient failures before any content (E4-5); nothing
 retries a turn without the user's click.
+
+**Model clients time out (F1-3).** Every adapter the catalogue builds
+(`build`, the discovery, `ListModels`) shares one HTTP client,
+`modelhttp.NewClient()` (`internal/modules/providers/modelhttp`, not
+`netguard`, which refuses the local servers): 10 seconds for the dial and
+10 more for the TLS handshake (`ConnectTimeout` each, so 20 seconds at most
+to connect), and a watchdog, `modelhttp.Transport`, that cancels the
+request after 120 seconds without data in either direction
+(`InactivityTimeout`), the wait for the response headers and the first token
+included. Every byte of the request sent or of the response read rearms it
+(activity is what the caller reads: a consumer that stops reading counts as
+a stall); there is no overall limit, so a long answer whose chunks keep
+coming is never cut. Both values are constants, not
+settings, and local models get the same. A timeout is a
+`ports.ErrModelTimeout`, itself a `ports.ErrModelUnreachable`: it never
+wraps the cancelled context (which would read as the user's cancellation),
+and a caller's own deadline (discovery, listing) is left as it is.
+`agent.Code` adds `reason: timeout` to `model.unreachable`, a value stored in
+the failure markers. The adapters report a timeout as not retryable, so
+`retry.Wrap` returns it at once; the user retries the failed turn.
 
 Notifications follow the same rule: `ports.Notification` carries a code
 (`ports.NotificationCodes()`) and parameters, translated by the frontend

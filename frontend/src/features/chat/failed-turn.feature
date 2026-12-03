@@ -88,3 +88,10 @@ Feature: A failed answer can be retried
     And nothing was resumed on its own
     When I click "Retry"
     Then the conversation is resumed once
+
+  @F1-3
+  Scenario: an answer that timed out says the provider did not answer in time and offers to retry
+    Given a conversation whose last answer failed with the error code "model.unreachable" and the params "provider=lmstudio, reason=timeout"
+    When the conversation is opened
+    Then the message "LM Studio did not answer in time: check your connection, or that its server is running, then retry." is shown under the answer
+    And a "Retry" button is shown

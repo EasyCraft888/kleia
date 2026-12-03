@@ -125,6 +125,24 @@ Feature: Recovering a failed turn
       | it limits requests without saying how long     | model.rate_limited provider=anthropic                |
       | it cannot be reached                           | model.unreachable provider=anthropic                 |
 
+  @F1-3
+  Scenario: a model that sent nothing in time leaves a failure marker naming the timeout
+    Given the provider "lmstudio" fails because it sends nothing in time
+    When the user sends "Summarise my week" in the conversation
+    Then the last message of the saved conversation is "failure model.unreachable provider=lmstudio reason=timeout"
+    And reopened, the conversation shows the failure "model.unreachable provider=lmstudio reason=timeout" on its last answer
+
+  @F1-3
+  Scenario: retrying a turn that timed out streams a new answer and leaves no marker
+    Given the provider "lmstudio" fails because it sends nothing in time, then answers "Your week was busy."
+    And the user sent "Summarise my week" in the conversation
+    When the user retries the failed turn
+    Then the retry streams "Your week was busy."
+    And the saved conversation contains, in order:
+      | author    | origin | content             |
+      | user      | user   | Summarise my week   |
+      | assistant | model  | Your week was busy. |
+
   @F1-1
   Scenario: a conversation that did not fail cannot be retried
     Given the model answers in turn:

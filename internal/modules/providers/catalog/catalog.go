@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/modules/providers/anthropic"
+	"github.com/easycraft/kleia/internal/modules/providers/modelhttp"
 	"github.com/easycraft/kleia/internal/modules/providers/openai"
 	"github.com/easycraft/kleia/internal/modules/providers/retry"
 	"github.com/easycraft/kleia/internal/ports"
@@ -31,6 +33,9 @@ type Catalog struct {
 	settings func() ports.Settings
 	secrets  ports.Secrets
 	now      func() time.Time
+	// httpClient is the model client every adapter shares: it gives up on a
+	// provider that sends nothing in time (F1-3).
+	httpClient *http.Client
 
 	mu         sync.Mutex
 	cache      map[string]cached
@@ -70,7 +75,7 @@ func WithClock(now func() time.Time) Option {
 // New creates a catalog. settings returns the settings in force.
 func New(settings func() ports.Settings, secrets ports.Secrets, opts ...Option) *Catalog {
 	c := &Catalog{
-		settings: settings, secrets: secrets, now: time.Now,
+		settings: settings, secrets: secrets, now: time.Now, httpClient: modelhttp.NewClient(),
 		cache: map[string]cached{}, discovered: map[string]discovery{},
 		inflight: map[string]chan struct{}{}, flavors: map[string]openai.Flavor{},
 	}
@@ -139,7 +144,9 @@ func (c *Catalog) Discover(ctx context.Context, m session.Model) {
 // ask runs one discovery; ok is false when there is nothing to keep (the
 // caller gave up).
 func (c *Catalog) ask(ctx context.Context, p ports.ProviderConfig, model string, flavor openai.Flavor) (discovery, openai.Flavor, bool) {
-	a, err := openai.New(c.secrets, openai.Config{ProviderID: p.ID, BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model})
+	a, err := openai.New(c.secrets, openai.Config{
+		ProviderID: p.ID, BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model, HTTPClient: c.httpClient,
+	})
 	if err != nil {
 		return discovery{}, "", false
 	}
@@ -213,7 +220,7 @@ func (c *Catalog) LLM(providerID, model string) (ports.LLM, error) {
 	if hit, ok := c.cache[k]; ok && sameConfig(hit.config, p) {
 		return hit.llm, nil
 	}
-	inner, err := build(p, model, c.secrets)
+	inner, err := build(p, model, c.secrets, c.httpClient)
 	if err != nil {
 		return nil, err
 	}
@@ -236,16 +243,20 @@ func sameConfig(a, b ports.ProviderConfig) bool {
 		slices.Equal(a.Models, b.Models) && slices.Equal(a.NativeAttachments, b.NativeAttachments)
 }
 
-func build(p ports.ProviderConfig, model string, secrets ports.Secrets) (ports.LLM, error) {
+func build(p ports.ProviderConfig, model string, secrets ports.Secrets, client *http.Client) (ports.LLM, error) {
 	switch p.Kind {
 	case "anthropic":
-		a, err := anthropic.New(secrets, anthropic.Config{ProviderID: p.ID, APIKey: p.APIKey, Model: model, BaseURL: p.BaseURL})
+		a, err := anthropic.New(secrets, anthropic.Config{
+			ProviderID: p.ID, APIKey: p.APIKey, Model: model, BaseURL: p.BaseURL, HTTPClient: client,
+		})
 		if err != nil {
 			return nil, fmt.Errorf("catalog: %s: %w", p.ID, err)
 		}
 		return a, nil
 	case "openai":
-		a, err := openai.New(secrets, openai.Config{ProviderID: p.ID, BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model})
+		a, err := openai.New(secrets, openai.Config{
+			ProviderID: p.ID, BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model, HTTPClient: client,
+		})
 		if err != nil {
 			return nil, fmt.Errorf("catalog: %s: %w", p.ID, err)
 		}

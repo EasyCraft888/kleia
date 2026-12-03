@@ -151,7 +151,8 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 				// No HTTP answer: connection refused, DNS, TLS, connection lost.
 				err = fmt.Errorf("%w: %w", ports.ErrModelUnreachable, err)
 			}
-			send(ports.Failure{Err: fmt.Errorf("openai: %w", err), Retryable: ctx.Err() == nil})
+			// A timeout of the model client (F1-3) is never retried on its own.
+			send(ports.Failure{Err: fmt.Errorf("openai: %w", err), Retryable: ctx.Err() == nil && !errors.Is(err, ports.ErrModelTimeout)})
 			return
 		}
 		defer func() { _ = resp.Body.Close() }()
@@ -513,7 +514,10 @@ func readStream(body io.Reader, send func(ports.Event) bool) {
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		send(ports.Failure{Err: fmt.Errorf("%w: openai: stream cut: %w", ports.ErrModelUnreachable, err), Retryable: true})
+		send(ports.Failure{
+			Err:       fmt.Errorf("%w: openai: stream cut: %w", ports.ErrModelUnreachable, err),
+			Retryable: !errors.Is(err, ports.ErrModelTimeout),
+		})
 		return
 	}
 	indexes := make([]int, 0, len(calls))

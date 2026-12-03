@@ -90,6 +90,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initAgentCatalog(sc)
 	initProviders(sc)
 	initProviderErrors(sc)
+	initProviderTimeouts(sc)
 	initProviderModels(sc)
 	initConfig(sc)
 	initPersistence(sc)

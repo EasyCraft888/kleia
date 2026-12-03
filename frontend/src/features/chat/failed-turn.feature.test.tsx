@@ -300,4 +300,21 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario, After
       })
     })
   })
+
+  Scenario(
+    'an answer that timed out says the provider did not answer in time and offers to retry',
+    ({ Given, When, Then, And }) => {
+      Given(
+        'a conversation whose last answer failed with the error code {string} and the params {string}',
+        (_ctx, code: string, params: string) => {
+          failedWith(code, params)
+        },
+      )
+      When('the conversation is opened', open)
+      Then('the message {string} is shown under the answer', (_ctx, text: string) => shownUnderTheAnswer(text))
+      And('a {string} button is shown', (_ctx, name: string) => {
+        buttonShown(name)
+      })
+    },
+  )
 })

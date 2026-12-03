@@ -69,6 +69,7 @@ func TestCodeNamesTheCauseOfAModelFailure(t *testing.T) {
 	}{
 		"unauthorized":      {named("anthropic", ports.ErrModelUnauthorized, cause), errcode.ModelUnauthorized, map[string]string{"provider": "anthropic"}},
 		"unreachable":       {named("lmstudio", ports.ErrModelUnreachable, cause), errcode.ModelUnreachable, map[string]string{"provider": "lmstudio"}},
+		"timeout":           {named("lmstudio", ports.ErrModelTimeout, cause), errcode.ModelUnreachable, map[string]string{"provider": "lmstudio", "reason": "timeout"}},
 		"rate limited":      {named("openai", ports.ErrModelRateLimited, cause), errcode.ModelRateLimited, map[string]string{"provider": "openai"}},
 		"rate limited, 30s": {named("anthropic", ports.ErrModelRateLimited, retryHint{30 * time.Second}), errcode.ModelRateLimited, map[string]string{"provider": "anthropic", "retry_after": "30"}},
 		"rounded up":        {named("anthropic", ports.ErrModelRateLimited, retryHint{1400 * time.Millisecond}), errcode.ModelRateLimited, map[string]string{"provider": "anthropic", "retry_after": "2"}},

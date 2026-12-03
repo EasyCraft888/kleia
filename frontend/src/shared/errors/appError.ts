@@ -176,12 +176,15 @@ const UNKNOWN_CONTEXT: Readonly<Record<string, string>> = {
  * the context of the message (`errors.<code>§<value>`, E38-2: a
  * `transcription.file_too_large` with `source: provider` is a part the
  * provider refused; E45-4: a `settings.provider_timeout` with
- * `capability: transcription` is a recording the toolkit took too long on).
+ * `capability: transcription` is a recording the toolkit took too long on;
+ * F1-3: a `model.unreachable` with `reason: timeout` is a provider that sent
+ * nothing in time).
  */
 const CONTEXT_PARAMS: Readonly<Record<string, string>> = {
   'transcription.file_too_large': 'source',
   'settings.provider_timeout': 'capability',
   'settings.invalid_constraint': 'kind',
+  'model.unreachable': 'reason',
 }
 
 /**

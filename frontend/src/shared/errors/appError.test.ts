@@ -140,6 +140,19 @@ describe('errorMessage', () => {
     )
   })
 
+  it('says a provider did not answer in time apart from one out of reach (F1-3)', () => {
+    expect(
+      errorMessage(translator, { code: 'model.unreachable', params: { provider: 'lmstudio', reason: 'timeout' } }),
+    ).toBe("LM Studio n'a pas répondu à temps : vérifiez votre connexion, ou que son serveur tourne, puis réessayez.")
+    expect(errorMessage(translator, { code: 'model.unreachable', params: { provider: 'lmstudio' } })).toBe(
+      'Impossible de joindre LM Studio : vérifiez votre connexion, ou que son serveur tourne.',
+    )
+    // A reason without a variant (a newer backend) reads the plain message.
+    expect(
+      errorMessage(translator, { code: 'model.unreachable', params: { provider: 'lmstudio', reason: 'dns' } }),
+    ).toBe('Impossible de joindre LM Studio : vérifiez votre connexion, ou que son serveur tourne.')
+  })
+
   it('says "the provider" when the backend could not name it, never the raw placeholder (F1-2)', () => {
     expect(errorMessage(translator, { code: 'model.unauthorized', params: {} })).toBe(
       "Le fournisseur a refusé la clé d'API, ou aucune clé n'est enregistrée.",

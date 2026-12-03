@@ -307,11 +307,19 @@ what to do:
 | The provider refused the API key, or no key is saved | **Open Settings › Providers and models** and save a valid key. No **Retry**: it would fail the same way. |
 | The provider does not know the model, or its address is wrong | **Open Settings › Providers and models** and check the model and the address. No **Retry**. |
 | The provider could not be reached | Check your connection, or start the local server (LM Studio, Ollama), then **Retry**. |
+| The provider did not answer in time | Check your connection, or that its server is running, then **Retry**. |
 | The provider is limiting requests | Wait the time it asked for, when it said, then **Retry**. |
 | The conversation is too long for the model | Remove attachments, start a new conversation or choose a model with a larger context. |
 
 Any other error of the provider reads "The model provider returned an
 error." and offers **Retry**.
+
+Kleia gives up on a provider it cannot connect to in time (ten seconds to
+reach it, ten more to secure the connection), or that sends nothing for two
+minutes, before its first word as between two parts of the answer: the answer then says the provider "did not answer in
+time" and offers **Retry**. A long answer that keeps coming is never cut. A
+local model loading for the first time can take longer than this: **Retry**
+once it is loaded.
 
 Under the last answer, a button resumes it where it stopped:
 

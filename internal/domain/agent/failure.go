@@ -59,12 +59,17 @@ func modelCause(err error) (errcode.Code, bool) {
 
 // modelParams are the params of a named model failure: the provider's id
 // when the adapter named it, and for a rate limit the delay the provider
-// asked for, in whole seconds rounded up, when it sent one.
+// asked for, in whole seconds rounded up, when it sent one, and for an
+// unreachable provider the reason "timeout" when it sent nothing in time
+// (F1-3).
 func modelParams(code errcode.Code, err error) []string {
 	var params []string
 	var named *ports.ModelError
 	if errors.As(err, &named) && named.Provider != "" {
 		params = append(params, "provider", named.Provider)
+	}
+	if code == errcode.ModelUnreachable && errors.Is(err, ports.ErrModelTimeout) {
+		params = append(params, "reason", "timeout")
 	}
 	var hint ports.RetryHint
 	if code == errcode.ModelRateLimited && errors.As(err, &hint) {

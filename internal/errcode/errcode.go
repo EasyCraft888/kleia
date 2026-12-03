@@ -83,7 +83,8 @@ const (
 	// ModelUnauthorized: the provider {provider} refused the API key, or no
 	// key is saved (F1-2).
 	ModelUnauthorized Code = "model.unauthorized"
-	// ModelUnreachable: the provider {provider} could not be reached (F1-2).
+	// ModelUnreachable: the provider {provider} could not be reached (F1-2);
+	// {reason} is "timeout" when the provider sent nothing in time (F1-3).
 	ModelUnreachable Code = "model.unreachable"
 	// ModelRateLimited: the provider {provider} limits requests; it asked to
 	// wait {retry_after} seconds, when it said how long (F1-2).

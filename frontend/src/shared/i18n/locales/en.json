@@ -70,6 +70,7 @@
       "not_configured": "No model is configured. Add a provider in the settings.",
       "unauthorized": "{{provider}} refused the API key, or no key is saved.",
       "unreachable": "{{provider}} could not be reached: check your connection, or that its server is running.",
+      "unreachable§timeout": "{{provider}} did not answer in time: check your connection, or that its server is running, then retry.",
       "rate_limited": "{{provider}} is limiting requests: it asked to wait {{retry_after}} seconds.",
       "rate_limited_one": "{{provider}} is limiting requests: it asked to wait {{retry_after}} second.",
       "rate_limited§unknown": "{{provider}} is limiting requests: wait a moment, then retry.",

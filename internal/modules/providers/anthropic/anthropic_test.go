@@ -11,8 +11,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/modules/providers/anthropic"
+	"github.com/easycraft/kleia/internal/modules/providers/modelhttp"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -326,5 +328,31 @@ func TestUsageCountsCachedTokens(t *testing.T) {
 	want := ports.Usage{InputTokens: 912, OutputTokens: 7, CacheReadTokens: 800, CacheWriteTokens: 100}
 	if !ok || done.Usage != want {
 		t.Errorf("done = %#v, want usage %+v", events[len(events)-1], want)
+	}
+}
+
+// hangingProvider accepts the request then sends nothing until it is
+// cancelled.
+type hangingProvider struct{}
+
+func (hangingProvider) RoundTrip(request *http.Request) (*http.Response, error) {
+	<-request.Context().Done()
+	return nil, request.Context().Err()
+}
+
+// A provider that sends nothing in time fails with the model client's
+// timeout (F1-3), through the SDK, never retried on its own.
+func TestASilentProviderTimesOut(t *testing.T) {
+	client := &http.Client{Transport: &modelhttp.Transport{Inner: hangingProvider{}, Inactivity: 20 * time.Millisecond}}
+	a, err := anthropic.New(secrets{"provider/anthropic": "sk-test"}, anthropic.Config{
+		ProviderID: "anthropic", APIKey: "provider/anthropic", BaseURL: "http://model.test", HTTPClient: client,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := collect(t, a, ports.Request{Messages: []ports.Message{userText("?")}})
+	failure, ok := events[len(events)-1].(ports.Failure)
+	if !ok || !errors.Is(failure.Err, ports.ErrModelTimeout) || errors.Is(failure.Err, context.Canceled) || failure.Retryable {
+		t.Fatalf("events %#v, expected a permanent timeout", events)
 	}
 }

@@ -239,15 +239,19 @@ func initRecovery(sc *godog.ScenarioContext) {
 
 	// The model's provider fails with a named cause (F1-2): the error an
 	// adapter emits, a ports.ModelError wrapping one of the ports.ErrModel*
-	// sentinels, with the delay asked for when the provider sent one.
-	step(sc, `^the provider "([^"]+)" fails because (it refuses the key|it cannot be reached|it limits requests and asks to wait (\d+) seconds|it limits requests without saying how long)$`,
-		func(provider, cause, seconds string) error {
+	// sentinels, with the delay asked for when the provider sent one. A
+	// timeout (F1-3) is the error the model client gives when the provider
+	// sent nothing in time; the model may then answer the retry.
+	step(sc, `^the provider "([^"]+)" fails because (it refuses the key|it cannot be reached|it sends nothing in time|it limits requests and asks to wait (\d+) seconds|it limits requests without saying how long)(?:, then answers "([^"]*)")?$`,
+		func(provider, cause, seconds, answer string) error {
 			var failure error
 			switch {
 			case cause == "it refuses the key":
 				failure = ports.ErrModelUnauthorized
 			case cause == "it cannot be reached":
 				failure = fmt.Errorf("%w: %w", ports.ErrModelUnreachable, errors.New("connection refused"))
+			case cause == "it sends nothing in time":
+				failure = fmt.Errorf("%w: %w", ports.ErrModelUnreachable, ports.ErrModelTimeout)
 			case seconds != "":
 				delay, err := time.ParseDuration(seconds + "s")
 				if err != nil {
@@ -260,6 +264,9 @@ func initRecovery(sc *godog.ScenarioContext) {
 			agentState.turns = []llmtest.Turn{{Events: []ports.Event{
 				ports.Failure{Err: &ports.ModelError{Provider: provider, Err: failure}},
 			}}}
+			if answer != "" {
+				agentState.turns = append(agentState.turns, llmtest.Text(answer))
+			}
 			return nil
 		})
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -289,6 +290,10 @@ var (
 	// ErrModelUnreachable: no HTTP answer (connection refused, DNS, TLS,
 	// connection lost).
 	ErrModelUnreachable = errors.New("model: unreachable")
+	// ErrModelTimeout: the provider sent nothing in time, nothing within the
+	// model client's connection timeout, or no data for its inactivity
+	// timeout (F1-3). It is an ErrModelUnreachable, never retried on its own.
+	ErrModelTimeout = fmt.Errorf("%w: no answer in time", ErrModelUnreachable)
 	// ErrModelRateLimited: the provider limits requests (429, an exhausted
 	// quota excepted).
 	ErrModelRateLimited = errors.New("model: rate limited")
