@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -98,5 +99,44 @@ func TestDeleteRemovesTheConversationsArtifacts(t *testing.T) {
 	}
 	if _, err := store.Artifact(ctx, "other"); err != nil {
 		t.Errorf("another conversation's record: %v", err)
+	}
+}
+
+func TestArtifactHostsAreBoundToTheHash(t *testing.T) {
+	store, _ := openTest(t)
+	ctx := context.Background()
+	when := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	if hosts, err := store.ArtifactHosts(ctx, "h1"); err != nil || hosts == nil || len(hosts) != 0 {
+		t.Fatalf("no host: %q, %v", hosts, err)
+	}
+	for _, host := range []string{"data.example.com", "api.example.org", "data.example.com"} {
+		if err := store.ApproveArtifactHost(ctx, "h1", host, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if hosts, err := store.ArtifactHosts(ctx, "h1"); err != nil || !slices.Equal(hosts, []string{"api.example.org", "data.example.com"}) {
+		t.Fatalf("hosts %q, %v", hosts, err)
+	}
+	if hosts, err := store.ArtifactHosts(ctx, "h2"); err != nil || len(hosts) != 0 {
+		t.Fatalf("another page: %q, %v", hosts, err)
+	}
+	if err := store.RevokeArtifactHost(ctx, "h1", "data.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RevokeArtifactHost(ctx, "h1", "never.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if hosts, err := store.ArtifactHosts(ctx, "h1"); err != nil || !slices.Equal(hosts, []string{"api.example.org"}) {
+		t.Fatalf("after revoking: %q, %v", hosts, err)
+	}
+	_ = store.Close()
+	if _, err := store.ArtifactHosts(ctx, "h1"); err == nil {
+		t.Error("a closed store listed hosts")
+	}
+	if err := store.ApproveArtifactHost(ctx, "h1", "x", when); err == nil {
+		t.Error("a closed store approved")
+	}
+	if err := store.RevokeArtifactHost(ctx, "h1", "x"); err == nil {
+		t.Error("a closed store revoked")
 	}
 }

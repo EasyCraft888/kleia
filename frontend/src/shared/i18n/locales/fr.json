@@ -148,7 +148,15 @@
       "passage_not_found": "Le passage à remplacer n'est pas dans la page ; rien n'a été modifié.",
       "passage_ambiguous": "Le passage à remplacer est {{count}} fois dans la page ; rien n'a été modifié.",
       "file_missing": "Le fichier de cet artefact n'est plus là ; rien n'a été modifié.",
-      "not_found": "Kleia ne garde aucune trace de cet artefact ; rien n'a été modifié."
+      "not_found": "Kleia ne garde aucune trace de cet artefact ; rien n'a été modifié.",
+      "fetch_refused": "La page ne peut pas lire ce site : il n'a pas été autorisé.",
+      "fetch_blocked": "La page ne peut pas lire cet ordinateur ni son réseau local.",
+      "fetch_too_large": "La réponse du site dépasse 5 Mo.",
+      "fetch_timeout": "Le site n'a pas répondu en 20 secondes.",
+      "fetch_limit": "La page a fait toutes les requêtes qu'une ouverture permet.",
+      "fetch_invalid_url": "La page a demandé une adresse qui n'est ni http ni https.",
+      "fetch_unavailable": "Le site est injoignable.",
+      "fetch_forbidden": "Vos règles interdisent aux pages de lire des données (artifact.fetch)."
     },
     "memory": {
       "not_found": "Ce souvenir n'existe plus.",
@@ -2301,6 +2309,18 @@
     "missing": "Ce fichier n'est plus là.",
     "viewer": "Aperçu de {{name}}",
     "close": "Fermer",
-    "changed": "{{name}} modifié"
+    "changed": "{{name}} modifié",
+    "fetch": {
+      "question": "{{page}} veut lire des données sur {{host}}.",
+      "allowPage": "Autoriser pour cette page",
+      "allowOnce": "Autoriser cette fois",
+      "refuse": "Refuser",
+      "contaminated": "Cette page a été créée dans une conversation qui a lu du contenu externe : Kleia ne retiendra pas votre réponse.",
+      "unknown": "Kleia ne sait pas d'où vient cette page, ou elle a été modifiée en dehors de Kleia : Kleia ne retiendra pas votre réponse."
+    },
+    "hosts": {
+      "label": "Cette page peut lire depuis :",
+      "revoke": "Révoquer {{host}}"
+    }
   }
 }

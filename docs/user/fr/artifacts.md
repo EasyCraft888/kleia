@@ -80,9 +80,11 @@ modifiée demande de nouveau.
 ## La visionneuse
 
 La visionneuse exécute la page dans un cadre fermé : la page n'a **aucun
-accès au réseau**. Elle ne peut rien charger depuis internet, ni envoyer ce
-qu'elle affiche, ni atteindre Kleia, vos conversations ou vos comptes. Ses
-scripts, ses styles et ses images sont tous dans le fichier.
+accès au réseau**. Seule, elle ne peut rien charger depuis internet, ni
+envoyer ce qu'elle affiche, ni atteindre Kleia, vos conversations ou vos
+comptes ; elle peut seulement demander à Kleia de lire des données sur les
+sites que vous autorisez (voir plus bas). Ses scripts, ses styles et ses
+images sont tous dans le fichier.
 
 Pour la même raison, l'assistante écrit des pages qui contiennent tout ce
 dont elles ont besoin. Une page qui charge un script, une feuille de style,
@@ -93,6 +95,40 @@ Les liens sur lesquels vous cliquez sont permis.
 Kleia n'ajoute rien au fichier et ne le restreint pas sur le disque : ouverte
 dans votre navigateur avec **Ouvrir**, la page s'exécute comme toute page,
 avec le réseau du navigateur.
+
+## Une page qui lit des données
+
+Une page qui affiche des données à jour, comme des cours ou la météo, les
+demande à Kleia : Kleia lit l'adresse pour la page et lui remet la réponse.
+En lecture seulement (un `GET`), en `http` ou `https`. Kleia n'envoie
+**aucun mot de passe, clé ni cookie** avec, et ne lit jamais une adresse de
+votre ordinateur ou de votre réseau local, même par une redirection. Une
+réponse fait au plus 5 Mo et 20 secondes, et une ouverture de la page fait
+au plus 50 requêtes.
+
+Cela ne fonctionne **que dans la visionneuse de Kleia** : ouverte dans votre
+navigateur, la page ne reçoit aucune réponse.
+
+La première fois qu'une page demande un site, la visionneuse vous demande,
+en nommant la page et le site :
+
+- **Autoriser pour cette page** : Kleia s'en souvient, pour cette page telle
+  qu'elle est. Quand la page change, il redemande ;
+- **Autoriser cette fois** : jusqu'à ce que vous fermiez la visionneuse ;
+- **Refuser** : la page apprend qu'elle ne peut pas le lire.
+
+Pour une page créée dans une conversation qui a lu du
+[contenu externe](external-content.md), ou une page que Kleia n'a pas créée
+ou qui a été modifiée en dehors de Kleia, la visionneuse ne propose que
+**Autoriser cette fois** et **Refuser**, et dit pourquoi : Kleia ne retient
+pas votre réponse.
+
+Au-dessus de la page, **Cette page peut lire depuis :** liste les sites que
+vous lui avez autorisés ; la croix à côté d'un site le révoque, et la page
+redemande la fois suivante.
+
+Une adresse `http` n'est pas chiffrée : ce que la page lit ainsi peut être
+vu sur le réseau. Aucun identifiant ne voyage avec.
 
 ## Ce que Kleia garde
 
@@ -115,6 +151,9 @@ demander votre confirmation, ou l'interdire, dans **Réglages › Permissions**
 avec le motif `artifact.create`. Modifier un artefact est automatique aussi,
 avec le motif `artifact.update` : cela ne réécrit qu'un fichier que Kleia a
 écrit, et demande d'abord quand vous l'avez modifié.
+Une page qui lit des données est automatique aussi, avec le motif
+`artifact.fetch` : la question de la visionneuse est votre accord. Interdit,
+toute page est refusée.
 
 ## Une page avec du script, depuis une conversation avec du contenu externe
 

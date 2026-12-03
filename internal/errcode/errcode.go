@@ -214,6 +214,26 @@ const (
 	// ArtifactNotFound: no record has this id or this path; nothing was
 	// changed.
 	ArtifactNotFound Code = "artifact.not_found"
+	// The answers of a page's brokered request (artifact.fetch), posted to
+	// the page, never shown as an error of Kleia.
+	//
+	// ArtifactFetchRefused: the user has not allowed the host, or refused it.
+	ArtifactFetchRefused Code = "artifact.fetch_refused"
+	// ArtifactFetchBlocked: the address is on the machine or its local
+	// network.
+	ArtifactFetchBlocked Code = "artifact.fetch_blocked"
+	// ArtifactFetchTooLarge: the response is over 5 MiB.
+	ArtifactFetchTooLarge Code = "artifact.fetch_too_large"
+	// ArtifactFetchTimeout: the response took over 20 seconds.
+	ArtifactFetchTimeout Code = "artifact.fetch_timeout"
+	// ArtifactFetchLimit: the page made the requests an opening allows.
+	ArtifactFetchLimit Code = "artifact.fetch_limit"
+	// ArtifactFetchInvalidURL: the address is not http or https.
+	ArtifactFetchInvalidURL Code = "artifact.fetch_invalid_url"
+	// ArtifactFetchUnavailable: the site could not be reached.
+	ArtifactFetchUnavailable Code = "artifact.fetch_unavailable"
+	// ArtifactFetchForbidden: the user's rules forbid artifact.fetch.
+	ArtifactFetchForbidden Code = "artifact.fetch_forbidden"
 	// ToolFailed: the tool failed while running.
 	ToolFailed Code = "tool.failed"
 	// ToolTimeout: the tool did not answer in time.
@@ -806,6 +826,8 @@ func Catalogue() []Code {
 		CodeTimeout, CodeMemory, CodeOutputLimit, CodeRunsExhausted, CodeEngineUnavailable, CodeRunNotFound,
 		ArtifactExternalReference, ArtifactUnsupportedKind, ArtifactPassageNotFound, ArtifactPassageAmbiguous,
 		ArtifactFileMissing, ArtifactNotFound,
+		ArtifactFetchRefused, ArtifactFetchBlocked, ArtifactFetchTooLarge, ArtifactFetchTimeout, ArtifactFetchLimit,
+		ArtifactFetchInvalidURL, ArtifactFetchUnavailable, ArtifactFetchForbidden,
 		CostsInvalidMonth, MemoryNotFound, MemoryIncognito,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
 		FilesDocumentTooLarge, FilesDocumentEncrypted, FilesDocumentNoText, FilesDocumentUnreadable,

@@ -148,7 +148,15 @@
       "passage_not_found": "The passage to replace is not in the page; nothing was changed.",
       "passage_ambiguous": "The passage to replace is in the page {{count}} times; nothing was changed.",
       "file_missing": "The file of this artifact is no longer there; nothing was changed.",
-      "not_found": "Kleia keeps no record of this artifact; nothing was changed."
+      "not_found": "Kleia keeps no record of this artifact; nothing was changed.",
+      "fetch_refused": "The page may not read from this site: it was not allowed.",
+      "fetch_blocked": "The page may not read from this computer or its local network.",
+      "fetch_too_large": "The site's answer is over 5 MB.",
+      "fetch_timeout": "The site did not answer within 20 seconds.",
+      "fetch_limit": "The page made all the requests one opening allows.",
+      "fetch_invalid_url": "The page asked for an address that is not http or https.",
+      "fetch_unavailable": "The site could not be reached.",
+      "fetch_forbidden": "Your rules forbid pages to read data (artifact.fetch)."
     },
     "memory": {
       "not_found": "This memory no longer exists.",
@@ -2301,6 +2309,18 @@
     "missing": "This file is no longer there.",
     "viewer": "Viewer of {{name}}",
     "close": "Close",
-    "changed": "{{name}} changed"
+    "changed": "{{name}} changed",
+    "fetch": {
+      "question": "{{page}} wants to read data from {{host}}.",
+      "allowPage": "Allow for this page",
+      "allowOnce": "Allow this time",
+      "refuse": "Refuse",
+      "contaminated": "This page was made in a conversation that read external content: Kleia will not remember your answer.",
+      "unknown": "Kleia does not know where this page comes from, or it was changed outside Kleia: Kleia will not remember your answer."
+    },
+    "hosts": {
+      "label": "This page can read from:",
+      "revoke": "Revoke {{host}}"
+    }
   }
 }

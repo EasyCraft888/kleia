@@ -18,17 +18,15 @@ import (
 	"fmt"
 	"io"
 	"mime"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/markusmobius/go-trafilatura"
 	"golang.org/x/net/html/charset"
 
+	"github.com/easycraft/kleia/internal/netguard"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -37,9 +35,7 @@ const (
 	// MaxBodyBytes is the largest response read.
 	MaxBodyBytes = 5 << 20
 	// MaxRedirects is the number of redirects followed.
-	MaxRedirects = 5
-	// dialTimeout bounds the connection to the page's host.
-	dialTimeout = 10 * time.Second
+	MaxRedirects = netguard.MaxRedirects
 )
 
 // accept is the Accept header: the page types the reader extracts.
@@ -71,75 +67,24 @@ func New(cfg Config) *Adapter {
 	return &Adapter{client: &c}
 }
 
-// NewClient is an HTTP client that connects only to public addresses: the
-// address is checked once resolved, when the connection is made, so DNS
-// cannot point it to the machine or the local network. It uses no proxy.
+// NewClient is an HTTP client that connects only to public addresses
+// (netguard): the address is checked once resolved, when the connection is
+// made, so DNS cannot point it to the machine or the local network. It
+// uses no proxy.
 func NewClient(timeout time.Duration) *http.Client {
-	dialer := &net.Dialer{Timeout: dialTimeout, Control: dialControl}
-	return &http.Client{
-		Timeout: timeout,
-		Transport: &http.Transport{
-			Proxy:                  nil,
-			DialContext:            dialer.DialContext,
-			ForceAttemptHTTP2:      true,
-			TLSHandshakeTimeout:    dialTimeout,
-			ResponseHeaderTimeout:  timeout,
-			MaxResponseHeaderBytes: 64 << 10,
-		},
+	client := netguard.NewClient(netguard.Config{})
+	client.Timeout = timeout
+	if transport, ok := client.Transport.(*http.Transport); ok {
+		transport.ResponseHeaderTimeout = timeout
 	}
+	return client
 }
 
-// dialControl refuses a connection to an address that is not public.
-func dialControl(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return fmt.Errorf("%w: %s", ports.ErrWebFetchBlocked, address)
-	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil || blockedAddr(addr) {
-		return fmt.Errorf("%w: %s", ports.ErrWebFetchBlocked, host)
-	}
-	return nil
-}
-
-// nonPublic are the IPv4 ranges netip does not class as non-global but that
-// are not the public internet: "this network", shared address space
-// (carrier-grade NAT) and benchmarking.
-var nonPublic = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"),
-	netip.MustParsePrefix("100.64.0.0/10"),
-	netip.MustParsePrefix("198.18.0.0/15"),
-}
-
-// blockedAddr tells whether an address is on the machine or a local
-// network: loopback, private, link-local, multicast, unspecified, or one of
-// nonPublic. An IPv4-mapped IPv6 address is judged as its IPv4 address.
-func blockedAddr(a netip.Addr) bool {
-	a = a.Unmap()
-	if !a.IsGlobalUnicast() || a.IsPrivate() {
-		return true
-	}
-	for _, p := range nonPublic {
-		if p.Contains(a) {
-			return true
-		}
-	}
-	return false
-}
-
-// checkURL keeps http(s) addresses with a host and no credentials, without
-// their fragment, and refuses a literal local host.
+// checkURL keeps http(s) addresses with a host and no credentials, and
+// refuses a literal local host (netguard.CheckURL), as the port's errors.
 func checkURL(u *url.URL) error {
-	scheme := strings.ToLower(u.Scheme)
-	if (scheme != "http" && scheme != "https") || u.Hostname() == "" || u.User != nil {
-		return fmt.Errorf("webpage: %w", ports.ErrWebFetchInvalidURL)
-	}
-	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		return fmt.Errorf("webpage: %w: %s", ports.ErrWebFetchBlocked, host)
-	}
-	if addr, err := netip.ParseAddr(host); err == nil && blockedAddr(addr) {
-		return fmt.Errorf("webpage: %w: %s", ports.ErrWebFetchBlocked, host)
+	if err := netguard.CheckURL(u); err != nil {
+		return sendError(err)
 	}
 	return nil
 }
@@ -195,12 +140,18 @@ func (a *Adapter) Fetch(ctx context.Context, raw string) (ports.WebPage, error) 
 }
 
 // sendError is the port failure of a request that got no response: a
-// refused address or redirect keeps its sentinel, anything else is
-// unavailable.
+// refused address or redirect keeps its sentinel (netguard's mapped to the
+// port's), anything else is unavailable.
 func sendError(err error) error {
-	for _, sentinel := range []error{ports.ErrWebFetchBlocked, ports.ErrWebFetchInvalidURL, ports.ErrWebFetchUnavailable} {
-		if errors.Is(err, sentinel) {
-			return fmt.Errorf("webpage: %w", sentinel)
+	for _, mapping := range []struct{ from, to error }{
+		{netguard.ErrBlocked, ports.ErrWebFetchBlocked},
+		{netguard.ErrInvalidURL, ports.ErrWebFetchInvalidURL},
+		{ports.ErrWebFetchBlocked, ports.ErrWebFetchBlocked},
+		{ports.ErrWebFetchInvalidURL, ports.ErrWebFetchInvalidURL},
+		{ports.ErrWebFetchUnavailable, ports.ErrWebFetchUnavailable},
+	} {
+		if errors.Is(err, mapping.from) {
+			return fmt.Errorf("webpage: %w", mapping.to)
 		}
 	}
 	return fmt.Errorf("webpage: %w: %w", ports.ErrWebFetchUnavailable, err)

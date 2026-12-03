@@ -278,7 +278,8 @@ func TestSpecAndDefaults(t *testing.T) {
 		t.Errorf("spec %+v, effects %+v", world.handler.Spec(), world.handler.Effects())
 	}
 	defaults := artifact.Defaults()
-	if len(defaults) != 2 || defaults[0].Pattern != artifact.CreateName || defaults[1].Pattern != artifact.UpdateName {
+	if len(defaults) != 3 || defaults[0].Pattern != artifact.CreateName || defaults[1].Pattern != artifact.UpdateName ||
+		defaults[2].Pattern != artifact.FetchName {
 		t.Fatalf("defaults %+v", defaults)
 	}
 	for _, rule := range defaults {

@@ -5,6 +5,8 @@
 package artifact
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -22,6 +24,13 @@ var kinds = map[string]ports.ArtifactKind{
 	".xlsx": ports.ArtifactSpreadsheet,
 	".docx": ports.ArtifactDocument,
 	".pptx": ports.ArtifactPresentation,
+}
+
+// Hash is the hex SHA-256 of a content, as the records keep it and the
+// approvals of a page's hosts are bound to (ADR 0088).
+func Hash(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // KindOf is the kind of a file name, by its extension (any case); false for

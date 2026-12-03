@@ -139,7 +139,7 @@ func (update *Update) Escalate(ctx context.Context, args json.RawMessage) (comma
 		return command.Escalation{}, nil //nolint:nilerr // Run fails on the same read, with its code
 	}
 	escalation := command.Escalation{Details: map[string]string{}}
-	if found.record != nil && !input.Beside && hashOf(current) != found.record.Hash {
+	if found.record != nil && !input.Beside && artifact.Hash(current) != found.record.Hash {
 		escalation.Reasons = append(escalation.Reasons, EscalationEditedOutside)
 		escalation.Details[FileDetail] = filepath.Base(found.path)
 	}
@@ -199,7 +199,7 @@ func (update *Update) rewrite(ctx context.Context, found target, previous, data 
 	if err := files.WriteAtomic(found.path, data, filePerm); err != nil {
 		return command.Output{}, fmt.Errorf("%s: cannot write the file: %w", UpdateName, err)
 	}
-	hash := hashOf(data)
+	hash := artifact.Hash(data)
 	card := Card{Path: found.path, Name: filepath.Base(found.path), Kind: ports.ArtifactPage, Size: int64(len(data)), Changed: true}
 	if found.record != nil {
 		invocation, _ := command.InvocationFrom(ctx)
@@ -217,7 +217,7 @@ func (update *Update) rewrite(ctx context.Context, found target, previous, data 
 	}
 	update.notify(found.path)
 	journal := facts(card, hash)
-	journal["previous_hash"] = hashOf(previous)
+	journal["previous_hash"] = artifact.Hash(previous)
 	return update.output(card, journal, fmt.Sprintf("Changed the page %s (%d bytes). The user's card and viewer show the new version.", card.Path, card.Size))
 }
 

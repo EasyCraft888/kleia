@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -188,9 +189,13 @@ func run() error {
 	// The cards of the artifacts (ADR 0088): their viewer is served by the
 	// asset handler, so the service exists before the window; it opens and
 	// shows files through the desktop, once there.
+	// A page's requests run as artifact.fetch through the security core,
+	// built later (pageFetch); their hosts are remembered in kleia.db.
 	shell := &desktopShell{}
+	pages := &pageFetch{}
 	artifacts := wails.NewArtifactService(wails.ArtifactDeps{
 		Settings: config.Current, Protected: dirs.Protected(), Opener: shell, Files: shell,
+		Records: store, Hosts: store, Fetch: pages,
 	})
 
 	desktop, err := wails.NewDesktop(kleia.Frontend, wails.DesktopOptions{
@@ -383,6 +388,12 @@ func run() error {
 		Changed: func(path string) { desktop.EmitData(wails.ArtifactChangedEvent, path) },
 	})); err != nil {
 		return fmt.Errorf("artifacts: %w", err)
+	}
+	// A page's brokered request (ADR 0088): wrapped by the core, journaled,
+	// but never registered, so never offered to the model; the viewer's
+	// service calls it. Its client connects only to public addresses.
+	if pages.command, err = core.Wrap(artifact.NewFetch(artifact.FetchDeps{})); err != nil {
+		return fmt.Errorf("%s: %w", artifact.FetchName, err)
 	}
 	// Tasks module (E8): a Markdown file in the data folder, readable and
 	// editable by hand. Its tools and the tasks view share one store; every
@@ -684,6 +695,17 @@ func (shell *desktopShell) OpenFile(path string) error {
 
 func (shell *desktopShell) OpenFileManager(path string, selectFile bool) error {
 	return shell.desktop.FileManager().OpenFileManager(path, selectFile) //nolint:wrapcheck // classified by the service
+}
+
+// pageFetch runs a page's request through artifact.fetch, wrapped once the
+// security core exists, after the viewer's service that needs it.
+type pageFetch struct{ command *command.Command }
+
+func (fetch *pageFetch) Execute(ctx context.Context, invocation command.Invocation, args json.RawMessage) (command.Result, error) {
+	if fetch.command == nil {
+		return command.Result{}, errors.New("artifact.fetch: not ready")
+	}
+	return fetch.command.Execute(ctx, invocation, args) //nolint:wrapcheck // the service maps the result
 }
 
 // manifestOf is a module known by its manifest alone.

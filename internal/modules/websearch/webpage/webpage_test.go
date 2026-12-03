@@ -6,13 +6,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/easycraft/kleia/internal/modules/providers/cassette"
+	"github.com/easycraft/kleia/internal/netguard"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -199,50 +199,34 @@ func TestClientRefusesLocalConnections(t *testing.T) {
 		_, _ = io.WriteString(w, "secret")
 	}))
 	defer srv.Close()
-	// A public-looking name that resolves to the loopback address: only the
-	// connection-time check can refuse it.
 	port := srv.Listener.Addr().(interface{ String() string }).String()
 	port = port[strings.LastIndex(port, ":"):]
 	client := NewClient(5 * time.Second)
 	tr := client.Transport.(*http.Transport)
-	if tr.Proxy != nil {
-		t.Error("the client uses a proxy")
+	if tr.Proxy != nil || tr.ResponseHeaderTimeout != 5*time.Second || client.Timeout != 5*time.Second {
+		t.Errorf("client %+v", client)
 	}
+	// The connection-time check (netguard) refuses a loopback address on
+	// the client itself; through the reader, an unresolvable name fails.
 	req, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1"+port, nil)
-	_, err := client.Do(req)
-	if !errors.Is(err, ports.ErrWebFetchBlocked) {
+	if _, err := client.Do(req); !errors.Is(err, netguard.ErrBlocked) {
 		t.Errorf("loopback connection: %v, want blocked", err)
 	}
-	// Through the reader, a name resolving to loopback is refused too.
 	a := New(Config{HTTPClient: client})
 	if _, err := fetch(a, "http://localtest.invalid"+port); err == nil {
 		t.Error("an unresolvable name was read")
 	}
 }
 
-func TestDialControl(t *testing.T) {
-	if err := dialControl("tcp", "93.184.215.14:443", nil); err != nil {
-		t.Errorf("public address refused: %v", err)
+func TestSendError(t *testing.T) {
+	cases := map[error]error{
+		netguard.ErrBlocked:            ports.ErrWebFetchBlocked,
+		netguard.ErrInvalidURL:         ports.ErrWebFetchInvalidURL,
+		errors.New("connection reset"): ports.ErrWebFetchUnavailable,
 	}
-	for _, addr := range []string{"127.0.0.1:80", "[::1]:443", "10.1.2.3:80", "nohost", "name.example:80"} {
-		if err := dialControl("tcp", addr, nil); !errors.Is(err, ports.ErrWebFetchBlocked) {
-			t.Errorf("%s: %v, want blocked", addr, err)
-		}
-	}
-}
-
-func TestBlockedAddr(t *testing.T) {
-	public := []string{"93.184.215.14", "2606:2800:220:1:248:1893:25c8:1946", "8.8.8.8"}
-	local := []string{"127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.1.1", "0.1.2.3",
-		"100.100.0.1", "198.18.0.1", "224.0.0.1", "::", "::1", "fe80::1", "fc00::1", "::ffff:10.0.0.1"}
-	for _, s := range public {
-		if blockedAddr(netip.MustParseAddr(s)) {
-			t.Errorf("%s blocked", s)
-		}
-	}
-	for _, s := range local {
-		if !blockedAddr(netip.MustParseAddr(s)) {
-			t.Errorf("%s not blocked", s)
+	for given, want := range cases {
+		if err := sendError(given); !errors.Is(err, want) {
+			t.Errorf("%v: %v, want %v", given, err, want)
 		}
 	}
 }

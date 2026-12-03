@@ -251,4 +251,16 @@ CREATE TABLE artifacts (
 CREATE INDEX artifacts_path ON artifacts (path);
 CREATE INDEX artifacts_conversation ON artifacts (conversation_id);
 `},
+	// Version 16 (F7-5): the hosts a page may read from (ADR 0088).
+	{name: "artifact hosts", sql: `
+-- The hosts the user allowed a page to read from, for good: bound to the
+-- SHA-256 of the page's content, so a changed page asks again. Only for a
+-- page of clean origin whose content matches its record.
+CREATE TABLE artifact_hosts (
+	hash       TEXT    NOT NULL,
+	host       TEXT    NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (hash, host)
+);
+`},
 }

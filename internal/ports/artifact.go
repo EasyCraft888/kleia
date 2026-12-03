@@ -53,3 +53,18 @@ type ArtifactStore interface {
 	// none.
 	ArtifactByPath(ctx context.Context, path string) (Artifact, error)
 }
+
+// ArtifactHostStore keeps the hosts a page may read from without asking
+// (ADR 0088, "A page reads data through a brokered request"): an approval
+// is bound to the page's content hash, so a changed page asks again.
+type ArtifactHostStore interface {
+	// ApproveArtifactHost remembers that the page of hash may read from
+	// host; approving it again changes nothing.
+	ApproveArtifactHost(ctx context.Context, hash, host string, at time.Time) error
+	// ArtifactHosts returns the hosts the page of hash may read from, in
+	// alphabetical order; none: an empty list.
+	ArtifactHosts(ctx context.Context, hash string) ([]string, error)
+	// RevokeArtifactHost forgets an approval; one that is not there is no
+	// error.
+	RevokeArtifactHost(ctx context.Context, hash, host string) error
+}

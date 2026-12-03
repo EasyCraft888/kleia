@@ -13,6 +13,7 @@ import (
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/domain/policy"
+	"github.com/easycraft/kleia/internal/modules/artifact"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/contacts"
@@ -265,6 +266,32 @@ func TestCorePolicyDefaults(t *testing.T) {
 	}
 	if got := p.Level(memory.SaveName).Level; got != ports.LevelConfirm {
 		t.Errorf("memory.save with the user's rule memory.*: level %s, want confirm", got)
+	}
+}
+
+// A page's request runs on the Command once the core wrapped it; before,
+// it fails, and nothing is sent.
+func TestPageFetchRunsOnceWrapped(t *testing.T) {
+	fetch := &pageFetch{}
+	if _, err := fetch.Execute(context.Background(), command.Invocation{}, json.RawMessage(`{"url":"https://example.org/"}`)); err == nil {
+		t.Error("a request ran before the core wrapped artifact.fetch")
+	}
+	env := commandtest.NewEnv(t, command.Deps{}, artifact.FetchName, string(ports.LevelForbidden))
+	wrapped, err := env.Core.Wrap(artifact.NewFetch(artifact.FetchDeps{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetch.command = wrapped
+	result, err := fetch.Execute(context.Background(), command.Invocation{}, json.RawMessage(`{"url":"https://example.org/"}`))
+	if err != nil || result.Status != command.StatusForbidden {
+		t.Errorf("result %+v, %v", result, err)
+	}
+	p, err := corePolicy(nil, ports.ContaminationSettings{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Level(artifact.FetchName).Level; got != ports.LevelAuto {
+		t.Errorf("artifact.fetch: level %s, want auto by default", got)
 	}
 }
 

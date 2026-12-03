@@ -27,6 +27,8 @@ const backend = vi.hoisted(() => ({
     }),
     artifactViewToken: vi.fn((path: string) => Promise.resolve(backend.tokens.get(path) ?? '')),
     onArtifactChanged: vi.fn(() => () => undefined),
+    /** The viewer of a page lists the hosts it may read from (F7-5): none here. */
+    pageHosts: vi.fn(() => Promise.resolve([])),
   },
 }))
 

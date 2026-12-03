@@ -71,10 +71,11 @@ It offers **Yes, this time** only: each change of an edited page asks again.
 
 ## The viewer
 
-The viewer runs the page in a closed frame: the page has **no network**. It
-cannot load anything from the Internet, send what it shows anywhere, or
-reach Kleia, your conversations or your accounts. Its scripts, styles and
-images are all inside the file.
+The viewer runs the page in a closed frame: the page has **no network**. On
+its own, it cannot load anything from the Internet, send what it shows
+anywhere, or reach Kleia, your conversations or your accounts; it can only
+ask Kleia to read data from the sites you allow (see below). Its scripts,
+styles and images are all inside the file.
 
 For the same reason, the assistant writes pages that hold everything they
 need. A page that loads a script, a style sheet, a font, an image or a frame
@@ -84,6 +85,37 @@ writes it again with the resource inside. Links you click are fine.
 Kleia adds nothing to the file and restricts nothing on disk: opened in your
 browser with **Open**, the page runs like any page there, with the browser's
 network.
+
+## A page that reads data
+
+A page that shows live data, such as prices or the weather, asks Kleia for
+it: Kleia reads the address for the page and hands it the answer. Only
+reading (a `GET`), over `http` or `https`. Kleia sends **no password, key or
+cookie** with it, and never reads an address on your computer or your local
+network, even through a redirect. One answer is at most 5 MB and 20
+seconds, and one opening of the page makes 50 requests at most.
+
+This works **only inside Kleia's viewer**: opened in your browser, the page
+gets no answer.
+
+The first time a page asks for a site, the viewer asks you, naming the page
+and the site:
+
+- **Allow for this page**: Kleia remembers it, for this page as it is now.
+  When the page changes, it asks again;
+- **Allow this time**: until you close the viewer;
+- **Refuse**: the page is told it may not read from it.
+
+For a page made in a conversation that read
+[external content](external-content.md), or a page Kleia did not make or
+that was changed outside Kleia, the viewer offers only **Allow this time**
+and **Refuse**, and says why: Kleia does not remember your answer.
+
+Above the page, **This page can read from:** lists the sites you allowed for
+it; the cross next to a site revokes it, and the page asks again next time.
+
+An `http` address is not encrypted: what the page reads that way can be
+seen on the network. No credential travels with it.
 
 ## What Kleia keeps
 
@@ -105,6 +137,8 @@ or forbid it, in **Settings › Permissions** with the pattern
 `artifact.create`. Changing an artifact is automatic too, with the pattern
 `artifact.update`: it only rewrites a file Kleia wrote, and asks first when
 you edited it.
+A page reading data is automatic too, with the pattern `artifact.fetch`:
+the viewer's question is your consent. Forbidden, every page is refused.
 
 ## A page with script, from a conversation with external content
 

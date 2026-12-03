@@ -154,6 +154,7 @@ function Card({ path, name, kind, size }: ArtifactCardData) {
       )}
       {kind === 'page' && (
         <PageViewer
+          path={path}
           name={name}
           token={token}
           revision={revision}
@@ -200,6 +201,7 @@ function ChangedLine({ path, name, kind }: ArtifactCardData) {
       )}
       {kind === 'page' && (
         <PageViewer
+          path={path}
           name={name}
           token={token}
           revision={revision}

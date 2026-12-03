@@ -55,6 +55,15 @@ type ArtifactDeps struct {
 	Opener FileOpener
 	// Files shows a file in its folder; nil: ShowInFolder fails.
 	Files FileManager
+	// Records are the artifacts' records: the origin of a page the viewer
+	// opens; nil: every page is of unknown origin.
+	Records ports.ArtifactStore
+	// Hosts keeps the hosts a page may read from without asking; nil:
+	// nothing is remembered.
+	Hosts ports.ArtifactHostStore
+	// Fetch runs a page's request: artifact.fetch wrapped by the security
+	// core; nil: every request is artifact.fetch_unavailable.
+	Fetch ArtifactFetcher
 }
 
 // ArtifactService is the card of an artifact in the thread (ADR 0088): the
@@ -68,11 +77,15 @@ type ArtifactService struct {
 	// the application runs.
 	tokens map[string]string
 	paths  map[string]string
+	// sessions are the viewer's openings of a page, by id, the oldest
+	// first in opened (a page's brokered request, ADR 0088).
+	sessions map[string]*pageSession
+	opened   []string
 }
 
 // NewArtifactService creates the service.
 func NewArtifactService(deps ArtifactDeps) *ArtifactService {
-	return &ArtifactService{deps: deps, tokens: map[string]string{}, paths: map[string]string{}}
+	return &ArtifactService{deps: deps, tokens: map[string]string{}, paths: map[string]string{}, sessions: map[string]*pageSession{}}
 }
 
 // ArtifactStatus is whether the file of a card is still there, and its size.
@@ -144,14 +157,22 @@ func (service *ArtifactService) ViewToken(path string) (string, error) {
 	if token, ok := service.paths[resolved]; ok {
 		return token, nil
 	}
-	var random [24]byte
-	if _, err := rand.Read(random[:]); err != nil {
-		return "", fail(fmt.Errorf("artifacts: token: %w", err))
+	token, err := randomToken()
+	if err != nil {
+		return "", fail(err)
 	}
-	token := hex.EncodeToString(random[:])
 	service.tokens[token] = resolved
 	service.paths[resolved] = token
 	return token, nil
+}
+
+// randomToken is an unguessable token: a view token, a session id.
+func randomToken() (string, error) {
+	var random [24]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return "", fmt.Errorf("artifacts: token: %w", err)
+	}
+	return hex.EncodeToString(random[:]), nil
 }
 
 // pathOf is the path of a token; false for an unknown one.

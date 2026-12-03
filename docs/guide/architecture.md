@@ -595,6 +595,43 @@ allowed folders. `wails.ArtifactViewHandler`, mounted by
 the new size, and an open viewer remounts its frame, which reads the file
 again.
 
+A page reads data through a brokered request (F7-5). The page posts
+`{kleia: "fetch", id, url}` to its parent; `SandboxedPage` hears only its own
+frame's window (`event.source`) and that one type, with string `id` and
+`url` of bounded length, and posts `{kleia: "fetch-result", id, ...}` back
+with target `*` (an opaque origin). The viewer (`PageViewer`,
+`usePageRequests`) opens a session on the first request
+(`ArtifactService.OpenSession`: the file's SHA-256 and its origin, `clean`,
+`contaminated`, or `unknown` without a record or with a hash mismatch) and
+asks `ArtifactService.Fetch(session, url)`. A host not allowed yet is
+`artifact.fetch_refused` with `ask`: the viewer asks the user, in the
+viewer, "Allow for this page" (a clean page only), "Allow this time" or
+"Refuse", then `ApproveHost(session, host, remember)` and retries. A
+remembered approval is a row of `artifact_hosts` (migration 16,
+`ports.ArtifactHostStore`) keyed by the page's hash and the host, so a
+changed page asks again; the viewer lists them (`Hosts(path)`) with a
+revoke (`RevokeHost(path, host)`). An opening makes 50 requests at most
+(`wails.FetchesPerSession`).
+
+The request itself is `artifact.fetch` (`artifact.NewFetch`): a
+`SideEffect`, `Untrusted` command (`web_page` source), automatic by default,
+wrapped by the core but never registered in the model's registry; the
+composition root hands the wrapped `Command` to the service. The service
+invokes it in the record's conversation, never marked contaminated: the
+consent is the viewer's host prompt, never remembered for a page of
+contaminated origin, and a second approval in the thread would ask again
+about the same request. A user rule `forbidden` refuses it
+(`artifact.fetch_forbidden`). One `GET`, `http` or `https`, with only
+`Accept` and `User-Agent`, no stored credential and no cookie jar; the
+response is capped at 5 MiB (`artifact.fetch_too_large`) and 20 s
+(`artifact.fetch_timeout`); a text response (`text/*`, JSON, XML,
+JavaScript, valid UTF-8) is passed as text, any other in base64. The journal
+keeps the host, status and size, never the body. The client is
+`internal/netguard` (standard library only), shared with the page reader of
+`websearch.fetch`: no proxy, a literal local host refused, every resolved
+address checked public before the dial, which connects to the checked
+address, on every redirect (`artifact.fetch_blocked`).
+
 ## Tasks module
 
 `internal/modules/todo` provides `tasks.add`, `tasks.list`, `tasks.update`,

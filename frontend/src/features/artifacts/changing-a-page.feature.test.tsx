@@ -25,6 +25,8 @@ const backend = vi.hoisted(() => ({
         backend.listeners.delete(listener)
       }
     }),
+    /** The viewer of a page lists the hosts it may read from (F7-5): none here. */
+    pageHosts: vi.fn(() => Promise.resolve([])),
   },
 }))
 

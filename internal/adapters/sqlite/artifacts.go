@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -72,4 +73,45 @@ func (store *Store) artifact(ctx context.Context, query, key string) (ports.Arti
 	artifact.Conversation = ports.ConversationID(conversation)
 	artifact.CreatedAt, artifact.UpdatedAt = fromUnixNano(createdAt), fromUnixNano(updatedAt)
 	return artifact, nil
+}
+
+var _ ports.ArtifactHostStore = (*Store)(nil)
+
+// ApproveArtifactHost implements ports.ArtifactHostStore.
+func (store *Store) ApproveArtifactHost(ctx context.Context, hash, host string, at time.Time) error {
+	_, err := store.database.ExecContext(ctx, `INSERT INTO artifact_hosts (hash, host, created_at) VALUES (?, ?, ?)
+		ON CONFLICT (hash, host) DO NOTHING`, hash, host, unixNano(at))
+	if err != nil {
+		return fmt.Errorf("sqlite: artifact host %s: %w", host, err)
+	}
+	return nil
+}
+
+// ArtifactHosts implements ports.ArtifactHostStore.
+func (store *Store) ArtifactHosts(ctx context.Context, hash string) ([]string, error) {
+	rows, err := store.database.QueryContext(ctx, `SELECT host FROM artifact_hosts WHERE hash = ? ORDER BY host`, hash)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: artifact hosts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	hosts := []string{}
+	for rows.Next() {
+		var host string
+		if err := rows.Scan(&host); err != nil {
+			return nil, fmt.Errorf("sqlite: artifact hosts: %w", err)
+		}
+		hosts = append(hosts, host)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sqlite: artifact hosts: %w", err)
+	}
+	return hosts, nil
+}
+
+// RevokeArtifactHost implements ports.ArtifactHostStore.
+func (store *Store) RevokeArtifactHost(ctx context.Context, hash, host string) error {
+	if _, err := store.database.ExecContext(ctx, `DELETE FROM artifact_hosts WHERE hash = ? AND host = ?`, hash, host); err != nil {
+		return fmt.Errorf("sqlite: artifact host %s: %w", host, err)
+	}
+	return nil
 }

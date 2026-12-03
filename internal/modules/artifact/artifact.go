@@ -7,7 +7,6 @@ package artifact
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -53,9 +52,14 @@ const (
 // Defaults are the module's permission levels when no rule of the user
 // matches: a new artifact never replaces a file, and a change only rewrites
 // a file Kleia wrote (one the user edited asks first), so both are written
-// on their own, as files.create (ADR 0088).
+// on their own, as files.create (ADR 0088). A page's request runs on its
+// own too: the user's consent is the viewer's host approval.
 func Defaults() []ports.PermissionRule {
-	return []ports.PermissionRule{{Pattern: CreateName, Level: ports.LevelAuto}, {Pattern: UpdateName, Level: ports.LevelAuto}}
+	return []ports.PermissionRule{
+		{Pattern: CreateName, Level: ports.LevelAuto},
+		{Pattern: UpdateName, Level: ports.LevelAuto},
+		{Pattern: FetchName, Level: ports.LevelAuto},
+	}
 }
 
 // Deps are the module's dependencies.
@@ -141,6 +145,17 @@ func (create *Create) Spec() command.Spec {
 			"Write one self-contained HTML document: CSS in <style>, JavaScript in <script>, images as data: URLs. " +
 			"The page has no network in Kleia's viewer: a script, style sheet, font, image or frame loaded from " +
 			"http, https or // is refused, and nothing is written; inline it instead. Links the user clicks are fine. " +
+			"For live data, the page asks Kleia, which asks the user once per site: GET only, over http or https, no header nor body. " +
+			"Write this helper in the page: " +
+			"function kleiaFetch(url) { return new Promise(function (resolve) { " +
+			"var id = String(Math.random()); " +
+			"window.addEventListener('message', function listen(event) { " +
+			"if (event.data && event.data.kleia === 'fetch-result' && event.data.id === id) { " +
+			"window.removeEventListener('message', listen); resolve(event.data); } }); " +
+			"window.parent.postMessage({ kleia: 'fetch', id: id, url: url }, '*'); }); } " +
+			"It resolves {ok: true, status, contentType, body} (body is text; base64 with encoding: 'base64' when the response is not text) " +
+			"or {ok: false, error} (e.g. 'artifact.fetch_refused'); show the error in the page. " +
+			"It works only inside Kleia's viewer: opened elsewhere, the page gets no answer. " +
 			"The page lands in the artifacts folder unless the user asked for another allowed folder. " +
 			"An existing file is never replaced: a taken name gets a suffix, e.g. \"report (2).html\". " +
 			"The user sees a card with the page; tell them briefly what it does.",
@@ -279,7 +294,7 @@ func (deps Deps) writePage(ctx context.Context, folder, name string, data []byte
 	if err != nil {
 		return Card{}, "", err
 	}
-	hash := hashOf(data)
+	hash := artifact.Hash(data)
 	card := Card{Path: path, Name: filepath.Base(path), Kind: ports.ArtifactPage, Size: int64(len(data))}
 	if deps.recording() {
 		card.ID, err = deps.record(ctx, path, hash)
@@ -313,12 +328,6 @@ func facts(card Card, hash string) map[string]string {
 	return map[string]string{
 		"path": card.Path, "kind": string(card.Kind), "size": strconv.FormatInt(card.Size, 10), "hash": hash,
 	}
-}
-
-// hashOf is the hex SHA-256 of a content, as the records keep it.
-func hashOf(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
 }
 
 // pageName checks the name of a page: a file name, .html added when it has
