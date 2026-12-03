@@ -67,7 +67,15 @@
     },
     "model": {
       "failed": "Le fournisseur du modèle a renvoyé une erreur.",
-      "not_configured": "Aucun modèle n'est configuré. Ajoutez un fournisseur dans les réglages."
+      "not_configured": "Aucun modèle n'est configuré. Ajoutez un fournisseur dans les réglages.",
+      "unauthorized": "{{provider}} a refusé la clé d'API, ou aucune clé n'est enregistrée.",
+      "unreachable": "Impossible de joindre {{provider}} : vérifiez votre connexion, ou que son serveur tourne.",
+      "rate_limited": "{{provider}} limite les requêtes : il a demandé d'attendre {{retry_after}} secondes.",
+      "rate_limited_one": "{{provider}} limite les requêtes : il a demandé d'attendre {{retry_after}} seconde.",
+      "rate_limited§unknown": "{{provider}} limite les requêtes : attendez un moment, puis réessayez.",
+      "context_too_long": "La conversation est trop longue pour ce modèle chez {{provider}} : retirez des pièces jointes, commencez une nouvelle conversation ou choisissez un modèle au contexte plus grand.",
+      "not_found": "{{provider}} ne connaît pas ce modèle, ou son adresse est fausse.",
+      "unnamedProvider": "le fournisseur"
     },
     "costs": {
       "invalid_month": "Le mois « {{month}} » n’est pas valide."
@@ -417,7 +425,8 @@
   },
   "errorLinks": {
     "toolkitSettings": "Ouvrir Réglages › Boîte à outils Kleia",
-    "toolkitGuide": "Comment mettre à jour la boîte à outils"
+    "toolkitGuide": "Comment mettre à jour la boîte à outils",
+    "providerSettings": "Ouvrir Réglages › Fournisseurs et modèles"
   },
   "shell": {
     "desk": "Bureau",

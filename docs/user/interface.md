@@ -299,9 +299,24 @@ answer then shows why under it, for example "The model provider returned an
 error.", or "Stopped." when you stopped it. This message is saved with the
 conversation: you find it again when you reopen it.
 
+When the model's provider fails, the message names it and the cause, with
+what to do:
+
+| Cause | What to do |
+| --- | --- |
+| The provider refused the API key, or no key is saved | **Open Settings › Providers and models** and save a valid key. No **Retry**: it would fail the same way. |
+| The provider does not know the model, or its address is wrong | **Open Settings › Providers and models** and check the model and the address. No **Retry**. |
+| The provider could not be reached | Check your connection, or start the local server (LM Studio, Ollama), then **Retry**. |
+| The provider is limiting requests | Wait the time it asked for, when it said, then **Retry**. |
+| The conversation is too long for the model | Remove attachments, start a new conversation or choose a model with a larger context. |
+
+Any other error of the provider reads "The model provider returned an
+error." and offers **Retry**.
+
 Under the last answer, a button resumes it where it stopped:
 
-- **Retry**, after an error or a stop;
+- **Retry**, after an error or a stop (except a refused key or an unknown
+  model, see above);
 - **Continue**, after the limit of steps ("The assistant stopped after 20
   steps without a final answer."): the assistant gets a fresh set of steps,
   on top of what it already did.

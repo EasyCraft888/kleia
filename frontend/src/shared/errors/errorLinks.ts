@@ -6,7 +6,7 @@ import { createContext, useContext } from 'react'
  * them, a message shows no link.
  */
 export interface ErrorLinks {
-  /** Opens a section of the settings ("toolkit"). */
+  /** Opens a section of the settings ("toolkit", "providers"). */
   openSettings?: (section: string) => void
   /** Opens a page of the user guide ("page#section"). */
   openGuide?: (target: string) => void
@@ -23,17 +23,25 @@ export function useErrorLinks(): ErrorLinks {
 
 /** The links of an error code: a settings section, a guide page, or both. */
 export interface CodeLinks {
-  settings?: { section: string; label: 'errorLinks.toolkitSettings' }
+  settings?: { section: string; label: 'errorLinks.toolkitSettings' | 'errorLinks.providerSettings' }
   guide?: { target: string; label: 'errorLinks.toolkitGuide' }
+}
+
+/** The link to the settings of the model providers. */
+const PROVIDER_SETTINGS: CodeLinks = {
+  settings: { section: 'providers', label: 'errorLinks.providerSettings' },
 }
 
 /**
  * The codes whose message offers links. An outdated toolkit (E45-6, E45-7)
- * points to its settings section and to the guide's update instructions.
+ * points to its settings section and to the guide's update instructions; a
+ * refused key or an unknown model (F1-2) to the providers' settings.
  */
 export const CODE_LINKS: Readonly<Record<string, CodeLinks>> = {
   'settings.toolkit_outdated': {
     settings: { section: 'toolkit', label: 'errorLinks.toolkitSettings' },
     guide: { target: 'toolkit#update-the-toolkit', label: 'errorLinks.toolkitGuide' },
   },
+  'model.unauthorized': PROVIDER_SETTINGS,
+  'model.not_found': PROVIDER_SETTINGS,
 }

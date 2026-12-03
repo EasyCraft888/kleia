@@ -111,6 +111,20 @@ Feature: Recovering a failed turn
       | user      | user   | Summarise my week   |
       | assistant | model  | Your week was busy. |
 
+  @F1-2
+  Scenario Outline: a model failure with a named cause is saved with its cause and its provider
+    Given the provider "anthropic" fails because <cause>
+    When the user sends "Summarise my week" in the conversation
+    Then the last message of the saved conversation is "failure <failure>"
+    And reopened, the conversation shows the failure "<failure>" on its last answer
+
+    Examples:
+      | cause                                          | failure                                              |
+      | it refuses the key                             | model.unauthorized provider=anthropic                |
+      | it limits requests and asks to wait 30 seconds | model.rate_limited provider=anthropic retry_after=30 |
+      | it limits requests without saying how long     | model.rate_limited provider=anthropic                |
+      | it cannot be reached                           | model.unreachable provider=anthropic                 |
+
   @F1-1
   Scenario: a conversation that did not fail cannot be retried
     Given the model answers in turn:

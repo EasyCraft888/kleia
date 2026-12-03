@@ -139,7 +139,7 @@ func (c *Catalog) Discover(ctx context.Context, m session.Model) {
 // ask runs one discovery; ok is false when there is nothing to keep (the
 // caller gave up).
 func (c *Catalog) ask(ctx context.Context, p ports.ProviderConfig, model string, flavor openai.Flavor) (discovery, openai.Flavor, bool) {
-	a, err := openai.New(c.secrets, openai.Config{BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model})
+	a, err := openai.New(c.secrets, openai.Config{ProviderID: p.ID, BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model})
 	if err != nil {
 		return discovery{}, "", false
 	}
@@ -239,13 +239,13 @@ func sameConfig(a, b ports.ProviderConfig) bool {
 func build(p ports.ProviderConfig, model string, secrets ports.Secrets) (ports.LLM, error) {
 	switch p.Kind {
 	case "anthropic":
-		a, err := anthropic.New(secrets, anthropic.Config{APIKey: p.APIKey, Model: model, BaseURL: p.BaseURL})
+		a, err := anthropic.New(secrets, anthropic.Config{ProviderID: p.ID, APIKey: p.APIKey, Model: model, BaseURL: p.BaseURL})
 		if err != nil {
 			return nil, fmt.Errorf("catalog: %s: %w", p.ID, err)
 		}
 		return a, nil
 	case "openai":
-		a, err := openai.New(secrets, openai.Config{BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model})
+		a, err := openai.New(secrets, openai.Config{ProviderID: p.ID, BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model})
 		if err != nil {
 			return nil, fmt.Errorf("catalog: %s: %w", p.ID, err)
 		}

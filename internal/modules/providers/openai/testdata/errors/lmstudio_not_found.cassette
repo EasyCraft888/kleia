@@ -1,0 +1,3 @@
+HTTP 404 application/json
+
+{"error":{"message":"Model \"qwen-nonexistent-9\" not found. Please check the model identifier.","type":"invalid_request_error","param":"model","code":"model_not_found"}}

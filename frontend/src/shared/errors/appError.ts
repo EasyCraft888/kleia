@@ -1,5 +1,6 @@
 import { logger } from '@/shared/logging'
 import { formatBytes } from '@/shared/lib/format'
+import { providerName } from '@/shared/lib/providers'
 /**
  * An error as the backend sends it: a code of the Go catalogue
  * (`internal/errcode`) and its parameters, never human text (E7-12).
@@ -94,34 +95,56 @@ export function errorMessage(translator: Translator, error: AppError): string {
   const key = errorKey(error.code)
   if (translator.exists(key)) {
     const params = withCount(error.code, error.params, localizedParams(translator, error.code, error.params))
-    const missing = UNKNOWN_CONTEXT[error.code]
-    // The message without the parameter, when the backend could not give it.
-    if (missing !== undefined && error.params[missing] === undefined) {
-      return translator.t(key, { ...params, context: 'unknown' })
-    }
-    // The variant a parameter names (errors.<code>§<value>), when it has one.
-    const named = CONTEXT_PARAMS[error.code]
-    const context = named === undefined ? undefined : error.params[named]
-    return translator.t(
-      key,
-      context !== undefined && translator.exists(`${key}§${context}`) ? { ...params, context } : params,
-    )
+    const message = translated(translator, key, error, params)
+    // The generic word of a missing provider is written in lower case: it
+    // starts the sentence in most messages.
+    return withoutProvider(error) ? capitalized(message, translator.locale) : message
   }
   logger.error(`errors: no translation for the code "${error.code}"`, error.params)
   return translator.t('errors.unknown', { code: error.code })
 }
 
+function translated(
+  translator: Translator,
+  key: string,
+  error: AppError,
+  params: Record<string, string | number>,
+): string {
+  const missing = UNKNOWN_CONTEXT[error.code]
+  // The message without the parameter, when the backend could not give it.
+  if (missing !== undefined && error.params[missing] === undefined) {
+    return translator.t(key, { ...params, context: 'unknown' })
+  }
+  // The variant a parameter names (errors.<code>§<value>), when it has one.
+  const named = CONTEXT_PARAMS[error.code]
+  const context = named === undefined ? undefined : error.params[named]
+  return translator.t(
+    key,
+    context !== undefined && translator.exists(`${key}§${context}`) ? { ...params, context } : params,
+  )
+}
+
+/** Whether a code that names a model provider came without it. */
+function withoutProvider(error: AppError): boolean {
+  const formats = PARAM_FORMATS[error.code] ?? {}
+  return Object.entries(formats).some(([name, format]) => format === 'provider' && error.params[name] === undefined)
+}
+
+function capitalized(text: string, locale: string): string {
+  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)
+}
+
 /**
  * How a parameter is shown: bytes in binary units, an attachment kind or a
- * document type through its locale key.
+ * document type through its locale key, a model provider by its name.
  */
-type ParamFormat = 'bytes' | 'attachmentKind' | 'documentType'
+type ParamFormat = 'bytes' | 'attachmentKind' | 'documentType' | 'provider'
 
 /**
  * The parameters of a code that are not shown as they come (E17-4): sizes
  * in bytes ("32 MB", the unit of the settings), attachment kinds through
  * `attachmentKinds.<kind>`, document types through `documents.types.<type>`,
- * never their raw code.
+ * model providers by their name (F1-2), never their raw code.
  */
 const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat>>>> = {
   'attachment.too_large': { size: 'bytes', limit: 'bytes' },
@@ -131,15 +154,21 @@ const PARAM_FORMATS: Readonly<Record<string, Readonly<Record<string, ParamFormat
   'attachment.unsupported_by_model': { kind: 'attachmentKind' },
   'attachment.over_budget': { size: 'bytes', limit: 'bytes' },
   'document_analysis.not_configured': { type: 'documentType' },
+  'model.unauthorized': { provider: 'provider' },
+  'model.unreachable': { provider: 'provider' },
+  'model.rate_limited': { provider: 'provider' },
+  'model.context_too_long': { provider: 'provider' },
+  'model.not_found': { provider: 'provider' },
 }
 
 /**
  * The codes whose parameter may be missing (the language a provider
- * detected, E17-13): without it, the message of the "unknown" context
- * (`errors.<code>§unknown`).
+ * detected, E17-13; the delay a model provider asked for, F1-2): without it,
+ * the message of the "unknown" context (`errors.<code>§unknown`).
  */
 const UNKNOWN_CONTEXT: Readonly<Record<string, string>> = {
   'transcription.language_unsupported': 'language',
+  'model.rate_limited': 'retry_after',
 }
 
 /**
@@ -161,6 +190,7 @@ const CONTEXT_PARAMS: Readonly<Record<string, string>> = {
  */
 const PLURAL_PARAMS: Readonly<Record<string, string>> = {
   'dictation.too_long': 'limit',
+  'model.rate_limited': 'retry_after',
 }
 
 function withCount(
@@ -174,6 +204,9 @@ function withCount(
 }
 
 function formatParam(translator: Translator, format: ParamFormat, value: string): string {
+  if (format === 'provider') {
+    return providerName(value)
+  }
   if (format === 'bytes') {
     const bytes = Number(value)
     return value.trim() === '' || !Number.isFinite(bytes)
@@ -196,6 +229,10 @@ function localizedParams(translator: Translator, code: string, params: Record<st
     const value = params[name]
     if (value !== undefined) {
       out[name] = formatParam(translator, format, value)
+    } else if (format === 'provider') {
+      // A provider the backend could not name: a generic word, never the
+      // raw placeholder.
+      out[name] = translator.t('errors.model.unnamedProvider', {})
     }
   }
   return out

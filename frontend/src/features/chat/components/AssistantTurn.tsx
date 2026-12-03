@@ -5,6 +5,7 @@ import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { Markdown, plainText, useCopy } from '@/shared/ui/markdown'
 import { openExternal } from '../api/chat'
+import { resumeAction } from '../model/resume'
 import type { ThreadError, ToolCall, Turn } from '../model/thread'
 import { UsageLine } from './UsageLine'
 import { WorkingIndicator } from './WorkingIndicator'
@@ -27,10 +28,13 @@ export interface AssistantTurnProps {
 
 /**
  * The error a turn ended on, under it (ADR 0089), and the action that
- * resumes it: "Continue" after the turn limit, "Retry" otherwise.
+ * resumes it: "Continue" after the turn limit, none for a refused key or an
+ * unknown model (their message links to the settings, F1-2), "Retry"
+ * otherwise.
  */
 function TurnFailure({ failure, onResume }: { failure: ThreadError; onResume: (() => void) | undefined }) {
   const { t } = useTranslation()
+  const action = resumeAction(failure.code)
   return (
     <div className="flex flex-col items-start gap-1.5">
       {failure.code === 'cancelled' ? (
@@ -40,10 +44,10 @@ function TurnFailure({ failure, onResume }: { failure: ThreadError; onResume: ((
           <ErrorMessage error={failure} />
         </p>
       )}
-      {onResume !== undefined && (
+      {onResume !== undefined && action !== undefined && (
         <Button type="button" variant="secondary" size="sm" onClick={onResume}>
           <RotateCcw aria-hidden className="size-3.5" />
-          {failure.code === 'agent.turn_limit' ? t('chat.continue') : t('chat.retry')}
+          {action === 'continue' ? t('chat.continue') : t('chat.retry')}
         </Button>
       )}
     </div>

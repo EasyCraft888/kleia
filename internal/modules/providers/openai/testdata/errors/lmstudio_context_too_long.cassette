@@ -1,0 +1,3 @@
+HTTP 400 application/json
+
+{"error":{"message":"Trying to keep the first 9214 tokens when context the overflows. However, the model is loaded with context length of only 4096 tokens, which is not enough. Try to load the model with a larger context length, or provide a shorter input","type":"invalid_request_error","param":"messages","code":null}}

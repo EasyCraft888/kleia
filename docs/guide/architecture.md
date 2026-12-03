@@ -2944,7 +2944,12 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | --- | --- | --- |
 | user cancellation (`context.Canceled`) | `cancelled` | |
 | agent turn limit (`agent.TurnLimitError`) | `agent.turn_limit` | `max` |
-| model provider failure (`agent.ErrModel`) | `model.failed` | |
+| model provider refused the key, or none is saved (`ports.ErrModelUnauthorized`) | `model.unauthorized` | `provider` |
+| model provider out of reach (`ports.ErrModelUnreachable`) | `model.unreachable` | `provider` |
+| model provider limits requests (`ports.ErrModelRateLimited`) | `model.rate_limited` | `provider`, `retry_after` (seconds, when the provider sent it) |
+| conversation too long for the model (`ports.ErrModelContextTooLong`) | `model.context_too_long` | `provider` |
+| model unknown to the provider (`ports.ErrModelNotFound`) | `model.not_found` | `provider` |
+| any other model provider failure (`agent.ErrModel`), logged on the Go side | `model.failed` | |
 | unknown conversation (`ports.ErrConversationNotFound`) | `conversation.not_found` | `id` |
 | unknown memory (`ports.ErrMemoryNotFound`) | `memory.not_found` | `id` |
 | memory save during incognito (`memory.save`) | `memory.incognito` | |
@@ -2992,6 +2997,26 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 
 A new code is added to `internal/errcode`, to `Catalogue()` and to both
 locale files.
+
+The model failure codes are also stored in the failure markers of the
+saved conversations ([ADR 0089](../adr/0089-failed-turns-and-resume.md)): a
+code string, once released, never changes.
+
+**Model failures name their cause (F1-2).** An adapter wraps every failure
+it returns or emits in a `ports.ModelError{Provider, Err}`: `Provider` is the
+id of the provider in the settings (`Config.ProviderID`, set by the
+catalogue), and `Err` wraps one of the `ports.ErrModel*` sentinels when the
+provider's status, error type or documented message names the cause, in
+front of the adapter's own error (`*anthropic.APIError`,
+`*openai.StatusError`), which stays in the chain. A key missing from the
+vault is a refused key, and nothing is sent. `agent.Code` maps the sentinels
+to their codes with the `provider` param, and a rate limit's delay from
+`ports.RetryHint` (the `Retry-After` header, in whole seconds rounded up);
+anything else stays `model.failed` and is logged by `wails.Classify`. The
+interface decides from the code: a refused key or an unknown model links to
+the providers' settings and offers no "Retry", the other causes offer it.
+`retry.Wrap` retries transient failures before any content (E4-5); nothing
+retries a turn without the user's click.
 
 Notifications follow the same rule: `ports.Notification` carries a code
 (`ports.NotificationCodes()`) and parameters, translated by the frontend

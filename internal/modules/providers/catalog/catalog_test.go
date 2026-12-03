@@ -210,3 +210,45 @@ func TestConcurrentDiscoveriesShareOne(t *testing.T) {
 		t.Error("not discovered")
 	}
 }
+
+// A model the catalog builds names its provider, by its id in the settings,
+// in every failure (F1-2).
+func TestBuiltModelFailuresNameTheirProvider(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		http.Error(writer, `{"error":"model not found"}`, http.StatusNotFound)
+	}))
+	defer server.Close()
+	current := ports.Settings{Providers: []ports.ProviderConfig{
+		{ID: "anthropic", Kind: "anthropic", APIKey: "provider/anthropic"},
+		{ID: "local-box", Kind: "openai", BaseURL: server.URL, Models: []string{"qwen3-32b"}},
+	}}
+	models := catalog.New(func() ports.Settings { return current }, noSecrets{})
+
+	local, err := models.LLM("local-box", "qwen3-32b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := local.Complete(context.Background(), ports.Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failure error
+	for event := range events {
+		if failed, ok := event.(ports.Failure); ok {
+			failure = failed.Err
+		}
+	}
+	var named *ports.ModelError
+	if !errors.As(failure, &named) || named.Provider != "local-box" || !errors.Is(failure, ports.ErrModelNotFound) {
+		t.Errorf("failure of the OpenAI-compatible model = %v", failure)
+	}
+
+	claude, err := models.LLM("anthropic", "claude-opus-5-5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = claude.Complete(context.Background(), ports.Request{})
+	if !errors.As(err, &named) || named.Provider != "anthropic" {
+		t.Errorf("failure of the Anthropic model = %v", err)
+	}
+}

@@ -1,0 +1,3 @@
+HTTP 400 application/json
+
+{"error":{"message":"This endpoint's maximum context length is 200000 tokens. However, you requested about 251203 tokens (251203 of text input). Please reduce the length of either one, or use the \"middle-out\" transform to compress your prompt automatically.","code":400,"metadata":{"provider_name":null}},"user_id":"user_handwritten"}

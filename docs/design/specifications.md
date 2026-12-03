@@ -457,7 +457,7 @@ type Failure   struct{ Err error; Retryable bool }
 - **Messages in parts**: a message can contain text and several tool calls, as with both providers.
 - **Origin**: the adapter wraps external content before sending; the domain marks the session as tainted.
 - **Closed interfaces**: `Part` and `Event` have an unexported method, only the package defines the variants; the domain handles them with a type `switch`.
-- **Failure**: tells whether the error allows a retry (network, rate limits).
+- **Failure**: tells whether the error allows a retry (network, rate limits). Its error is a `ports.ModelError` naming the provider, and wraps a `ports.ErrModel*` sentinel (unauthorized, unreachable, rate limited, context too long, model not found) when the cause is known (F1-2).
 
 ### Types of the Approver port
 

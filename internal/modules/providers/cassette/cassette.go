@@ -5,6 +5,10 @@
 // the KLEIA_RECORD=1 environment variable, it sends the real request, then
 // records the response in the cassette. Authentication headers are never
 // recorded.
+//
+// A cassette is a status line ("HTTP 429 application/json"), the response
+// headers worth replaying ("Retry-After: 30", one per line, optional), a
+// blank line, then the body.
 package cassette
 
 import (
@@ -23,6 +27,10 @@ import (
 
 // RecordEnv is the environment variable that enables recording.
 const RecordEnv = "KLEIA_RECORD"
+
+// recordedHeaders are the only response headers a cassette keeps: what the
+// adapters read, never an authentication or a tracking header.
+var recordedHeaders = []string{"Retry-After"}
 
 // Recording tells whether the tests must record new cassettes.
 func Recording() bool {
@@ -46,21 +54,30 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 func (t *Transport) replay(req *http.Request) (*http.Response, error) {
 	data, err := os.ReadFile(t.Path)
 	if err != nil {
-		return nil, fmt.Errorf("cassette: %w (enregistrer avec %s=1)", err, RecordEnv)
+		return nil, fmt.Errorf("cassette: %w (record with %s=1)", err, RecordEnv)
 	}
-	header, body, ok := bytes.Cut(data, []byte("\n\n"))
+	head, body, ok := bytes.Cut(data, []byte("\n\n"))
 	if !ok {
 		return nil, errors.New("cassette: invalid format")
 	}
+	statusLine, headerLines, _ := strings.Cut(string(head), "\n")
 	var status int
 	var contentType string
-	if _, err := fmt.Sscanf(string(header), "HTTP %d %s", &status, &contentType); err != nil {
+	if _, err := fmt.Sscanf(statusLine, "HTTP %d %s", &status, &contentType); err != nil {
 		return nil, fmt.Errorf("cassette: invalid header: %w", err)
+	}
+	header := http.Header{"Content-Type": []string{contentType}}
+	for line := range strings.Lines(headerLines) {
+		name, value, found := strings.Cut(strings.TrimSpace(line), ":")
+		if !found || strings.TrimSpace(name) == "" {
+			return nil, fmt.Errorf("cassette: invalid header line %q", strings.TrimSpace(line))
+		}
+		header.Add(strings.TrimSpace(name), strings.TrimSpace(value))
 	}
 	return &http.Response{
 		StatusCode:    status,
 		Status:        strconv.Itoa(status) + " " + http.StatusText(status),
-		Header:        http.Header{"Content-Type": []string{contentType}},
+		Header:        header,
 		Body:          io.NopCloser(bytes.NewReader(body)),
 		ContentLength: int64(len(body)),
 		Request:       req,
@@ -95,7 +112,13 @@ func (t *Transport) record(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("cassette: %w", err)
 	}
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "HTTP %d %s\n\n", resp.StatusCode, contentType)
+	fmt.Fprintf(&b, "HTTP %d %s\n", resp.StatusCode, contentType)
+	for _, name := range recordedHeaders {
+		if value := resp.Header.Get(name); value != "" {
+			fmt.Fprintf(&b, "%s: %s\n", name, value)
+		}
+	}
+	b.WriteString("\n")
 	b.Write(body)
 	if err := os.WriteFile(t.Path, b.Bytes(), 0o600); err != nil {
 		return nil, fmt.Errorf("cassette: %w", err)

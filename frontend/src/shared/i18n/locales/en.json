@@ -67,7 +67,15 @@
     },
     "model": {
       "failed": "The model provider returned an error.",
-      "not_configured": "No model is configured. Add a provider in the settings."
+      "not_configured": "No model is configured. Add a provider in the settings.",
+      "unauthorized": "{{provider}} refused the API key, or no key is saved.",
+      "unreachable": "{{provider}} could not be reached: check your connection, or that its server is running.",
+      "rate_limited": "{{provider}} is limiting requests: it asked to wait {{retry_after}} seconds.",
+      "rate_limited_one": "{{provider}} is limiting requests: it asked to wait {{retry_after}} second.",
+      "rate_limited§unknown": "{{provider}} is limiting requests: wait a moment, then retry.",
+      "context_too_long": "The conversation is too long for this model of {{provider}}: remove attachments, start a new conversation or choose a model with a larger context.",
+      "not_found": "{{provider}} does not know this model, or its address is wrong.",
+      "unnamedProvider": "the provider"
     },
     "costs": {
       "invalid_month": "The month “{{month}}” is not valid."
@@ -417,7 +425,8 @@
   },
   "errorLinks": {
     "toolkitSettings": "Open Settings › Kleia toolkit",
-    "toolkitGuide": "How to update the toolkit"
+    "toolkitGuide": "How to update the toolkit",
+    "providerSettings": "Open Settings › Providers and models"
   },
   "shell": {
     "desk": "Desk",

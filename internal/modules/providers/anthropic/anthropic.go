@@ -12,8 +12,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
@@ -38,6 +40,9 @@ var fallbackModels = []string{"claude-fable-5-2", "claude-fable-5-1", "claude-op
 
 // Config tunes the adapter.
 type Config struct {
+	// ProviderID is the id of the provider in the settings, named by every
+	// failure of the adapter (ports.ModelError); empty: none.
+	ProviderID string
 	APIKey     ports.SecretRef   // reference of the key in the vault
 	Model      string            // default model if the request does not specify one
 	BaseURL    string            // empty: public API
@@ -119,13 +124,13 @@ func ModelCapabilities(model string) ports.Capabilities {
 
 // Complete implements ports.LLM.
 func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
-	key, err := a.secrets.Get(ctx, a.cfg.APIKey)
+	key, err := a.key(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("anthropic: reading the key: %w", err)
+		return nil, err
 	}
 	params, err := a.params(req)
 	if err != nil {
-		return nil, err
+		return nil, a.modelError(nil, err)
 	}
 	client := a.client(key)
 	stream := client.Beta.Messages.NewStreaming(ctx, params)
@@ -146,7 +151,7 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 		for stream.Next() {
 			ev := stream.Current()
 			if err := msg.Accumulate(ev); err != nil {
-				send(ports.Failure{Err: fmt.Errorf("anthropic: flux: %w", err)})
+				send(ports.Failure{Err: a.modelError(nil, fmt.Errorf("anthropic: stream: %w", err))})
 				return
 			}
 			if delta, ok := ev.AsAny().(sdk.BetaRawContentBlockDeltaEvent); ok {
@@ -158,7 +163,7 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 			}
 		}
 		if err := stream.Err(); err != nil {
-			send(failure(err))
+			send(a.failure(err))
 			return
 		}
 		for _, e := range finalEvents(msg) {
@@ -184,9 +189,9 @@ func (a *Adapter) client(key string) sdk.Client {
 // ListModels returns the models the API key can use, newest first, as the
 // Models API lists them. An API error is an *APIError.
 func (a *Adapter) ListModels(ctx context.Context) ([]string, error) {
-	key, err := a.secrets.Get(ctx, a.cfg.APIKey)
+	key, err := a.key(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("anthropic: reading the key: %w", err)
+		return nil, err
 	}
 	client := a.client(key)
 	pager := client.Models.ListAutoPaging(ctx, sdk.ModelListParams{})
@@ -195,7 +200,7 @@ func (a *Adapter) ListModels(ctx context.Context) ([]string, error) {
 		out = append(out, pager.Current().ID)
 	}
 	if err := pager.Err(); err != nil {
-		return nil, failure(err).Err
+		return nil, a.failure(err).Err
 	}
 	return out, nil
 }
@@ -262,9 +267,34 @@ func (e *APIError) Unwrap() error { return e.Err }
 // RetryAfter returns the delay requested by the provider.
 func (e *APIError) RetryAfter() (time.Duration, bool) { return e.After, e.After > 0 }
 
+// key reads the API key from the vault. A key missing from the vault, or
+// empty, is a refused key: nothing is sent.
+func (a *Adapter) key(ctx context.Context) (string, error) {
+	key, err := a.secrets.Get(ctx, a.cfg.APIKey)
+	switch {
+	case errors.Is(err, ports.ErrSecretNotFound):
+		return "", a.modelError(ports.ErrModelUnauthorized, fmt.Errorf("anthropic: reading the key: %w", err))
+	case err != nil:
+		return "", a.modelError(nil, fmt.Errorf("anthropic: reading the key: %w", err))
+	case key == "":
+		return "", a.modelError(ports.ErrModelUnauthorized, errors.New("anthropic: empty key"))
+	}
+	return key, nil
+}
+
+// modelError names the provider of a failure and, when known, its cause
+// (one of the ports.ErrModel* sentinels; nil: unclassified), keeping the
+// original error in the chain.
+func (a *Adapter) modelError(sentinel, err error) *ports.ModelError {
+	if sentinel != nil {
+		err = fmt.Errorf("%w: %w", sentinel, err)
+	}
+	return &ports.ModelError{Provider: a.cfg.ProviderID, Err: err}
+}
+
 // failure classifies an error: network, rate limit and overload allow a
-// retry.
-func failure(err error) ports.Failure {
+// retry; the cause is named when the API's status or error type tells it.
+func (a *Adapter) failure(err error) ports.Failure {
 	var apiErr *sdk.Error
 	if errors.As(err, &apiErr) {
 		wrapped := &APIError{Err: err}
@@ -274,13 +304,32 @@ func failure(err error) ports.Failure {
 			}
 		}
 		retryable := apiErr.StatusCode == 408 || apiErr.StatusCode == 409 || apiErr.StatusCode == 429 || apiErr.StatusCode >= 500
-		return ports.Failure{Err: wrapped, Retryable: retryable}
+		return ports.Failure{Err: a.modelError(apiCause(apiErr), wrapped), Retryable: retryable}
 	}
 	if errors.Is(err, context.Canceled) {
-		return ports.Failure{Err: fmt.Errorf("anthropic: %w", err)}
+		return ports.Failure{Err: a.modelError(nil, fmt.Errorf("anthropic: %w", err))}
 	}
 	// Connection error or interrupted stream.
-	return ports.Failure{Err: fmt.Errorf("anthropic: %w", err), Retryable: true}
+	return ports.Failure{Err: a.modelError(ports.ErrModelUnreachable, fmt.Errorf("anthropic: %w", err)), Retryable: true}
+}
+
+// apiCause is the cause an API error names, from its status or its error
+// type (an error event of the stream has no status): nil for a failure
+// without a named cause (overload, billing, server error…).
+func apiCause(apiErr *sdk.Error) error {
+	status, kind := apiErr.StatusCode, apiErr.Type()
+	switch {
+	case status == http.StatusUnauthorized, status == http.StatusForbidden,
+		kind == sdk.ErrorTypeAuthenticationError, kind == sdk.ErrorTypePermissionError:
+		return ports.ErrModelUnauthorized
+	case status == http.StatusNotFound, kind == sdk.ErrorTypeNotFoundError:
+		return ports.ErrModelNotFound
+	case status == http.StatusTooManyRequests, kind == sdk.ErrorTypeRateLimitError:
+		return ports.ErrModelRateLimited
+	case kind == sdk.ErrorTypeInvalidRequestError && strings.Contains(strings.ToLower(apiErr.Message), "prompt is too long"):
+		return ports.ErrModelContextTooLong
+	}
+	return nil
 }
 
 // params translates the neutral request.

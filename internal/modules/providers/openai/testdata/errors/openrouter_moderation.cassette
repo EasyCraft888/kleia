@@ -1,0 +1,3 @@
+HTTP 403 application/json
+
+{"error":{"message":"openai/gpt-4o requires moderation on OpenAI. Your input was flagged for \"harassment\". No credits were charged.","code":403,"metadata":{"reasons":["harassment"],"flagged_input":"…","provider_name":"OpenAI","model_slug":"openai/gpt-4o"}},"user_id":"user_handwritten"}

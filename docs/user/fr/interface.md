@@ -333,9 +333,24 @@ modèle a renvoyé une erreur. », ou « Arrêté. » si vous l'avez arrêtée. 
 message est enregistré avec la conversation : vous le retrouvez en la
 rouvrant.
 
+Quand le fournisseur du modèle échoue, le message le nomme avec la cause,
+et dit quoi faire :
+
+| Cause | Quoi faire |
+| --- | --- |
+| Le fournisseur a refusé la clé d'API, ou aucune clé n'est enregistrée | **Ouvrir Réglages › Fournisseurs et modèles** et enregistrer une clé valide. Pas de **Réessayer** : l'échec serait le même. |
+| Le fournisseur ne connaît pas le modèle, ou son adresse est fausse | **Ouvrir Réglages › Fournisseurs et modèles** et vérifier le modèle et l'adresse. Pas de **Réessayer**. |
+| Le fournisseur est injoignable | Vérifiez votre connexion, ou lancez le serveur local (LM Studio, Ollama), puis **Réessayer**. |
+| Le fournisseur limite les requêtes | Attendez le temps qu'il a demandé, s'il l'a dit, puis **Réessayer**. |
+| La conversation est trop longue pour le modèle | Retirez des pièces jointes, commencez une nouvelle conversation ou choisissez un modèle au contexte plus grand. |
+
+Toute autre erreur du fournisseur affiche « Le fournisseur du modèle a
+renvoyé une erreur. » et propose **Réessayer**.
+
 Sous la dernière réponse, un bouton la reprend là où elle s'est arrêtée :
 
-- **Réessayer**, après une erreur ou un arrêt ;
+- **Réessayer**, après une erreur ou un arrêt (sauf une clé refusée ou un
+  modèle inconnu, voir plus haut) ;
 - **Continuer**, après la limite d'étapes (« L'assistant s'est arrêté
   après 20 étapes sans réponse finale. ») : l'assistante dispose d'une
   nouvelle série d'étapes, en plus de ce qu'elle a déjà fait.

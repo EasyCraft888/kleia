@@ -1,0 +1,3 @@
+HTTP 404 application/json
+
+{"error":{"message":"model \"llama9\" not found, try pulling it first","type":"api_error","param":null,"code":null}}

@@ -193,6 +193,20 @@ func describeSaved(messages []ports.Message) []string {
 	return described
 }
 
+// retryAfterError is a provider's answer asking to wait before retrying
+// (Retry-After): it carries the delay as ports.RetryHint asks for it.
+type retryAfterError struct {
+	delay time.Duration
+}
+
+func (hint retryAfterError) Error() string {
+	return "429 Too Many Requests, retry after " + hint.delay.String()
+}
+
+func (hint retryAfterError) RetryAfter() (time.Duration, bool) {
+	return hint.delay, true
+}
+
 // failureMarkers counts the failure markers of messages.
 func failureMarkers(messages []ports.Message) int {
 	count := 0
@@ -222,6 +236,32 @@ func initRecovery(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
+
+	// The model's provider fails with a named cause (F1-2): the error an
+	// adapter emits, a ports.ModelError wrapping one of the ports.ErrModel*
+	// sentinels, with the delay asked for when the provider sent one.
+	step(sc, `^the provider "([^"]+)" fails because (it refuses the key|it cannot be reached|it limits requests and asks to wait (\d+) seconds|it limits requests without saying how long)$`,
+		func(provider, cause, seconds string) error {
+			var failure error
+			switch {
+			case cause == "it refuses the key":
+				failure = ports.ErrModelUnauthorized
+			case cause == "it cannot be reached":
+				failure = fmt.Errorf("%w: %w", ports.ErrModelUnreachable, errors.New("connection refused"))
+			case seconds != "":
+				delay, err := time.ParseDuration(seconds + "s")
+				if err != nil {
+					return fmt.Errorf("delay %q: %w", seconds, err)
+				}
+				failure = fmt.Errorf("%w: %w", ports.ErrModelRateLimited, retryAfterError{delay: delay})
+			default:
+				failure = fmt.Errorf("%w: %w", ports.ErrModelRateLimited, errors.New("429 Too Many Requests"))
+			}
+			agentState.turns = []llmtest.Turn{{Events: []ports.Event{
+				ports.Failure{Err: &ports.ModelError{Provider: provider, Err: failure}},
+			}}}
+			return nil
+		})
 
 	// Actions.
 	step(sc, `^the user (?:sends|sent) "([^"]*)" in the conversation$`, func(ctx context.Context, text string) error {

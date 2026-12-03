@@ -1,0 +1,3 @@
+HTTP 404 application/json
+
+{"error":{"message":"No endpoints found for anthropic/claude-nonexistent-9.","code":404},"user_id":"user_handwritten"}

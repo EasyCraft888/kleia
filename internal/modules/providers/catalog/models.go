@@ -38,12 +38,12 @@ func (c *Catalog) ListModels(ctx context.Context, p ports.ProviderConfig) ([]str
 	switch p.Kind {
 	case "anthropic":
 		var a *anthropic.Adapter
-		if a, err = anthropic.New(c.secrets, anthropic.Config{APIKey: p.APIKey, BaseURL: p.BaseURL}); err == nil {
+		if a, err = anthropic.New(c.secrets, anthropic.Config{ProviderID: p.ID, APIKey: p.APIKey, BaseURL: p.BaseURL}); err == nil {
 			models, err = a.ListModels(ctx)
 		}
 	case "openai":
 		var a *openai.Adapter
-		if a, err = openai.New(c.secrets, openai.Config{BaseURL: p.BaseURL, APIKey: p.APIKey}); err == nil {
+		if a, err = openai.New(c.secrets, openai.Config{ProviderID: p.ID, BaseURL: p.BaseURL, APIKey: p.APIKey}); err == nil {
 			models, err = a.ListModels(ctx)
 		}
 	default:

@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -278,6 +279,48 @@ type Done struct {
 type Failure struct {
 	Err       error
 	Retryable bool
+}
+
+// Failures of a model provider. Adapters wrap them in a ModelError; callers
+// test them with errors.Is, never an adapter's own error.
+var (
+	// ErrModelUnauthorized: the provider refused the key, or none is saved.
+	ErrModelUnauthorized = errors.New("model: unauthorized")
+	// ErrModelUnreachable: no HTTP answer (connection refused, DNS, TLS,
+	// connection lost).
+	ErrModelUnreachable = errors.New("model: unreachable")
+	// ErrModelRateLimited: the provider limits requests (429, an exhausted
+	// quota excepted).
+	ErrModelRateLimited = errors.New("model: rate limited")
+	// ErrModelContextTooLong: the request exceeds the model's context.
+	ErrModelContextTooLong = errors.New("model: context too long")
+	// ErrModelNotFound: the model is unknown, or the address has no such path.
+	ErrModelNotFound = errors.New("model: model not found")
+)
+
+// ModelError is a failure of a model provider. Provider is the id of the
+// provider in the settings (empty: not named); Err wraps one of the
+// ErrModel* sentinels with the original cause, or the cause alone for an
+// unclassified failure.
+type ModelError struct {
+	Provider string
+	Err      error
+}
+
+func (modelError *ModelError) Error() string {
+	if modelError.Provider == "" {
+		return "model provider: " + modelError.Err.Error()
+	}
+	return "model provider " + modelError.Provider + ": " + modelError.Err.Error()
+}
+
+// Unwrap returns the sentinel and the cause.
+func (modelError *ModelError) Unwrap() error { return modelError.Err }
+
+// RetryHint is implemented by a model failure that carries the delay the
+// provider asked for (Retry-After).
+type RetryHint interface {
+	RetryAfter() (time.Duration, bool)
 }
 
 // ProviderData passes provider-specific data at the end of a response,

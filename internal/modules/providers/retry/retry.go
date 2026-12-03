@@ -24,12 +24,6 @@ const (
 	DefaultMaxDelay    = 30 * time.Second
 )
 
-// Hinted is implemented by the errors that carry the delay requested by the
-// provider (Retry-After header).
-type Hinted interface {
-	RetryAfter() (time.Duration, bool)
-}
-
 // Config tunes the retries.
 type Config struct {
 	MaxAttempts int           // attempts in total, first included; zero: DefaultMaxAttempts
@@ -101,10 +95,11 @@ func (l *LLM) Complete(ctx context.Context, req ports.Request) (<-chan ports.Eve
 				return
 			}
 			delay := l.Delay(attempt)
-			var ra Hinted
-			if errors.As(failure.Err, &ra) {
-				if d, ok := ra.RetryAfter(); ok && d > delay {
-					delay = min(d, l.cfg.MaxDelay)
+			// The delay the provider asked for (Retry-After), when longer.
+			var hint ports.RetryHint
+			if errors.As(failure.Err, &hint) {
+				if requested, ok := hint.RetryAfter(); ok && requested > delay {
+					delay = min(requested, l.cfg.MaxDelay)
 				}
 			}
 			if l.cfg.Sleep(ctx, delay) != nil {

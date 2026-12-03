@@ -127,6 +127,79 @@ describe('errorMessage', () => {
     )
   })
 
+  it('names a model provider by its name, never its id (F1-2)', () => {
+    expect(errorMessage(translator, { code: 'model.unauthorized', params: { provider: 'anthropic' } })).toBe(
+      "Anthropic a refusé la clé d'API, ou aucune clé n'est enregistrée.",
+    )
+    expect(errorMessage(translator, { code: 'model.not_found', params: { provider: 'lmstudio' } })).toBe(
+      'LM Studio ne connaît pas ce modèle, ou son adresse est fausse.',
+    )
+    // A provider the interface does not know is shown by its id.
+    expect(errorMessage(translator, { code: 'model.unreachable', params: { provider: 'my-server' } })).toBe(
+      'Impossible de joindre my-server : vérifiez votre connexion, ou que son serveur tourne.',
+    )
+  })
+
+  it('says "the provider" when the backend could not name it, never the raw placeholder (F1-2)', () => {
+    expect(errorMessage(translator, { code: 'model.unauthorized', params: {} })).toBe(
+      "Le fournisseur a refusé la clé d'API, ou aucune clé n'est enregistrée.",
+    )
+    expect(errorMessage(translator, { code: 'model.unreachable', params: {} })).toBe(
+      'Impossible de joindre le fournisseur : vérifiez votre connexion, ou que son serveur tourne.',
+    )
+    expect(errorMessage(translator, { code: 'model.context_too_long', params: {} })).toBe(
+      'La conversation est trop longue pour ce modèle chez le fournisseur : retirez des pièces jointes, commencez une nouvelle conversation ou choisissez un modèle au contexte plus grand.',
+    )
+    const en = createI18n('en')
+    const english = {
+      t: (key: string, params: Record<string, string | number>) => untyped(en.t)(key, params),
+      exists: (key: string) => en.exists(key),
+      locale: 'en',
+    }
+    expect(errorMessage(english, { code: 'model.rate_limited', params: { retry_after: '30' } })).toBe(
+      'The provider is limiting requests: it asked to wait 30 seconds.',
+    )
+    expect(errorMessage(english, { code: 'model.rate_limited', params: {} })).toBe(
+      'The provider is limiting requests: wait a moment, then retry.',
+    )
+    expect(errorMessage(english, { code: 'model.not_found', params: {} })).toBe(
+      'The provider does not know this model, or its address is wrong.',
+    )
+    expect(errorMessage(english, { code: 'model.context_too_long', params: {} })).toBe(
+      'The conversation is too long for this model of the provider: remove attachments, start a new conversation or choose a model with a larger context.',
+    )
+    for (const code of ['model.unauthorized', 'model.unreachable', 'model.rate_limited', 'model.not_found']) {
+      expect(errorMessage(english, { code, params: {} })).not.toContain('{{')
+    }
+  })
+
+  it('says the delay a model provider asked for, in the singular for one second, or none when it sent none', () => {
+    expect(
+      errorMessage(translator, { code: 'model.rate_limited', params: { provider: 'openrouter', retry_after: '30' } }),
+    ).toBe("OpenRouter limite les requêtes : il a demandé d'attendre 30 secondes.")
+    expect(
+      errorMessage(translator, { code: 'model.rate_limited', params: { provider: 'openrouter', retry_after: '1' } }),
+    ).toBe("OpenRouter limite les requêtes : il a demandé d'attendre 1 seconde.")
+    expect(errorMessage(translator, { code: 'model.rate_limited', params: { provider: 'openai' } })).toBe(
+      'OpenAI limite les requêtes : attendez un moment, puis réessayez.',
+    )
+    const en = createI18n('en')
+    const english = {
+      t: (key: string, params: Record<string, string | number>) => untyped(en.t)(key, params),
+      exists: (key: string) => en.exists(key),
+      locale: 'en',
+    }
+    expect(
+      errorMessage(english, { code: 'model.rate_limited', params: { provider: 'anthropic', retry_after: '1' } }),
+    ).toBe('Anthropic is limiting requests: it asked to wait 1 second.')
+    expect(
+      errorMessage(english, { code: 'model.rate_limited', params: { provider: 'anthropic', retry_after: '45' } }),
+    ).toBe('Anthropic is limiting requests: it asked to wait 45 seconds.')
+    expect(errorMessage(english, { code: 'model.rate_limited', params: { provider: 'anthropic' } })).toBe(
+      'Anthropic is limiting requests: wait a moment, then retry.',
+    )
+  })
+
   it('shows the sizes of the attachment limits in binary units', () => {
     expect(
       errorMessage(translator, {

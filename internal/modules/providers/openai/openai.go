@@ -42,9 +42,12 @@ const (
 
 // Config tunes the adapter.
 type Config struct {
-	BaseURL string          // e.g. OpenRouterURL, LMStudioURL
-	APIKey  ports.SecretRef // empty: no authentication (LM Studio)
-	Model   string          // default model if the request does not specify one
+	// ProviderID is the id of the provider in the settings, named by every
+	// failure of a completion (ports.ModelError); empty: none.
+	ProviderID string
+	BaseURL    string          // e.g. OpenRouterURL, LMStudioURL
+	APIKey     ports.SecretRef // empty: no authentication (LM Studio)
+	Model      string          // default model if the request does not specify one
 	// Capabilities of the model; zero: tools supported, window of DefaultContextWindow.
 	Capabilities *ports.Capabilities
 	HTTPClient   *http.Client
@@ -103,18 +106,25 @@ func DefaultCapabilities() ports.Capabilities {
 func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
 	body, err := json.Marshal(a.request(req))
 	if err != nil {
-		return nil, fmt.Errorf("openai: request: %w", err)
+		return nil, a.modelError(fmt.Errorf("openai: request: %w", err))
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.cfg.BaseURL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("openai: request: %w", err)
+		return nil, a.modelError(fmt.Errorf("openai: request: %w", err))
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
 	if a.cfg.APIKey != "" {
 		key, err := a.secrets.Get(ctx, a.cfg.APIKey)
-		if err != nil {
-			return nil, fmt.Errorf("openai: reading the key: %w", err)
+		switch {
+		case errors.Is(err, ports.ErrSecretNotFound):
+			// A key missing from the vault is a refused key: nothing is sent.
+			return nil, a.modelError(fmt.Errorf("%w: openai: reading the key: %w", ports.ErrModelUnauthorized, err))
+		case err != nil:
+			return nil, a.modelError(fmt.Errorf("openai: reading the key: %w", err))
+		case key == "":
+			// A provider that takes a key, with an empty one: refused, nothing is sent.
+			return nil, a.modelError(fmt.Errorf("%w: openai: empty key", ports.ErrModelUnauthorized))
 		}
 		httpReq.Header.Set("Authorization", "Bearer "+key)
 	}
@@ -123,6 +133,11 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 	go func() {
 		defer close(out)
 		send := func(e ports.Event) bool {
+			// Every failure names the provider.
+			if failure, ok := e.(ports.Failure); ok {
+				failure.Err = a.modelError(failure.Err)
+				e = failure
+			}
 			select {
 			case out <- e:
 				return true
@@ -132,6 +147,10 @@ func (a *Adapter) Complete(ctx context.Context, req ports.Request) (<-chan ports
 		}
 		resp, err := a.client.Do(httpReq)
 		if err != nil {
+			if ctx.Err() == nil {
+				// No HTTP answer: connection refused, DNS, TLS, connection lost.
+				err = fmt.Errorf("%w: %w", ports.ErrModelUnreachable, err)
+			}
 			send(ports.Failure{Err: fmt.Errorf("openai: %w", err), Retryable: ctx.Err() == nil})
 			return
 		}
@@ -162,13 +181,74 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("openai : HTTP %d : %s", e.Status, e.Body)
 }
 
+// modelError names the provider of a failure; its cause, when known, is
+// already in the chain (one of the ports.ErrModel* sentinels).
+func (a *Adapter) modelError(err error) *ports.ModelError {
+	return &ports.ModelError{Provider: a.cfg.ProviderID, Err: err}
+}
+
 func statusFailure(status int, body []byte, retryAfter string) ports.Failure {
 	retryable := status == 408 || status == 409 || status == 429 || status >= 500
-	err := &StatusError{Status: status, Body: strings.TrimSpace(string(body))}
+	statusErr := &StatusError{Status: status, Body: strings.TrimSpace(string(body))}
 	if secs, perr := strconv.Atoi(strings.TrimSpace(retryAfter)); perr == nil && secs > 0 {
-		err.After = time.Duration(secs) * time.Second
+		statusErr.After = time.Duration(secs) * time.Second
+	}
+	var err error = statusErr
+	if sentinel := cause(status, body); sentinel != nil {
+		err = fmt.Errorf("%w: %w", sentinel, statusErr)
 	}
 	return ports.Failure{Err: err, Retryable: retryable}
+}
+
+// errorBody is the error response of an OpenAI-compatible server:
+// {"error":{"message","type","code"}}, the code a string (OpenAI) or a
+// number (OpenRouter), or {"error":"<message>"} (some local servers).
+type errorBody struct {
+	Error json.RawMessage `json:"error"`
+}
+
+type errorDetail struct {
+	Message string          `json:"message"`
+	Code    json.RawMessage `json:"code"`
+}
+
+// errorOf reads the message and the code (when it is a string) of an error
+// response; both empty when the body is not one.
+func errorOf(body []byte) (message, code string) {
+	var response errorBody
+	if json.Unmarshal(body, &response) != nil || len(response.Error) == 0 {
+		return "", ""
+	}
+	if json.Unmarshal(response.Error, &message) == nil {
+		return message, ""
+	}
+	var detail errorDetail
+	if json.Unmarshal(response.Error, &detail) != nil {
+		return "", ""
+	}
+	_ = json.Unmarshal(detail.Code, &code) // a number or null: no code
+	return detail.Message, code
+}
+
+// cause is the cause an error response names, by its status first, then by
+// its code and message (the providers' documented wording): nil for a
+// failure without a named cause (quota or credits exhausted, moderation,
+// server error…).
+func cause(status int, body []byte) error {
+	message, code := errorOf(body)
+	message = strings.ToLower(message)
+	switch {
+	case status == http.StatusUnauthorized:
+		return ports.ErrModelUnauthorized
+	case status == http.StatusNotFound, code == "model_not_found", strings.Contains(message, "not a valid model id"):
+		return ports.ErrModelNotFound
+	case status == http.StatusTooManyRequests && code != "insufficient_quota":
+		return ports.ErrModelRateLimited
+	case status >= http.StatusBadRequest && (code == "context_length_exceeded" ||
+		strings.Contains(message, "context length") || strings.Contains(message, "prompt is too long")):
+		return ports.ErrModelContextTooLong
+	}
+	return nil
 }
 
 // Format of the API messages.
@@ -433,7 +513,7 @@ func readStream(body io.Reader, send func(ports.Event) bool) {
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		send(ports.Failure{Err: fmt.Errorf("openai: flux interrompu: %w", err), Retryable: true})
+		send(ports.Failure{Err: fmt.Errorf("%w: openai: stream cut: %w", ports.ErrModelUnreachable, err), Retryable: true})
 		return
 	}
 	indexes := make([]int, 0, len(calls))

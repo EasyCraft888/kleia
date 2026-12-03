@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 
@@ -44,6 +45,57 @@ func TestFailureGivesTheMarkerItsCode(t *testing.T) {
 	}
 	if _, ok := agent.Code(errors.New("other")); ok {
 		t.Fatal("an unknown error has a loop code")
+	}
+}
+
+// retryHint is a provider's answer that asked to wait (Retry-After).
+type retryHint struct{ delay time.Duration }
+
+func (hint retryHint) Error() string                     { return "429 Too Many Requests" }
+func (hint retryHint) RetryAfter() (time.Duration, bool) { return hint.delay, true }
+
+// A model failure whose cause the adapter named gets the cause's code, with
+// the provider and, for a rate limit, the delay asked for in whole seconds
+// (F1-2); one without a named cause stays model.failed, without params.
+func TestCodeNamesTheCauseOfAModelFailure(t *testing.T) {
+	named := func(provider string, sentinel, cause error) error {
+		return &ports.ModelError{Provider: provider, Err: fmt.Errorf("%w: %w", sentinel, cause)}
+	}
+	cause := errors.New("HTTP error")
+	cases := map[string]struct {
+		err    error
+		code   errcode.Code
+		params map[string]string
+	}{
+		"unauthorized":      {named("anthropic", ports.ErrModelUnauthorized, cause), errcode.ModelUnauthorized, map[string]string{"provider": "anthropic"}},
+		"unreachable":       {named("lmstudio", ports.ErrModelUnreachable, cause), errcode.ModelUnreachable, map[string]string{"provider": "lmstudio"}},
+		"rate limited":      {named("openai", ports.ErrModelRateLimited, cause), errcode.ModelRateLimited, map[string]string{"provider": "openai"}},
+		"rate limited, 30s": {named("anthropic", ports.ErrModelRateLimited, retryHint{30 * time.Second}), errcode.ModelRateLimited, map[string]string{"provider": "anthropic", "retry_after": "30"}},
+		"rounded up":        {named("anthropic", ports.ErrModelRateLimited, retryHint{1400 * time.Millisecond}), errcode.ModelRateLimited, map[string]string{"provider": "anthropic", "retry_after": "2"}},
+		"no delay":          {named("anthropic", ports.ErrModelRateLimited, retryHint{0}), errcode.ModelRateLimited, map[string]string{"provider": "anthropic"}},
+		"context too long":  {named("openrouter", ports.ErrModelContextTooLong, cause), errcode.ModelContextTooLong, map[string]string{"provider": "openrouter"}},
+		"not found":         {named("ollama", ports.ErrModelNotFound, cause), errcode.ModelNotFound, map[string]string{"provider": "ollama"}},
+		"no provider":       {&ports.ModelError{Err: ports.ErrModelNotFound}, errcode.ModelNotFound, nil},
+		"bare sentinel":     {ports.ErrModelUnauthorized, errcode.ModelUnauthorized, nil},
+		"unclassified":      {&ports.ModelError{Provider: "anthropic", Err: cause}, errcode.ModelFailed, nil},
+		// A delay asked for outside a rate limit is not a param.
+		"delay elsewhere": {named("anthropic", ports.ErrModelUnreachable, retryHint{time.Second}), errcode.ModelUnreachable, map[string]string{"provider": "anthropic"}},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			coded, ok := agent.Code(fmt.Errorf("after 2 attempts: %w", test.err))
+			if !ok || coded.Code != test.code || !maps.Equal(coded.Params, test.params) {
+				t.Fatalf("Code(%v) = %v %v, expected %s %v", test.err, coded, ok, test.code, test.params)
+			}
+		})
+	}
+	// Through the loop, the named cause wins over model.failed and reaches
+	// the marker.
+	failing, _ := agent.New(llmtest.New(llmtest.Fail(named("anthropic", ports.ErrModelRateLimited, retryHint{30 * time.Second}), true)), nil, agent.Config{})
+	err := failing.Send(context.Background(), &ports.Conversation{}, "?")
+	part := agent.Failure(err)
+	if part.Code != string(errcode.ModelRateLimited) || !maps.Equal(part.Params, map[string]string{"provider": "anthropic", "retry_after": "30"}) {
+		t.Fatalf("marker of a rate-limited turn: %+v", part)
 	}
 }
 

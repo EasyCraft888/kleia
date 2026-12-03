@@ -80,6 +80,20 @@ const (
 	AgentProfileNotFound Code = "agent_profile.not_found"
 	// ModelFailed: the model provider returned an error.
 	ModelFailed Code = "model.failed"
+	// ModelUnauthorized: the provider {provider} refused the API key, or no
+	// key is saved (F1-2).
+	ModelUnauthorized Code = "model.unauthorized"
+	// ModelUnreachable: the provider {provider} could not be reached (F1-2).
+	ModelUnreachable Code = "model.unreachable"
+	// ModelRateLimited: the provider {provider} limits requests; it asked to
+	// wait {retry_after} seconds, when it said how long (F1-2).
+	ModelRateLimited Code = "model.rate_limited"
+	// ModelContextTooLong: the conversation is too long for the model of the
+	// provider {provider} (F1-2).
+	ModelContextTooLong Code = "model.context_too_long"
+	// ModelNotFound: the provider {provider} does not know the model, or its
+	// address is wrong (F1-2).
+	ModelNotFound Code = "model.not_found"
 	// ModelNotConfigured: no provider or model is configured.
 	ModelNotConfigured Code = "model.not_configured"
 	// ConversationNotFound: the conversation {id} does not exist.
@@ -855,6 +869,7 @@ const (
 func Catalogue() []Code {
 	codes := []Code{
 		Internal, Cancelled, AgentTurnLimit, AgentBusy, AgentNotResumable, ModelFailed, ModelNotConfigured,
+		ModelUnauthorized, ModelUnreachable, ModelRateLimited, ModelContextTooLong, ModelNotFound,
 		SubagentLimitReached, SubagentStopped, SubagentStoppedAnswerEnded, SubagentCancelledByUser, SettingsInvalidSubAgents,
 		SubagentUnknownAgent, SubagentAgentUnavailable, SubagentAgentDisabled, SubagentDraftFailed,
 		AgentProfileInvalidFormat, AgentProfileInvalidName, AgentProfileMissingDescription, AgentProfileMissingPrompt,

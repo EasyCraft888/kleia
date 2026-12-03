@@ -1,0 +1,3 @@
+HTTP 401 application/json
+
+{"error":{"message":"Invalid or missing API token. Provide a valid token in the Authorization header.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}

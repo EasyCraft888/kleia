@@ -71,9 +71,11 @@ var stopReasons = map[string]ports.StopReason{
 // providerWorld is the state of a providers scenario.
 type providerWorld struct {
 	adapter   string // adapterAnthropic or adapterOpenAI
+	provider  string // id of the provider in the settings; empty: none named
 	model     string
 	baseURL   string // empty: the adapter's default URL
 	withKey   bool
+	noKey     bool // the key reference points to nothing in the keychain
 	transport *replayTransport
 
 	maxAttempts int // zero: no retries
@@ -134,15 +136,20 @@ func initProviders(sc *godog.ScenarioContext) {
 			providers.transport.responses[i].retryAfter = strconv.Itoa(secs)
 		}
 	})
-	step(sc, `^the adapter configured for (Anthropic|OpenRouter|LM Studio)$`, func(name string) error {
+	step(sc, `^the adapter configured for (Anthropic|OpenAI|OpenRouter|LM Studio|Ollama)$`, func(name string) error {
 		w := providers
+		// The provider ids of the settings' presets (wails/settings.go).
 		switch name {
 		case "Anthropic":
-			w.adapter, w.withKey = adapterAnthropic, true
+			w.adapter, w.provider, w.withKey = adapterAnthropic, "anthropic", true
+		case "OpenAI":
+			w.adapter, w.provider, w.baseURL, w.withKey = adapterOpenAI, "openai", openai.APIURL, true
 		case "OpenRouter":
-			w.adapter, w.baseURL, w.withKey = adapterOpenAI, openai.OpenRouterURL, true
+			w.adapter, w.provider, w.baseURL, w.withKey = adapterOpenAI, "openrouter", openai.OpenRouterURL, true
+		case "Ollama":
+			w.adapter, w.provider, w.baseURL = adapterOpenAI, "ollama", openai.OllamaURL
 		default:
-			w.adapter, w.baseURL = adapterOpenAI, openai.LMStudioURL
+			w.adapter, w.provider, w.baseURL = adapterOpenAI, "lmstudio", openai.LMStudioURL
 		}
 		r, err := w.recorded(map[string]string{adapterAnthropic: "text.sse", adapterOpenAI: "lmstudio_text.sse"}[w.adapter])
 		w.transport.responses = []replay{r}
@@ -495,7 +502,10 @@ func (w *providerWorld) build() error {
 		return nil
 	}
 	w.transport.adapter = w.adapter
-	vault := fakeSecrets{"provider/key": secretValue}
+	var vault ports.Secrets = fakeSecrets{"provider/key": secretValue}
+	if w.noKey {
+		vault = emptyKeychain{}
+	}
 	client := &http.Client{Transport: w.transport}
 	var key ports.SecretRef
 	if w.withKey {
@@ -503,7 +513,7 @@ func (w *providerWorld) build() error {
 	}
 	switch w.adapter {
 	case adapterAnthropic:
-		a, err := anthropic.New(vault, anthropic.Config{APIKey: key, Model: w.model, HTTPClient: client})
+		a, err := anthropic.New(vault, anthropic.Config{ProviderID: w.provider, APIKey: key, Model: w.model, HTTPClient: client})
 		if err != nil {
 			return fmt.Errorf("adapter: %w", err)
 		}
@@ -513,7 +523,7 @@ func (w *providerWorld) build() error {
 		if base == "" {
 			base = openai.LMStudioURL
 		}
-		a, err := openai.New(vault, openai.Config{BaseURL: base, APIKey: key, Model: w.model, HTTPClient: client})
+		a, err := openai.New(vault, openai.Config{ProviderID: w.provider, BaseURL: base, APIKey: key, Model: w.model, HTTPClient: client})
 		if err != nil {
 			return fmt.Errorf("adapter: %w", err)
 		}

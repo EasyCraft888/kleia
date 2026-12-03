@@ -1,0 +1,3 @@
+HTTP 402 application/json
+
+{"error":{"message":"Insufficient credits. Add more using https://openrouter.ai/settings/credits","code":402},"user_id":"user_handwritten"}
