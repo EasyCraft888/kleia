@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 import type { Answer, PendingApproval } from '../api/approvals'
 import { attachmentsLimitOf, attachmentsOf } from '../model/attachments'
 import { contactChangeOf } from '../model/contact'
-import { approveLabel, chainLabels, describeAction, filesOf, parseArgs } from '../model/describe'
+import { approveLabel, chainLabels, describeAction, filesOf, isRecord, parseArgs } from '../model/describe'
 import { draftArgs, draftOf, draftProblems, draftTextOf, replyToOf, type DraftText } from '../model/draft'
 import { eventChangeOf } from '../model/event'
 import { CalendarView } from './CalendarView'
@@ -84,6 +84,9 @@ function Request({
   // this time" only, nothing else shown.
   const escalations = approval.escalations ?? []
   const escalated = escalations.length > 0
+  // A page edited outside Kleia (ADR 0088): its change may be written as a
+  // new page beside it instead, an edit of the arguments (ADR 0023).
+  const besideOffered = escalations.includes('artifact.edited_outside')
   const wheres = dedicated && !escalated ? WHERES.filter((w) => offered.includes(w)) : []
   const choices: readonly Scope[] = escalated
     ? ['once']
@@ -161,6 +164,10 @@ function Request({
       answer.editedArgs = edited
     }
     onAnswer(answer)
+  }
+  const writeBeside = () => {
+    const base = isRecord(formArgs) ? formArgs : args
+    onAnswer({ verdict: 'approved', scope: 'once', editedArgs: { ...base, beside: true } })
   }
   const refuse = () => {
     onAnswer(note.trim() === '' ? { verdict: 'rejected' } : { verdict: 'rejected', note: note.trim() })
@@ -373,6 +380,7 @@ function Request({
         <Button className="ml-auto" onClick={refuse}>
           {t('validation.refuse')}
         </Button>
+        {besideOffered && <Button onClick={writeBeside}>{t('validation.escalation.writeBeside')}</Button>}
         <Button variant="primary" onClick={approve} disabled={blocked}>
           {permission != null ? t('validation.permission.grant') : approveLabel(t, exists, tool, count)}
         </Button>

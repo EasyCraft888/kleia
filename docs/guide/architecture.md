@@ -546,6 +546,30 @@ or `xlink:href`, a frame's `srcdoc` read as a page) escalates with
 `artifact.page_has_script` and `artifact.conversation_contaminated`, and
 the detail `script` names what was found.
 
+`artifact.update` (`artifact`: the record's id or the file's absolute path;
+exactly one of `replace` `{old, new}` and `content`; optional `beside`)
+changes a page in place. The passage is matched against the file as it is
+on disk now (`artifact.ReplacePassage`): absent, `artifact.passage_not_found`;
+found more than once, `artifact.passage_ambiguous` (param `count`). The
+result is checked like a new page (`artifact.external_reference`), written
+with `files.WriteAtomic`, and the record follows it
+(`ports.ArtifactStore.UpdateArtifact`: hash, update time, the `contaminated`
+mark OR-ed); a missing file is `artifact.file_missing`, an unknown id or path
+`artifact.not_found`, another kind `artifact.unsupported_kind`. The journal
+adds `previous_hash`, the hash of the file replaced. Same effects, defaults
+and `Targeter` (the file's folder) as `artifact.create`. Its `Escalate`
+compares the file's SHA-256 with the record's hash: a mismatch escalates
+with `artifact.edited_outside` and the detail `file` (the base name); in a
+contaminated conversation, a result that holds script adds the two reasons
+above. With `beside: true` (the dialog's "write a new page beside it", an
+edited argument) the result is written as a new page next to the file
+(suffix naming, new record, the card data without `changed`), the file
+untouched, and the edited-outside reason no longer applies. In incognito no
+record is read or written: an absolute path to a page inside the allowed
+folders is changed with no guard. After a change in place, `Deps.Changed`
+receives the path; the desktop emits it as `wails.ArtifactChangedEvent`
+(`artifacts:changed`).
+
 The record (`ports.Artifact`: id, path, kind, conversation, hash,
 contaminated, times) is kept by `ports.ArtifactStore`, the `artifacts`
 table of `kleia.db` (migration 15). It has no foreign key to
@@ -555,7 +579,9 @@ records in its transaction, never the files. In incognito no record is
 kept (the card's `id` is empty).
 
 The card (`frontend/src/features/artifacts`, registered as the
-`artifact.create` result view) asks `wails.ArtifactService` for the file's
+`artifact.create` result view; `artifact.update` renders a one-line
+"*name* changed" with View instead, or the card of a page written beside)
+asks `wails.ArtifactService` for the file's
 status, opens it (`FileOpener`), shows it in the file manager
 (`Desktop.FileManager`), and asks a view token for a page inside the
 allowed folders. `wails.ArtifactViewHandler`, mounted by
@@ -564,7 +590,10 @@ allowed folders. `wails.ArtifactViewHandler`, mounted by
 `Content-Security-Policy: wails.ArtifactViewPolicy`, `nosniff` and
 `no-store`; an unknown token is a 404. The viewer's frame
 (`shared/sandbox/SandboxedPage`) loads that route with
-`sandbox="allow-scripts"` and no referrer, never `srcdoc`.
+`sandbox="allow-scripts"` and no referrer, never `srcdoc`. On
+`artifacts:changed` for its path, the card asks the status again and shows
+the new size, and an open viewer remounts its frame, which reads the file
+again.
 
 ## Tasks module
 

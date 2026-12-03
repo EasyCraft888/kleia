@@ -49,6 +49,8 @@ type artifactCardView struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 	Size int64  `json:"size"`
+	// Changed: the card is the change of an artifact (artifact.update).
+	Changed bool `json:"changed"`
 }
 
 type artifactWorld struct {
@@ -74,6 +76,8 @@ type artifactWorld struct {
 	// it has read external content.
 	conversation ports.ConversationID
 	contaminated bool
+	// tool is the artifact tool the model called last.
+	tool string
 	// answer is what the asset route answered the viewer.
 	answer *httptest.ResponseRecorder
 }
@@ -134,11 +138,18 @@ func (world *artifactWorld) deps() artifact.Deps {
 // create has the model call artifact.create once in the world's
 // conversation, then answer.
 func (world *artifactWorld) create(ctx context.Context, args map[string]any) error {
+	return world.call(ctx, artifact.CreateName, args)
+}
+
+// call has the model call the artifact tool once in the world's
+// conversation, then answer.
+func (world *artifactWorld) call(ctx context.Context, tool string, args map[string]any) error {
 	raw, err := json.Marshal(args)
 	if err != nil {
 		return err
 	}
-	world.llm = llmtest.New(llmtest.Calls("", llmtest.Call("a1", artifact.CreateName, string(raw))), llmtest.Text("Done."))
+	world.tool = tool
+	world.llm = llmtest.New(llmtest.Calls("", llmtest.Call("a1", tool, string(raw))), llmtest.Text("Done."))
 	rules, err := policy.WithDefaults(nil, artifact.Defaults()...)
 	if err != nil {
 		return err
@@ -185,14 +196,14 @@ func (world *artifactWorld) createPage(ctx context.Context, name, content string
 	return world.create(ctx, map[string]any{"name": name, "content": content})
 }
 
-// last is the end of the call to artifact.create.
+// last is the end of the model's last call to an artifact tool.
 func (world *artifactWorld) last() (agent.ToolCallFinished, error) {
 	for index := len(world.finished) - 1; index >= 0; index-- {
-		if world.finished[index].Name == artifact.CreateName {
+		if world.finished[index].Name == world.tool {
 			return world.finished[index], nil
 		}
 	}
-	return agent.ToolCallFinished{}, fmt.Errorf("%s was not called", artifact.CreateName)
+	return agent.ToolCallFinished{}, fmt.Errorf("%s was not called", world.tool)
 }
 
 func (world *artifactWorld) succeeded() (agent.ToolCallFinished, error) {
@@ -201,7 +212,7 @@ func (world *artifactWorld) succeeded() (agent.ToolCallFinished, error) {
 		return finished, err
 	}
 	if finished.Status != command.StatusSuccess {
-		return finished, fmt.Errorf("status %s: %s (error %w)", finished.Status, finished.Result, finished.Error)
+		return finished, fmt.Errorf("status %s: %s (error %s)", finished.Status, finished.Result, artifactErrorText(finished))
 	}
 	return finished, nil
 }
@@ -225,6 +236,15 @@ func (world *artifactWorld) folder(name string) string {
 	default:
 		return filepath.Join(world.root, name)
 	}
+}
+
+// artifactErrorText is the error code of a call, for a failure message: the
+// call's error may be a nil pointer, which wrapping would dereference.
+func artifactErrorText(finished agent.ToolCallFinished) string {
+	if finished.Error == nil {
+		return "none"
+	}
+	return finished.Error.Error()
 }
 
 func artifactText(double, single string) string {
@@ -276,6 +296,7 @@ func initArtifacts(sc *godog.ScenarioContext) {
 	})
 
 	initScriptedPage(sc, func() *artifactWorld { return world })
+	initChangingPage(sc, func() *artifactWorld { return world })
 
 	// The setting.
 	step(sc, `^the user allowed the folder "Projects"$`, func() {
@@ -459,7 +480,7 @@ func initArtifacts(sc *godog.ScenarioContext) {
 			return err
 		}
 		if finished.Error == nil || string(finished.Error.Code) != code {
-			return fmt.Errorf("status %s, error %w: %s", finished.Status, finished.Error, finished.Result)
+			return fmt.Errorf("status %s, error %s: %s", finished.Status, artifactErrorText(finished), finished.Result)
 		}
 		if reference != "" && finished.Error.Params["reference"] != reference {
 			return fmt.Errorf("params %v, want the reference %q", finished.Error.Params, reference)

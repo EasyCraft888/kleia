@@ -27,11 +27,11 @@ var scriptedPageReasons = []string{"artifact.conversation_contaminated", "artifa
 // details.
 const scriptedPageDetail = "script"
 
-// pageRequest is the single validation of artifact.create the user was
-// asked for.
+// pageRequest is the single validation the user was asked for, of the
+// artifact tool the model called.
 func (world *artifactWorld) pageRequest() (ports.ApprovalRequest, error) {
 	requests := world.approver.Requests()
-	if len(requests) != 1 || requests[0].Tool != artifact.CreateName {
+	if len(requests) != 1 || requests[0].Tool != world.tool {
 		return ports.ApprovalRequest{}, fmt.Errorf("the user was asked %d times: %+v", len(requests), requests)
 	}
 	return requests[0], nil

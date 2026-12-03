@@ -36,6 +36,39 @@ and its size, and these actions:
 When the file was moved or deleted since, the card says **This file is no
 longer there.** and its actions are off.
 
+## Changing a page
+
+Ask the assistant to change a page it made, in the same conversation or
+another one, and it changes **the same file**: either a passage it copies
+exactly from the page and replaces, or the whole page rewritten. The
+conversation keeps one artifact, not one per change: the change shows as a
+short line, such as **budget.html changed**, with **View**, and the page's
+card shows its new size. A viewer open on the page loads the new version by
+itself.
+
+The change follows the same rules as a new page: nothing loaded from the
+Internet. When the passage to replace is no longer in the page, or is in it
+more than once, nothing is changed and the assistant is told so; it reads
+the page again and retries. When the file was deleted, nothing is written.
+
+## When you edited the page yourself
+
+The page is your file: you can edit it with any tool. Kleia notices it,
+since the file no longer matches the fingerprint of what it last wrote, and
+**never overwrites your edits without asking**, whatever your permissions,
+unless the tool is forbidden. The dialog says that the file was changed
+outside Kleia since the assistant wrote it, names the file, and offers:
+
+- **Approve**: the change is applied to the file as it is now. A replaced
+  passage keeps the rest of your edits; a rewrite of the whole page
+  overwrites them;
+- **Write a new page beside it**: the change is written as a new page next
+  to it, such as `budget (2).html`, with its own card, and your file stays
+  exactly as you left it;
+- **Refuse**: nothing is written.
+
+It offers **Yes, this time** only: each change of an edited page asks again.
+
 ## The viewer
 
 The viewer runs the page in a closed frame: the page has **no network**. It
@@ -69,13 +102,15 @@ kind, its size and its fingerprint.
 Making an artifact is automatic by default, as creating a file is: it never
 replaces anything. Like any tool, you can make it ask for your confirmation,
 or forbid it, in **Settings › Permissions** with the pattern
-`artifact.create`.
+`artifact.create`. Changing an artifact is automatic too, with the pattern
+`artifact.update`: it only rewrites a file Kleia wrote, and asks first when
+you edited it.
 
 ## A page with script, from a conversation with external content
 
 A conversation that has read [external content](external-content.md) may
 have been steered into writing a page whose script does harm once you open
-it. So when such a conversation writes a page that holds script (a
+it. So when such a conversation writes, or changes, a page that holds script (a
 `<script>` element, an `onclick`-style handler, a `javascript:` link), Kleia
 asks you first, **whatever your permissions**, unless the tool is forbidden.
 The dialog says, in Kleia's own words, that the page contains script and

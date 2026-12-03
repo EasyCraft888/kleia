@@ -7,6 +7,8 @@ export interface PageViewerProps {
   name: string
   /** The page's view token; undefined: the viewer is closed. */
   token: string | undefined
+  /** How many times Kleia rewrote the page: a new revision loads it again. */
+  revision?: number
   onClose: () => void
 }
 
@@ -14,7 +16,7 @@ export interface PageViewerProps {
  * The viewer of a page (ADR 0088): a large dialog running the page in a
  * sandboxed frame Kleia serves with no network.
  */
-export function PageViewer({ name, token, onClose }: PageViewerProps) {
+export function PageViewer({ name, token, revision = 0, onClose }: PageViewerProps) {
   const { t } = useTranslation()
   return (
     <Dialog
@@ -32,6 +34,7 @@ export function PageViewer({ name, token, onClose }: PageViewerProps) {
         </DialogHeader>
         {token !== undefined && (
           <SandboxedPage
+            key={revision}
             src={artifactViewSource(token)}
             title={name}
             className="min-h-0 w-full flex-1 rounded-md border bg-white"

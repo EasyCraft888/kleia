@@ -5,14 +5,14 @@ import { Alert, AlertDescription } from '@/shared/ui/alert'
 export interface EscalationViewProps {
   /** Kleia's reasons for confirming this call one by one, as codes (ADR 0088). */
   escalations: readonly string[]
-  /** What the tool found, e.g. the script of a page. */
+  /** What the tool found, e.g. the script of a page, or the file edited outside Kleia. */
   details: Readonly<Record<string, string | undefined>>
 }
 
 /**
  * Why Kleia asks for this call each time, in its own words: fixed
  * statements translated from codes, never a model's summary (ADR 0088),
- * then the script found when there is one.
+ * then the file it concerns and the script found, when there are.
  */
 export function EscalationView({ escalations, details }: EscalationViewProps) {
   const { t, i18n } = useTranslation()
@@ -21,6 +21,7 @@ export function EscalationView({ escalations, details }: EscalationViewProps) {
     return i18n.exists(key) ? (t as unknown as (k: string) => string)(key) : t('validation.escalation.unknown')
   }
   const script = details['script'] ?? ''
+  const file = details['file'] ?? ''
   return (
     <Alert variant="taint" className="rounded-md border">
       <ShieldAlert aria-hidden />
@@ -30,6 +31,15 @@ export function EscalationView({ escalations, details }: EscalationViewProps) {
             {statement(code)}
           </p>
         ))}
+        {file !== '' && (
+          <p className="m-0">
+            <Trans
+              i18nKey="validation.escalation.file"
+              values={{ file }}
+              components={{ code: <code className="font-mono" /> }}
+            />
+          </p>
+        )}
         {script !== '' && (
           <p className="m-0">
             <Trans

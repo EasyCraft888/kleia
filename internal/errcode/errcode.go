@@ -202,6 +202,18 @@ const (
 	// ArtifactUnsupportedKind: the tool cannot write a file named {name}
 	// (only web pages, .html or .htm); nothing was written.
 	ArtifactUnsupportedKind Code = "artifact.unsupported_kind"
+	// ArtifactPassageNotFound: the passage to replace is not in the page;
+	// nothing was changed.
+	ArtifactPassageNotFound Code = "artifact.passage_not_found"
+	// ArtifactPassageAmbiguous: the passage to replace is in the page
+	// {count} times; nothing was changed.
+	ArtifactPassageAmbiguous Code = "artifact.passage_ambiguous"
+	// ArtifactFileMissing: the artifact's file is no longer there; nothing
+	// was changed.
+	ArtifactFileMissing Code = "artifact.file_missing"
+	// ArtifactNotFound: no record has this id or this path; nothing was
+	// changed.
+	ArtifactNotFound Code = "artifact.not_found"
 	// ToolFailed: the tool failed while running.
 	ToolFailed Code = "tool.failed"
 	// ToolTimeout: the tool did not answer in time.
@@ -792,7 +804,8 @@ func Catalogue() []Code {
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
 		QuestionNotFound, QuestionInvalidAnswer,
 		CodeTimeout, CodeMemory, CodeOutputLimit, CodeRunsExhausted, CodeEngineUnavailable, CodeRunNotFound,
-		ArtifactExternalReference, ArtifactUnsupportedKind,
+		ArtifactExternalReference, ArtifactUnsupportedKind, ArtifactPassageNotFound, ArtifactPassageAmbiguous,
+		ArtifactFileMissing, ArtifactNotFound,
 		CostsInvalidMonth, MemoryNotFound, MemoryIncognito,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
 		FilesDocumentTooLarge, FilesDocumentEncrypted, FilesDocumentNoText, FilesDocumentUnreadable,

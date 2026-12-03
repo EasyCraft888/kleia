@@ -47,6 +47,11 @@ export default defineConfig({
         test: {
           name: 'interface',
           environment: 'jsdom',
+          // With vitest-cucumber each step is a test: a mock's calls must
+          // survive from one step to the next, as the render does
+          // (test/setup.ts). Vitest 5 clears them before each test by
+          // default; a scenario clears them itself (BeforeEachScenario).
+          clearMocks: false,
           include: ['src/**/*.test.{ts,tsx}'],
           exclude: ['src/**/*.node.test.ts'],
           setupFiles: ['./test/setup.ts'],

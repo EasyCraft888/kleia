@@ -144,7 +144,11 @@
     },
     "artifact": {
       "external_reference": "The page loads {{reference}} from the internet; nothing was written.",
-      "unsupported_kind": "The assistant cannot make a file named {{name}} this way; nothing was written."
+      "unsupported_kind": "The assistant cannot make a file named {{name}} this way; nothing was written.",
+      "passage_not_found": "The passage to replace is not in the page; nothing was changed.",
+      "passage_ambiguous": "The passage to replace is in the page {{count}} times; nothing was changed.",
+      "file_missing": "The file of this artifact is no longer there; nothing was changed.",
+      "not_found": "Kleia keeps no record of this artifact; nothing was changed."
     },
     "memory": {
       "not_found": "This memory no longer exists.",
@@ -816,8 +820,11 @@
     "escalation": {
       "artifact": {
         "page_has_script": "This page contains script: it will run when you open the page.",
-        "conversation_contaminated": "This conversation has read external content, which may have written that script."
+        "conversation_contaminated": "This conversation has read external content, which may have written that script.",
+        "edited_outside": "This file was changed outside Kleia since the assistant wrote it. Approving overwrites those changes."
       },
+      "file": "File: <code>{{file}}</code>",
+      "writeBeside": "Write a new page beside it",
       "unknown": "Kleia asks you to confirm this action each time.",
       "script": "Script found: <code>{{script}}</code>",
       "onceOnly": "Only “Yes, this time”: no approval covers this action, it asks each time."
@@ -2293,6 +2300,7 @@
     "showInFolder": "Show in folder",
     "missing": "This file is no longer there.",
     "viewer": "Viewer of {{name}}",
-    "close": "Close"
+    "close": "Close",
+    "changed": "{{name}} changed"
   }
 }

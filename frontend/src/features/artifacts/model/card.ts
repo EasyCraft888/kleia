@@ -3,7 +3,7 @@ export const ARTIFACT_KINDS = ['page', 'spreadsheet', 'document', 'presentation'
 
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number]
 
-/** The structured result of artifact.create (artifact.Card), for the thread. */
+/** The structured result of artifact.create and artifact.update (artifact.Card), for the thread. */
 export interface ArtifactCardData {
   /** The record's id; empty in incognito. */
   id: string
@@ -11,6 +11,8 @@ export interface ArtifactCardData {
   name: string
   kind: ArtifactKind
   size: number
+  /** The call changed this existing artifact in place (artifact.update). */
+  changed: boolean
 }
 
 const isKind = (value: unknown): value is ArtifactKind => ARTIFACT_KINDS.some((kind) => kind === value)
@@ -21,11 +23,11 @@ export function parseArtifactCard(data: unknown): ArtifactCardData | undefined {
     return undefined
   }
   const record = data as Record<string, unknown>
-  const { id, path, name, kind, size } = record
+  const { id, path, name, kind, size, changed } = record
   if (typeof path !== 'string' || typeof name !== 'string' || !isKind(kind) || typeof size !== 'number') {
     return undefined
   }
-  return { id: typeof id === 'string' ? id : '', path, name, kind, size }
+  return { id: typeof id === 'string' ? id : '', path, name, kind, size, changed: changed === true }
 }
 
 /** The route the viewer's frame loads a page from (wails.ArtifactViewRoute). */

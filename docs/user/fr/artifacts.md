@@ -40,6 +40,43 @@ nom, sa nature et sa taille, et ces actions :
 Quand le fichier a été déplacé ou supprimé depuis, la carte indique **Ce
 fichier n'est plus là.** et ses actions sont désactivées.
 
+## Modifier une page
+
+Demandez à l'assistante de modifier une page qu'elle a créée, dans la même
+conversation ou une autre, et elle modifie **le même fichier** : soit un
+passage qu'elle recopie exactement depuis la page et remplace, soit la page
+entière réécrite. La conversation garde un seul artefact, pas un par
+modification : la modification apparaît comme une courte ligne, par exemple
+**budget.html modifié**, avec **Afficher**, et la carte de la page montre sa
+nouvelle taille. Une visionneuse ouverte sur la page charge d'elle-même la
+nouvelle version.
+
+La modification suit les mêmes règles qu'une nouvelle page : rien de chargé
+depuis internet. Quand le passage à remplacer n'est plus dans la page, ou y
+est plusieurs fois, rien n'est modifié et l'assistante en est informée ;
+elle relit la page et recommence. Quand le fichier a été supprimé, rien
+n'est écrit.
+
+## Quand vous avez modifié la page vous-même
+
+La page est votre fichier : vous pouvez la modifier avec n'importe quel
+outil. Kleia s'en aperçoit, puisque le fichier ne correspond plus à
+l'empreinte de ce qu'il a écrit en dernier, et **n'écrase jamais vos
+modifications sans demander**, quelles que soient vos permissions, sauf si
+l'outil est interdit. La fenêtre dit que le fichier a été modifié en dehors
+de Kleia depuis que l'assistante l'a écrit, nomme le fichier, et propose :
+
+- **Approuver** : la modification s'applique au fichier tel qu'il est
+  maintenant. Un passage remplacé garde le reste de vos modifications ; une
+  réécriture de toute la page les écrase ;
+- **Écrire une nouvelle page à côté** : la modification est écrite dans une
+  nouvelle page à côté, par exemple `budget (2).html`, avec sa propre carte,
+  et votre fichier reste exactement tel que vous l'avez laissé ;
+- **Refuser** : rien n'est écrit.
+
+Elle ne propose que **Oui, cette fois** : chaque modification d'une page
+modifiée demande de nouveau.
+
 ## La visionneuse
 
 La visionneuse exécute la page dans un cadre fermé : la page n'a **aucun
@@ -75,13 +112,15 @@ chemin, sa nature, sa taille et son empreinte.
 Créer un artefact est automatique par défaut, comme créer un fichier : cela
 ne remplace jamais rien. Comme pour tout outil, vous pouvez lui faire
 demander votre confirmation, ou l'interdire, dans **Réglages › Permissions**
-avec le motif `artifact.create`.
+avec le motif `artifact.create`. Modifier un artefact est automatique aussi,
+avec le motif `artifact.update` : cela ne réécrit qu'un fichier que Kleia a
+écrit, et demande d'abord quand vous l'avez modifié.
 
 ## Une page avec du script, depuis une conversation avec du contenu externe
 
 Une conversation qui a lu du [contenu externe](external-content.md) a pu
 être orientée vers l'écriture d'une page dont le script nuit une fois la
-page ouverte. Quand une telle conversation écrit une page qui contient du
+page ouverte. Quand une telle conversation écrit, ou modifie, une page qui contient du
 script (un élément `<script>`, un gestionnaire du type `onclick`, un lien
 `javascript:`), Kleia vous demande donc d'abord, **quelles que soient vos
 permissions**, sauf si l'outil est interdit. La fenêtre dit, avec les mots

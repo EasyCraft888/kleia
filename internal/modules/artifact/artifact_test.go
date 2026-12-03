@@ -35,11 +35,38 @@ func (store *records) SaveArtifact(_ context.Context, record ports.Artifact) err
 	return nil
 }
 
-func (store *records) Artifact(context.Context, string) (ports.Artifact, error) {
-	return ports.Artifact{}, ports.ErrArtifactNotFound
+func (store *records) UpdateArtifact(_ context.Context, record ports.Artifact) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.failing {
+		return errors.New("disk full")
+	}
+	for index := range store.saved {
+		if store.saved[index].ID == record.ID {
+			store.saved[index].Hash, store.saved[index].Contaminated = record.Hash, record.Contaminated
+			store.saved[index].UpdatedAt = record.UpdatedAt
+			return nil
+		}
+	}
+	return ports.ErrArtifactNotFound
 }
 
-func (store *records) ArtifactByPath(context.Context, string) (ports.Artifact, error) {
+func (store *records) Artifact(_ context.Context, id string) (ports.Artifact, error) {
+	return store.find(func(record ports.Artifact) bool { return record.ID == id })
+}
+
+func (store *records) ArtifactByPath(_ context.Context, path string) (ports.Artifact, error) {
+	return store.find(func(record ports.Artifact) bool { return record.Path == path })
+}
+
+func (store *records) find(match func(ports.Artifact) bool) (ports.Artifact, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	for _, record := range store.saved {
+		if match(record) {
+			return record, nil
+		}
+	}
 	return ports.Artifact{}, ports.ErrArtifactNotFound
 }
 
@@ -49,6 +76,9 @@ type fixture struct {
 	store     *records
 	incognito *incognitotest.Incognito
 	handler   command.Handler
+	// update is artifact.update; changed, the paths it told it rewrote.
+	update  command.Handler
+	changed []string
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -68,12 +98,14 @@ func newFixture(t *testing.T) *fixture {
 	}
 	settings := ports.Settings{AllowedFolders: []string{world.allowed}, ArtifactsFolder: world.folder}
 	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
-	world.handler = artifact.Handlers(artifact.Deps{
+	handlers := artifact.Handlers(artifact.Deps{
 		Settings:  func() ports.Settings { return settings },
 		Store:     world.store,
 		Incognito: world.incognito,
 		Now:       func() time.Time { return now },
-	})[0]
+		Changed:   func(path string) { world.changed = append(world.changed, path) },
+	})
+	world.handler, world.update = handlers[0], handlers[1]
 	return world
 }
 
@@ -245,7 +277,13 @@ func TestSpecAndDefaults(t *testing.T) {
 		world.handler.Effects().Output != command.Trusted {
 		t.Errorf("spec %+v, effects %+v", world.handler.Spec(), world.handler.Effects())
 	}
-	if defaults := artifact.Defaults(); len(defaults) != 1 || defaults[0].Level != ports.LevelAuto {
-		t.Errorf("defaults %+v", defaults)
+	defaults := artifact.Defaults()
+	if len(defaults) != 2 || defaults[0].Pattern != artifact.CreateName || defaults[1].Pattern != artifact.UpdateName {
+		t.Fatalf("defaults %+v", defaults)
+	}
+	for _, rule := range defaults {
+		if rule.Level != ports.LevelAuto {
+			t.Errorf("default %+v", rule)
+		}
 	}
 }

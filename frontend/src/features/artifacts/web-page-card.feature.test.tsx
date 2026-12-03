@@ -26,6 +26,7 @@ const backend = vi.hoisted(() => ({
       return Promise.resolve()
     }),
     artifactViewToken: vi.fn((path: string) => Promise.resolve(backend.tokens.get(path) ?? '')),
+    onArtifactChanged: vi.fn(() => () => undefined),
   },
 }))
 

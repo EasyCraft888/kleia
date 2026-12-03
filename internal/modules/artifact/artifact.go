@@ -1,7 +1,7 @@
 // Package artifact is the module of the files the assistant makes for the
 // user (ADR 0088): a file on the user's disk, in the artifacts folder or
 // another allowed folder, plus a light record of where it came from. This
-// version writes web pages (artifact.create).
+// version writes and changes web pages (artifact.create, artifact.update).
 package artifact
 
 import (
@@ -51,10 +51,11 @@ const (
 )
 
 // Defaults are the module's permission levels when no rule of the user
-// matches: a new artifact never replaces a file, so it is written on its
-// own, as files.create (ADR 0088).
+// matches: a new artifact never replaces a file, and a change only rewrites
+// a file Kleia wrote (one the user edited asks first), so both are written
+// on their own, as files.create (ADR 0088).
 func Defaults() []ports.PermissionRule {
-	return []ports.PermissionRule{{Pattern: CreateName, Level: ports.LevelAuto}}
+	return []ports.PermissionRule{{Pattern: CreateName, Level: ports.LevelAuto}, {Pattern: UpdateName, Level: ports.LevelAuto}}
 }
 
 // Deps are the module's dependencies.
@@ -72,11 +73,14 @@ type Deps struct {
 	Incognito ports.Incognito
 	// Now is the clock of the records; nil: time.Now.
 	Now func() time.Time
+	// Changed is told the path of an artifact's file each time a change
+	// rewrites it, for an open card or viewer to follow; nil: nobody is.
+	Changed func(path string)
 }
 
 // Handlers returns the module's tools.
 func Handlers(deps Deps) []command.Handler {
-	return []command.Handler{&Create{deps: deps}}
+	return []command.Handler{&Create{deps: deps}, &Update{deps: deps}}
 }
 
 func (deps Deps) settings() ports.Settings {
@@ -91,7 +95,7 @@ func (deps Deps) settings() ports.Settings {
 func (deps Deps) guard() (*fsguard.Guard, error) {
 	guard, err := files.Deps{Settings: deps.Settings, Protected: deps.Protected}.Guard()
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", CreateName, err)
+		return nil, fmt.Errorf("artifact: %w", err)
 	}
 	return guard, nil
 }
@@ -200,8 +204,8 @@ type createInput struct {
 	Folder  string `json:"folder"`
 }
 
-// Card is the structured result of artifact.create (Output.Data): the card
-// of the thread.
+// Card is the structured result of artifact.create and artifact.update
+// (Output.Data): the card of the thread.
 type Card struct {
 	// ID is the record's id; empty in incognito, where no record is kept.
 	ID   string             `json:"id"`
@@ -209,6 +213,9 @@ type Card struct {
 	Name string             `json:"name"`
 	Kind ports.ArtifactKind `json:"kind"`
 	Size int64              `json:"size"`
+	// Changed: the call changed this existing artifact in place, which the
+	// thread shows as a line, not as a second card.
+	Changed bool `json:"changed,omitempty"`
 }
 
 // folder is where the page goes: the folder asked for, or the artifacts
@@ -249,49 +256,69 @@ func (create *Create) Run(ctx context.Context, args json.RawMessage) (command.Ou
 	if err := ctx.Err(); err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", CreateName, err)
 	}
-	data := []byte(input.Content)
-	path, err := writeNew(folder, name, data)
+	card, hash, err := create.deps.writePage(ctx, folder, name, []byte(input.Content))
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", CreateName, err)
-	}
-	sum := sha256.Sum256(data)
-	hash := hex.EncodeToString(sum[:])
-	card := Card{Path: path, Name: filepath.Base(path), Kind: ports.ArtifactPage, Size: int64(len(data))}
-	if create.deps.recording() {
-		card.ID, err = create.record(ctx, path, hash)
-		if err != nil {
-			// A file Kleia wrote outside incognito always has its record:
-			// without one, its origin would be lost (ADR 0088).
-			_ = os.Remove(path)
-			return command.Output{}, fmt.Errorf("%s: the page's record could not be kept; nothing was written: %w", CreateName, err)
-		}
 	}
 	raw, err := json.Marshal(card)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("%s: %w", CreateName, err)
 	}
 	return command.Output{
-		Text: fmt.Sprintf("Created the page %s (%d bytes). The user sees it as a card in the conversation, with a viewer.", path, card.Size),
-		Data: raw,
-		Journal: map[string]string{
-			"path": path, "kind": string(card.Kind), "size": strconv.FormatInt(card.Size, 10), "hash": hash,
-		},
+		Text:    fmt.Sprintf("Created the page %s (%d bytes). The user sees it as a card in the conversation, with a viewer.", card.Path, card.Size),
+		Data:    raw,
+		Journal: facts(card, hash),
 	}, nil
+}
+
+// writePage writes a new page to the first free name of folder, and keeps
+// its record outside incognito. It returns the page's card and the hash of
+// data.
+func (deps Deps) writePage(ctx context.Context, folder, name string, data []byte) (Card, string, error) {
+	path, err := writeNew(folder, name, data)
+	if err != nil {
+		return Card{}, "", err
+	}
+	hash := hashOf(data)
+	card := Card{Path: path, Name: filepath.Base(path), Kind: ports.ArtifactPage, Size: int64(len(data))}
+	if deps.recording() {
+		card.ID, err = deps.record(ctx, path, hash)
+		if err != nil {
+			// A file Kleia wrote outside incognito always has its record:
+			// without one, its origin would be lost (ADR 0088).
+			_ = os.Remove(path)
+			return Card{}, "", fmt.Errorf("the page's record could not be kept; nothing was written: %w", err)
+		}
+	}
+	return card, hash, nil
 }
 
 // record keeps the record of a page written in the running call's
 // conversation, with its contamination.
-func (create *Create) record(ctx context.Context, path, hash string) (string, error) {
+func (deps Deps) record(ctx context.Context, path, hash string) (string, error) {
 	invocation, _ := command.InvocationFrom(ctx)
-	now := create.deps.now()
+	now := deps.now()
 	record := ports.Artifact{
 		ID: newID(), Path: path, Kind: ports.ArtifactPage, Conversation: invocation.Conversation,
 		Hash: hash, Contaminated: invocation.Contaminated, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := create.deps.Store.SaveArtifact(ctx, record); err != nil {
+	if err := deps.Store.SaveArtifact(ctx, record); err != nil {
 		return "", fmt.Errorf("record: %w", err)
 	}
 	return record.ID, nil
+}
+
+// facts are the journal's facts of a page written: never its content.
+func facts(card Card, hash string) map[string]string {
+	return map[string]string{
+		"path": card.Path, "kind": string(card.Kind), "size": strconv.FormatInt(card.Size, 10), "hash": hash,
+	}
+}
+
+// hashOf is the hex SHA-256 of a content, as the records keep it.
+func hashOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // pageName checks the name of a page: a file name, .html added when it has

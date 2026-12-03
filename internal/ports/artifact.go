@@ -44,6 +44,9 @@ var ErrArtifactNotFound = errors.New("artifact not found")
 type ArtifactStore interface {
 	// SaveArtifact adds a record.
 	SaveArtifact(ctx context.Context, artifact Artifact) error
+	// UpdateArtifact replaces the hash, the contamination and the update
+	// time of the record of artifact.ID: ErrArtifactNotFound if none.
+	UpdateArtifact(ctx context.Context, artifact Artifact) error
 	// Artifact returns the record of an id: ErrArtifactNotFound if none.
 	Artifact(ctx context.Context, id string) (Artifact, error)
 	// ArtifactByPath returns the record of a path: ErrArtifactNotFound if

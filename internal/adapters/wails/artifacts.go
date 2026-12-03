@@ -34,6 +34,11 @@ const ArtifactViewPolicy = "sandbox allow-scripts; default-src 'none'; script-sr
 	"style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; " +
 	"frame-src 'none'; form-action 'none'; base-uri 'none'"
 
+// ArtifactChangedEvent carries the path (a string) of an artifact's file each
+// time artifact.update rewrites it: the card re-reads its status and an
+// open viewer loads the page again (ADR 0088, "Changing an artifact").
+const ArtifactChangedEvent = "artifacts:changed"
+
 // FileManager shows a file in the system's file manager.
 type FileManager interface {
 	OpenFileManager(path string, selectFile bool) error

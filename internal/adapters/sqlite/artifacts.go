@@ -25,6 +25,24 @@ func (store *Store) SaveArtifact(ctx context.Context, artifact ports.Artifact) e
 	return nil
 }
 
+// UpdateArtifact implements ports.ArtifactStore: the record's path, kind,
+// conversation and creation stay.
+func (store *Store) UpdateArtifact(ctx context.Context, artifact ports.Artifact) error {
+	result, err := store.database.ExecContext(ctx, `UPDATE artifacts SET hash = ?, contaminated = ?, updated_at = ? WHERE id = ?`,
+		artifact.Hash, artifact.Contaminated, unixNano(artifact.UpdatedAt), artifact.ID)
+	if err != nil {
+		return fmt.Errorf("sqlite: artifact %s: %w", artifact.ID, err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("sqlite: artifact %s: %w", artifact.ID, err)
+	}
+	if count == 0 {
+		return fmt.Errorf("sqlite: artifact %s: %w", artifact.ID, ports.ErrArtifactNotFound)
+	}
+	return nil
+}
+
 // Artifact implements ports.ArtifactStore.
 func (store *Store) Artifact(ctx context.Context, id string) (ports.Artifact, error) {
 	return store.artifact(ctx, `SELECT `+artifactColumns+` FROM artifacts WHERE id = ?`, id)

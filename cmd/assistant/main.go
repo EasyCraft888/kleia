@@ -377,9 +377,10 @@ func run() error {
 	}
 	// Artifacts (ADR 0088): the pages the assistant makes, in the artifacts
 	// folder or another allowed one, with their records in kleia.db; none
-	// in incognito.
+	// in incognito. A change tells the interface which file it rewrote.
 	if err := registerTools(core, tools, artifact.Handlers(artifact.Deps{
 		Settings: config.Current, Protected: dirs.Protected(), Store: store, Incognito: incog,
+		Changed: func(path string) { desktop.EmitData(wails.ArtifactChangedEvent, path) },
 	})); err != nil {
 		return fmt.Errorf("artifacts: %w", err)
 	}
@@ -823,7 +824,8 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 // folders, reading, creating and moving run on their own while deleting asks
 // the user (files.Defaults); a Python run computes on its own
 // (coderun.Defaults: no disk, no network, ADR 0087); a new artifact never
-// replaces a file and is written on its own (artifact.Defaults, ADR 0088); every task, note and scratchpad tool runs on its
+// replaces a file and a change only rewrites a file Kleia wrote, so both are
+// written on their own (artifact.Defaults, ADR 0088); every task, note and scratchpad tool runs on its
 // own (todo.Defaults, notes.Defaults, scratchpad.Defaults), and so do reading the user guide
 // (help.Defaults), the knowledge search
 // (knowledge.Defaults: read-only, its result still taints the conversation),
