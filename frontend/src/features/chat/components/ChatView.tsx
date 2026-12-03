@@ -5,7 +5,7 @@ import { useTranslation } from '@/shared/i18n'
 import { useChat } from '../model/useChat'
 import { useFileDrag } from '../model/useFileDrag'
 import { useModelSelection } from '../model/useModelReads'
-import { resultView, type ResultViews } from '../model/resultViews'
+import { answerView, resultView, type ResultViews } from '../model/resultViews'
 import { progress, WAIT_TOOL, type ToolCall } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
 import { useQuestions } from '../model/useQuestions'
@@ -78,6 +78,7 @@ export function ChatView({
       ),
     [resultViews, cancelSubAgent],
   )
+  const renderAnswer = useCallback((call: ToolCall) => answerView(resultViews, call), [resultViews])
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
@@ -123,6 +124,7 @@ export function ChatView({
                   currency={thread.currency ?? 'USD'}
                   streaming={thread.running && turn === last}
                   renderToolCall={renderToolCall}
+                  renderAnswer={renderAnswer}
                   showDetails={showDetails}
                 />
               ),

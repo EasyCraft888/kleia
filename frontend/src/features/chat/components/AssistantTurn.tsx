@@ -15,6 +15,8 @@ export interface AssistantTurnProps {
   streaming: boolean
   /** Renders a tool call block (E7-4). */
   renderToolCall: (call: ToolCall) => ReactNode
+  /** Renders a call's result that is an answer (a file made, F7-13), or undefined. */
+  renderAnswer: (call: ToolCall) => ReactNode
   /** Shows the agent's steps (tool blocks, usage); false shows the answer only. */
   showDetails: boolean
 }
@@ -65,8 +67,9 @@ function isWorking(call: ToolCall): boolean {
  * Assistant turn: accent label, no bubble, Markdown and tool blocks, then
  * the copy actions once the answer is complete. While the agent works
  * without writing, the working indicator; while it writes, the block cursor.
- * Without the details, only the answer: a finished turn with no text is not
- * shown. Memoised: while an answer streams, the earlier turns do not render
+ * Without the details, only the answer: its text, then the results that are
+ * answers (the card of a file made, F7-13); a finished turn with neither is
+ * not shown. Memoised: while an answer streams, the earlier turns do not render
  * again.
  */
 export const AssistantTurn = memo(function AssistantTurn({
@@ -74,11 +77,18 @@ export const AssistantTurn = memo(function AssistantTurn({
   currency,
   streaming,
   renderToolCall,
+  renderAnswer,
   showDetails,
 }: AssistantTurnProps) {
   const { t } = useTranslation()
   const body = useRef<HTMLDivElement>(null)
-  if (!showDetails && !streaming && turn.text === '') {
+  const answers = showDetails
+    ? []
+    : turn.toolCalls.flatMap((call) => {
+        const answer = renderAnswer(call)
+        return answer === undefined || answer === null ? [] : [{ id: call.id, answer }]
+      })
+  if (!showDetails && !streaming && turn.text === '' && answers.length === 0) {
     return null
   }
   const working = streaming && (turn.text === '' || turn.toolCalls.some(isWorking))
@@ -100,6 +110,9 @@ export const AssistantTurn = memo(function AssistantTurn({
           )}
         </div>
       )}
+      {answers.map(({ id, answer }) => (
+        <div key={id}>{answer}</div>
+      ))}
       {working && <WorkingIndicator />}
       {!streaming && turn.text !== '' && <AnswerActions text={turn.text} rendered={() => body.current} />}
       {showDetails && !streaming && turn.usage !== undefined && turn.usage.length > 0 && (

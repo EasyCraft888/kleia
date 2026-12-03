@@ -458,6 +458,9 @@ a **Cancel** button that cancels that sub-agent alone; it then reads
 The **Show the steps** button of the conversation header (the list icon)
 hides the tool blocks, the waits, the step indicator and the usage line:
 the conversation then shows only your messages and the assistant's answers.
+The files the assistant made stay: their [card](artifacts.md#the-card), or
+the line of a page it changed, shows under the answer, even when the turn
+has no text.
 Click it again to see the steps. It only changes the display: the assistant
 does the same work, and actions still ask for your validation. Kleia
 remembers the choice.

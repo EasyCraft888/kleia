@@ -505,7 +505,10 @@ sous-agents, une simple ligne le dit : « En attente de minutes et budget ».
 Le bouton **Afficher les étapes** de l'en-tête de la conversation (l'icône
 de liste) masque les blocs d'outils, les attentes, l'indicateur d'étape et la
 ligne de consommation : la conversation n'affiche plus que vos messages et
-les réponses de l'assistante. Cliquez à nouveau pour revoir les étapes. Seul
+les réponses de l'assistante. Les fichiers que l'assistante a produits
+restent : leur [carte](artifacts.md#la-carte), ou la ligne d'une page qu'elle
+a modifiée, s'affiche sous la réponse, même quand le tour n'a pas de texte.
+Cliquez à nouveau pour revoir les étapes. Seul
 l'affichage change : l'assistante fait le même travail, et les actions
 demandent toujours votre validation. Kleia retient ce choix.
 

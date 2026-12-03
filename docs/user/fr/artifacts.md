@@ -40,6 +40,13 @@ nom, sa nature et sa taille, et ces actions :
 Quand le fichier a été déplacé ou supprimé depuis, la carte indique **Ce
 fichier n'est plus là.** et ses actions sont désactivées.
 
+La carte est un résultat, pas une étape : avec
+[les réponses seules](interface.md#reponses-seules), elle reste affichée
+sous la réponse, comme la ligne d'une page modifiée sur place, tandis que le
+code qui a produit le fichier et les autres appels d'outils sont masqués.
+Une création qui a échoué ou a été refusée n'a produit aucun fichier et
+n'affiche aucune carte.
+
 ## Classeurs, documents et présentations
 
 L'assistante crée un classeur Excel (`.xlsx`), un document Word (`.docx`)

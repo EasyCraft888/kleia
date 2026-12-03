@@ -36,6 +36,12 @@ and its size, and these actions:
 When the file was moved or deleted since, the card says **This file is no
 longer there.** and its actions are off.
 
+The card is a result, not a step: with
+[the answers only](interface.md#answers-only), it still shows under the
+answer, as does the line of a page changed in place, while the code that
+made the file and the other tool calls are hidden. A creation that failed
+or was refused made no file and shows no card.
+
 ## Spreadsheets, documents and presentations
 
 The assistant makes an Excel spreadsheet (`.xlsx`), a Word document

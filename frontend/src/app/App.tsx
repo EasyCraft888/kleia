@@ -10,7 +10,7 @@ import {
   useConversations,
 } from '@/features/conversations'
 import { artifactResultViews } from '@/features/artifacts'
-import { ChatView, DetailsToggle, useShowDetails, type ToolCall } from '@/features/chat'
+import { asAnswers, ChatView, DetailsToggle, useShowDetails, type ToolCall } from '@/features/chat'
 import { ConversationPanel } from '@/features/conversation-panel'
 import { CostsPanel, useMonthCost } from '@/features/costs'
 import { CodeEngineHost, codeResultViews } from '@/features/code-runner'
@@ -179,8 +179,9 @@ export function App() {
       ...scratchpadResultViews({ onOpen: openNote }),
       // The code and the result of a Python run (F11-3).
       ...codeResultViews(),
-      // The card of a file the assistant made, with its viewer (F7-2).
-      ...artifactResultViews(),
+      // The card of a file the assistant made, with its viewer (F7-2): a
+      // result, not a step, so it shows with the steps hidden too (F7-13).
+      ...asAnswers(artifactResultViews()),
     }
     // setNoteRequest is stable: it is listed for the lint rule
     // react-hooks/preserve-manual-memoization, which infers it as a
