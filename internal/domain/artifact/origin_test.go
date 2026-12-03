@@ -80,3 +80,30 @@ func TestOriginsFailClosed(t *testing.T) {
 	}
 	var _ ports.ArtifactOrigins = artifact.NewOrigins(store)
 }
+
+func TestOriginOf(t *testing.T) {
+	hash := artifact.Hash([]byte("<h1>Budget</h1>"))
+	other := artifact.Hash([]byte("<h1>Before</h1>"))
+	failure := errors.New("database locked")
+	for _, test := range []struct {
+		name          string
+		record        ports.Artifact
+		lookupErr     error
+		hash          string
+		want          artifact.Origin
+		contaminating bool
+	}{
+		{"no record", ports.Artifact{}, ports.ErrArtifactNotFound, hash, artifact.OriginNotArtifact, false},
+		{"an unreadable record", ports.Artifact{}, failure, hash, artifact.OriginUnknown, true},
+		{"clean", ports.Artifact{Hash: hash}, nil, hash, artifact.OriginClean, false},
+		{"contaminated", ports.Artifact{Hash: hash, Contaminated: true}, nil, hash, artifact.OriginContaminated, true},
+		{"changed outside Kleia", ports.Artifact{Hash: other}, nil, hash, artifact.OriginUnknown, true},
+		{"contaminated, changed outside Kleia", ports.Artifact{Hash: other, Contaminated: true}, nil, hash, artifact.OriginUnknown, true},
+	} {
+		got := artifact.OriginOf(test.record, test.lookupErr, test.hash)
+		if got != test.want || got.Contaminating() != test.contaminating {
+			t.Errorf("%s: %v (contaminating %v), want %v (contaminating %v)",
+				test.name, got, got.Contaminating(), test.want, test.contaminating)
+		}
+	}
+}

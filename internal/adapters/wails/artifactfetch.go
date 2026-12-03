@@ -234,16 +234,17 @@ func (service *ArtifactService) page(ctx context.Context, path string) (pageFact
 	if service.deps.Records == nil {
 		return page, nil
 	}
+	// No record, an unreadable one, or a file changed outside Kleia: the
+	// page opens, of unknown origin. An unreadable record is never a
+	// failure to open.
 	record, err := service.deps.Records.ArtifactByPath(ctx, resolved)
-	switch {
-	case err != nil || record.Hash != page.hash:
-		// No record, an unreadable one, or a file changed outside Kleia:
-		// the page opens, of unknown origin.
-		return page, nil //nolint:nilerr // an unreadable record is an unknown origin, never a failure to open
-	case record.Contaminated:
+	switch artifact.OriginOf(record, err, page.hash) {
+	case artifact.OriginContaminated:
 		page.origin = OriginContaminated
-	default:
+	case artifact.OriginClean:
 		page.origin = OriginClean
+	case artifact.OriginNotArtifact, artifact.OriginUnknown:
+		return page, nil
 	}
 	page.conversation = record.Conversation
 	return page, nil

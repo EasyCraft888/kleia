@@ -632,8 +632,12 @@ keeps the host, status and size, never the body. The client is
 address checked public before the dial, which connects to the checked
 address, on every redirect (`artifact.fetch_blocked`).
 
-Reading an artifact back (F7-6) is decided in one place,
-`ports.ArtifactOrigins`, implemented by `artifact.NewOrigins` in
+A file's origin is decided in one place, `artifact.OriginOf` in
+`internal/domain/artifact` (not an artifact, clean, contaminated, or
+unknown: an unreadable record or a hash mismatch); the viewer's
+`OpenSession` and `ports.ArtifactOrigins` both read it. Reading an
+artifact back (F7-6) goes through `ports.ArtifactOrigins`, implemented by
+`artifact.NewOrigins` in
 `internal/domain/artifact` over `ArtifactStore.ArtifactByPath` (the latest
 record of the path). The store is asked first and the content is read
 lazily (`content func() ([]byte, error)`): a file with no record is not
