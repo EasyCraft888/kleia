@@ -177,13 +177,24 @@ func (handler *Handler) Effects() command.Effects {
 	return command.Effects{Impact: command.ReadOnly, Output: command.Trusted, Source: ports.SourceDownloadedFile}
 }
 
-// View is the structured result, for the thread's code block.
+// View is the structured result, for the thread's code block: never a
+// file's content nor its handle (F11-5).
 type View struct {
 	Code    string            `json:"code"`
 	Outcome ports.CodeOutcome `json:"outcome"`
 	Output  string            `json:"output,omitempty"`
 	Value   string            `json:"value,omitempty"`
 	Error   string            `json:"error,omitempty"`
+	// Inputs are the paths of the files read, as the call gave them.
+	Inputs []string `json:"inputs,omitempty"`
+	// Outputs are the files produced and staged, by name and size.
+	Outputs []ViewFile `json:"outputs,omitempty"`
+}
+
+// ViewFile is a produced file as the block shows it.
+type ViewFile struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
 }
 
 // Run implements command.Handler.
@@ -231,7 +242,10 @@ func (handler *Handler) Run(ctx context.Context, args json.RawMessage) (command.
 	}
 	inputs.journal(journal)
 	produced.journal(journal)
-	view, err := json.Marshal(View{Code: input.Code, Outcome: result.Outcome, Output: result.Output, Value: result.Value, Error: result.Error})
+	view, err := json.Marshal(View{
+		Code: input.Code, Outcome: result.Outcome, Output: result.Output, Value: result.Value, Error: result.Error,
+		Inputs: input.Inputs, Outputs: produced.view(),
+	})
 	if err != nil {
 		return command.Output{}, fmt.Errorf("code.run: %w", err)
 	}

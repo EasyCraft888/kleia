@@ -26,6 +26,15 @@ Feature: Files in and out of the code tool, through the security core
     And the artifacts journal holds no "month,total"
     And the artifacts journal holds no "PK summary"
 
+  @F11-5
+  Scenario: the run's block is given the files it read and produced, never their content
+    Given the user keeps "sales.csv" with "month,total" in the folder "Projects"
+    And the code writes "summary.xlsx" with "PK summary" under /out
+    When the model runs the code "summarise()" on "Projects/sales.csv" with the output "summary.xlsx"
+    Then the block of the run lists the input "Projects/sales.csv"
+    And the block of the run lists the output "summary.xlsx" of 10 bytes
+    And the block of the run holds no "month,total", no "PK summary" and no handle
+
   Scenario: the model writes the computed file into an allowed folder with files.create
     Given the user keeps "sales.csv" with "month,total" in the folder "Projects"
     And the code writes "summary.xlsx" with "PK summary" under /out

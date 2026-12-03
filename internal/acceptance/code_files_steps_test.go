@@ -49,6 +49,32 @@ type codeFiles struct {
 	conversations map[ports.ConversationID]ports.Conversation
 }
 
+// codeRunBlock is what the code-run block reads of a run's structured
+// result (coderun.View, F11-5): the files it read and produced.
+type codeRunBlock struct {
+	Inputs  []string           `json:"inputs"`
+	Outputs []codeRunBlockFile `json:"outputs"`
+}
+
+// codeRunBlockFile is a produced file as the block shows it.
+type codeRunBlockFile struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// readCodeRunBlock decodes the structured result of the last successful run.
+func readCodeRunBlock(world *artifactWorld) (codeRunBlock, error) {
+	var block codeRunBlock
+	finished, err := world.succeeded()
+	if err != nil {
+		return block, err
+	}
+	if err := json.Unmarshal(finished.Data, &block); err != nil {
+		return block, fmt.Errorf("the block of the run reads %s: %w", finished.Data, err)
+	}
+	return block, nil
+}
+
 // call has the model call one tool once in the world's conversation, then
 // answer, with code.run, the files tools and the artifact tools behind one
 // core sharing the staged outputs.
@@ -319,6 +345,40 @@ func initCodeFiles(sc *godog.ScenarioContext, current func() *artifactWorld) {
 		for _, want := range []string{filepath.Join(world.root, input), output, strconv.Itoa(size)} {
 			if !strings.Contains(joined, want) {
 				return fmt.Errorf("the journal of the run keeps %q, without %q", facts, want)
+			}
+		}
+		return nil
+	})
+	step(sc, `^the block of the run lists the input "([^"]+)"$`, func(input string) error {
+		world := current()
+		block, err := readCodeRunBlock(world)
+		if err != nil {
+			return err
+		}
+		if want := filepath.Join(world.root, input); !slices.Equal(block.Inputs, []string{want}) {
+			return fmt.Errorf("the block of the run lists the inputs %q, want [%q]", block.Inputs, want)
+		}
+		return nil
+	})
+	step(sc, `^the block of the run lists the output "([^"]+)" of (\d+) bytes$`, func(output string, size int64) error {
+		block, err := readCodeRunBlock(current())
+		if err != nil {
+			return err
+		}
+		want := []codeRunBlockFile{{Name: output, Size: size}}
+		if !slices.Equal(block.Outputs, want) {
+			return fmt.Errorf("the block of the run lists the outputs %+v, want %+v", block.Outputs, want)
+		}
+		return nil
+	})
+	step(sc, `^the block of the run holds no "([^"]+)", no "([^"]+)" and no handle$`, func(input, output string) error {
+		finished, err := current().succeeded()
+		if err != nil {
+			return err
+		}
+		for _, unwanted := range []string{input, output, "run:"} {
+			if strings.Contains(string(finished.Data), unwanted) {
+				return fmt.Errorf("the block of the run holds %q: %s", unwanted, finished.Data)
 			}
 		}
 		return nil

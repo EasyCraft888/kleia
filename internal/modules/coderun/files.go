@@ -243,6 +243,18 @@ func (set producedSet) text() string {
 	return builder.String()
 }
 
+// view is the outputs as the block shows them: name and size only.
+func (set producedSet) view() []ViewFile {
+	if len(set.staged) == 0 {
+		return nil
+	}
+	view := make([]ViewFile, 0, len(set.staged))
+	for _, staged := range set.staged {
+		view = append(view, ViewFile{Name: staged.file.Name, Size: int64(len(staged.file.Data))})
+	}
+	return view
+}
+
 // journal adds the outputs, by name and size, to the facts: never their
 // content.
 func (set producedSet) journal(facts map[string]string) {

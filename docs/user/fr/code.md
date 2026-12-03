@@ -15,7 +15,19 @@ Chaque exécution apparaît dans la conversation comme un bloc d'outil
 - sa **Sortie**, ce que le programme a affiché ;
 - son **Résultat**, la valeur de sa dernière ligne ;
 - son **Erreur**, quand le programme a échoué. L'assistant la lit aussi, et
-  corrige en général son code avant de le relancer.
+  corrige en général son code avant de le relancer ;
+- les **Fichiers lus** par le programme, par le chemin que l'assistant a
+  donné ;
+- les **Fichiers produits**, par nom et taille, comme `deck.pptx · 48 ko`.
+  Ils sont conservés pour cette conversation seulement, et n'ont pas de
+  bouton Ouvrir ni Enregistrer : pour en garder un, l'assistant l'écrit,
+  par exemple comme [artefact](artifacts.md) (voir
+  [l'étape d'écriture](#fichiers-en-entree-et-en-sortie)).
+
+Une exécution sans fichier n'affiche ni l'un ni l'autre, et une exécution
+qui n'a rien produit n'affiche pas de **Fichiers produits**. Comme le reste
+du bloc, les fichiers sont masqués quand la conversation affiche
+[les réponses seules](interface.md#reponses-seules).
 
 ## Ce qu'un programme peut et ne peut pas faire
 

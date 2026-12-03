@@ -291,3 +291,37 @@ func TestTheInputsAreBoundByAFolderConstraint(t *testing.T) {
 		t.Fatalf("kinds %v", kinds)
 	}
 }
+
+func TestTheViewCarriesTheFilesByPathNameAndSizeOnly(t *testing.T) {
+	folder := newFolder(t)
+	input := folder.write(t, "sales.csv", "month,total")
+	engine := writing(map[string]string{"summary.xlsx": "PK summary"})
+	result, _ := call(t, folder.handler(engine), map[string]any{
+		"code": "x", "inputs": []string{input}, "outputs": []string{"summary.xlsx", "chart.png"},
+	})
+	if result.Status != command.StatusSuccess {
+		t.Fatalf("result %+v", result)
+	}
+	var view coderun.View
+	if err := json.Unmarshal(result.Output.Data, &view); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(view.Inputs, []string{input}) {
+		t.Fatalf("inputs %q", view.Inputs)
+	}
+	if !slices.Equal(view.Outputs, []coderun.ViewFile{{Name: "summary.xlsx", Size: int64(len("PK summary"))}}) {
+		t.Fatalf("outputs %+v", view.Outputs)
+	}
+	for _, unwanted := range []string{"month,total", "PK summary", "run:"} {
+		if strings.Contains(string(result.Output.Data), unwanted) {
+			t.Fatalf("the view holds %q: %s", unwanted, result.Output.Data)
+		}
+	}
+}
+
+func TestTheViewOfARunWithoutFilesHasNoFileFields(t *testing.T) {
+	result, _ := call(t, coderun.New(&codetest.Engine{}), map[string]any{"code": "x"})
+	if strings.Contains(string(result.Output.Data), "inputs") || strings.Contains(string(result.Output.Data), "outputs") {
+		t.Fatalf("the view of a run without files names some: %s", result.Output.Data)
+	}
+}

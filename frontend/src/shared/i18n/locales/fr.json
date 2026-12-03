@@ -2311,7 +2311,10 @@
     "value": "Résultat",
     "error": "Erreur",
     "nothing": "Le code n'a rien affiché ni rien renvoyé.",
-    "engineFrame": "Moteur Python"
+    "engineFrame": "Moteur Python",
+    "inputs": "Fichiers lus",
+    "outputs": "Fichiers produits",
+    "kept": "Conservés pour cette conversation seulement."
   },
   "artifacts": {
     "kind": {

@@ -14,7 +14,16 @@ Kleia shows:
 - its **Output**, what the program printed;
 - its **Result**, the value of its last line;
 - its **Error**, when the program failed. The assistant reads it too, and
-  usually fixes its code and runs it again.
+  usually fixes its code and runs it again;
+- **In**, the files the program read, by the path the assistant gave;
+- **Out**, the files it made, by name and size, as in `deck.pptx · 48 kB`.
+  They are kept for this conversation only, and have no Open or Save
+  button: to keep one, the assistant writes it, for instance as an
+  [artifact](artifacts.md) (see [the write step](#files-in-and-out)).
+
+A run without files shows neither, and a run that made nothing shows no
+**Out**. Like the rest of the block, the files are hidden when the
+conversation shows [the answers only](interface.md#answers-only).
 
 ## What a program can and cannot do
 

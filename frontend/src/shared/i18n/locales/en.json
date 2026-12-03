@@ -2311,7 +2311,10 @@
     "value": "Result",
     "error": "Error",
     "nothing": "The code printed nothing and returned nothing.",
-    "engineFrame": "Python engine"
+    "engineFrame": "Python engine",
+    "inputs": "In",
+    "outputs": "Out",
+    "kept": "Kept for this conversation only."
   },
   "artifacts": {
     "kind": {
