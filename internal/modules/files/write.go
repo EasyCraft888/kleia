@@ -108,7 +108,7 @@ func (c *Create) Run(ctx context.Context, args json.RawMessage) (command.Output,
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %w", err)
 	}
-	path, err := checkAccess(g, in.Path, fsguard.Write)
+	path, err := CheckAccess(g, in.Path, fsguard.Write)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.create: %w", err)
 	}
@@ -145,16 +145,16 @@ func create(path string, data []byte, overwrite bool) (CreateResult, error) {
 	if err := os.MkdirAll(filepath.Dir(path), newFolderPerm); err != nil {
 		return CreateResult{}, fmt.Errorf("cannot create the folder: %w", err)
 	}
-	if err := writeAtomic(path, data, perm); err != nil {
+	if err := WriteAtomic(path, data, perm); err != nil {
 		return CreateResult{}, fmt.Errorf("cannot write the file: %w", err)
 	}
 	return CreateResult{Path: path, Size: int64(len(data)), Replaced: replaced}, nil
 }
 
-// writeAtomic writes a file through a temporary file of the same folder,
+// WriteAtomic writes a file through a temporary file of the same folder,
 // flushed to disk then renamed: the file is either the old one or the new
-// one, never a half-written one.
-func writeAtomic(path string, data []byte, perm fs.FileMode) (err error) {
+// one, never a half-written one. The artifact tools write through it too.
+func WriteAtomic(path string, data []byte, perm fs.FileMode) (err error) {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".kleia-*")
 	if err != nil {
 		return fmt.Errorf("temporary file: %w", err)
@@ -221,7 +221,7 @@ func (m *Move) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.move: %w", err)
 	}
-	to, err := checkAccess(g, in.To, fsguard.Write)
+	to, err := CheckAccess(g, in.To, fsguard.Write)
 	if err != nil {
 		return command.Output{}, fmt.Errorf("files.move: %w", err)
 	}
@@ -347,7 +347,7 @@ func deletable(path string) error {
 // pointing outside is refused), then the change applies to the entry the path
 // names, never to the target of a link. An allowed folder itself is refused.
 func (d Deps) entry(g *fsguard.Guard, path string) (string, error) {
-	resolved, err := checkAccess(g, path, fsguard.Write)
+	resolved, err := CheckAccess(g, path, fsguard.Write)
 	if err != nil {
 		return "", err
 	}

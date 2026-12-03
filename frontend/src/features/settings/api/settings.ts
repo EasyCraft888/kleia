@@ -69,6 +69,8 @@ export const saveSettings = {
   /** The dedicated permissions of contaminated conversations (ADR 0079). */
   contaminatedGrants: (grants: GrantView[]) => SettingsService.SaveContaminatedGrants(grants),
   folders: (folders: string[]) => SettingsService.SaveFolders(folders),
+  /** Where the files the assistant makes land (ADR 0088). */
+  artifactsFolder: (folder: string) => SettingsService.SaveArtifactsFolder(folder),
   notifications: (n: NotificationsView) => SettingsService.SaveNotifications(n),
   /** The summary of the commands to confirm (ADR 0070). */
   explainCommands: (on: boolean) => SettingsService.SaveExplainCommands(on),

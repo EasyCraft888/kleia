@@ -193,7 +193,13 @@ export function SettingsView({
         break
       case 'folders':
         content = (
-          <FoldersSection folders={settings.allowedFolders ?? []} onSave={(f) => run(() => saveSettings.folders(f))} />
+          <FoldersSection
+            folders={settings.allowedFolders ?? []}
+            onSave={(f) => run(() => saveSettings.folders(f))}
+            artifactsFolder={settings.artifactsFolder}
+            onSaveArtifactsFolder={(folder) => run(() => saveSettings.artifactsFolder(folder))}
+            pickFolder={pickFolder}
+          />
         )
         break
       case 'knowledge':

@@ -9,6 +9,7 @@ import {
   setPinned,
   useConversations,
 } from '@/features/conversations'
+import { artifactResultViews } from '@/features/artifacts'
 import { ChatView, DetailsToggle, useShowDetails, type ToolCall } from '@/features/chat'
 import { ConversationPanel } from '@/features/conversation-panel'
 import { CostsPanel, useMonthCost } from '@/features/costs'
@@ -178,6 +179,8 @@ export function App() {
       ...scratchpadResultViews({ onOpen: openNote }),
       // The code and the result of a Python run (F11-3).
       ...codeResultViews(),
+      // The card of a file the assistant made, with its viewer (F7-2).
+      ...artifactResultViews(),
     }
     // setNoteRequest is stable: it is listed for the lint rule
     // react-hooks/preserve-manual-memoization, which infers it as a

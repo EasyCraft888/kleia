@@ -142,6 +142,10 @@
       "engine_unavailable": "Python n'a pas pu démarrer sur cet ordinateur.",
       "run_not_found": "Cette exécution de code n'est plus en attente."
     },
+    "artifact": {
+      "external_reference": "La page charge {{reference}} depuis internet ; rien n'a été écrit.",
+      "unsupported_kind": "L'assistant ne peut pas créer ainsi un fichier nommé {{name}} ; rien n'a été écrit."
+    },
     "memory": {
       "not_found": "Ce souvenir n'existe plus.",
       "incognito": "Aucun souvenir n’est enregistré pendant une conversation incognito."
@@ -963,7 +967,10 @@
       "add": "Ajouter un dossier",
       "path": "Chemin du dossier",
       "remove": "Retirer {{path}}",
-      "empty": "Aucun dossier autorisé : le module fichiers ne peut rien lire."
+      "empty": "Aucun dossier autorisé : le module fichiers ne peut rien lire.",
+      "artifacts": "Dossier des artefacts",
+      "artifactsDescription": "Là où arrivent les fichiers que l'assistant crée : les pages, et plus tard les classeurs, documents et présentations. Le module fichiers y a accès lui aussi.",
+      "artifactsChange": "Changer…"
     },
     "notifications": {
       "native": "Notifications du système",
@@ -2264,5 +2271,19 @@
     "error": "Erreur",
     "nothing": "Le code n'a rien affiché ni rien renvoyé.",
     "engineFrame": "Moteur Python"
+  },
+  "artifacts": {
+    "kind": {
+      "page": "Page web",
+      "spreadsheet": "Classeur",
+      "document": "Document",
+      "presentation": "Présentation"
+    },
+    "view": "Afficher",
+    "open": "Ouvrir",
+    "showInFolder": "Afficher dans le dossier",
+    "missing": "Ce fichier n'est plus là.",
+    "viewer": "Aperçu de {{name}}",
+    "close": "Fermer"
   }
 }

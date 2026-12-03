@@ -77,3 +77,39 @@ func TestOutgoingIsProtected(t *testing.T) {
 		t.Errorf("%s not protected: %v", d.Outgoing, d.Protected())
 	}
 }
+
+func TestArtifactsFolder(t *testing.T) {
+	home := t.TempDir() // absolute on every platform
+	none := func(string) string { return "" }
+	xdg := func(value string) func(string) string {
+		return func(name string) string {
+			if name == "XDG_DOCUMENTS_DIR" {
+				return value
+			}
+			return ""
+		}
+	}
+	documents := filepath.Join(home, "Documents", appdirs.Name)
+	cases := []struct {
+		goos   string
+		getenv func(string) string
+		want   string
+	}{
+		{"darwin", none, documents},
+		{"windows", none, documents},
+		{"linux", none, documents},
+		{"linux", xdg(filepath.Join(home, "data", "Dokumente")), filepath.Join(home, "data", "Dokumente", appdirs.Name)},
+		{"linux", xdg(`"$HOME/Dokumente"`), filepath.Join(home, "Dokumente", appdirs.Name)},
+		{"linux", xdg("relative"), documents},
+		// XDG is Linux's only.
+		{"darwin", xdg(filepath.Join(home, "data", "Dokumente")), documents},
+	}
+	for _, test := range cases {
+		if got := appdirs.ArtifactsFolderFor(test.goos, home, test.getenv); got != test.want {
+			t.Errorf("%s: %q, want %q", test.goos, got, test.want)
+		}
+	}
+	if folder := appdirs.ArtifactsFolder(); folder != "" && filepath.Base(folder) != appdirs.Name {
+		t.Errorf("default %q", folder)
+	}
+}

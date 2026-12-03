@@ -45,6 +45,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/fsguard"
+	"github.com/easycraft/kleia/internal/modules/artifact"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/calendar"
@@ -184,10 +185,20 @@ func run() error {
 	}
 	var attachments *attachment.Keeper // built once the history router exists
 
+	// The cards of the artifacts (ADR 0088): their viewer is served by the
+	// asset handler, so the service exists before the window; it opens and
+	// shows files through the desktop, once there.
+	shell := &desktopShell{}
+	artifacts := wails.NewArtifactService(wails.ArtifactDeps{
+		Settings: config.Current, Protected: dirs.Protected(), Opener: shell, Files: shell,
+	})
+
 	desktop, err := wails.NewDesktop(kleia.Frontend, wails.DesktopOptions{
 		Logger: slog.Default(),
 		// The WebView reads attachment bytes only through this handler, by id.
 		Attachments: wails.AttachmentHandler(blobs),
+		// The viewer reads a page only by its token, under its policy.
+		Artifacts: wails.ArtifactViewHandler(artifacts),
 		OnShutdown: func() {
 			if attachments != nil {
 				if err := attachments.Discard(context.WithoutCancel(ctx)); err != nil {
@@ -202,6 +213,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
+	shell.desktop = desktop
 	// Notification centre: codes and parameters only; the frontend writes the
 	// native notifications in the user's language.
 	var center *wails.NotificationCenter
@@ -362,6 +374,14 @@ func run() error {
 	mail.Downloaded = filesDeps.Downloaded
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
+	}
+	// Artifacts (ADR 0088): the pages the assistant makes, in the artifacts
+	// folder or another allowed one, with their records in kleia.db; none
+	// in incognito.
+	if err := registerTools(core, tools, artifact.Handlers(artifact.Deps{
+		Settings: config.Current, Protected: dirs.Protected(), Store: store, Incognito: incog,
+	})); err != nil {
+		return fmt.Errorf("artifacts: %w", err)
 	}
 	// Tasks module (E8): a Markdown file in the data folder, readable and
 	// editable by hand. Its tools and the tasks view share one store; every
@@ -595,6 +615,8 @@ func run() error {
 		Notifications: center,
 		Questions:     questions,
 		CodeRuns:      codeRuns,
+		// The cards of the artifacts: status, open, show in folder, viewer.
+		Artifacts: artifacts,
 		// The memory list is a user action, not a tool call: direct to the
 		// store, not journaled, available while the module is disabled.
 		Memory: wails.NewMemoryService(memories),
@@ -649,6 +671,18 @@ func run() error {
 		return fmt.Errorf("run: %w", err)
 	}
 	return nil
+}
+
+// desktopShell opens and shows files through the desktop, which exists
+// after the services that need it are built.
+type desktopShell struct{ desktop *wails.Desktop }
+
+func (shell *desktopShell) OpenFile(path string) error {
+	return shell.desktop.FileOpener().OpenFile(path) //nolint:wrapcheck // classified by the service
+}
+
+func (shell *desktopShell) OpenFileManager(path string, selectFile bool) error {
+	return shell.desktop.FileManager().OpenFileManager(path, selectFile) //nolint:wrapcheck // classified by the service
 }
 
 // manifestOf is a module known by its manifest alone.
@@ -788,7 +822,8 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 // tainted conversation, a memory save still asks, ADR 0005); in the allowed
 // folders, reading, creating and moving run on their own while deleting asks
 // the user (files.Defaults); a Python run computes on its own
-// (coderun.Defaults: no disk, no network, ADR 0087); every task, note and scratchpad tool runs on its
+// (coderun.Defaults: no disk, no network, ADR 0087); a new artifact never
+// replaces a file and is written on its own (artifact.Defaults, ADR 0088); every task, note and scratchpad tool runs on its
 // own (todo.Defaults, notes.Defaults, scratchpad.Defaults), and so do reading the user guide
 // (help.Defaults), the knowledge search
 // (knowledge.Defaults: read-only, its result still taints the conversation),
@@ -808,6 +843,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 		{Pattern: memory.SearchName, Level: ports.LevelAuto},
 	}, files.Defaults()...)
 	defaults = append(defaults, coderun.Defaults()...)
+	defaults = append(defaults, artifact.Defaults()...)
 	defaults = append(defaults, todo.Defaults()...)
 	defaults = append(defaults, notes.Defaults()...)
 	defaults = append(defaults, scratchpad.Defaults()...)

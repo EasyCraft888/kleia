@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -179,12 +180,15 @@ type SettingsView struct {
 	// contaminated conversation (ADR 0079), apart from the rules.
 	ContaminatedGrants []GrantView `json:"contaminatedGrants"`
 	// Tools are the registered tools a dedicated grant may name.
-	Tools          []string          `json:"tools"`
-	AllowedFolders []string          `json:"allowedFolders"`
-	Notifications  NotificationsView `json:"notifications"`
-	Budget         BudgetView        `json:"budget"`
-	SubAgents      SubAgentsView     `json:"subAgents"`
-	Language       string            `json:"language"`
+	Tools          []string `json:"tools"`
+	AllowedFolders []string `json:"allowedFolders"`
+	// ArtifactsFolder is where the files the assistant makes land (ADR
+	// 0088), allowed like the folders above.
+	ArtifactsFolder string            `json:"artifactsFolder"`
+	Notifications   NotificationsView `json:"notifications"`
+	Budget          BudgetView        `json:"budget"`
+	SubAgents       SubAgentsView     `json:"subAgents"`
+	Language        string            `json:"language"`
 	// ExplainCommands: a model summarizes the command of a confirmation
 	// (ADR 0070).
 	ExplainCommands bool              `json:"explainCommands"`
@@ -338,6 +342,7 @@ func (service *SettingsService) Get(ctx context.Context) SettingsView {
 	settingsView := SettingsView{
 		DefaultModel:       effectiveDefault(current),
 		AllowedFolders:     append([]string{}, current.AllowedFolders...),
+		ArtifactsFolder:    current.ArtifactsFolder,
 		Notifications:      NotificationsView{Native: current.Notifications.Native, Sources: map[string]bool{}},
 		Language:           current.Language,
 		ExplainCommands:    current.ExplainsCommands(),
@@ -443,6 +448,19 @@ func (service *SettingsService) SaveFolders(folders []string) error {
 	}
 	settings := service.store.Current()
 	settings.AllowedFolders = clean
+	return service.save(settings)
+}
+
+// SaveArtifactsFolder changes the folder where the files the assistant
+// makes land (ADR 0088): an absolute path, created on first use. Anything
+// else is settings.invalid_folder.
+func (service *SettingsService) SaveArtifactsFolder(folder string) error {
+	clean := strings.TrimSpace(folder)
+	if clean == "" || !filepath.IsAbs(clean) {
+		return fail(errcode.New(errcode.SettingsInvalidFolder))
+	}
+	settings := service.store.Current()
+	settings.ArtifactsFolder = filepath.Clean(clean)
 	return service.save(settings)
 }
 

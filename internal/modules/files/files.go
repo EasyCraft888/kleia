@@ -64,12 +64,13 @@ func Handlers(d Deps) []command.Handler {
 	}
 }
 
-// allowed are the user's allowed folders, read from the current settings.
+// allowed are the user's allowed folders and the artifacts folder
+// (ports.Settings.Folders), read from the current settings.
 func (d Deps) allowed() []string {
 	if d.Settings == nil {
 		return nil
 	}
-	return d.Settings().AllowedFolders
+	return d.Settings().Folders()
 }
 
 // Guard builds the path guard from the allowed folders of the running call:
@@ -89,10 +90,13 @@ func (d Deps) downloaded(path string) bool {
 // check resolves a path through the guard for reading; a refusal carries its
 // reason in English, for the model.
 func check(g *fsguard.Guard, path string) (string, error) {
-	return checkAccess(g, path, fsguard.Read)
+	return CheckAccess(g, path, fsguard.Read)
 }
 
-func checkAccess(g *fsguard.Guard, path string, access fsguard.Access) (string, error) {
+// CheckAccess resolves a path through the guard for an access; a refusal
+// wraps ErrRefused and carries its reason in English, for the model. The
+// artifact tools refuse a folder with it, in the same words.
+func CheckAccess(g *fsguard.Guard, path string, access fsguard.Access) (string, error) {
 	resolved, err := g.Check(path, access)
 	if err == nil {
 		return resolved, nil

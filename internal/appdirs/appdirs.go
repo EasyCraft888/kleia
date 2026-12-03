@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 )
 
 // Name is the name of the application's folder.
@@ -75,4 +77,32 @@ func (d Dirs) ConfigFile() string {
 // folders the user allows.
 func (d Dirs) Protected() []string {
 	return []string{d.Config, d.Data, d.Database, d.Journal, d.Attachments, d.Knowledge, d.Models, d.Installation, d.Outgoing}
+}
+
+// ArtifactsFolder is the default folder of the files the assistant makes
+// (ADR 0088): Kleia in the user's Documents folder; "" when the home folder
+// is unknown. Kleia creates it on first use.
+func ArtifactsFolder() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return artifactsFolder(runtime.GOOS, home, os.Getenv)
+}
+
+// artifactsFolder is ArtifactsFolder for a platform, a home folder and an
+// environment. On Linux the Documents folder is XDG_DOCUMENTS_DIR when set
+// ($HOME expanded), as xdg-user-dirs exports it.
+func artifactsFolder(goos, home string, getenv func(string) string) string {
+	documents := filepath.Join(home, "Documents")
+	if goos == "linux" {
+		if xdg := strings.TrimSpace(getenv("XDG_DOCUMENTS_DIR")); xdg != "" {
+			xdg = strings.Trim(xdg, `"`)
+			xdg = strings.Replace(xdg, "$HOME", home, 1)
+			if filepath.IsAbs(xdg) {
+				documents = xdg
+			}
+		}
+	}
+	return filepath.Join(documents, Name)
 }

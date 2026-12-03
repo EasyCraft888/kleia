@@ -222,7 +222,8 @@ refusé, y compris via `..`, `~` ou un raccourci (lien symbolique) pointant
 ailleurs ; l'assistante est informée de la raison. Elle ne peut ni modifier,
 ni déplacer, ni supprimer un dossier qui contient les propres dossiers de
 Kleia, ni un dossier autorisé lui-même. Sans dossier autorisé, elle ne peut
-lire ni modifier aucun fichier.
+lire et modifier que les fichiers du
+[dossier des artefacts](#dossier-des-artefacts).
 
 L'assistante ne remplace jamais un fichier existant sauf si elle demande
 explicitement à l'écraser, et un déplacement ne remplace jamais rien. Un
@@ -239,6 +240,20 @@ chaque fichier et dossier qui disparaîtrait. Une
 `files.*` réglé sur `auto`, la suppression ne demande plus rien). Dans une
 conversation contenant du contenu externe, toute modification demande votre
 approbation.
+
+## Dossier des artefacts
+
+```yaml
+artifacts_folder: ~/Travail/Fait par Kleia
+```
+
+Là où arrivent les [fichiers que l'assistante crée](artifacts.md). Sans
+cette ligne, c'est `Kleia` dans votre dossier Documents (sous Linux, le
+dossier de `XDG_DOCUMENTS_DIR` s'il est défini), créé la première fois
+qu'un fichier est créé. Il est autorisé comme les
+[dossiers autorisés](#dossiers-autorises), en lecture et en écriture, sans
+figurer dans leur liste. Changez-le dans **Réglages › Dossiers autorisés**,
+avec **Changer…**.
 
 ## Budget
 

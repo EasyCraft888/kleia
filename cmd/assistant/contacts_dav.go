@@ -30,7 +30,7 @@ func withCardDAVAndVCF(d contacts.Deps, settings func() ports.Settings, secrets 
 	guard := func() (*fsguard.Guard, error) {
 		var allowed []string
 		if settings != nil {
-			allowed = settings().AllowedFolders
+			allowed = settings().Folders() // the artifacts folder included (ADR 0088)
 		}
 		return fsguard.New(allowed, protected) //nolint:wrapcheck // classified by the adapter
 	}

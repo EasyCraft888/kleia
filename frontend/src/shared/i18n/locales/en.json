@@ -142,6 +142,10 @@
       "engine_unavailable": "Python could not start on this computer.",
       "run_not_found": "This code run is no longer waiting."
     },
+    "artifact": {
+      "external_reference": "The page loads {{reference}} from the internet; nothing was written.",
+      "unsupported_kind": "The assistant cannot make a file named {{name}} this way; nothing was written."
+    },
     "memory": {
       "not_found": "This memory no longer exists.",
       "incognito": "No memory is saved during an incognito conversation."
@@ -963,7 +967,10 @@
       "add": "Add a folder",
       "path": "Folder path",
       "remove": "Remove {{path}}",
-      "empty": "No folder allowed: the files module cannot read anything."
+      "empty": "No folder allowed: the files module cannot read anything.",
+      "artifacts": "Artifacts folder",
+      "artifactsDescription": "Where the files the assistant makes land: the pages, and later the spreadsheets, documents and presentations. It is allowed for the files module too.",
+      "artifactsChange": "Change…"
     },
     "notifications": {
       "native": "System notifications",
@@ -2264,5 +2271,19 @@
     "error": "Error",
     "nothing": "The code printed nothing and returned nothing.",
     "engineFrame": "Python engine"
+  },
+  "artifacts": {
+    "kind": {
+      "page": "Web page",
+      "spreadsheet": "Spreadsheet",
+      "document": "Document",
+      "presentation": "Presentation"
+    },
+    "view": "View",
+    "open": "Open",
+    "showInFolder": "Show in folder",
+    "missing": "This file is no longer there.",
+    "viewer": "Viewer of {{name}}",
+    "close": "Close"
   }
 }

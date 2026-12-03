@@ -65,6 +65,8 @@ type Services struct {
 	Calendar *CalendarService
 	// Contacts is Settings › Contacts (E28-2).
 	Contacts *ContactsService
+	// Artifacts are the cards of the files the assistant makes (ADR 0088).
+	Artifacts *ArtifactService
 }
 
 // Bind binds the services to the frontend. It is called once, before Run.
@@ -106,6 +108,7 @@ func (services Services) Bound() []application.Service {
 	list = appendBound(list, services.ConversationSettings)
 	list = appendBound(list, services.Calendar)
 	list = appendBound(list, services.Contacts)
+	list = appendBound(list, services.Artifacts)
 	return list
 }
 
@@ -170,6 +173,9 @@ type DesktopOptions struct {
 	// Attachments serves AttachmentRoute next to the frontend assets
 	// (AttachmentHandler); nil: not served.
 	Attachments http.Handler
+	// Artifacts serves ArtifactViewRoute, the pages of the viewer
+	// (ArtifactViewHandler); nil: not served.
+	Artifacts http.Handler
 	// OnShutdown runs when the application is about to quit.
 	OnShutdown func()
 	// Logger receives the Wails system messages; nil: the Wails default.
@@ -197,7 +203,7 @@ func NewDesktop(frontend fs.FS, options DesktopOptions) (*Desktop, error) {
 		MarshalError: MarshalError,
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),
-			Middleware: AssetMiddleware(options.Attachments),
+			Middleware: AssetMiddleware(options.Attachments, options.Artifacts),
 		},
 		OnShutdown: options.OnShutdown,
 		Mac: application.MacOptions{
@@ -323,6 +329,10 @@ func (window windowDrops) OnFilesDropped(listen func(FileDrop)) {
 // FileOpener returns the system's default application, through Wails
 // (open on macOS, xdg-open on Linux, the shell on Windows).
 func (desktop *Desktop) FileOpener() FileOpener { return desktop.app.Browser }
+
+// FileManager returns the system's file manager, through Wails (Finder,
+// Explorer, the desktop's file manager).
+func (desktop *Desktop) FileManager() FileManager { return desktop.app.Env }
 
 // SaveDialog returns the native dialog where the user chooses where to save
 // an attachment, over the main window.

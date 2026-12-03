@@ -482,7 +482,9 @@ size limit, its failures re-coded `files.document_*` —, capped; another
 binary refused, and the preview stays text-only), `files.create`,
 `files.move` and `files.delete`. Every path goes through
 `internal/fsguard`, built on each call from the allowed folders of the
-current settings plus the protected zones of `appdirs.Dirs.Protected()`: a
+current settings and the artifacts folder (`ports.Settings.Folders`, last,
+so a relative path stays relative to the user's first folder) plus the
+protected zones of `appdirs.Dirs.Protected()`: a
 change in the settings applies at once. The search never descends into a
 protected zone and never follows a symbolic link to a folder.
 
@@ -505,6 +507,44 @@ A downloaded file (macOS `com.apple.quarantine`, Windows `Zone.Identifier`,
 Linux `user.xdg.origin.url`, or a file under the user's Downloads folder) is
 external content: the tool sets `Output.External` and the `Command` marks the
 result untrusted ([ADR 0012](../adr/0012-handler-raises-untrusted-mark.md)).
+
+## Artifacts
+
+[ADR 0088](../adr/0088-artifacts.md). `internal/modules/artifact` provides
+`artifact.create` (`name`, `content`, optional `folder`): a web page written
+to the artifacts folder (`ports.Settings.ArtifactsFolder`, default `Kleia`
+in the Documents folder, `appdirs.ArtifactsFolder`, created on first use) or
+another allowed folder, through the files module's guard
+(`files.CheckAccess`, `fsguard.Write`) and atomic write (`files.WriteAtomic`).
+The pure rules live in `internal/domain/artifact`: the kind from the
+extension, the free name (`report (2).html`, claimed by an `O_EXCL`
+creation then replaced by the renamed temporary file) and
+`ExternalReference`, which parses the page (`x/net/html`) for a resource
+loaded from `http:`, `https:` or `//` and refuses the call with
+`artifact.external_reference` before anything is written. A
+`SideEffect`/`Trusted` command, automatic by default (`artifact.Defaults`),
+a `Targeter` of folders; the journal keeps the path, kind, size and SHA-256,
+never the content.
+
+The record (`ports.Artifact`: id, path, kind, conversation, hash,
+contaminated, times) is kept by `ports.ArtifactStore`, the `artifacts`
+table of `kleia.db` (migration 15). It has no foreign key to
+`conversations`, since a first message's tool call may run before its
+conversation is saved; `sqlite.Store.Delete` removes a conversation's
+records in its transaction, never the files. In incognito no record is
+kept (the card's `id` is empty).
+
+The card (`frontend/src/features/artifacts`, registered as the
+`artifact.create` result view) asks `wails.ArtifactService` for the file's
+status, opens it (`FileOpener`), shows it in the file manager
+(`Desktop.FileManager`), and asks a view token for a page inside the
+allowed folders. `wails.ArtifactViewHandler`, mounted by
+`wails.AssetMiddleware` next to the attachments, serves
+`GET|HEAD /artifact-view/<token>`, reading the file at each request, with
+`Content-Security-Policy: wails.ArtifactViewPolicy`, `nosniff` and
+`no-store`; an unknown token is a 404. The viewer's frame
+(`shared/sandbox/SandboxedPage`) loads that route with
+`sandbox="allow-scripts"` and no referrer, never `srcdoc`.
 
 ## Tasks module
 

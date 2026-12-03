@@ -1,7 +1,8 @@
 # Files
 
 The assistant works on your files only inside the folders you allowed in
-the [configuration](configuration.md#allowed-folders). Kleia's own
+the [configuration](configuration.md#allowed-folders), and in the folder
+where its [artifacts](artifacts.md) land. Kleia's own
 folders (settings, journal, conversations) are never opened, even when they
 lie inside an allowed folder.
 

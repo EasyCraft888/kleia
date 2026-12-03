@@ -223,7 +223,8 @@ WHERE json_extract(p.value, '$.type') = '` + partAttachment + `' AND json_extrac
 // condition on attachmentRefs selects (its "WHERE": conv, ref).
 const attachmentIDs = `SELECT DISTINCT ref FROM (` + attachmentRefs + `) WHERE `
 
-// Delete removes a conversation and its messages, and returns the ids of its
+// Delete removes a conversation, its messages and the records of its
+// artifacts (never their files), and returns the ids of its
 // attachments (and of their derived texts) that no remaining message
 // references. Both happen in one
 // transaction: the list matches the base the deletion left.
@@ -243,6 +244,10 @@ func (store *Store) Delete(ctx context.Context, id ports.ConversationID) ([]stri
 	}
 	if affected, err := result.RowsAffected(); err == nil && affected == 0 {
 		return nil, fmt.Errorf("sqlite: %s: %w", id, ports.ErrConversationNotFound)
+	}
+	// Its artifacts' records go with it; their files stay (ADR 0088).
+	if _, err := transaction.ExecContext(ctx, `DELETE FROM artifacts WHERE conversation_id = ?`, string(id)); err != nil {
+		return nil, fmt.Errorf("sqlite: artifacts of %s: %w", id, err)
 	}
 	var orphans []string
 	for _, attachmentID := range referenced {

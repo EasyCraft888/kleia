@@ -1,7 +1,8 @@
 # Fichiers
 
 L'assistante ne travaille sur vos fichiers que dans les dossiers que vous avez
-autorisés dans la [configuration](configuration.md#dossiers-autorises). Les
+autorisés dans la [configuration](configuration.md#dossiers-autorises), et
+dans le dossier où arrivent ses [artefacts](artifacts.md). Les
 dossiers propres à Kleia (réglages, journal, conversations) ne sont jamais
 ouverts, même s'ils se trouvent dans un dossier autorisé.
 

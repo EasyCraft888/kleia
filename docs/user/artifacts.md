@@ -1,0 +1,72 @@
+# Artifacts
+
+Besides answering in text, the assistant can make you a file you keep: a
+small **web page** that shows or computes something, a table you can sort, a
+simulator, a chart. Such a file is an **artifact**. It is an ordinary file on
+your disk: you can open it, move it, send it or delete it with your own
+tools.
+
+## Where the files land
+
+A new artifact goes to the **artifacts folder**: `Kleia` in your Documents
+folder, which Kleia creates the first time it makes a file. The assistant
+reads and writes there without the folder being in your
+[allowed folders](configuration.md#allowed-folders). Change it in
+**Settings › Allowed folders** with **Change…**, or with `artifacts_folder`
+in the [configuration file](configuration.md#artifacts-folder).
+
+When you ask for another place, the assistant can write the file to one of
+your allowed folders instead; the folders of your
+[permissions](configuration.md#validation-rules) bound it as they bound any
+file it writes.
+
+A new artifact **never replaces a file**: when the name is taken, it gets a
+number, as in `report (2).html`.
+
+## The card
+
+Each artifact shows in the conversation as a card with its name, its kind
+and its size, and these actions:
+
+- **View**, for a web page: the page runs inside Kleia, in a viewer;
+- **Open**: the file opens in its default application, such as your
+  browser;
+- **Show in folder**: your file manager opens on the file.
+
+When the file was moved or deleted since, the card says **This file is no
+longer there.** and its actions are off.
+
+## The viewer
+
+The viewer runs the page in a closed frame: the page has **no network**. It
+cannot load anything from the Internet, send what it shows anywhere, or
+reach Kleia, your conversations or your accounts. Its scripts, styles and
+images are all inside the file.
+
+For the same reason, the assistant writes pages that hold everything they
+need. A page that loads a script, a style sheet, a font, an image or a frame
+from the Internet is refused before anything is written, and the assistant
+writes it again with the resource inside. Links you click are fine.
+
+Kleia adds nothing to the file and restricts nothing on disk: opened in your
+browser with **Open**, the page runs like any page there, with the browser's
+network.
+
+## What Kleia keeps
+
+For each artifact, Kleia keeps a short record: where the file is, its kind,
+the conversation that made it, a fingerprint of what it wrote, and whether
+that conversation had read [external content](external-content.md). Never
+the content of the file: the [journal](validation.md#what-the-journal-keeps) keeps its path, its
+kind, its size and its fingerprint.
+
+- In [incognito](incognito.md), the file is written and no record is kept.
+- Deleting a conversation deletes the records of its artifacts. The files
+  stay where they are: they are yours.
+
+## Permissions
+
+Making an artifact is automatic by default, as creating a file is: it never
+replaces anything. Like any tool, you can make it ask for your confirmation,
+or forbid it, in **Settings › Permissions** with the pattern
+`artifact.create`.

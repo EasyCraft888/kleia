@@ -64,8 +64,8 @@ func TestNoProjectsMigrationOnExistingBase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = store.Close() }()
-	if version, err := schemaVersion(ctx, store.database); err != nil || version != 14 {
-		t.Fatalf("version = %d, %v; want 14", version, err)
+	if version, err := schemaVersion(ctx, store.database); err != nil || version != len(migrations) {
+		t.Fatalf("version = %d, %v; want %d", version, err, len(migrations))
 	}
 
 	// The conversations are all there, listed like any other.
@@ -143,8 +143,8 @@ func TestNoProjectsMigrationOnExistingBase(t *testing.T) {
 func TestFreshDatabaseHasNoProjects(t *testing.T) {
 	ctx := context.Background()
 	store, _ := openTest(t)
-	if version, err := schemaVersion(ctx, store.database); err != nil || version != 14 || len(migrations) != 14 {
-		t.Fatalf("version = %d of %d, %v; want 14", version, len(migrations), err)
+	if version, err := schemaVersion(ctx, store.database); err != nil || version != len(migrations) || len(migrations) < 14 {
+		t.Fatalf("version = %d of %d, %v; want every migration, the 14th included", version, len(migrations), err)
 	}
 	var count int
 	if err := store.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name = 'projects'`).Scan(&count); err != nil || count != 0 {

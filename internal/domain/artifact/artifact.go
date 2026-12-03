@@ -1,0 +1,43 @@
+// Package artifact holds the rules of the files the assistant makes (ADR
+// 0088) that need no disk: the kind a file name gives, the free name a new
+// artifact takes, and the external resources a web page must not load.
+package artifact
+
+import (
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/easycraft/kleia/internal/ports"
+)
+
+// PageExtension is the extension a page name without one receives.
+const PageExtension = ".html"
+
+// kinds are the kinds by lowercase extension.
+var kinds = map[string]ports.ArtifactKind{
+	".html": ports.ArtifactPage,
+	".htm":  ports.ArtifactPage,
+	".xlsx": ports.ArtifactSpreadsheet,
+	".docx": ports.ArtifactDocument,
+	".pptx": ports.ArtifactPresentation,
+}
+
+// KindOf is the kind of a file name, by its extension (any case); false for
+// an extension no kind has.
+func KindOf(name string) (ports.ArtifactKind, bool) {
+	kind, ok := kinds[strings.ToLower(filepath.Ext(name))]
+	return kind, ok
+}
+
+// Candidate is the name a new artifact tries at its attempt-th try, from 1:
+// the name itself, then "report (2).html", "report (3).html"… A new
+// artifact never replaces a file (ADR 0088).
+func Candidate(name string, attempt int) string {
+	if attempt <= 1 {
+		return name
+	}
+	extension := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, extension)
+	return stem + " (" + strconv.Itoa(attempt) + ")" + extension
+}

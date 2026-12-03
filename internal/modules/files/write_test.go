@@ -155,7 +155,7 @@ func TestDeleteChecksEveryPathFirst(t *testing.T) {
 
 func TestWriteAtomicLeavesNothingOnFailure(t *testing.T) {
 	dir := t.TempDir()
-	if err := writeAtomic(filepath.Join(dir, "missing", "a.txt"), []byte("x"), 0o600); err == nil {
+	if err := WriteAtomic(filepath.Join(dir, "missing", "a.txt"), []byte("x"), 0o600); err == nil {
 		t.Fatal("no error")
 	}
 	if err := os.Mkdir(filepath.Join(dir, "taken"), 0o700); err != nil {
@@ -164,7 +164,7 @@ func TestWriteAtomicLeavesNothingOnFailure(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "taken", "f"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeAtomic(filepath.Join(dir, "taken"), []byte("x"), 0o600); err == nil {
+	if err := WriteAtomic(filepath.Join(dir, "taken"), []byte("x"), 0o600); err == nil {
 		t.Fatal("renamed over a folder")
 	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {

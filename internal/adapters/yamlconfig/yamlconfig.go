@@ -25,6 +25,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/scope"
@@ -97,12 +98,14 @@ func (store *Store) Path() string { return store.path }
 // provider, everything is to be confirmed.
 func Defaults() ports.Settings {
 	return ports.Settings{
-		Modules:       map[string]ports.ModuleConfig{},
-		Notifications: ports.NotificationSettings{Native: true, Sources: map[string]bool{}},
-		Incognito:     ports.IncognitoSettings{AuditLog: true, History: true, Logs: true},
-		Attachments:   attachment.DefaultLimits(),
-		SubAgents:     ports.SubAgentSettings{MaxParallel: ports.DefaultSubAgentsParallel},
-		Knowledge:     ports.KnowledgeSettings{Scopes: []ports.KnowledgeScope{scope.Default(nil)}, DefaultScope: scope.DefaultID},
+		Modules: map[string]ports.ModuleConfig{},
+		// Allowed by default, created on first use (ADR 0088).
+		ArtifactsFolder: appdirs.ArtifactsFolder(),
+		Notifications:   ports.NotificationSettings{Native: true, Sources: map[string]bool{}},
+		Incognito:       ports.IncognitoSettings{AuditLog: true, History: true, Logs: true},
+		Attachments:     attachment.DefaultLimits(),
+		SubAgents:       ports.SubAgentSettings{MaxParallel: ports.DefaultSubAgentsParallel},
+		Knowledge:       ports.KnowledgeSettings{Scopes: []ports.KnowledgeScope{scope.Default(nil)}, DefaultScope: scope.DefaultID},
 	}
 }
 
@@ -111,6 +114,8 @@ func Defaults() ports.Settings {
 func SafeSettings() ports.Settings {
 	settings := Defaults()
 	settings.Notifications.Native = false
+	// No folder at all, not even the artifacts folder.
+	settings.ArtifactsFolder = ""
 	settings.SafeMode = true
 	return settings
 }
@@ -371,23 +376,26 @@ type file struct {
 	Permissions  []permissionFile      `yaml:"permissions,omitempty"`
 	// ContaminatedGrants are the tools trusted even in a contaminated
 	// conversation (ADR 0079).
-	ContaminatedGrants []grantFile        `yaml:"contaminated_grants,omitempty"`
-	AllowedFolders     []string           `yaml:"allowed_folders,omitempty"`
-	Notifications      *notificationsFile `yaml:"notifications,omitempty"`
-	Budget             *budgetFile        `yaml:"budget,omitempty"`
-	Pricing            []priceFile        `yaml:"pricing,omitempty"`
-	Language           string             `yaml:"language,omitempty"`
-	ExplainCommands    *bool              `yaml:"explain_commands,omitempty"`
-	MCP                *mcpFile           `yaml:"mcp,omitempty"`
-	Attachments        *attachmentsFile   `yaml:"attachments,omitempty"`
-	Knowledge          *knowledgeFile     `yaml:"knowledge,omitempty"`
-	Documents          *documentsFile     `yaml:"documents,omitempty"`
-	Transcription      *transcriptionFile `yaml:"transcription,omitempty"`
-	Toolkit            *toolkitFile       `yaml:"toolkit,omitempty"`
-	Setup              *setupFile         `yaml:"setup,omitempty"`
-	Incognito          *incognitoFile     `yaml:"incognito,omitempty"`
-	Contamination      *contaminationFile `yaml:"contamination,omitempty"`
-	SubAgents          *subAgentsFile     `yaml:"subagents,omitempty"`
+	ContaminatedGrants []grantFile `yaml:"contaminated_grants,omitempty"`
+	AllowedFolders     []string    `yaml:"allowed_folders,omitempty"`
+	// ArtifactsFolder is the folder of the artifacts (ADR 0088); absent:
+	// the default, Kleia in the Documents folder (appdirs.ArtifactsFolder).
+	ArtifactsFolder string             `yaml:"artifacts_folder,omitempty"`
+	Notifications   *notificationsFile `yaml:"notifications,omitempty"`
+	Budget          *budgetFile        `yaml:"budget,omitempty"`
+	Pricing         []priceFile        `yaml:"pricing,omitempty"`
+	Language        string             `yaml:"language,omitempty"`
+	ExplainCommands *bool              `yaml:"explain_commands,omitempty"`
+	MCP             *mcpFile           `yaml:"mcp,omitempty"`
+	Attachments     *attachmentsFile   `yaml:"attachments,omitempty"`
+	Knowledge       *knowledgeFile     `yaml:"knowledge,omitempty"`
+	Documents       *documentsFile     `yaml:"documents,omitempty"`
+	Transcription   *transcriptionFile `yaml:"transcription,omitempty"`
+	Toolkit         *toolkitFile       `yaml:"toolkit,omitempty"`
+	Setup           *setupFile         `yaml:"setup,omitempty"`
+	Incognito       *incognitoFile     `yaml:"incognito,omitempty"`
+	Contamination   *contaminationFile `yaml:"contamination,omitempty"`
+	SubAgents       *subAgentsFile     `yaml:"subagents,omitempty"`
 }
 
 type providerFile struct {
@@ -571,6 +579,10 @@ func (config *file) validate() (ports.Settings, []string) {
 		}
 	}
 	out.AllowedFolders = config.AllowedFolders
+	out.ArtifactsFolder = strings.TrimSpace(config.ArtifactsFolder)
+	if out.ArtifactsFolder == "" {
+		out.ArtifactsFolder = appdirs.ArtifactsFolder()
+	}
 
 	for id, module := range config.Modules {
 		raw, err := toJSON(module.Config)

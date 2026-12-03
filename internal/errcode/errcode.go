@@ -193,6 +193,15 @@ const (
 	CodeEngineUnavailable Code = "code.engine_unavailable"
 	// CodeRunNotFound: the code run {id} is no longer waiting for the engine.
 	CodeRunNotFound Code = "code.run_not_found"
+
+	// Artifacts (ADR 0088).
+
+	// ArtifactExternalReference: the page loads {reference} from the
+	// network; nothing was written.
+	ArtifactExternalReference Code = "artifact.external_reference"
+	// ArtifactUnsupportedKind: the tool cannot write a file named {name}
+	// (only web pages, .html or .htm); nothing was written.
+	ArtifactUnsupportedKind Code = "artifact.unsupported_kind"
 	// ToolFailed: the tool failed while running.
 	ToolFailed Code = "tool.failed"
 	// ToolTimeout: the tool did not answer in time.
@@ -783,6 +792,7 @@ func Catalogue() []Code {
 		SettingsUnknownAccountKind, SettingsAccountTestUnsupported, SettingsSignInRequired,
 		QuestionNotFound, QuestionInvalidAnswer,
 		CodeTimeout, CodeMemory, CodeOutputLimit, CodeRunsExhausted, CodeEngineUnavailable, CodeRunNotFound,
+		ArtifactExternalReference, ArtifactUnsupportedKind,
 		CostsInvalidMonth, MemoryNotFound, MemoryIncognito,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
 		FilesDocumentTooLarge, FilesDocumentEncrypted, FilesDocumentNoText, FilesDocumentUnreadable,

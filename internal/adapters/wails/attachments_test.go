@@ -396,15 +396,21 @@ func TestAttachmentHandler(t *testing.T) {
 
 func TestAttachmentMiddleware(t *testing.T) {
 	assets := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { _, _ = writer.Write([]byte("frontend")) })
-	handler := wails.AssetMiddleware(wails.AttachmentHandler(failingBlobs{}))(assets)
+	handler := wails.AssetMiddleware(wails.AttachmentHandler(failingBlobs{}), wails.ArtifactViewHandler(wails.NewArtifactService(wails.ArtifactDeps{})))(assets)
 	if recorder := serve(handler, http.MethodGet, "/index.html"); recorder.Body.String() != "frontend" {
 		t.Errorf("assets: %q", recorder.Body.String())
 	}
 	if recorder := serve(handler, http.MethodGet, wails.AttachmentRoute+"nope"); recorder.Code != http.StatusNotFound {
 		t.Errorf("attachment: %d", recorder.Code)
 	}
-	if wails.AssetMiddleware(nil) != nil {
-		t.Error("a middleware without attachments")
+	if recorder := serve(handler, http.MethodGet, wails.ArtifactViewRoute+"nope"); recorder.Code != http.StatusNotFound {
+		t.Errorf("artifact view: %d", recorder.Code)
+	}
+	if recorder := serve(wails.AssetMiddleware(wails.AttachmentHandler(failingBlobs{}), nil)(assets), http.MethodGet, wails.ArtifactViewRoute+"nope"); recorder.Body.String() != "frontend" {
+		t.Errorf("no viewer: %q", recorder.Body.String())
+	}
+	if wails.AssetMiddleware(nil, nil) != nil {
+		t.Error("a middleware without attachments nor viewer")
 	}
 }
 

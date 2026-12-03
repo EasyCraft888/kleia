@@ -7,12 +7,17 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
 // Marshal writes a configuration in the file format.
 func Marshal(settings ports.Settings) ([]byte, error) {
 	out := file{Version: Version, DefaultModel: settings.DefaultModel, AllowedFolders: settings.AllowedFolders, Language: settings.Language, ExplainCommands: settings.ExplainCommands}
+	// The default folder is not written: it follows the platform.
+	if settings.ArtifactsFolder != appdirs.ArtifactsFolder() {
+		out.ArtifactsFolder = settings.ArtifactsFolder
+	}
 	for _, provider := range settings.Providers {
 		out.Providers = append(out.Providers, providerFile{
 			ID: provider.ID, Kind: provider.Kind, BaseURL: provider.BaseURL, APIKey: string(provider.APIKey), Models: provider.Models, Local: provider.Local,

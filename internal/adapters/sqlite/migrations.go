@@ -231,4 +231,24 @@ DROP INDEX conversation_settings_project;
 ALTER TABLE conversation_settings DROP COLUMN project;
 DROP TABLE projects;
 `},
+	// Version 15 (F7-2): the records of the artifacts (ADR 0088).
+	{name: "artifacts", sql: `
+-- The record of a file the assistant made (ADR 0088): where it is, its kind,
+-- the conversation that wrote it, the SHA-256 of what Kleia last wrote and
+-- whether that conversation was contaminated. No foreign key: a first
+-- message's tool call may run before its conversation is saved. Delete
+-- removes a conversation's records itself; the files stay.
+CREATE TABLE artifacts (
+	id              TEXT    PRIMARY KEY,
+	path            TEXT    NOT NULL,
+	kind            TEXT    NOT NULL,
+	conversation_id TEXT    NOT NULL,
+	hash            TEXT    NOT NULL,
+	contaminated    INTEGER NOT NULL DEFAULT 0,
+	created_at      INTEGER NOT NULL,
+	updated_at      INTEGER NOT NULL
+);
+CREATE INDEX artifacts_path ON artifacts (path);
+CREATE INDEX artifacts_conversation ON artifacts (conversation_id);
+`},
 }

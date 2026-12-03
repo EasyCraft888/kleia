@@ -470,3 +470,22 @@ func TestSaveContaminatedGrantsRefusesUngrantableTools(t *testing.T) {
 		t.Fatalf("revoking files.write: %v", err)
 	}
 }
+
+func TestArtifactsFolderSetting(t *testing.T) {
+	service, store, _, _ := newSettings(t)
+	folder := filepath.Join(t.TempDir(), "Made by Kleia")
+	if err := service.SaveArtifactsFolder(" " + folder + " "); err != nil {
+		t.Fatal(err)
+	}
+	if store.Current().ArtifactsFolder != folder || service.Get(context.Background()).ArtifactsFolder != folder {
+		t.Errorf("saved %q", store.Current().ArtifactsFolder)
+	}
+	for _, invalid := range []string{"", "  ", "relative/folder"} {
+		if code(service.SaveArtifactsFolder(invalid)) != errcode.SettingsInvalidFolder {
+			t.Errorf("%q accepted", invalid)
+		}
+	}
+	if store.Current().ArtifactsFolder != folder {
+		t.Error("an invalid folder was saved")
+	}
+}

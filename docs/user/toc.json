@@ -12,6 +12,7 @@
     "memory",
     "files",
     "code",
+    "artifacts",
     "semantic-search",
     "documents",
     "tasks",

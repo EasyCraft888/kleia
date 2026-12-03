@@ -27,8 +27,12 @@ type Settings struct {
 	// confirm runs without asking, in every conversation.
 	ContaminatedGrants []Grant
 	AllowedFolders     []string
-	Notifications      NotificationSettings
-	Budget             *BudgetConfig
+	// ArtifactsFolder is the folder where the files the assistant makes
+	// land (ADR 0088): Kleia in the user's Documents unless the user chose
+	// another. It is allowed for reading and writing (Folders).
+	ArtifactsFolder string
+	Notifications   NotificationSettings
+	Budget          *BudgetConfig
 	// Pricing is the model price grid, editable by
 	// the user: prices change.
 	Pricing []PriceRule
@@ -76,6 +80,18 @@ type Settings struct {
 // model: on unless the user turned it off.
 func (s Settings) ExplainsCommands() bool {
 	return s.ExplainCommands == nil || *s.ExplainCommands
+}
+
+// Folders are the folders the files a tool reads or writes must lie in
+// (fsguard): the user's allowed folders, then the artifacts folder, allowed
+// by default (ADR 0088). It comes last: a relative path stays relative to
+// the user's first folder.
+func (s Settings) Folders() []string {
+	folders := append([]string(nil), s.AllowedFolders...)
+	if s.ArtifactsFolder != "" && !slices.Contains(folders, s.ArtifactsFolder) {
+		folders = append(folders, s.ArtifactsFolder)
+	}
+	return folders
 }
 
 // Clone returns a deep copy: the loaded configuration is frozen, so

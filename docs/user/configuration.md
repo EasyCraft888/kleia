@@ -208,7 +208,8 @@ Kleia's own folders (configuration, data, journal), is refused, also
 through `..`, `~` or a shortcut (symbolic link) pointing elsewhere; the
 assistant is told why. It cannot change, move or delete a folder that
 contains Kleia's own folders, nor an allowed folder itself. With no allowed
-folder, it cannot read or change any file.
+folder, it can only read and change the files of the
+[artifacts folder](#artifacts-folder).
 
 The assistant never replaces an existing file unless it explicitly asks to
 overwrite it, and a move never replaces anything. A file is either fully
@@ -222,6 +223,19 @@ which lists every file and folder that would disappear. A
 or on `files.*`, replaces the default (with `files.*` set to `auto`, deleting
 no longer asks). In a conversation with external content, every change asks
 for your approval.
+
+## Artifacts folder
+
+```yaml
+artifacts_folder: ~/Work/Made by Kleia
+```
+
+Where the [files the assistant makes](artifacts.md) land. Without this
+line, it is `Kleia` in your Documents folder (on Linux, the documents folder
+of `XDG_DOCUMENTS_DIR` when set), created the first time a file is made. It
+is allowed like the [allowed folders](#allowed-folders), for reading and
+writing, without being listed among them. Change it in
+**Settings › Allowed folders**, with **Change…**.
 
 ## Budget
 
