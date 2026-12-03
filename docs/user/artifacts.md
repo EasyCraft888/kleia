@@ -133,7 +133,9 @@ template puts it; charts are real charts you can edit in your application.
 Text is never shrunk to fit: before writing the file, Kleia checks each
 slide and refuses one whose text would not fit its placeholder or that
 leaves the template's layouts; nothing is written, and the assistant
-splits the content into more slides or picks another layout.
+shortens a title to one line, splits the content into more slides or picks
+another layout. Titles are kept to one line: one that wraps to a second
+line runs past its placeholder.
 
 To change it, ask in a conversation, such as "add a slide on next steps":
 the assistant opens the file with Python, makes the change, and replaces it

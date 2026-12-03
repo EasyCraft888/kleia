@@ -34,11 +34,13 @@ const presentationGuide = "A PowerPoint presentation (.pptx): use python-pptx (f
 	"A table likewise: table = TablePlaceholder(placeholder._element, placeholder._parent).insert_table(rows, cols).table; table.cell(row, col).text = ... (at most 10 rows). " +
 	"A picture only in a picture placeholder (\"Picture with Caption\"): PicturePlaceholder(placeholder._element, placeholder._parent).insert_picture(\"/in/photo.png\"). " +
 	"Remove a placeholder left empty: placeholder._element.getparent().remove(placeholder._element). " +
-	"One idea per slide: a short title of a few words, at most six short bullets. " +
+	"One idea per slide: a title on one line (about 40 characters at the default template's 44 pt, fewer with a template whose titles are larger), " +
+	"at most six short bullets. A title that wraps to a second line overflows its placeholder. " +
 	"Save it under /out (prs.save(\"/out/deck.pptx\")), name it in outputs, then make it an artifact with artifact.create, the handle as from; " +
 	"Kleia has no preview of it, the user opens it in their application. " +
 	"Kleia checks the deck before writing it and refuses a slide with a free shape, a moved placeholder, shrunk text or more text than its placeholder holds, " +
-	"naming the slide and the placeholder; then nothing was written: split that slide into two or use another layout, and run the code again. " +
+	"naming the slide and the placeholder; then nothing was written: when it is the title, shorten it to one line; " +
+	"otherwise split that slide into two or use another layout; and run the code again. " +
 	"To change a presentation, give its path in inputs, open it with Presentation(\"/in/<name>\"), change it, save it under /out under the same name, " +
 	"then replace it with artifact.update, the new handle as from; slides you did not change are not checked again. " +
 	"python-pptx keeps what it does not touch: animations, transitions and speaker notes stay as they are, but it does not edit them. "

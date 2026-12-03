@@ -21,7 +21,7 @@ func TestTheSpecTeachesThePresentation(t *testing.T) {
 		"add_textbox", "add_chart", "add_table", "no left, top, width or height",
 		"ChartPlaceholder(placeholder._element, placeholder._parent).insert_chart", "CategoryChartData",
 		"TablePlaceholder", "insert_table(rows, cols)", "PicturePlaceholder", "picture placeholder",
-		"One idea per slide", "split that slide", "another layout", "nothing was written",
+		"One idea per slide", "title on one line", "shorten it to one line", "split that slide", "another layout", "nothing was written",
 		`Presentation("/in/<name>")`, "artifact.create", "artifact.update", "speaker notes",
 	} {
 		if !strings.Contains(description, want) {

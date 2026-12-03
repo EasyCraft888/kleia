@@ -150,8 +150,9 @@ graphiques que vous pouvez modifier dans votre application. Le texte n'est
 jamais réduit pour tenir : avant d'écrire le fichier, Kleia vérifie chaque
 diapositive et refuse celle dont le texte ne tiendrait pas dans son espace
 réservé ou qui sort des dispositions du modèle ; rien n'est écrit, et
-l'assistante répartit le contenu sur plus de diapositives ou choisit une
-autre disposition.
+l'assistante raccourcit un titre à une ligne, répartit le contenu sur plus
+de diapositives ou choisit une autre disposition. Les titres tiennent sur
+une ligne : un titre qui passe à la ligne déborde de son espace réservé.
 
 Pour la modifier, demandez-le dans une conversation, par exemple « ajoute
 une diapositive sur les prochaines étapes » : l'assistante ouvre le fichier
