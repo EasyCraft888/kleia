@@ -70,3 +70,21 @@ Making an artifact is automatic by default, as creating a file is: it never
 replaces anything. Like any tool, you can make it ask for your confirmation,
 or forbid it, in **Settings › Permissions** with the pattern
 `artifact.create`.
+
+## A page with script, from a conversation with external content
+
+A conversation that has read [external content](external-content.md) may
+have been steered into writing a page whose script does harm once you open
+it. So when such a conversation writes a page that holds script (a
+`<script>` element, an `onclick`-style handler, a `javascript:` link), Kleia
+asks you first, **whatever your permissions**, unless the tool is forbidden.
+The dialog says, in Kleia's own words, that the page contains script and
+that the conversation has read external content, and names the script it
+found. It offers **Yes, this time** only: no "For this session" and no
+"Yes, always, even in contaminated conversations" covers it, so the next
+such page asks again. Refused, nothing is written. The
+[journal](validation.md#what-the-journal-keeps) notes that the action was
+asked for this reason.
+
+A page without script follows your usual permissions, and a conversation
+without external content writes pages with script as before.

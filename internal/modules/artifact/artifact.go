@@ -30,6 +30,15 @@ import (
 // CreateName is the tool that makes a new artifact.
 const CreateName = "artifact.create"
 
+// The reasons a page is confirmed one by one (ADR 0088), as codes the
+// interface translates into Kleia's own statements, and the detail that
+// names the script found.
+const (
+	EscalationPageHasScript            = "artifact.page_has_script"
+	EscalationConversationContaminated = "artifact.conversation_contaminated"
+	ScriptDetail                       = "script"
+)
+
 const (
 	// folderPerm is the mode of the folders the tool creates, the artifacts
 	// folder on first use included (as files.create's).
@@ -115,7 +124,10 @@ type Create struct {
 	deps Deps
 }
 
-var _ command.Targeter = (*Create)(nil)
+var (
+	_ command.Targeter  = (*Create)(nil)
+	_ command.Escalator = (*Create)(nil)
+)
 
 // Spec implements command.Handler.
 func (create *Create) Spec() command.Spec {
@@ -158,6 +170,28 @@ func (create *Create) Targets(_ context.Context, args json.RawMessage) (ports.Ta
 		folder = resolved
 	}
 	return ports.Targets{Folders: []string{folder}}, nil
+}
+
+// Escalate implements command.Escalator: a page that holds script, written
+// from a contaminated conversation, is confirmed one by one, naming the
+// script found (ADR 0088). Any other page follows the ordinary policy.
+func (create *Create) Escalate(ctx context.Context, args json.RawMessage) (command.Escalation, error) {
+	invocation, _ := command.InvocationFrom(ctx)
+	if !invocation.Contaminated {
+		return command.Escalation{}, nil
+	}
+	var input createInput
+	if err := json.Unmarshal(args, &input); err != nil {
+		return command.Escalation{}, fmt.Errorf("%s: %w", CreateName, command.ErrInvalidArgs)
+	}
+	found := artifact.Scripts(input.Content)
+	if len(found) == 0 {
+		return command.Escalation{}, nil
+	}
+	return command.Escalation{
+		Reasons: []string{EscalationPageHasScript, EscalationConversationContaminated},
+		Details: map[string]string{ScriptDetail: strings.Join(found, ", ")},
+	}, nil
 }
 
 type createInput struct {

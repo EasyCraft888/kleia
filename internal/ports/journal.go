@@ -67,8 +67,12 @@ type JournalEntry struct {
 	// user saved from its dialog: an approval for the session, a dedicated
 	// grant of contaminated conversations, a permission request granted
 	// (ADR 0079). Nil: none.
-	Grant  *GrantRecord
-	Detail json.RawMessage
+	Grant *GrantRecord
+	// Escalations are the codes of the reasons the call was confirmed one
+	// by one (command.Escalator, ADR 0088); never the details shown with
+	// them. Empty: not escalated.
+	Escalations []string
+	Detail      json.RawMessage
 }
 
 // GrantRecord is what the journal keeps of a grant: metadata only, never the

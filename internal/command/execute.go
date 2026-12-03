@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sync/atomic"
@@ -22,6 +23,11 @@ import (
 // InvalidWarning replaces, in the journal, a handler's warning that is not a
 // code (ADR 0025).
 const InvalidWarning = "command.invalid_warning"
+
+// InvalidEscalation replaces a handler's escalation reason that is not a
+// code (Escalation.Reasons, ADR 0088), in the approval request and the
+// journal.
+const InvalidEscalation = "command.invalid_escalation"
 
 // warningCode is the form of a warning: "<module>.<code>", lowercase.
 var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
@@ -40,9 +46,13 @@ var warningCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)
 //     touches, and the level is resolved again on it: a call outside the
 //     constraints of its rule gets their Outside level, a refusal when it
 //     is forbidden (ADR 0079);
+//     5c. escalation: a handler that implements Escalator may ask for the
+//     call to be confirmed one by one, whatever the level short of
+//     forbidden: no grant answers it, "once" only is offered (ADR 0088);
 //  6. confirm: call to the Approver, edited arguments revalidated,
 //     fixed arguments unchanged (Spec.Fixed, ADR 0023), their targets
 //     checked again: edited outside a forbidden outside, nothing runs;
+//     their escalation read again: escalated, no grant is saved;
 //  7. handler execution, with a maximum delay and the cancellation passed on;
 //  8. journal, whatever the outcome, with the grant the call ran on
 //     (decision granted) or the one the user saved from its dialog;
@@ -105,6 +115,9 @@ type execution struct {
 	edited   bool // the user changed the arguments before approving
 	// touched is what the prepared call touches (Targeter); nil: not known.
 	touched *ports.Targets
+	// escalations are the codes of the reasons the call is confirmed one by
+	// one (Escalator, ADR 0088), journaled; nil: not escalated.
+	escalations []string
 	// grant is the grant the call ran on, or the one the user saved from
 	// its dialog, for the journal (ADR 0079).
 	grant *ports.GrantRecord
@@ -172,6 +185,19 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		}
 	}
 
+	// 5c. Escalation, short of forbidden.
+	if e.cmd.escalate != nil {
+		escalation, res := e.escalation(ctx, e.args)
+		if res != nil {
+			return *res, nil
+		}
+		if len(escalation.Reasons) > 0 {
+			e.escalations = escalation.Reasons
+			e.details = merged(e.details, escalation.Details)
+			resolution = escalated(resolution, e.inv.Contaminated)
+		}
+	}
+
 	if resolution.Level == ports.LevelConfirm {
 		// 6. Confirm.
 		if res, err := e.confirm(ctx, resolution); res != nil {
@@ -231,6 +257,48 @@ func (e *execution) targets(ctx context.Context, args json.RawMessage) (t *ports
 	return &got, nil
 }
 
+// escalation asks the Escalator whether the call with args must be
+// confirmed one by one, its reasons kept as codes. A non-nil result stops
+// the call: the handler refused the arguments, or panicked.
+func (e *execution) escalation(ctx context.Context, args json.RawMessage) (escalation Escalation, res *Result) {
+	defer func() {
+		if p := recover(); p != nil {
+			escalation, res = Escalation{}, &Result{Status: StatusFailed, Note: fmt.Sprintf("panic while reading the call's escalation: %v", p)}
+		}
+	}()
+	got, err := e.cmd.escalate.Escalate(context.WithValue(ctx, invocationKey{}, e.inv), args)
+	if err != nil {
+		return Escalation{}, &Result{Status: StatusInvalidArgs, Note: err.Error(), Error: coded(err)}
+	}
+	got.Reasons = codes(got.Reasons, InvalidEscalation)
+	return got, nil
+}
+
+// escalated is the resolution of an escalated call that may go on: to
+// confirm, "once" only (ADR 0088). Escalated from automatic, the reason is
+// the conversation's contamination, or the policy in a clean one.
+func escalated(resolution policy.Resolution, contaminated bool) policy.Resolution {
+	if resolution.Level != ports.LevelConfirm {
+		resolution.Level, resolution.Reason = ports.LevelConfirm, ports.ReasonPolicy
+		if contaminated {
+			resolution.Reason = ports.ReasonContaminated
+		}
+	}
+	resolution.Scopes = []ports.Scope{ports.ScopeOnce}
+	return resolution
+}
+
+// merged is a copy of details with extra added; nil when both are empty.
+func merged(details, extra map[string]string) map[string]string {
+	if len(extra) == 0 {
+		return details
+	}
+	out := make(map[string]string, len(details)+len(extra))
+	maps.Copy(out, details)
+	maps.Copy(out, extra)
+	return out
+}
+
 // prepare lets a Preparer complete the arguments before the approval. A
 // non-nil result stops the call: the handler refused the arguments, failed,
 // or prepared arguments the schema refuses (a bug of the tool).
@@ -274,8 +342,9 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		// The approvals of the clean conversation never cross (ADR 0079).
 		core.grants.revoke(e.inv.Conversation)
 	}
-	// No grant of any kind applies to a once-only tool.
-	grantable := !c.spec.OnceOnly
+	// No grant of any kind applies to a once-only tool, nor to an
+	// escalated call (ADR 0088).
+	grantable := !c.spec.OnceOnly && len(e.escalations) == 0
 	if grantable {
 		if g := e.granted(ctx, key); g != nil {
 			e.decision, e.grant = ports.DecisionGranted, g
@@ -297,6 +366,7 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		CallID:       e.inv.CallID,
 		Schema:       c.spec.InputSchema,
 		Details:      e.details,
+		Escalations:  slices.Clone(e.escalations),
 	})
 	if ctx.Err() != nil {
 		e.decision = ports.DecisionRejected
@@ -330,6 +400,11 @@ func (e *execution) confirm(ctx context.Context, resolution policy.Resolution) (
 		if res := e.editedOutside(ctx, edited, changed); res != nil {
 			return res, nil
 		}
+		escalates, res := e.editedEscalation(ctx, edited, changed)
+		if res != nil {
+			return res, nil
+		}
+		grantable = grantable && !escalates
 		e.args, e.edited = edited, changed
 	}
 	if !grantable || !slices.Contains(scopes, decision.Scope) {
@@ -369,6 +444,28 @@ func (e *execution) editedOutside(ctx context.Context, edited json.RawMessage, c
 		return &Result{Status: StatusForbidden, Note: "arguments edited by the user: outside the folders, accounts or recipients the user's configuration allows for this tool"}
 	}
 	return nil
+}
+
+// editedEscalation reads again the escalation of the arguments the user
+// edited: the user approved them, so an escalated call still runs, but no
+// grant is saved from its dialog, and the journal keeps its reasons too. A
+// call that no longer escalates simply goes on. A non-nil result stops the
+// call.
+func (e *execution) editedEscalation(ctx context.Context, edited json.RawMessage, changed bool) (bool, *Result) {
+	if e.cmd.escalate == nil || !changed {
+		return false, nil
+	}
+	escalation, res := e.escalation(ctx, edited)
+	if res != nil {
+		res.Note = "arguments edited by the user: " + res.Note
+		return false, res
+	}
+	for _, reason := range escalation.Reasons {
+		if !slices.Contains(e.escalations, reason) {
+			e.escalations = append(e.escalations, reason)
+		}
+	}
+	return len(escalation.Reasons) > 0, nil
 }
 
 // granted is the grant that answers the call without asking, nil for none:
@@ -520,6 +617,7 @@ func (e *execution) record(ctx context.Context, res Result) error {
 		entry.Warnings = warnings(res.Output.Warnings)
 		entry.Facts = res.Output.Journal
 	}
+	entry.Escalations = slices.Clone(e.escalations)
 	if e.grant == nil {
 		// What a permission request saved, whatever its outcome.
 		e.grant = e.saved.Load()
@@ -572,6 +670,12 @@ func digest(args json.RawMessage) string {
 // warnings are the handler's warnings as the journal keeps them: codes only,
 // anything else replaced by InvalidWarning (ADR 0025).
 func warnings(in []string) []string {
+	return codes(in, InvalidWarning)
+}
+
+// codes are in with anything that is not a code replaced by invalid; nil
+// for none.
+func codes(in []string, invalid string) []string {
 	if len(in) == 0 {
 		return nil
 	}
@@ -580,7 +684,7 @@ func warnings(in []string) []string {
 		if warningCode.MatchString(w) {
 			out[i] = w
 		} else {
-			out[i] = InvalidWarning
+			out[i] = invalid
 		}
 	}
 	return out

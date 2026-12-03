@@ -32,8 +32,9 @@ func entry(when time.Time) ports.JournalEntry {
 		ArgsDigest: "sha256:5e0f4bd4a7c6b0d2b8c1a4f0e6d4c3b2a1908f7e6d5c4b3a29180f7e6d5c4b3a",
 		Chain:      []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerSubagent, ID: "researcher"}},
 		Decision:   ports.DecisionApproved, Outcome: ports.OutcomeSuccess, Duration: 1200 * time.Millisecond,
-		Warnings: []string{"email.sent_copy_failed", "email.other"},
-		Detail:   json.RawMessage(`{"body":"Bonjour Claire"}`),
+		Warnings:    []string{"email.sent_copy_failed", "email.other"},
+		Escalations: []string{"artifact.page_has_script", "artifact.conversation_contaminated"},
+		Detail:      json.RawMessage(`{"body":"Bonjour Claire"}`),
 	}
 }
 

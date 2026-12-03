@@ -229,7 +229,11 @@ demandées, dans les conversations avec ou sans contenu externe :
   habituels (« Une fois », « Pour cette conversation ») : elle ne devient
   jamais « toujours » ;
 - une conversation incognito ne propose jamais « Mes réglages par défaut » :
-  ses permissions restent dans sa mémoire.
+  ses permissions restent dans sa mémoire ;
+- une page web avec du script écrite depuis une telle conversation demande
+  toujours, avec les mots de Kleia, et ne propose que « Oui, cette fois » :
+  aucune permission ne la couvre (voir
+  [Artefacts](artifacts.md#une-page-avec-du-script-depuis-une-conversation-avec-du-contenu-externe)).
 
 Vous les voyez, les ajoutez et les révoquez dans **Réglages › Permissions**
 et dans l'onglet **Permissions** de la conversation, sous **Même

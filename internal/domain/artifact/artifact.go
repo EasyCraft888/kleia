@@ -1,6 +1,7 @@
 // Package artifact holds the rules of the files the assistant makes (ADR
 // 0088) that need no disk: the kind a file name gives, the free name a new
-// artifact takes, and the external resources a web page must not load.
+// artifact takes, the external resources a web page must not load, and the
+// script it holds.
 package artifact
 
 import (

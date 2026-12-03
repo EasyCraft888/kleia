@@ -813,6 +813,15 @@
       "alwaysWarning": "Cette conversation contient du contenu externe qui peut chercher à orienter l’assistant. « Oui, toujours » laisse cet outil s’exécuter sans demander désormais, même dans les conversations contaminées. Vous pouvez le révoquer dans Réglages › Permissions ou dans le panneau de la conversation.",
       "outsideOnce": "Seulement « Oui, cette fois » : cette action sort des dossiers, comptes ou destinataires que vos permissions fixent pour cet outil, et « toujours » les élargirait."
     },
+    "escalation": {
+      "artifact": {
+        "page_has_script": "Cette page contient du script : il s’exécutera quand vous ouvrirez la page.",
+        "conversation_contaminated": "Cette conversation a lu du contenu externe, qui a pu écrire ce script."
+      },
+      "unknown": "Kleia vous demande de confirmer cette action à chaque fois.",
+      "script": "Script trouvé : <code>{{script}}</code>",
+      "onceOnly": "Seulement « Oui, cette fois » : aucune approbation ne couvre cette action, elle demande à chaque fois."
+    },
     "contacts": {
       "title": "Le contact",
       "create": "Ceci ajoute « {{name}} » aux contacts de « {{account}} ».",

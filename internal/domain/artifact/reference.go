@@ -163,6 +163,14 @@ func cssReference(css string) (string, bool) {
 // around it and tabs and new lines inside it ignored, a backslash read as
 // a slash, any case).
 func external(address string) bool {
+	cleaned := cleanAddress(address)
+	return strings.HasPrefix(cleaned, "http:") || strings.HasPrefix(cleaned, "https:") || strings.HasPrefix(cleaned, "//")
+}
+
+// cleanAddress is an address as a browser reads it: spaces and controls
+// around it and tabs and new lines inside it dropped, a backslash read as a
+// slash, lowercase.
+func cleanAddress(address string) string {
 	cleaned := strings.TrimFunc(address, func(character rune) bool { return character <= ' ' })
 	cleaned = strings.Map(func(character rune) rune {
 		switch character {
@@ -174,6 +182,5 @@ func external(address string) bool {
 			return character
 		}
 	}, cleaned)
-	cleaned = strings.ToLower(cleaned)
-	return strings.HasPrefix(cleaned, "http:") || strings.HasPrefix(cleaned, "https:") || strings.HasPrefix(cleaned, "//")
+	return strings.ToLower(cleaned)
 }

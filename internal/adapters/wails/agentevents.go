@@ -107,6 +107,10 @@ type ApprovalEvent struct {
 	// Details are what the tool resolved for the user to see (the sender
 	// address of an email draft).
 	Details map[string]string `json:"details,omitempty"`
+	// Escalations are the codes of Kleia's own reasons for confirming this
+	// call one by one (ADR 0088), which the interface states; "once" is
+	// then the only scope.
+	Escalations []string `json:"escalations,omitempty"`
 	// Summary is a model's plain-language summary of the command the
 	// request shows (kind approval_explained, ADR 0070): data written in the
 	// user's language, shown as an aid, never in place of the command.
@@ -257,6 +261,7 @@ func approvalEvent(request ports.ApprovalRequest) ApprovalEvent {
 	approval := ApprovalEvent{
 		ID: string(request.ID), Tool: request.Tool, Args: request.Args, View: string(request.View), Reason: string(request.Reason), CallID: request.CallID,
 		Contaminated: request.Contaminated, Schema: request.Schema, Details: request.Details, Permission: permissionAskEvent(request.Permission),
+		Escalations: request.Escalations,
 	}
 	for _, caller := range request.Chain {
 		approval.Chain = append(approval.Chain, string(caller.Kind)+":"+caller.ID)

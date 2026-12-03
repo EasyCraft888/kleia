@@ -813,6 +813,15 @@
       "alwaysWarning": "This conversation contains external content that may try to steer the assistant. “Yes, always” lets this tool run without asking from now on, even in contaminated conversations. You can revoke it in Settings › Permissions or in the conversation panel.",
       "outsideOnce": "Only “Yes, this time”: this action is outside the folders, accounts or recipients your permissions set for this tool, and “always” would widen them."
     },
+    "escalation": {
+      "artifact": {
+        "page_has_script": "This page contains script: it will run when you open the page.",
+        "conversation_contaminated": "This conversation has read external content, which may have written that script."
+      },
+      "unknown": "Kleia asks you to confirm this action each time.",
+      "script": "Script found: <code>{{script}}</code>",
+      "onceOnly": "Only “Yes, this time”: no approval covers this action, it asks each time."
+    },
     "contacts": {
       "title": "The contact",
       "create": "This adds “{{name}}” to the contacts of “{{account}}”.",

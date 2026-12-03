@@ -26,6 +26,9 @@ type Command struct {
 	// targets tells what a call touches (nil: the handler declares
 	// nothing, no constraint applies to it).
 	targets Targeter
+	// escalate tells whether a call must be confirmed one by one (nil: the
+	// handler never escalates, ADR 0088).
+	escalate Escalator
 	// describe gives the description now (nil: the one Wrap read).
 	describe Describer
 	spec     Spec

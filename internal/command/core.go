@@ -170,7 +170,11 @@ func (c *Core) Wrap(h Handler) (*Command, error) {
 	prepare, _ := h.(Preparer)
 	describe, _ := h.(Describer)
 	targets, _ := h.(Targeter)
-	return &Command{core: c, handler: h, prepare: prepare, describe: describe, targets: targets, spec: spec, effects: effects, schema: schema}, nil
+	escalate, _ := h.(Escalator)
+	return &Command{
+		core: c, handler: h, prepare: prepare, describe: describe, targets: targets, escalate: escalate,
+		spec: spec, effects: effects, schema: schema,
+	}, nil
 }
 
 // grants remembers the "for this session" approvals and the one-shot

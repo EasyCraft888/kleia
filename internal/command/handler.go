@@ -172,6 +172,31 @@ type Targeter interface {
 	TargetKinds() []TargetKind
 }
 
+// Escalator is implemented by a handler whose call, depending on its
+// arguments and the conversation, must be confirmed one by one (ADR 0088):
+// a scripted page from a contaminated conversation. The core calls it after
+// the preparation and the targets, with the invocation in its context, and
+// again on arguments the user edited. It is read-only and fast, like
+// Prepare. An escalated call is confirmed whatever the rules, short of
+// forbidden: no grant answers it, "once" is the only scope offered, and the
+// answer is never saved as a grant. An error refuses the call as invalid
+// arguments.
+type Escalator interface {
+	Escalate(ctx context.Context, args json.RawMessage) (Escalation, error)
+}
+
+// Escalation is what Escalate returns. Empty Reasons: the call follows the
+// ordinary policy.
+type Escalation struct {
+	// Reasons are codes ("<module>.<code>") the interface translates into
+	// Kleia's own statements; the journal keeps them. A reason that is not
+	// a code is replaced by InvalidEscalation.
+	Reasons []string
+	// Details are shown in the approval window with the reasons (the
+	// script found), merged into the prepared ones: never journaled.
+	Details map[string]string
+}
+
 // TargetKind is a kind of constraint a tool's calls can be bounded by
 // (ADR 0079), named as in the constraints of permissions.request.
 type TargetKind string

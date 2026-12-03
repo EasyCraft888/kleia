@@ -164,6 +164,21 @@ arguments the tool ran with ([ADR 0023](../adr/0023-edited-arguments-reported-to
 minus the fixed ones its call did not hold, which `Prepare` filled in
 ([ADR 0026](../adr/0026-reply-threading.md)).
 
+After the preparation and the targets, a handler that implements
+`command.Escalator` may require the call to be confirmed one by one
+([ADR 0088](../adr/0088-artifacts.md)): `Escalate` returns reasons as codes
+(`Escalation.Reasons`, anything else becomes `command.invalid_escalation`)
+and details for the window. Non-empty, the call is confirmed whatever the
+rules, short of forbidden: no grant is consulted (session, one-shot,
+dedicated), "once" is the only scope, and the answer is never saved as a
+grant. The request carries the reasons (`ApprovalRequest.Escalations`, the
+window states them in Kleia's words) and the details merged into
+`Details`; the journal keeps the reasons (`JournalEntry.Escalations`,
+column `escalations`), never the details. Arguments the user edited are
+escalated again: still escalated, no grant is saved from the dialog.
+`Escalate` is read-only and fast; an error is `invalid_args`, a panic a
+failure, as for `Targets`.
+
 The journal step records metadata only
 ([ADR 0025](../adr/0025-tool-warnings-in-the-journal.md)): `ArgsDigest` is
 `sha256:` and the hex SHA-256 of the executed arguments in canonical JSON,
@@ -524,7 +539,12 @@ loaded from `http:`, `https:` or `//` and refuses the call with
 `artifact.external_reference` before anything is written. A
 `SideEffect`/`Trusted` command, automatic by default (`artifact.Defaults`),
 a `Targeter` of folders; the journal keeps the path, kind, size and SHA-256,
-never the content.
+never the content. It is an `Escalator`: in a contaminated conversation, a
+page that holds script (`artifact.Scripts`: a `script` element, an `on*`
+handler, a `javascript:` address in `href`, `src`, `action`, `formaction`
+or `xlink:href`, a frame's `srcdoc` read as a page) escalates with
+`artifact.page_has_script` and `artifact.conversation_contaminated`, and
+the detail `script` names what was found.
 
 The record (`ports.Artifact`: id, path, kind, conversation, hash,
 contaminated, times) is kept by `ports.ArtifactStore`, the `artifacts`

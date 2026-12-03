@@ -61,6 +61,11 @@ type ApprovalRequest struct {
 	// Details are what the tool resolved for the user to see, beyond the
 	// arguments (the sender address of an email). Shown, never journaled.
 	Details map[string]string
+	// Escalations are the reasons, as codes the interface translates into
+	// Kleia's own statements, the tool asks for this call to be confirmed
+	// one by one (command.Escalator, ADR 0088); Scopes is then "once" only.
+	// Empty: the ordinary policy asks.
+	Escalations []string
 	// Permission is the permission the model asks for, with the view
 	// ViewPermission (permissions.request, ADR 0079); nil otherwise.
 	Permission *PermissionAsk

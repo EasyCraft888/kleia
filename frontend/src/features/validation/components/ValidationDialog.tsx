@@ -18,6 +18,7 @@ import { CalendarView } from './CalendarView'
 import { CommandView } from './CommandView'
 import { ContactView } from './ContactView'
 import { EmailView } from './EmailView'
+import { EscalationView } from './EscalationView'
 import { FilesView } from './FilesView'
 import { PermissionView } from './PermissionView'
 
@@ -79,14 +80,20 @@ function Request({
   // chooses (ADR 0079). A permission asked at "Ask before each call" keeps
   // its usual choices: "always" would mean never asking.
   const dedicated = tainted && (permission == null || permission.level === 'auto')
-  const wheres = dedicated ? WHERES.filter((w) => offered.includes(w)) : []
-  const choices: readonly Scope[] = dedicated
-    ? wheres.length > 0
-      ? ['once', 'conversation']
-      : ['once']
-    : permission != null
-      ? ['once', 'conversation']
-      : ['once', 'session']
+  // Kleia's own reasons to confirm this call one by one (ADR 0088): "yes,
+  // this time" only, nothing else shown.
+  const escalations = approval.escalations ?? []
+  const escalated = escalations.length > 0
+  const wheres = dedicated && !escalated ? WHERES.filter((w) => offered.includes(w)) : []
+  const choices: readonly Scope[] = escalated
+    ? ['once']
+    : dedicated
+      ? wheres.length > 0
+        ? ['once', 'conversation']
+        : ['once']
+      : permission != null
+        ? ['once', 'conversation']
+        : ['once', 'session']
   const isOffered = (s: Scope) =>
     dedicated && s === 'conversation' ? wheres.length > 0 : (s === 'once' && permission == null) || offered.includes(s)
   const choiceLabel = (s: Scope) =>
@@ -105,7 +112,7 @@ function Request({
   const [where, setWhere] = useState<Where>(() => wheres[0] ?? 'conversation')
   const always = dedicated && scope === 'conversation' && wheres.length > 0
   // Outside its constraints, "always" would widen them: this time only.
-  const outsideOnce = dedicated && wheres.length === 0 && approval.reason === 'constraint'
+  const outsideOnce = dedicated && !escalated && wheres.length === 0 && approval.reason === 'constraint'
 
   const selected = new Set(files.map((f) => f.path).filter((p) => !kept.has(p)))
   // The email draft (E10-5), checked as the user types: the backend checks again.
@@ -212,8 +219,10 @@ function Request({
               </span>
             )}
             {/* The confirmation's own reason, tainted or not: only an action the
-                taint alone escalated has none. */}
-            {permission != null || approval.reason === 'contaminated' ? null : approval.reason === 'constraint' ? (
+                taint alone escalated has none, and Kleia states its own
+                escalations below. */}
+            {permission != null || escalated || approval.reason === 'contaminated' ? null : approval.reason ===
+              'constraint' ? (
               <span>
                 <Trans
                   i18nKey="validation.reason.constraint"
@@ -271,6 +280,7 @@ function Request({
             explaining={approval.explaining === true}
           />
         )}
+        {escalated && <EscalationView escalations={escalations} details={approval.details ?? {}} />}
         {eventChange !== undefined && <CalendarView change={eventChange} />}
         {contactChange !== undefined && <ContactView change={contactChange} />}
         {view === 'generic' &&
@@ -344,6 +354,7 @@ function Request({
           </ToggleGroup>
         )}
         {outsideOnce && <p className="text-[12px] text-muted-foreground">{t('validation.contaminated.outsideOnce')}</p>}
+        {escalated && <p className="text-[12px] text-muted-foreground">{t('validation.escalation.onceOnly')}</p>}
         {tainted && (
           <Alert variant="taint" className="rounded-md border">
             <ShieldAlert aria-hidden />

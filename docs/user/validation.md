@@ -211,7 +211,10 @@ conversations with or without external content:
 - a permission asked at "Ask before each call" keeps its usual choices
   ("Once", "For this conversation"): it never becomes "always";
 - an incognito conversation never offers "My defaults": its permissions
-  stay in its memory.
+  stay in its memory;
+- a web page with script written from such a conversation always asks, in
+  Kleia's own words, with "Yes, this time" only: no permission covers it
+  (see [Artifacts](artifacts.md#a-page-with-script-from-a-conversation-with-external-content)).
 
 You see them, add them and revoke them in **Settings › Permissions** and in
 the conversation's **Permissions** tab, under **Even when contaminated**

@@ -62,8 +62,14 @@ type artifactWorld struct {
 	mode      *incognito.Mode
 	approver  *commandtest.Approver
 	journal   *commandtest.Journal
-	llm       *llmtest.LLM
-	finished  []agent.ToolCallFinished
+	// permissions hold the conversations' dedicated grants, grants save the
+	// ones "always, even in contaminated conversations" grants (ADR 0079);
+	// defaultGrants are the dedicated grants of the user's defaults.
+	permissions   *commandtest.Permissions
+	grants        *commandtest.Grants
+	defaultGrants []ports.Grant
+	llm           *llmtest.LLM
+	finished      []agent.ToolCallFinished
 	// conversation is the conversation of the next call; contaminated, when
 	// it has read external content.
 	conversation ports.ConversationID
@@ -88,8 +94,11 @@ func newArtifactWorld(ctx context.Context) (*artifactWorld, error) {
 		outside:      filepath.Join(root, "outside"),
 		app:          appdirs.In(filepath.Join(root, "Application Support", appdirs.Name)),
 		journal:      &commandtest.Journal{Log: &commandtest.Log{}},
+		approver:     &commandtest.Approver{Log: &commandtest.Log{}},
+		permissions:  &commandtest.Permissions{},
 		conversation: artifactConversation,
 	}
+	world.grants = &commandtest.Grants{Perms: world.permissions}
 	for _, folder := range []string{world.projects, world.outside} {
 		if err := os.MkdirAll(folder, 0o700); err != nil {
 			return nil, err
@@ -134,8 +143,10 @@ func (world *artifactWorld) create(ctx context.Context, args map[string]any) err
 	if err != nil {
 		return err
 	}
-	world.approver = &commandtest.Approver{Log: &commandtest.Log{}}
-	core, err := command.NewCore(command.Deps{Policy: rules, Approver: world.approver, Journal: world.journal})
+	core, err := command.NewCore(command.Deps{
+		Policy: rules.WithGrants(world.defaultGrants), Approver: world.approver, Journal: world.journal,
+		Permissions: world.permissions, Grants: world.grants,
+	})
 	if err != nil {
 		return err
 	}
@@ -263,6 +274,8 @@ func initArtifacts(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
+
+	initScriptedPage(sc, func() *artifactWorld { return world })
 
 	// The setting.
 	step(sc, `^the user allowed the folder "Projects"$`, func() {

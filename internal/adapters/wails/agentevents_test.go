@@ -29,6 +29,11 @@ func TestNewAgentEvent(t *testing.T) {
 		{agent.ApprovalRequested{Request: ports.ApprovalRequest{
 			ID: "a2", Tool: "email.send", View: "email", Details: map[string]string{"from": "alice@work.test"},
 		}}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a2","tool":"email.send","view":"email","details":{"from":"alice@work.test"}}}`},
+		// An escalated call carries Kleia's reasons as codes (ADR 0088).
+		{agent.ApprovalRequested{Request: ports.ApprovalRequest{
+			ID: "a4", Tool: "artifact.create", Scopes: []ports.Scope{ports.ScopeOnce}, Details: map[string]string{"script": "onclick"},
+			Escalations: []string{"artifact.page_has_script", "artifact.conversation_contaminated"},
+		}}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a4","tool":"artifact.create","scopes":["once"],"details":{"script":"onclick"},"escalations":["artifact.page_has_script","artifact.conversation_contaminated"]}}`},
 		// A sub-agent's request carries its delegate call (E37-3).
 		{agent.ApprovalRequested{Request: ports.ApprovalRequest{
 			ID: "a3", Tool: "notes.create", CallID: "d1",

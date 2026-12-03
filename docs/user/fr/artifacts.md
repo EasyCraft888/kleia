@@ -76,3 +76,22 @@ Créer un artefact est automatique par défaut, comme créer un fichier : cela
 ne remplace jamais rien. Comme pour tout outil, vous pouvez lui faire
 demander votre confirmation, ou l'interdire, dans **Réglages › Permissions**
 avec le motif `artifact.create`.
+
+## Une page avec du script, depuis une conversation avec du contenu externe
+
+Une conversation qui a lu du [contenu externe](external-content.md) a pu
+être orientée vers l'écriture d'une page dont le script nuit une fois la
+page ouverte. Quand une telle conversation écrit une page qui contient du
+script (un élément `<script>`, un gestionnaire du type `onclick`, un lien
+`javascript:`), Kleia vous demande donc d'abord, **quelles que soient vos
+permissions**, sauf si l'outil est interdit. La fenêtre dit, avec les mots
+de Kleia, que la page contient du script et que la conversation a lu du
+contenu externe, et nomme le script trouvé. Elle ne propose que **Oui, cette
+fois** : ni « Pour cette session » ni « Oui, toujours, même dans les
+conversations contaminées » ne la couvre, et la page suivante demande de
+nouveau. Refusée, rien n'est écrit. Le
+[journal](validation.md#ce-que-garde-le-journal) note que l'action a été
+demandée pour cette raison.
+
+Une page sans script suit vos permissions habituelles, et une conversation
+sans contenu externe écrit les pages avec du script comme avant.
