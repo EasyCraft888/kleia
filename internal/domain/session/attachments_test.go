@@ -172,3 +172,20 @@ func TestBusyConversationReleasesTheAttachments(t *testing.T) {
 		t.Error("the cancelled request succeeded")
 	}
 }
+
+// An attachment of external content (an artifact read back, ADR 0088)
+// marks the conversation contaminated before the model reads it, and the
+// mark is saved with it.
+func TestExternalAttachmentContaminatesTheConversation(t *testing.T) {
+	m, store, _, _ := withAttachments(t, nil)
+	done, err := m.Start(context.Background(), "c", "look", ports.AttachmentRef{ID: "p", Name: "cat.png", External: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if c := store.convs["c"]; !c.Contaminated || len(c.Messages) != 2 {
+		t.Errorf("conversation %+v", c)
+	}
+}

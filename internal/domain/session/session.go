@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -328,6 +329,7 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	for i, p := range msg.attachments {
 		parts[i] = p
 	}
+	m.markExternal(conv, msg.refs)
 	var preload []ports.ToolCall
 	if msg.skill != "" {
 		args, err := json.Marshal(map[string]string{"name": msg.skill})
@@ -376,6 +378,20 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	}
 	m.d.Changed(conv.ID)
 	return sendErr
+}
+
+// markExternal marks the conversation contaminated when the message holds
+// an attachment of external content (an artifact read back, ADR 0088),
+// before the model reads it: its tool calls are under the rules of a
+// contaminated conversation, and the mark is saved with it.
+func (m *Manager) markExternal(conv *ports.Conversation, refs []ports.AttachmentRef) {
+	if conv.Contaminated || !slices.ContainsFunc(refs, func(ref ports.AttachmentRef) bool { return ref.External }) {
+		return
+	}
+	conversation.MarkContaminated(conv)
+	if m.d.Sink != nil {
+		m.d.Sink(conv.ID, agent.Contaminated{})
+	}
 }
 
 // skills returns the system prompt and the tools of a message: the index of

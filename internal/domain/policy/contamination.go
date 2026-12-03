@@ -54,9 +54,11 @@ func (p *Policy) WithContamination(c ports.ContaminationSettings) (*Policy, erro
 
 // Contaminates reports whether an untrusted result of a tool marks its
 // conversation as contaminated. An empty source always contaminates: a tool
-// that did not say where its content comes from cannot be spared.
+// that did not say where its content comes from cannot be spared, nor can
+// an artifact read back (ports.SourceArtifact, ADR 0088): no ignored source
+// and no exception spare it.
 func (p *Policy) Contaminates(tool string, source ports.TaintSource) bool {
-	if p == nil {
+	if p == nil || source == ports.SourceArtifact {
 		return true
 	}
 	if p.trust.exceptions != nil && p.trust.exceptions.Level(tool).Pattern != "" {

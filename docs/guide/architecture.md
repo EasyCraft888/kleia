@@ -632,6 +632,34 @@ keeps the host, status and size, never the body. The client is
 address checked public before the dial, which connects to the checked
 address, on every redirect (`artifact.fetch_blocked`).
 
+Reading an artifact back (F7-6) is decided in one place,
+`ports.ArtifactOrigins`, implemented by `artifact.NewOrigins` in
+`internal/domain/artifact` over `ArtifactStore.ArtifactByPath` (the latest
+record of the path). The store is asked first and the content is read
+lazily (`content func() ([]byte, error)`): a file with no record is not
+concerned and costs no read; a record marked contaminated contaminates
+without a read; otherwise a hash that differs from the SHA-256 of the
+file's content (changed outside Kleia: unknown origin) contaminates; a
+record or a content that cannot be read contaminates too (fail closed).
+`files.read` (text files and documents) and `files.search` (content
+snippets) ask it (`files.Deps.Origins`) with the file's resolved path;
+`files.read` reads a recorded file again, whole, up to the attachment size
+limit (a larger file cannot match its record). They raise `ports.SourceArtifact` in `Output.Sources`. That source
+is not in `ports.TaintSources`: the settings do not list it, the
+configuration file refuses it as an ignored source, and
+`policy.Policy.Contaminates` returns true for it whatever the ignored
+sources and the exceptions, so a user who spares downloaded files
+(`downloaded_file`, the files tools' declared source) does not spare
+artifacts. The files the user picks or drops are asked at registration
+(`wails.WithArtifactOrigins`, with the resolved source path and the bytes
+read); the ids of the contaminating ones are kept by the `ChatService`, and
+`Send` sets `ports.AttachmentRef.External`, on which `session.Manager`
+marks the conversation contaminated before the model reads the message
+(emitting `agent.Contaminated`); the mark is saved with the conversation,
+in `kleia.db` or, in incognito, in memory. Bytes the interface hands in (a
+paste) have no path and are not concerned. No tool, binding or setting
+marks an artifact trusted.
+
 ## Tasks module
 
 `internal/modules/todo` provides `tasks.add`, `tasks.list`, `tasks.update`,

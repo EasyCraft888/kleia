@@ -33,10 +33,7 @@ func (d Deps) readDocument(ctx context.Context, path string) (ReadResult, error)
 		return ReadResult{}, fmt.Errorf("cannot read the file: %w", err)
 	}
 	name := filepath.Base(path)
-	var limits ports.AttachmentLimits
-	if d.Settings != nil {
-		limits = d.Settings().Attachments
-	}
+	limits := d.limits()
 	if err := attachment.CheckSize(limits, name, info.Size()); err != nil {
 		return ReadResult{}, documentError(name, err)
 	}

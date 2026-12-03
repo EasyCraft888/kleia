@@ -37,6 +37,7 @@ import (
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/agent"
+	artifactorigin "github.com/easycraft/kleia/internal/domain/artifact"
 	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/explain"
@@ -371,6 +372,11 @@ func run() error {
 	// Files module (E8): always registered, no settings page yet. The guard
 	// reads the allowed folders of the current settings on each call.
 	filesDeps := filesDeps(config.Current, dirs, documents)
+	// Reading back an artifact of a contaminated conversation, or one
+	// changed outside Kleia, contaminates the reader (ADR 0088): the files
+	// tools and the files the user attaches ask the records of kleia.db.
+	origins := artifactorigin.NewOrigins(store)
+	filesDeps.Origins = origins
 	// email.send reads its attachments through the files tools' guard: the
 	// same allowed folders and protected zones (ADR 0085).
 	mail.Guard = func(context.Context) (*fsguard.Guard, error) { return filesDeps.Guard() }
@@ -585,7 +591,7 @@ func run() error {
 			}),
 		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
-			wails.WithBlobs(blobs), wails.WithTextExtractor(documents),
+			wails.WithBlobs(blobs), wails.WithTextExtractor(documents), wails.WithArtifactOrigins(origins),
 			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog()),
 			// The user cancels a running sub-agent from its block (E37-4).
 			wails.WithSubAgents(delegate)),

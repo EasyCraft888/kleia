@@ -130,6 +130,23 @@ redemande la fois suivante.
 Une adresse `http` n'est pas chiffrée : ce que la page lit ainsi peut être
 vu sur le réseau. Aucun identifiant ne voyage avec.
 
+## Relire une page
+
+Une page créée dans une conversation qui avait lu du
+[contenu externe](external-content.md) peut porter ce contenu. Quand une
+conversation relit une telle page, que l'assistante la lise dans vos
+dossiers ou que vous la joigniez à un message, cette conversation est donc
+traitée à son tour comme ayant lu du contenu externe. Il en va de même
+d'une page **modifiée en dehors de Kleia** depuis que l'assistante l'a
+écrite en dernier : Kleia ne peut plus dire d'où vient son contenu. Une page
+créée dans une conversation sans contenu externe, inchangée depuis, se lit
+comme n'importe lequel de vos fichiers.
+
+Cela vaut quels que soient vos choix dans **Réglages › Contamination** :
+aucune source désactivée et aucun outil en exception ne l'épargne. Une page
+garde la marque quand une conversation sans contenu externe la modifie, et
+rien ne permet de marquer une page comme fiable.
+
 ## Ce que Kleia garde
 
 Pour chaque artefact, Kleia garde une courte fiche : où est le fichier, sa

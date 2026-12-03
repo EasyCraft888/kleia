@@ -52,6 +52,13 @@ downloads, or because it is in your Downloads folder. When the assistant
 reads such a file, or finds text in it, the conversation is treated as
 containing external content, with the same rules as above.
 
+## Artifacts
+
+A page the assistant made in a conversation with external content, or a
+page changed outside Kleia, is external content when a conversation reads
+it back or you attach it, whatever your contamination settings (see
+[Artifacts](artifacts.md)).
+
 ## Emails with attachments
 
 Attaching one of your files to an email is the simplest way for a hidden

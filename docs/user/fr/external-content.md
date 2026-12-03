@@ -57,6 +57,13 @@ Téléchargements. Quand l'assistante lit un tel fichier, ou y trouve du texte,
 la conversation est traitée comme contenant du contenu externe, avec les
 mêmes règles que ci-dessus.
 
+## Artefacts
+
+Une page que l'assistante a créée dans une conversation avec du contenu
+externe, ou une page modifiée en dehors de Kleia, est du contenu externe
+quand une conversation la relit ou que vous la joignez, quels que soient vos
+réglages de contamination (voir [Artefacts](artifacts.md)).
+
 ## Emails avec pièces jointes
 
 Joindre un de vos fichiers à un email est le moyen le plus simple pour une

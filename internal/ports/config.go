@@ -545,6 +545,11 @@ const (
 	SourceCalendar TaintSource = "calendar"
 	// SourceContacts is what the contacts hold (E28-5, ADR 0081).
 	SourceContacts TaintSource = "contacts"
+	// SourceArtifact is an artifact read back that was written in a
+	// contaminated conversation or changed outside Kleia (ADR 0088). It is
+	// not in TaintSources: no setting ignores it and no exception spares it
+	// (policy.Policy.Contaminates).
+	SourceArtifact TaintSource = "artifact"
 )
 
 // TaintSources lists the known taint sources, in the order of the settings.

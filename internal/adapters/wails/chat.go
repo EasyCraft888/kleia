@@ -95,6 +95,10 @@ type ChatService struct {
 	extractor ports.TextExtractor
 	// subAgents cancels a running sub-agent (E37-4).
 	subAgents SubAgents
+	// origins tells the artifacts whose reading contaminates, and external
+	// the attachments registered from one (ADR 0088).
+	origins  ports.ArtifactOrigins
+	external externalAttachments
 }
 
 // SubAgents are the sub-agents working in the background
@@ -184,8 +188,10 @@ var overflowChoices = map[string]ports.OverflowChoice{
 // send fails at once with attachment.over_budget; an unknown choice is
 // command.invalid_arguments. skill, unless "", is a skill the user invoked
 // from the composer (E18-8), loaded for this message before the model is
-// called. The answer streams through agent:event. It returns as soon as the
-// request has started.
+// called. An attachment registered from an artifact whose reading
+// contaminates marks the conversation contaminated (ADR 0088). The answer
+// streams through agent:event. It returns as soon as the request has
+// started.
 func (service *ChatService) Send(ctx context.Context, id, text, skill string, attachments []AttachmentRef) error {
 	references := make([]ports.AttachmentRef, len(attachments))
 	for i, reference := range attachments {
@@ -193,7 +199,9 @@ func (service *ChatService) Send(ctx context.Context, id, text, skill string, at
 		if !ok {
 			return fail(errcode.New(errcode.CommandInvalidArguments))
 		}
-		references[i] = ports.AttachmentRef{ID: reference.ID, Name: reference.Name, Overflow: choice}
+		references[i] = ports.AttachmentRef{
+			ID: reference.ID, Name: reference.Name, Overflow: choice, External: service.external.marked(reference.ID),
+		}
 	}
 	if _, err := service.sessions.StartWithSkill(ctx, ports.ConversationID(id), text, skill, references...); err != nil {
 		return fail(withID(err, id))

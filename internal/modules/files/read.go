@@ -59,7 +59,8 @@ func (r *Read) Spec() command.Spec {
 }
 
 // Effects implements command.Handler: reading changes nothing; a downloaded
-// file raises the untrusted mark of its own result.
+// file raises the untrusted mark of its own result, an artifact whose
+// reading contaminates raises ports.SourceArtifact (ADR 0088).
 func (r *Read) Effects() command.Effects {
 	return command.Effects{Impact: command.ReadOnly, Output: command.Trusted, Source: ports.SourceDownloadedFile}
 }
@@ -91,7 +92,7 @@ func (r *Read) Run(ctx context.Context, args json.RawMessage) (command.Output, e
 		}
 		text += fmt.Sprintf("\n\n[Truncated: only the first %d of %d bytes are shown.]", len(res.Content), total)
 	}
-	return command.Output{Text: text, Data: data, External: res.Downloaded}, nil
+	return command.Output{Text: text, Data: data, External: res.Downloaded, Sources: r.deps.artifactSources(ctx, res.Path)}, nil
 }
 
 // readForModel reads a file for the model: a text file as read does; a

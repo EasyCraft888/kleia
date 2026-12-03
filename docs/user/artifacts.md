@@ -117,6 +117,22 @@ it; the cross next to a site revokes it, and the page asks again next time.
 An `http` address is not encrypted: what the page reads that way can be
 seen on the network. No credential travels with it.
 
+## Reading a page back
+
+A page made in a conversation that had read
+[external content](external-content.md) may carry that content. So when a
+conversation reads such a page back, whether the assistant reads it from
+your folders or you attach it to a message, that conversation is treated as
+having read external content too. The same goes for a page **changed
+outside Kleia** since the assistant last wrote it: Kleia can no longer tell
+where its content comes from. A page made in a conversation without
+external content, unchanged since, is read like any of your files.
+
+This holds whatever you chose in **Settings › Contamination**: no source
+you turn off and no tool you except spares it. A page keeps the mark when a
+conversation without external content changes it, and there is no way to
+mark a page as trusted.
+
 ## What Kleia keeps
 
 For each artifact, Kleia keeps a short record: where the file is, its kind,

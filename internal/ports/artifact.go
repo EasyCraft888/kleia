@@ -54,6 +54,19 @@ type ArtifactStore interface {
 	ArtifactByPath(ctx context.Context, path string) (Artifact, error)
 }
 
+// ArtifactOrigins tells whether reading a file brings external content
+// because it is an artifact (ADR 0088, "Reading an artifact back"): the
+// readers of files (the files tools, the attachments) ask it.
+type ArtifactOrigins interface {
+	// Contaminating reports whether the file at path has a record written
+	// in a contaminated conversation, or one whose hash no longer matches
+	// its content (unknown origin). content reads the file's whole content;
+	// it is called only when the file has a record, so a file with no
+	// record (false) costs no read. An error is returned with true: an
+	// origin or a content that cannot be read contaminates.
+	Contaminating(ctx context.Context, path string, content func() ([]byte, error)) (bool, error)
+}
+
 // ArtifactHostStore keeps the hosts a page may read from without asking
 // (ADR 0088, "A page reads data through a brokered request"): an approval
 // is bound to the page's content hash, so a changed page asks again.

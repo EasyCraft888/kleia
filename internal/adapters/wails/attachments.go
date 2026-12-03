@@ -217,6 +217,7 @@ func (service *ChatService) attachPath(ctx context.Context, limits ports.Attachm
 	if err != nil {
 		return ports.AttachmentPart{}, AttachmentInfo{}, fmt.Errorf("chat: %w", err)
 	}
+	service.checkOrigin(ctx, parts[0].ID, picked.path, file.Data)
 	return parts[0], service.registeredInfo(ctx, parts[0], file.Data), nil
 }
 

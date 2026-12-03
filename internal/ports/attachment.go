@@ -43,6 +43,10 @@ type AttachmentRef struct {
 	// Overflow is what the user chose for a text over the text budget;
 	// empty: nothing chosen.
 	Overflow OverflowChoice
+	// External marks a file of external content, known when it was
+	// attached (an artifact read back, ADR 0088): sending it marks the
+	// conversation contaminated. Set by Kleia, never by the interface.
+	External bool
 }
 
 // OverflowChoice is the user's choice for a text attachment over the text

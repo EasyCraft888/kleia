@@ -68,7 +68,9 @@ func (s *Search) Spec() command.Spec {
 }
 
 // Effects implements command.Handler: searching changes nothing; a content
-// match in a downloaded file raises the untrusted mark of the result.
+// match in a downloaded file raises the untrusted mark of the result, one in
+// an artifact whose reading contaminates raises ports.SourceArtifact (ADR
+// 0088).
 func (s *Search) Effects() command.Effects {
 	return command.Effects{Impact: command.ReadOnly, Output: command.Trusted, Source: ports.SourceDownloadedFile}
 }
@@ -166,6 +168,8 @@ type walker struct {
 	seen     map[string]bool
 	matches  []Match
 	external bool
+	// artifact: a snippet comes from an artifact whose reading contaminates.
+	artifact bool
 	full     bool
 }
 
@@ -239,6 +243,11 @@ func (w *walker) scan(path string, base Match) error {
 		if w.deps.downloaded(path) {
 			w.external = true
 		}
+		// A snippet of an artifact whose reading contaminates (ADR 0088),
+		// checked at its first one.
+		if found == 1 && !w.artifact && w.deps.fromArtifact(w.ctx, path, func() ([]byte, error) { return data, nil }) {
+			w.artifact = true
+		}
 	}
 	return nil
 }
@@ -300,5 +309,9 @@ func (w *walker) output() (command.Output, error) {
 		}
 		fmt.Fprintf(&b, "%s (%d bytes, modified %s)", m.Path, m.Size, m.Modified.Format(time.RFC3339))
 	}
-	return command.Output{Text: b.String(), Data: data, External: w.external}, nil
+	output := command.Output{Text: b.String(), Data: data, External: w.external}
+	if w.artifact {
+		output.Sources = []ports.TaintSource{ports.SourceArtifact}
+	}
+	return output, nil
 }

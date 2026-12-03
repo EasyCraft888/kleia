@@ -42,6 +42,7 @@ func TestContaminationRoundTrip(t *testing.T) {
 func TestContaminationValidation(t *testing.T) {
 	for name, document := range map[string]string{
 		"unknown source":    "contamination:\n  ignored_sources: [rumours]\n",
+		"artifact source":   "contamination:\n  ignored_sources: [artifact]\n",
 		"invalid exception": "contamination:\n  exceptions: [\"Not A Pattern\"]\n",
 		"unknown key":       "contamination:\n  strict: true\n",
 		"not a boolean":     "contamination:\n  session_approval: maybe\n",

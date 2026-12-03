@@ -1,6 +1,7 @@
 package files
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -54,6 +55,9 @@ type Deps struct {
 	// is asked to read (the router of document analysis, the one attachments
 	// use). Nil: no document can be read.
 	Extractor ports.TextExtractor
+	// Origins tells an artifact whose reading contaminates (ADR 0088,
+	// "Reading an artifact back"). Nil: no file is one.
+	Origins ports.ArtifactOrigins
 }
 
 // Handlers returns the module's tools.
@@ -85,6 +89,38 @@ func (d Deps) Guard() (*fsguard.Guard, error) {
 
 func (d Deps) downloaded(path string) bool {
 	return d.Downloaded != nil && d.Downloaded(path)
+}
+
+// fromArtifact reports whether the file at path, resolved, is an artifact
+// whose reading contaminates (ADR 0088); content reads its whole content,
+// only when it has a record. An origin that cannot be read contaminates.
+func (d Deps) fromArtifact(ctx context.Context, path string, content func() ([]byte, error)) bool {
+	if d.Origins == nil {
+		return false
+	}
+	contaminating, err := d.Origins.Contaminating(ctx, path, content)
+	return contaminating || err != nil
+}
+
+// artifactSources are the taint sources of reading the file at path,
+// resolved: ports.SourceArtifact for an artifact whose reading contaminates,
+// none otherwise. Only a file with a record is read again, whole, up to the
+// size limit of an attachment: a larger file cannot match its record, and
+// one that cannot be read again counts as contaminating.
+func (d Deps) artifactSources(ctx context.Context, path string) []ports.TaintSource {
+	content := func() ([]byte, error) { return readWhole(path, maxFileBytes(d.limits())) }
+	if d.fromArtifact(ctx, path, content) {
+		return []ports.TaintSource{ports.SourceArtifact}
+	}
+	return nil
+}
+
+// limits are the attachment limits of the current settings.
+func (d Deps) limits() ports.AttachmentLimits {
+	if d.Settings == nil {
+		return ports.AttachmentLimits{}
+	}
+	return d.Settings().Attachments
 }
 
 // check resolves a path through the guard for reading; a refusal carries its

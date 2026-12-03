@@ -298,6 +298,7 @@ func initArtifacts(sc *godog.ScenarioContext) {
 	initScriptedPage(sc, func() *artifactWorld { return world })
 	initChangingPage(sc, func() *artifactWorld { return world })
 	initBrokeredRequest(sc, func() *artifactWorld { return world })
+	initArtifactOrigin(sc, func() *artifactWorld { return world })
 
 	// The setting.
 	step(sc, `^the user allowed the folder "Projects"$`, func() {

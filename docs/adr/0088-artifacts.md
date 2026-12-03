@@ -207,10 +207,14 @@ A page that fetches data works only inside Kleia.
 the reader**, through any tool: the files tools, an attachment, the inputs
 of `code.run`. A file whose content no longer matches its record counts as
 **unknown origin and contaminates** too. An artifact written in a clean
-conversation, with a matching hash, does not. The mark is raised as
-`Output.External` ([ADR 0012](0012-handler-raises-untrusted-mark.md)),
-without a source family, so the user cannot switch it off
-([ADR 0048](0048-configurable-contamination.md)). **There is no action to
+conversation, with a matching hash, does not. The mark is raised through
+`Output.Sources` ([ADR 0012](0012-handler-raises-untrusted-mark.md)) with a
+dedicated source, `artifact`, that always contaminates: no ignored source
+and no tool exception spares it, and it is not offered among the sources
+the user can configure ([ADR 0048](0048-configurable-contamination.md)).
+`Output.External` would not do: it carries the reading tool's declared
+source (`files.read` declares downloaded files), which the user can switch
+off. **There is no action to
 mark an artifact as trusted**, for the user or the assistant.
 
 ### The Office kinds
