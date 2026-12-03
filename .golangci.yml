@@ -96,6 +96,16 @@ linters:
               desc: "Redis is reached through the core's ports, implemented by an adapter (ADR 0084)"
             - pkg: github.com/easycraft/kleia/pkg/toolkitpb
               desc: "the wire types are the adapters' (toolkitgrpc/wire); the core speaks ports (ADR 0084)"
+        # The guard of outgoing requests (pages' brokered reads, ADR 0088)
+        # stands on the standard library alone, so that no dependency can
+        # open a connection around it.
+        netguard:
+          list-mode: strict
+          files:
+            - "**/internal/netguard/**"
+          allow:
+            - $gostd
+            - github.com/easycraft/kleia/internal/netguard
         # Only the composition root wires the adapters.
         modules:
           list-mode: lax
