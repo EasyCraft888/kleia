@@ -102,6 +102,8 @@ export interface Turn {
   usage?: CallUsage[]
   /** Attachments of a user turn, in the order the user attached them; absent when none. */
   attachments?: Attachment[]
+  /** The error an assistant turn ended on, as saved (ADR 0089); absent for a turn that did not fail. */
+  failure?: ThreadError
 }
 
 export interface ThreadError {
@@ -174,6 +176,9 @@ export function fromState(state: ChatState): Thread {
       }
       if (m.attachments != null && m.attachments.length > 0) {
         turn.attachments = m.attachments.map(toAttachment)
+      }
+      if (m.failure != null) {
+        turn.failure = { code: m.failure.code, params: params(m.failure.params) }
       }
       return turn
     }),
@@ -343,6 +348,21 @@ function withoutError(thread: Thread): Omit<Thread, 'error'> {
     rest.notice = thread.notice
   }
   return rest
+}
+
+/**
+ * The failed last turn resumes (ADR 0089): its error goes, the answer
+ * streams again into it.
+ */
+export function resumed(thread: Thread): Thread {
+  const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: true }
+  const last = thread.turns.at(-1)
+  if (last?.failure === undefined) {
+    return rest
+  }
+  const turn: Turn = { ...last }
+  delete turn.failure
+  return { ...rest, turns: [...thread.turns.slice(0, -1), turn] }
 }
 
 /** Adds the user's message, with its attachments, and an empty assistant turn, before the answer. */

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -304,11 +305,23 @@ func render(m ports.Message) string {
 			parts = append(parts, "call "+p.Name)
 		case ports.ToolResultPart:
 			parts = append(parts, p.Content)
+		case ports.TurnFailurePart:
+			parts = append(parts, "failure "+failureText(p.Code, p.Params))
 		default:
 			parts = append(parts, fmt.Sprintf("%T", p))
 		}
 	}
 	return strings.Join(parts, " + ")
+}
+
+// failureText describes a failure marker: its code, then its params as
+// key=value, sorted by key ("agent.turn_limit max=20").
+func failureText(code string, params map[string]string) string {
+	words := []string{code}
+	for _, key := range slices.Sorted(maps.Keys(params)) {
+		words = append(words, key+"="+params[key])
+	}
+	return strings.Join(words, " ")
 }
 
 func statusWord(s command.Status) string {

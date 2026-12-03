@@ -86,3 +86,69 @@ func SetLateResult(c *ports.Conversation, callID string, r ports.LateResult) boo
 	}
 	return false
 }
+
+// FailureMessage is the message marking a failed turn (ADR 0089): the
+// assistant's, holding only the failure part, so it reads as the turn's end.
+func FailureMessage(part ports.TurnFailurePart) ports.Message {
+	return ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{part}}
+}
+
+// FailureOf returns the failure a message marks, false when it is not a
+// failure marker.
+func FailureOf(message ports.Message) (ports.TurnFailurePart, bool) {
+	if len(message.Parts) != 1 {
+		return ports.TurnFailurePart{}, false
+	}
+	part, ok := message.Parts[0].(ports.TurnFailurePart)
+	return part, ok
+}
+
+// ForModel returns the messages the model reads: the failure markers are
+// left out, whatever their place, and so is a failure part found in another
+// message (a message left without parts is dropped). messages is not
+// modified.
+func ForModel(messages []ports.Message) []ports.Message {
+	kept := make([]ports.Message, 0, len(messages))
+	for _, message := range messages {
+		if !slices.ContainsFunc(message.Parts, isFailure) {
+			kept = append(kept, message)
+			continue
+		}
+		parts := slices.DeleteFunc(slices.Clone(message.Parts), isFailure)
+		if len(parts) > 0 {
+			message.Parts = parts
+			kept = append(kept, message)
+		}
+	}
+	return kept
+}
+
+func isFailure(part ports.Part) bool {
+	_, failure := part.(ports.TurnFailurePart)
+	return failure
+}
+
+// DropFailure removes the last message of the history when it marks a
+// failed turn, and reports whether it did.
+func DropFailure(conversation *ports.Conversation) bool {
+	if len(conversation.Messages) == 0 {
+		return false
+	}
+	if _, failed := FailureOf(conversation.Messages[len(conversation.Messages)-1]); !failed {
+		return false
+	}
+	conversation.Messages = conversation.Messages[:len(conversation.Messages)-1]
+	return true
+}
+
+// Resumable tells whether the loop can go on from the history as it stands
+// (ADR 0089): the last message the model reads, a user message or tool
+// results, waits for its answer. The failure marker must have been removed.
+func Resumable(conversation ports.Conversation) bool {
+	messages := ForModel(conversation.Messages)
+	if len(messages) == 0 {
+		return false
+	}
+	role := messages[len(messages)-1].Role
+	return role == ports.RoleUser || role == ports.RoleTool
+}

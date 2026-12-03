@@ -289,6 +289,11 @@ export async function cancelChat(id: string): Promise<boolean> {
   return ChatService.Cancel(id)
 }
 
+/** Resumes the failed last turn of the conversation (ADR 0089): Retry, or Continue after the turn limit. */
+export async function resumeChat(id: string): Promise<void> {
+  await ChatService.Resume(id)
+}
+
 /** Cancels the sub-agent a delegate call started, alone (E37-4); false once it ended. */
 export async function cancelSubAgent(conversation: string, callId: string): Promise<boolean> {
   return ChatService.CancelSubAgent(conversation, callId)

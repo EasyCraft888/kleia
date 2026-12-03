@@ -6,6 +6,7 @@ import {
   fromState,
   progress,
   reopenedDelegate,
+  resumed,
   sent,
   toAttachment,
   toolStatus,
@@ -86,6 +87,30 @@ describe('thread', () => {
     expect(t.tainted).toBe(true)
     expect(t.turns[0]?.at?.toISOString()).toBe('2026-11-21T09:18:00.000Z')
     expect(t.turns[1]?.toolCalls[0]).toMatchObject({ status: 'success', result: '4', data: { tasks: 4 } })
+  })
+
+  it('loads the failure of a turn, and resumes the last one (ADR 0089)', () => {
+    // The code arrives as the bindings' Code: any string of the catalogue.
+    const failed: object = { failure: { code: 'agent.turn_limit', params: { max: '20' } } }
+    const t = fromState({
+      id: 'c',
+      title: 'x',
+      tainted: false,
+      running: false,
+      currency: 'EUR',
+      messages: [
+        { role: 'user', text: 'hi' },
+        { role: 'assistant', text: '', ...failed },
+      ],
+    })
+    expect(t.turns[1]?.failure).toEqual({ code: 'agent.turn_limit', params: { max: '20' } })
+    const again = resumed({ ...t, error: { code: 'model.failed', params: {} } })
+    expect(again.running).toBe(true)
+    expect(again.error).toBeUndefined()
+    expect(again.turns[1]?.failure).toBeUndefined()
+    expect(again.turns[0]).toBe(t.turns[0])
+    // Nothing failed last: only the run starts.
+    expect(resumed(EMPTY)).toMatchObject({ turns: [], running: true })
   })
 
   it('keeps the structured data of a finished call', () => {

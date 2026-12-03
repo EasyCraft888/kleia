@@ -73,3 +73,24 @@ func TestTranscriptCarriesToolUsage(t *testing.T) {
 		}
 	}
 }
+
+// A failure marker shows on the assistant turn it ends, or on an empty one
+// right after the user's message (ADR 0089).
+func TestTranscriptCarriesTheFailure(t *testing.T) {
+	marker := ports.Message{Role: ports.RoleAssistant, Parts: []ports.Part{ports.TurnFailurePart{Code: "agent.turn_limit", Params: map[string]string{"max": "20"}}}}
+	question := ports.Message{Role: ports.RoleUser, Parts: []ports.Part{ports.TextPart{Text: "Tidy up"}}}
+	answer := ports.Message{Role: ports.RoleAssistant, Parts: []ports.Part{ports.TextPart{Text: "Looking."}}}
+	got := wails.Transcript([]ports.Message{question, marker, question, answer, marker})
+	if len(got) != 4 {
+		t.Fatalf("%d turns, want 4", len(got))
+	}
+	for _, index := range []int{1, 3} {
+		failure := got[index].Failure
+		if got[index].Role != "assistant" || failure == nil || failure.Code != "agent.turn_limit" || failure.Params["max"] != "20" {
+			t.Errorf("turn %d: %+v", index, got[index])
+		}
+	}
+	if got[1].Text != "" || got[3].Text != "Looking." {
+		t.Errorf("texts %q, %q", got[1].Text, got[3].Text)
+	}
+}

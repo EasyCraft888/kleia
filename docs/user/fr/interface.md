@@ -283,10 +283,11 @@ indisponible », et ne peut être ni ouverte ni enregistrée.
 
 Pendant que l'assistante travaille, la barre sous le champ affiche son étape
 en cours (par exemple « Étape 2 · rédaction ») et un bouton **Arrêter** :
-cliquez dessus ou appuyez sur Échap pour arrêter immédiatement. Ce qui était
-déjà écrit est conservé. Tant qu'elle n'a pas commencé à écrire, la réponse
-affiche une étoile qui pulse et un mot qui change toutes les quelques
-secondes (« Réflexion… », « Analyse… », « Cogitation… »).
+cliquez dessus ou appuyez sur Échap pour arrêter immédiatement. Les étapes
+déjà faites sont conservées, pas une réponse coupée en pleine phrase (voir
+[Quand une réponse échoue](#quand-une-reponse-echoue)). Tant qu'elle n'a pas
+commencé à écrire, la réponse affiche une étoile qui pulse et un mot qui
+change toutes les quelques secondes (« Réflexion… », « Analyse… », « Cogitation… »).
 
 Vous pouvez dicter au lieu de taper : cliquez sur le bouton microphone
 (**Dicter**) sous le champ, à côté du trombone. La zone de saisie affiche
@@ -322,6 +323,30 @@ utilise, la zone de saisie le dit. Sans fournisseur de transcription choisi,
 la zone de saisie le dit dès que vous cliquez sur **Dicter**, en renvoyant à
 **Réglages › Transcription**, et rien n'est enregistré (voir
 [Transcription](configuration.md#transcription)).
+
+### Quand une réponse échoue
+
+Une réponse peut échouer : le fournisseur du modèle renvoie une erreur, vous
+arrêtez l'assistante, ou elle atteint sa limite d'étapes sans réponse finale.
+La réponse affiche alors pourquoi en dessous, par exemple « Le fournisseur du
+modèle a renvoyé une erreur. », ou « Arrêté. » si vous l'avez arrêtée. Ce
+message est enregistré avec la conversation : vous le retrouvez en la
+rouvrant.
+
+Sous la dernière réponse, un bouton la reprend là où elle s'est arrêtée :
+
+- **Réessayer**, après une erreur ou un arrêt ;
+- **Continuer**, après la limite d'étapes (« L'assistant s'est arrêté
+  après 20 étapes sans réponse finale. ») : l'assistante dispose d'une
+  nouvelle série d'étapes, en plus de ce qu'elle a déjà fait.
+
+La reprise conserve les étapes déjà faites : un outil qui a déjà tourné, un
+fichier déjà lu ou un email déjà envoyé, n'est pas relancé, et son résultat
+reste dans la conversation. Le texte que l'assistante écrivait au moment de
+l'échec est abandonné : seule la partie coupée est réécrite, les étapes
+déjà faites restent. Kleia ne réessaie jamais d'elle-même. Une réponse
+échouée plus ancienne, suivie d'un autre message, reste affichée avec son
+erreur, sans rien à reprendre.
 
 ## Notifications
 

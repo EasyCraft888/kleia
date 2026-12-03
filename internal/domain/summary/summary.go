@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/domain/attachment"
+	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -65,10 +66,12 @@ func New(llm ports.LLM, cfg Config) (*Summarizer, error) {
 }
 
 // Context returns the messages to send to the model: the summary if any,
-// then the messages it does not cover.
+// then the messages it does not cover. The failure markers are never sent
+// (ADR 0089): Covers counts them, so the history is cut before they are
+// left out.
 func Context(c *ports.Conversation) []ports.Message {
 	if c.Summary == nil || c.Summary.Covers <= 0 || c.Summary.Covers > len(c.Messages) {
-		return c.Messages
+		return conversation.ForModel(c.Messages)
 	}
 	origin := ports.OriginModel
 	if c.Contaminated {
@@ -79,7 +82,7 @@ func Context(c *ports.Conversation) []ports.Message {
 		Origin: origin,
 		Parts:  []ports.Part{ports.TextPart{Text: "Summary of the beginning of the conversation:\n" + c.Summary.Text}},
 	}
-	return append([]ports.Message{head}, c.Messages[c.Summary.Covers:]...)
+	return append([]ports.Message{head}, conversation.ForModel(c.Messages[c.Summary.Covers:])...)
 }
 
 // Estimate estimates the number of tokens of messages. Attachments are
@@ -168,7 +171,7 @@ func (s *Summarizer) summarize(ctx context.Context, c *ports.Conversation, from,
 	if c.Summary != nil && c.Summary.Text != "" {
 		b.WriteString("Previous summary:\n" + c.Summary.Text + "\n\nContinuation of the conversation:\n")
 	}
-	transcribe(&b, c.Messages[from:to])
+	transcribe(&b, conversation.ForModel(c.Messages[from:to]))
 	origin := ports.OriginUser
 	if c.Contaminated {
 		// The transcript holds untrusted content: the adapter must wrap it as

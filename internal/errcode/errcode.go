@@ -25,6 +25,9 @@ const (
 	AgentTurnLimit Code = "agent.turn_limit"
 	// AgentBusy: the conversation is already processing a message.
 	AgentBusy Code = "agent.busy"
+	// AgentNotResumable: the conversation has no failed turn to resume
+	// (ADR 0089).
+	AgentNotResumable Code = "agent.not_resumable"
 	// SubagentLimitReached: {max} sub-agents already work in the
 	// conversation; another starts once one ended (E37-3).
 	SubagentLimitReached Code = "subagent.limit_reached"
@@ -851,7 +854,7 @@ const (
 // Catalogue returns every code, sorted.
 func Catalogue() []Code {
 	codes := []Code{
-		Internal, Cancelled, AgentTurnLimit, AgentBusy, ModelFailed, ModelNotConfigured,
+		Internal, Cancelled, AgentTurnLimit, AgentBusy, AgentNotResumable, ModelFailed, ModelNotConfigured,
 		SubagentLimitReached, SubagentStopped, SubagentStoppedAnswerEnded, SubagentCancelledByUser, SettingsInvalidSubAgents,
 		SubagentUnknownAgent, SubagentAgentUnavailable, SubagentAgentDisabled, SubagentDraftFailed,
 		AgentProfileInvalidFormat, AgentProfileInvalidName, AgentProfileMissingDescription, AgentProfileMissingPrompt,

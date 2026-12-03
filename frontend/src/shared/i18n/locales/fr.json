@@ -62,7 +62,8 @@
     "cancelled": "Arrêté.",
     "agent": {
       "turn_limit": "L'assistant s'est arrêté après {{max}} étapes sans réponse finale.",
-      "busy": "L'assistant travaille déjà sur cette conversation."
+      "busy": "L'assistant travaille déjà sur cette conversation.",
+      "not_resumable": "Il n'y a pas de réponse échouée à reprendre dans cette conversation."
     },
     "model": {
       "failed": "Le fournisseur du modèle a renvoyé une erreur.",
@@ -486,6 +487,8 @@
       "writing": "rédaction"
     },
     "stopped": "Arrêté.",
+    "retry": "Réessayer",
+    "continue": "Continuer",
     "thread": "Conversation",
     "generating": "L'assistant écrit",
     "working": {

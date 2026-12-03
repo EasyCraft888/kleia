@@ -1,11 +1,9 @@
 package wails
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"strconv"
 
 	"github.com/easycraft/kleia/internal/adapters/embedder"
 	"github.com/easycraft/kleia/internal/domain/agent"
@@ -31,15 +29,14 @@ func Classify(err error) *errcode.Error {
 	if coded, ok := errcode.As(err); ok {
 		return coded
 	}
-	var limit *agent.TurnLimitError
+	// The agent loop's codes, the same as its failure markers (ADR 0089).
+	if coded, ok := agent.Code(err); ok {
+		if coded.Code == errcode.ModelFailed {
+			slog.Warn("model error", "err", err)
+		}
+		return coded
+	}
 	switch {
-	case errors.Is(err, context.Canceled):
-		return errcode.Wrap(errcode.Cancelled, err)
-	case errors.As(err, &limit):
-		return errcode.Wrap(errcode.AgentTurnLimit, err, "max", strconv.Itoa(limit.Max))
-	case errors.Is(err, agent.ErrModel):
-		slog.Warn("model error", "err", err)
-		return errcode.Wrap(errcode.ModelFailed, err)
 	case errors.Is(err, ports.ErrConversationNotFound):
 		return errcode.Wrap(errcode.ConversationNotFound, err)
 	case errors.Is(err, ports.ErrMemoryNotFound):

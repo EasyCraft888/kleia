@@ -13,6 +13,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/domain/skill"
 	"github.com/easycraft/kleia/internal/domain/summary"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -151,12 +152,41 @@ func (a *Agent) SendParts(ctx context.Context, conv *ports.Conversation, text st
 	ctx = ports.WithMessageBudget(ctx)
 	var usage ports.Usage
 	res := newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images, a.limits, a.extractor)
-	err := a.loop(ctx, conv, conversation.UserMessage(text, attachments...), preload, res, &usage)
+	err := a.accept(ctx, conv, conversation.UserMessage(text, attachments...), preload, res)
+	if err == nil {
+		err = a.turns(ctx, conv, res, &usage)
+	}
 	a.hub.emit(conv.ID, Finished{Usage: usage, Err: err})
 	return err
 }
 
-func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Message, preload []ports.ToolCall, res *resolver, usage *ports.Usage) error {
+// Resume runs the loop again on the history as it stands (ADR 0089): the
+// turn that failed goes on from its last message, a user message or tool
+// results, with a fresh budget of model calls and of tools per message. The
+// failure marker must have been removed. A history whose last message the
+// model reads is the assistant's (a final answer, calls without results) is
+// refused with errcode.AgentNotResumable, never repaired.
+func (a *Agent) Resume(ctx context.Context, history *ports.Conversation) error {
+	if history == nil {
+		return errors.New("agent: conversation missing")
+	}
+	var usage ports.Usage
+	err := fmt.Errorf("agent: %w", errcode.New(errcode.AgentNotResumable))
+	// session.Manager checks it before the run; checked again as a defence.
+	if conversation.Resumable(*history) {
+		// A resume is a user action, like a message: the caps start afresh.
+		ctx = ports.WithMessageBudget(ctx)
+		resolver := newResolver(a.blobs, a.llm.Capabilities(), a.cfg.Model, a.images, a.limits, a.extractor)
+		err = a.turns(ctx, history, resolver, &usage)
+	}
+	// Refused or run, the request ends: the interface stops waiting.
+	a.hub.emit(history.ID, Finished{Usage: usage, Err: err})
+	return err
+}
+
+// accept checks the user's message, adds it to the history and runs the
+// calls the user asked for with it.
+func (a *Agent) accept(ctx context.Context, conv *ports.Conversation, msg ports.Message, preload []ports.ToolCall, res *resolver) error {
 	// The capabilities on the metadata first, then the bytes: a refused
 	// message is not added.
 	caps := a.llm.Capabilities()
@@ -186,6 +216,12 @@ func (a *Agent) loop(ctx context.Context, conv *ports.Conversation, msg ports.Me
 			return err
 		}
 	}
+	return nil
+}
+
+// turns calls the model, then runs the tools it asks for, until its final
+// answer or the turn limit.
+func (a *Agent) turns(ctx context.Context, conv *ports.Conversation, res *resolver, usage *ports.Usage) error {
 	if a.tools != nil && !a.llm.Capabilities().Tools {
 		a.hub.emit(conv.ID, ToolsUnavailable{})
 	}

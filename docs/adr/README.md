@@ -82,5 +82,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0086](0086-refocus.md) | Refocus: a core, one default adapter and one alternative per port | Accepted (superseded in part by 0087; supersedes 0003, 0031–0035, 0053, 0054, 0082; supersedes in part 0004, 0014, 0025, 0057, 0058, 0064, 0069, 0079, 0083) |
 | [0087](0087-code-execution.md) | Code execution: Python in WebAssembly, a tool that computes | Accepted (supersedes 0086 in part) |
 | [0088](0088-artifacts.md) | Artifacts: files the assistant makes, a viewer for web pages | Accepted |
+| [0089](0089-failed-turns-and-resume.md) | Failed turns: a marker in the history, resumed where the turn stopped | Accepted |
 
 To add a decision, copy an existing record with the next number.

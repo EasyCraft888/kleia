@@ -3,6 +3,7 @@ package summary_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -175,5 +176,47 @@ func TestToolResultDataIsNotSent(t *testing.T) {
 	}
 	if strings.Contains(conversation.Text(with.Messages[0]), "Hidden view title") {
 		t.Fatal("the view data reaches the summary model")
+	}
+}
+
+// The failure markers are never part of the context (ADR 0089), with or
+// without a summary; Covers still counts them.
+func TestContextLeavesFailureMarkersOut(t *testing.T) {
+	marker := conversation.FailureMessage(ports.TurnFailurePart{Code: "model.failed"})
+	question := conversation.UserMessage("question")
+	conv := &ports.Conversation{Messages: []ports.Message{question, marker, question, marker, question}}
+	if got := summary.Context(conv); len(got) != 3 {
+		t.Fatalf("without a summary, the context holds %d messages, expected 3", len(got))
+	}
+	conv.Summary = &ports.Summary{Text: "Earlier.", Covers: 2}
+	got := summary.Context(conv)
+	if len(got) != 3 || !strings.Contains(conversation.Text(got[0]), "Earlier.") {
+		t.Fatalf("with a summary covering 2 messages, the context is %+v", got)
+	}
+	for _, message := range got {
+		if _, failed := conversation.FailureOf(message); failed {
+			t.Fatalf("a marker is in the context: %+v", got)
+		}
+	}
+}
+
+// A marker in the summarised span does not reach the summary's request.
+func TestSummaryTranscriptLeavesFailureMarkersOut(t *testing.T) {
+	summarizer, llm := newSummarizer(t, 2000, llmtest.Text("Summary."))
+	messages := history(6, 150)
+	messages = slices.Insert(messages, 4, conversation.FailureMessage(ports.TurnFailurePart{Code: "model.failed"}))
+	conv := &ports.Conversation{Messages: messages}
+	if done, err := summarizer.Maybe(context.Background(), conv, ""); err != nil || !done {
+		t.Fatalf("no summary: %v, %v", done, err)
+	}
+	if conv.Summary.Covers <= 4 {
+		t.Fatalf("the summary covers %d messages, the marker is not in its span", conv.Summary.Covers)
+	}
+	for _, request := range llm.Requests() {
+		for _, message := range request.Messages {
+			if _, failed := conversation.FailureOf(message); failed {
+				t.Fatal("the summary's request carried a marker")
+			}
+		}
 	}
 }

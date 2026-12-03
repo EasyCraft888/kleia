@@ -18,6 +18,10 @@ import (
 // turns to play.
 var ErrScenarioExhausted = errors.New("llmtest: scenario exhausted")
 
+// ErrFailureMarker is returned by Complete when a request carries a failure
+// marker (ports.TurnFailurePart): no provider may ever receive one (ADR 0089).
+var ErrFailureMarker = errors.New("llmtest: a failure marker was sent to the model")
+
 // Turn is the model's answer to a request.
 type Turn struct {
 	Events []ports.Event // emitted in order
@@ -109,6 +113,10 @@ func (l *LLM) Capabilities() ports.Capabilities {
 func (l *LLM) Complete(ctx context.Context, req ports.Request) (<-chan ports.Event, error) {
 	l.mu.Lock()
 	l.requests = append(l.requests, clone(req))
+	if carriesFailure(req.Messages) {
+		l.mu.Unlock()
+		return nil, ErrFailureMarker
+	}
 	if len(l.turns) == 0 {
 		l.mu.Unlock()
 		return nil, ErrScenarioExhausted
@@ -174,4 +182,16 @@ func clone(req ports.Request) ports.Request {
 	}
 	req.Tools = slices.Clone(req.Tools)
 	return req
+}
+
+// carriesFailure tells whether messages hold a failure marker.
+func carriesFailure(messages []ports.Message) bool {
+	for _, message := range messages {
+		for _, part := range message.Parts {
+			if _, ok := part.(ports.TurnFailurePart); ok {
+				return true
+			}
+		}
+	}
+	return false
 }

@@ -286,3 +286,28 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 		t.Fatalf("version %d, table created: %v", version, count == 1)
 	}
 }
+
+// A resume's save removes the marker it replaced: the store keeps the
+// messages of the save, no more (ADR 0089).
+func TestFailureMarkerIsReplacedByTheNextSave(t *testing.T) {
+	store, _ := openTest(t)
+	ctx := context.Background()
+	conversation := ports.Conversation{ID: "failed", CreatedAt: time.Now(), UpdatedAt: time.Now(), Messages: []ports.Message{
+		{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: "Summarise my week"}}},
+		{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TurnFailurePart{Code: "model.failed"}}},
+	}}
+	if err := store.Save(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	conversation.Messages[1] = ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "Busy."}}}
+	if err := store.Save(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Load(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Messages) != 2 || len(got.Messages[1].Parts) != 1 || got.Messages[1].Parts[0] != (ports.TextPart{Text: "Busy."}) {
+		t.Fatalf("saved %+v", got.Messages)
+	}
+}

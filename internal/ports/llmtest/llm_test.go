@@ -104,3 +104,17 @@ func TestCapabilities(t *testing.T) {
 		t.Errorf("capabilities = %+v", c)
 	}
 }
+
+func TestARequestCarryingAFailureMarkerIsRefused(t *testing.T) {
+	llm := llmtest.New(llmtest.Text("ok"))
+	marker := ports.Message{Role: ports.RoleAssistant, Parts: []ports.Part{ports.TurnFailurePart{Code: "model.failed"}}}
+	if _, err := llm.Complete(context.Background(), ports.Request{Messages: []ports.Message{marker}}); !errors.Is(err, llmtest.ErrFailureMarker) {
+		t.Fatalf("a request carrying a marker: %v, expected ErrFailureMarker", err)
+	}
+	// The refusal does not consume the scenario's turn.
+	channel, err := llm.Complete(context.Background(), ports.Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	drain(t, channel)
+}

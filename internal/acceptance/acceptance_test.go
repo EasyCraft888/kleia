@@ -95,6 +95,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initInterface(sc)
 	initBoundErrors(sc)
 	initChat(sc)
+	initRecovery(sc)
 	initValidation(sc)
 	initNotifications(sc)
 	initSettings(sc)

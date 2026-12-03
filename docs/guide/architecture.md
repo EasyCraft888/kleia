@@ -75,6 +75,27 @@ sequenceDiagram
   A-->>U: answer
 ```
 
+A turn that ends in an error (a model failure, a cancellation, the turn
+limit) leaves a failure marker at the end of the history
+([ADR 0089](../adr/0089-failed-turns-and-resume.md)): an assistant message
+holding one `ports.TurnFailurePart{Code, Params}`, the code `agent.Failure`
+gives the error, never human text. `session.Manager` appends it, in the same
+save as the turn, once the user's message was added (a sub-agent never gets
+one); SQLite stores it as the part `{"type":"failure"}`. The model never reads
+it: `conversation.ForModel` drops the markers, and `summary.Context` and the
+summary's transcript go through it. Resume (`ChatService.Resume` →
+`session.Manager.Resume` → `agent.Agent.Resume`) needs a marker as the last
+message, removes it in memory and runs the turns again on the history as it
+stands, with a fresh budget of model calls and of tools per message; the run's
+single save writes the removal, the new messages and any new marker. Tool
+results already in the history are kept, so a tool that ran is not run again;
+text streamed before the failure was never stored. A history whose last
+message the model reads is the assistant's (`conversation.Resumable`) is
+refused at once with `agent.not_resumable`, the stored conversation untouched.
+A request (a message or a resume) takes the conversation's slot before it
+loads the conversation: a second one is `agent.busy`, so a stale copy never
+overwrites a save.
+
 The policy is read per conversation (E26-3,
 [ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md)).
 In step 3 of `Execute`, the `Command` looks up the conversation's own rules
@@ -2907,7 +2928,10 @@ key `errors.<code>` (`frontend/src/shared/errors`).
   without it (E7-15).
 - Events carry the same payload (`AgentEvent.error`).
 - `wails.Classify` gives known domain errors their code; any other error
-  becomes `internal` and is logged on the Go side.
+  becomes `internal` and is logged on the Go side. The agent loop's errors
+  (cancellation, turn limit, model failure) get theirs from `agent.Code`, the
+  mapping the failure markers use too
+  ([ADR 0089](../adr/0089-failed-turns-and-resume.md)).
 - The email errors are mapped by `email.ErrorCode(account, err)`, shared by
   every email service; in the inbox, each failing account is reported by its
   payload beside the others' messages.

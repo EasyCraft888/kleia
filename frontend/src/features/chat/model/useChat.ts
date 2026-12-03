@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toAppError, type AppError } from '@/shared/errors'
-import { cancelChat, cancelSubAgent, onAgentEvent, onConversationSaved, openChat, sendMessage } from '../api/chat'
+import {
+  cancelChat,
+  cancelSubAgent,
+  onAgentEvent,
+  onConversationSaved,
+  openChat,
+  resumeChat,
+  sendMessage,
+} from '../api/chat'
 import { toRef } from './attachments'
-import { apply, EMPTY, fromState, sent, type Attachment, type Thread } from './thread'
+import { apply, EMPTY, fromState, resumed, sent, type Attachment, type Thread, type ThreadError } from './thread'
 
 export interface Chat {
   thread: Thread
@@ -17,6 +25,8 @@ export interface Chat {
   /** Changes when the user opens another conversation, not when the first message creates one. */
   scope: number
   cancel: () => void
+  /** Resumes the failed last turn (ADR 0089): Retry, or Continue after the turn limit. */
+  resume: () => void
   /** Cancels the sub-agent of a delegate call, alone (E37-4). */
   cancelSubAgent: (callId: string) => void
 }
@@ -27,11 +37,22 @@ export interface Chat {
  * message when none is open; `onCreated` lets the parent open it, and the
  * thread being streamed is kept.
  */
-function keepError(thread: Thread): Pick<Thread, 'error' | 'notice'> {
+function keepError(thread: Thread, reloaded: Thread): Pick<Thread, 'error' | 'notice'> {
+  // The failure saved on the last turn is shown there: not twice. Another
+  // error (a message refused before it was added) stays.
+  const saved = thread.error !== undefined && sameError(reloaded.turns.at(-1)?.failure, thread.error)
   return {
-    ...(thread.error === undefined ? {} : { error: thread.error }),
+    ...(thread.error === undefined || saved ? {} : { error: thread.error }),
     ...(thread.notice === undefined ? {} : { notice: thread.notice }),
   }
+}
+
+function sameError(saved: ThreadError | undefined, live: ThreadError): boolean {
+  if (saved?.code !== live.code) {
+    return false
+  }
+  const keys = Object.keys(live.params)
+  return keys.length === Object.keys(saved.params).length && keys.every((key) => saved.params[key] === live.params[key])
 }
 
 export function useChat(
@@ -96,7 +117,8 @@ export function useChat(
         openChat(id)
           .then((state) => {
             if (currentRef.current === id && !state.running) {
-              setThread((previous) => (previous.running ? previous : { ...fromState(state), ...keepError(previous) }))
+              const reloaded = fromState(state)
+              setThread((previous) => (previous.running ? previous : { ...reloaded, ...keepError(previous, reloaded) }))
             }
           })
           .catch(() => undefined)
@@ -149,6 +171,29 @@ export function useChat(
     }
   }, [current])
 
+  const resume = useCallback(() => {
+    if (current === undefined) {
+      return
+    }
+    // Kept to be restored if the resume is refused: the failed turn, its
+    // error and its Retry, even when the reload fails too.
+    const before = thread
+    setFailure(undefined)
+    setThread(resumed(before))
+    resumeChat(current).catch((error: unknown) => {
+      setFailure(error)
+      setThread(before)
+      // Refused: the conversation as saved, its failed turn included.
+      openChat(current)
+        .then((state) => {
+          if (currentRef.current === current) {
+            setThread(fromState(state))
+          }
+        })
+        .catch(() => undefined)
+    })
+  }, [current, thread])
+
   const cancelOne = useCallback(
     (callId: string) => {
       if (current !== undefined) {
@@ -165,6 +210,7 @@ export function useChat(
     failure: failure === undefined ? undefined : toAppError(failure),
     send,
     cancel,
+    resume,
     cancelSubAgent: cancelOne,
     scope,
   }

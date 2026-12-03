@@ -1,9 +1,11 @@
-import { Check, Copy, Type } from 'lucide-react'
+import { Check, Copy, RotateCcw, Type } from 'lucide-react'
 import { memo, useRef, type ReactNode } from 'react'
+import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
+import { Button } from '@/shared/ui/button'
 import { Markdown, plainText, useCopy } from '@/shared/ui/markdown'
 import { openExternal } from '../api/chat'
-import type { ToolCall, Turn } from '../model/thread'
+import type { ThreadError, ToolCall, Turn } from '../model/thread'
 import { UsageLine } from './UsageLine'
 import { WorkingIndicator } from './WorkingIndicator'
 
@@ -19,6 +21,33 @@ export interface AssistantTurnProps {
   renderAnswer: (call: ToolCall) => ReactNode
   /** Shows the agent's steps (tool blocks, usage); false shows the answer only. */
   showDetails: boolean
+  /** Resumes the turn, when it failed and is the last one (ADR 0089); absent: nothing to resume. */
+  onResume?: (() => void) | undefined
+}
+
+/**
+ * The error a turn ended on, under it (ADR 0089), and the action that
+ * resumes it: "Continue" after the turn limit, "Retry" otherwise.
+ */
+function TurnFailure({ failure, onResume }: { failure: ThreadError; onResume: (() => void) | undefined }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      {failure.code === 'cancelled' ? (
+        <p className="text-muted-foreground">{t('chat.stopped')}</p>
+      ) : (
+        <p className="text-primary">
+          <ErrorMessage error={failure} />
+        </p>
+      )}
+      {onResume !== undefined && (
+        <Button type="button" variant="secondary" size="sm" onClick={onResume}>
+          <RotateCcw aria-hidden className="size-3.5" />
+          {failure.code === 'agent.turn_limit' ? t('chat.continue') : t('chat.retry')}
+        </Button>
+      )}
+    </div>
+  )
 }
 
 /** Copy of a finished answer, as Markdown or as the text it reads as. */
@@ -69,8 +98,9 @@ function isWorking(call: ToolCall): boolean {
  * without writing, the working indicator; while it writes, the block cursor.
  * Without the details, only the answer: its text, then the results that are
  * answers (the card of a file made, F7-13); a finished turn with neither is
- * not shown. Memoised: while an answer streams, the earlier turns do not render
- * again.
+ * not shown, unless it failed. A failed turn shows its error, and the last one
+ * the action that resumes it. Memoised: while an answer streams, the earlier
+ * turns do not render again.
  */
 export const AssistantTurn = memo(function AssistantTurn({
   turn,
@@ -79,6 +109,7 @@ export const AssistantTurn = memo(function AssistantTurn({
   renderToolCall,
   renderAnswer,
   showDetails,
+  onResume,
 }: AssistantTurnProps) {
   const { t } = useTranslation()
   const body = useRef<HTMLDivElement>(null)
@@ -88,7 +119,7 @@ export const AssistantTurn = memo(function AssistantTurn({
         const answer = renderAnswer(call)
         return answer === undefined || answer === null ? [] : [{ id: call.id, answer }]
       })
-  if (!showDetails && !streaming && turn.text === '' && answers.length === 0) {
+  if (!showDetails && !streaming && turn.text === '' && answers.length === 0 && turn.failure === undefined) {
     return null
   }
   const working = streaming && (turn.text === '' || turn.toolCalls.some(isWorking))
@@ -118,6 +149,7 @@ export const AssistantTurn = memo(function AssistantTurn({
       {showDetails && !streaming && turn.usage !== undefined && turn.usage.length > 0 && (
         <UsageLine usage={turn.usage} toolCalls={turn.toolCalls} currency={currency} />
       )}
+      {!streaming && turn.failure !== undefined && <TurnFailure failure={turn.failure} onResume={onResume} />}
     </div>
   )
 })

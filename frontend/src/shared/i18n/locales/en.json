@@ -62,7 +62,8 @@
     "cancelled": "Stopped.",
     "agent": {
       "turn_limit": "The assistant stopped after {{max}} steps without a final answer.",
-      "busy": "The assistant is already working on this conversation."
+      "busy": "The assistant is already working on this conversation.",
+      "not_resumable": "There is no failed answer to resume in this conversation."
     },
     "model": {
       "failed": "The model provider returned an error.",
@@ -486,6 +487,8 @@
       "writing": "drafting"
     },
     "stopped": "Stopped.",
+    "retry": "Retry",
+    "continue": "Continue",
     "thread": "Conversation",
     "generating": "The assistant is writing",
     "working": {

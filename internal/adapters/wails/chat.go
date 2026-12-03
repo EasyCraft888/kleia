@@ -59,6 +59,9 @@ type ChatMessage struct {
 	Usage []CallUsage `json:"usage,omitempty"`
 	// Attachments of a user turn, in the order the user attached them.
 	Attachments []AttachmentInfo `json:"attachments,omitempty"`
+	// Failure is the error an assistant turn ended on (ADR 0089): its code,
+	// never human text; nil for a turn that did not fail.
+	Failure *ErrorPayload `json:"failure,omitempty"`
 }
 
 // ChatState is a conversation opened in the interface.
@@ -209,6 +212,18 @@ func (service *ChatService) Send(ctx context.Context, id, text, skill string, at
 	return nil
 }
 
+// Resume resumes the failed turn of the conversation (ADR 0089): Retry, or
+// Continue after the turn limit. The steps already done are kept and the
+// answer streams again through agent:event. A conversation without a failed
+// last turn is agent.not_resumable, one already running agent.busy. It
+// returns as soon as the request has started.
+func (service *ChatService) Resume(ctx context.Context, id string) error {
+	if _, err := service.sessions.Resume(ctx, ports.ConversationID(id)); err != nil {
+		return fail(withID(err, id))
+	}
+	return nil
+}
+
 // Cancel stops the running request of the conversation, immediately.
 func (service *ChatService) Cancel(id string) bool {
 	return service.sessions.Cancel(ports.ConversationID(id))
@@ -252,6 +267,8 @@ func Transcript(messages []ports.Message) []ChatMessage {
 					message.ToolCalls = append(message.ToolCalls, ChatToolCall{ID: typed.ID, Name: typed.Name, Args: typed.Args})
 				case ports.AttachmentPart:
 					message.Attachments = append(message.Attachments, attachmentInfo(typed))
+				case ports.TurnFailurePart:
+					message.Failure = failurePayload(typed)
 				}
 			}
 			message.Text = text.String()
@@ -327,6 +344,11 @@ func appendToolUsage(out []ChatMessage, message ports.Message) {
 	}
 }
 
+// failurePayload is the error of a failure marker, for the interface.
+func failurePayload(part ports.TurnFailurePart) *ErrorPayload {
+	return &ErrorPayload{Code: errcode.Code(part.Code), Params: part.Params}
+}
+
 // appendAssistant adds a following model call to an assistant turn.
 func appendAssistant(turn *ChatMessage, message ports.Message, calls map[string]*ChatToolCall) {
 	var text strings.Builder
@@ -336,6 +358,8 @@ func appendAssistant(turn *ChatMessage, message ports.Message, calls map[string]
 			text.WriteString(typed.Text)
 		case ports.ToolCallPart:
 			turn.ToolCalls = append(turn.ToolCalls, ChatToolCall{ID: typed.ID, Name: typed.Name, Args: typed.Args})
+		case ports.TurnFailurePart:
+			turn.Failure = failurePayload(typed)
 		}
 	}
 	if value := text.String(); value != "" {

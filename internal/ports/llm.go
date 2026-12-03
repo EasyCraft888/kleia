@@ -228,13 +228,22 @@ type ProviderPart struct {
 	Data     json.RawMessage
 }
 
-func (TextPart) isPart()       {}
-func (ProviderPart) isPart()   {}
-func (ToolCallPart) isPart()   {}
-func (ToolResultPart) isPart() {}
-func (ImagePart) isPart()      {}
-func (AttachmentPart) isPart() {}
-func (DocumentPart) isPart()   {}
+// TurnFailurePart marks a turn that ended in an error (ADR 0089): the
+// error's code and params, never human text. It is alone in its message,
+// at the end of the history, and never sent to the model.
+type TurnFailurePart struct {
+	Code   string
+	Params map[string]string
+}
+
+func (TextPart) isPart()        {}
+func (ProviderPart) isPart()    {}
+func (ToolCallPart) isPart()    {}
+func (ToolResultPart) isPart()  {}
+func (ImagePart) isPart()       {}
+func (AttachmentPart) isPart()  {}
+func (DocumentPart) isPart()    {}
+func (TurnFailurePart) isPart() {}
 
 // ToolSpec describes a tool as it is presented to the model.
 type ToolSpec struct {

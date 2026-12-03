@@ -52,7 +52,7 @@ export function ChatView({
 }: ChatViewProps) {
   const { t } = useTranslation()
   const message = useErrorMessage()
-  const { thread, failure, send, cancel, cancelSubAgent, scope } = useChat(
+  const { thread, failure, send, cancel, resume, cancelSubAgent, scope } = useChat(
     conversationId,
     createConversation,
     onConversationCreated,
@@ -126,6 +126,7 @@ export function ChatView({
                   renderToolCall={renderToolCall}
                   renderAnswer={renderAnswer}
                   showDetails={showDetails}
+                  onResume={turn === last && !thread.running ? resume : undefined}
                 />
               ),
             )}

@@ -49,6 +49,9 @@ type storedPart struct {
 	// Transcript is the transcript of an audio or video attachment (E17-13);
 	// its id is a blob of the attachment store too.
 	Transcript *storedTranscript `json:"transcript,omitempty"`
+	// Code and Params are the error of a failure marker (ADR 0089).
+	Code   string            `json:"code,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
 }
 
 // storedTranscript is a ports.AttachmentTranscript.
@@ -96,6 +99,9 @@ const (
 	// partAttachment is metadata only: the bytes are in the attachment store
 	// under "id" (ADR 0030).
 	partAttachment = "attachment"
+	// partFailure marks a turn that failed: an error code and its params
+	// (ADR 0089).
+	partFailure = "failure"
 )
 
 func encodeParts(parts []ports.Part) ([]byte, error) {
@@ -118,6 +124,8 @@ func encodeParts(parts []ports.Part) ([]byte, error) {
 			out = append(out, storedPart{Type: partProvider, Provider: typed.Provider, Raw: typed.Data})
 		case ports.AttachmentPart:
 			out = append(out, storedAttachment(typed))
+		case ports.TurnFailurePart:
+			out = append(out, storedPart{Type: partFailure, Code: typed.Code, Params: typed.Params})
 		default:
 			return nil, fmt.Errorf("unknown message part: %T", typed)
 		}
@@ -152,6 +160,8 @@ func decodeParts(data []byte) ([]ports.Part, error) {
 			parts = append(parts, ports.ProviderPart{Provider: part.Provider, Data: part.Raw})
 		case partAttachment:
 			parts = append(parts, part.attachment())
+		case partFailure:
+			parts = append(parts, ports.TurnFailurePart{Code: part.Code, Params: part.Params})
 		default:
 			return nil, fmt.Errorf("unknown message part: %q", part.Type)
 		}

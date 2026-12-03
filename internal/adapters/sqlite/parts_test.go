@@ -91,3 +91,23 @@ func TestToolResultWithoutUsage(t *testing.T) {
 		t.Fatalf("usage %+v", result.Usage)
 	}
 }
+
+// A failure marker is stored as {"type":"failure","code","params"} and read
+// back as is (ADR 0089).
+func TestFailureMarkerRoundTrip(t *testing.T) {
+	want := []ports.Part{ports.TurnFailurePart{Code: "agent.turn_limit", Params: map[string]string{"max": "20"}}}
+	raw, err := encodeParts(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `[{"type":"failure","code":"agent.turn_limit","params":{"max":"20"}}]` {
+		t.Fatalf("stored as %s", raw)
+	}
+	got, err := decodeParts(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("read back %#v, want %#v", got, want)
+	}
+}

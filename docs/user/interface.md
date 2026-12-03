@@ -253,9 +253,10 @@ cannot be opened or saved.
 
 While the assistant works, the bar under the field shows its current step
 (for example "Step 2 · drafting") and a **Stop** button: click it or press
-Esc to stop at once. What was already written is kept. Until it starts
-writing, the answer shows a pulsing star and a word that changes every few
-seconds ("Thinking…", "Analysing…", "Pondering…").
+Esc to stop at once. The steps already done are kept: an answer cut off
+mid-sentence is not (see [When an answer fails](#when-an-answer-fails)).
+Until it starts writing, the answer shows a pulsing star and a word that
+changes every few seconds ("Thinking…", "Analysing…", "Pondering…").
 
 You can dictate instead of typing: click the microphone button
 (**Dictate**) under the field, next to the paperclip. The composer shows
@@ -289,6 +290,29 @@ holds, the composer says so. With no transcription provider chosen, the
 composer says so as soon as you click **Dictate**, pointing to
 **Settings › Transcription**, and nothing is recorded (see
 [Transcription](configuration.md#transcription)).
+
+### When an answer fails
+
+An answer can fail: the model's provider returns an error, you stop the
+assistant, or it reaches its limit of steps without a final answer. The
+answer then shows why under it, for example "The model provider returned an
+error.", or "Stopped." when you stopped it. This message is saved with the
+conversation: you find it again when you reopen it.
+
+Under the last answer, a button resumes it where it stopped:
+
+- **Retry**, after an error or a stop;
+- **Continue**, after the limit of steps ("The assistant stopped after 20
+  steps without a final answer."): the assistant gets a fresh set of steps,
+  on top of what it already did.
+
+Resuming keeps the steps already done: a tool that already ran, a file
+already read or an email already sent, is not run again, and its result
+stays in the conversation. Text the assistant was writing when the answer
+failed is dropped: only the part that was cut off is written again, the
+steps already done stay. Kleia never retries by itself. An older failed
+answer, followed by another message, stays shown with its error, with
+nothing to resume.
 
 ## Notifications
 

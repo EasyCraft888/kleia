@@ -150,6 +150,7 @@ type Manager struct {
 
 // run is a request in progress: done is closed once it has saved and left.
 type run struct {
+	ctx    context.Context
 	cancel context.CancelFunc
 	done   chan struct{}
 }
@@ -215,55 +216,124 @@ func (m *Manager) StartWithSkill(ctx context.Context, id ports.ConversationID, t
 	if strings.TrimSpace(text) == "" && len(refs) == 0 {
 		return nil, fmt.Errorf("session: %w", errcode.New(errcode.CommandInvalidArguments))
 	}
-	conv, err := m.d.Store.Load(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("session: %w", err)
-	}
-	model, err := m.model(&conv)
-	if err != nil {
-		return nil, err
-	}
-	llm, err := m.d.Models.LLM(model.Provider, model.Model)
-	if err != nil {
-		return nil, fmt.Errorf("session: %w", errcode.Wrap(errcode.ModelNotConfigured, err))
-	}
-
 	// Claimed before m.mu: the Keeper's lock (a large registration) never
 	// blocks Cancel or the other conversations.
 	attachments, err := m.claim(refs)
 	if err != nil {
 		return nil, err
 	}
-	if err := m.settleText(ctx, llm, attachments); err != nil {
+	slot, err := m.reserve(ctx, id)
+	if err != nil {
 		m.release(ctx, refs, false)
 		return nil, err
 	}
-	m.mu.Lock()
-	if _, busy := m.running[id]; busy {
-		m.mu.Unlock()
+	history, llm, model, err := m.open(ctx, id)
+	if err == nil {
+		err = m.settleText(ctx, llm, attachments)
+	}
+	if err != nil {
+		m.free(id, slot)
 		m.release(ctx, refs, false)
-		return nil, fmt.Errorf("session: %w", errcode.New(errcode.AgentBusy))
+		return nil, err
+	}
+	if history.Title == "" {
+		history.Title = Title(text, attachments...)
+	}
+	return m.launch(id, slot, &history, llm, model, message{text: text, skill: skillName, refs: refs, attachments: attachments}), nil
+}
+
+// Resume resumes the failed turn of a conversation (ADR 0089): its failure
+// marker, the last message, is removed and the loop runs again on the
+// history as it stands, on the conversation's current model. It returns at
+// once, as Start does. A conversation whose last message is not a failure
+// marker, or whose history the model cannot go on from
+// (conversation.Resumable), is refused with errcode.AgentNotResumable and
+// left as stored; one already running with errcode.AgentBusy. The marker is
+// removed in memory only: the save at the end of the run writes its removal
+// with the new messages.
+func (m *Manager) Resume(ctx context.Context, id ports.ConversationID) (<-chan error, error) {
+	slot, err := m.reserve(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	history, err := m.d.Store.Load(ctx, id)
+	if err != nil {
+		m.free(id, slot)
+		return nil, fmt.Errorf("session: %w", err)
+	}
+	if !conversation.DropFailure(&history) || !conversation.Resumable(history) {
+		m.free(id, slot)
+		return nil, fmt.Errorf("session: %w", errcode.New(errcode.AgentNotResumable))
+	}
+	model, llm, err := m.llm(&history)
+	if err != nil {
+		m.free(id, slot)
+		return nil, err
+	}
+	return m.launch(id, slot, &history, llm, model, message{resume: true}), nil
+}
+
+// open loads a conversation and the model it runs on.
+func (m *Manager) open(ctx context.Context, id ports.ConversationID) (ports.Conversation, ports.LLM, Model, error) {
+	history, err := m.d.Store.Load(ctx, id)
+	if err != nil {
+		return ports.Conversation{}, nil, Model{}, fmt.Errorf("session: %w", err)
+	}
+	model, llm, err := m.llm(&history)
+	if err != nil {
+		return ports.Conversation{}, nil, Model{}, err
+	}
+	return history, llm, model, nil
+}
+
+// llm returns the conversation's model (see model) and its client.
+func (m *Manager) llm(history *ports.Conversation) (Model, ports.LLM, error) {
+	model, err := m.model(history)
+	if err != nil {
+		return Model{}, nil, err
+	}
+	llm, err := m.d.Models.LLM(model.Provider, model.Model)
+	if err != nil {
+		return Model{}, nil, fmt.Errorf("session: %w", errcode.Wrap(errcode.ModelNotConfigured, err))
+	}
+	return model, llm, nil
+}
+
+// reserve takes the conversation's slot, one request at a time, before the
+// conversation is loaded: a request that loads it once another has started
+// is refused with errcode.AgentBusy, so a stale copy never overwrites a
+// save. From then on, the request is running: Cancel and Stop reach it.
+func (m *Manager) reserve(ctx context.Context, id ports.ConversationID) (run, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, busy := m.running[id]; busy {
+		return run{}, fmt.Errorf("session: %w", errcode.New(errcode.AgentBusy))
 	}
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	finished := make(chan struct{})
-	m.running[id] = run{cancel: cancel, done: finished}
-	m.mu.Unlock()
+	slot := run{ctx: runCtx, cancel: cancel, done: make(chan struct{})}
+	m.running[id] = slot
+	return slot, nil
+}
 
-	if conv.Title == "" {
-		conv.Title = Title(text, attachments...)
-	}
+// free gives the slot of a request back, once it has left or was refused.
+func (m *Manager) free(id ports.ConversationID, slot run) {
+	m.mu.Lock()
+	delete(m.running, id)
+	m.mu.Unlock()
+	slot.cancel()
+	close(slot.done)
+}
+
+// launch runs the request in the background, in the slot reserved for it.
+func (m *Manager) launch(id ports.ConversationID, slot run, history *ports.Conversation, llm ports.LLM, model Model, request message) <-chan error {
 	done := make(chan error, 1)
 	go func() {
-		defer cancel()
-		err := m.run(runCtx, &conv, llm, model, message{text: text, skill: skillName, refs: refs, attachments: attachments})
-		m.mu.Lock()
-		delete(m.running, id)
-		m.mu.Unlock()
-		close(finished)
+		err := m.run(slot.ctx, history, llm, model, request)
+		m.free(id, slot)
 		done <- err
 		close(done)
 	}()
-	return done, nil
+	return done
 }
 
 // claim takes the registered attachments of a message.
@@ -297,8 +367,10 @@ func (m *Manager) model(conv *ports.Conversation) (Model, error) {
 }
 
 // message is what the user sends: the text, a skill invoked from the
-// composer, and the registered attachments with their refs.
+// composer, and the registered attachments with their refs; or, with resume,
+// nothing new: the failed turn goes on (ADR 0089).
 type message struct {
+	resume      bool
 	text        string
 	skill       string
 	refs        []ports.AttachmentRef
@@ -344,13 +416,29 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	// and waited for, and what each one left is written back on the call
 	// that started it, before the pricing and the save.
 	scope := newTurn(ctx)
-	sendErr := a.SendParts(ports.WithTurnScope(ctx, scope), conv, msg.text, parts, preload...)
+	var sendErr error
+	if msg.resume {
+		sendErr = a.Resume(ports.WithTurnScope(ctx, scope), conv)
+	} else {
+		sendErr = a.SendParts(ports.WithTurnScope(ctx, scope), conv, msg.text, parts, preload...)
+	}
 	for callID, late := range scope.close() {
 		conversation.SetLateResult(conv, callID, late)
+	}
+	if msg.resume && refused(sendErr) {
+		// Refused by the agent, nothing ran: the conversation stays as
+		// stored, its marker included (ADR 0089: refused, never repaired).
+		m.d.Changed(conv.ID)
+		return fmt.Errorf("session: %w", sendErr)
 	}
 	// The agent added the user's message unless it refused it.
 	added := len(conv.Messages) > first
 	calls := m.price(conv, first, model)
+	// A turn that failed leaves its marker, in the same save (ADR 0089); a
+	// message refused before it was added leaves none.
+	if sendErr != nil && (added || msg.resume) {
+		conversation.Append(conv, conversation.FailureMessage(agent.Failure(sendErr)), m.d.Now())
+	}
 	// The conversation is saved whatever the outcome: the user's message and
 	// the partial answer are kept.
 	saveCtx := context.WithoutCancel(ctx)
@@ -378,6 +466,12 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	}
 	m.d.Changed(conv.ID)
 	return sendErr
+}
+
+// refused tells whether the agent refused to resume the history.
+func refused(err error) bool {
+	coded, ok := errcode.As(err)
+	return ok && coded.Code == errcode.AgentNotResumable
 }
 
 // markExternal marks the conversation contaminated when the message holds
