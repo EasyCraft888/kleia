@@ -189,6 +189,7 @@ func initCodeFiles(sc *godog.ScenarioContext, current func() *artifactWorld) {
 	initDocumentArtifact(sc, current, func() *codeFiles { return code })
 	initPresentation(sc, current, func() *codeFiles { return code })
 	initPresentationTemplate(sc, current, func() *codeFiles { return code })
+	initStagedBudget(sc, current, func() *codeFiles { return code })
 
 	// The user's files.
 	step(sc, `^the user keeps "([^"]+)" with "([^"]*)" in the folder "Projects"$`, func(name, content string) error {

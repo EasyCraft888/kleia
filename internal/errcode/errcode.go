@@ -402,6 +402,9 @@ const (
 	// FilesDocumentNoReader: no module of document analysis reads the
 	// document {name} of the type {type} (pdf, image, office, other).
 	FilesDocumentNoReader Code = "files.document_no_reader"
+	// FilesStagedExpired: the file a code run staged under {handle} is no
+	// longer kept, dropped past the budget of the staged files (ADR 0087).
+	FilesStagedExpired Code = "files.staged_expired"
 	// TasksNotFound: no task has the id {id} (any more).
 	TasksNotFound Code = "tasks.not_found"
 	// TasksInvalid: the task is invalid (empty title, title on several
@@ -869,7 +872,7 @@ func Catalogue() []Code {
 		CostsInvalidMonth, MemoryNotFound, MemoryIncognito,
 		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
 		FilesDocumentTooLarge, FilesDocumentEncrypted, FilesDocumentNoText, FilesDocumentUnreadable,
-		FilesDocumentNoReader,
+		FilesDocumentNoReader, FilesStagedExpired,
 		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,
 		MCPStartFailed, MCPHandshakeFailed, MCPCrashed, MCPInvalidSchema, MCPNameCollision, MCPInvalidToolName,
 		MCPInvalidServer, MCPDuplicateServer, MCPUnknownServer, MCPMissingSecret, MCPUnknownPreset,

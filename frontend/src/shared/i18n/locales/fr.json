@@ -183,7 +183,8 @@
       "document_encrypted": "« {{name}} » est protégé par un mot de passe : Kleia ne l’ouvre pas.",
       "document_no_text": "Aucun texte n’a été trouvé dans « {{name}} » : c’est sans doute une photo, ou un scan que le lecteur de documents n’a pas pu lire.",
       "document_unreadable": "« {{name}} » n’a pas pu être lu : le fichier semble endommagé ou n’est pas au format que son nom suggère.",
-      "document_no_reader": "Rien ne lit ce type de document ({{type}}) : Kleia ne peut pas lire « {{name}} ». Utilisez la boîte à outils Kleia dans Réglages › Documents si elle lit ce type."
+      "document_no_reader": "Rien ne lit ce type de document ({{type}}) : Kleia ne peut pas lire « {{name}} ». Utilisez la boîte à outils Kleia dans Réglages › Documents si elle lit ce type.",
+      "staged_expired": "Le fichier qu’une exécution de code a produit sous {{handle}} n’est plus gardé : relancez le code."
     },
     "tasks": {
       "not_found": "Cette tâche n’existe plus.",

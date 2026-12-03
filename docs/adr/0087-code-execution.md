@@ -59,7 +59,12 @@ A new module, `code`, adds one tool, `code.run`:
   `files.read` reads it: within the allowed folders (`fsguard`), bounded
   by a permission rule's `folders` constraint (`code.run` is a `Targeter`,
   [ADR 0079](0079-permission-constraints-and-requests.md)), with the same
-  contamination. The code receives copies, under `/in/<name>`.
+  contamination. The code receives copies, under `/in/<name>`, `<name>`
+  being the file's base name. Two inputs of the same base name are told
+  apart by a suffix, as an artifact's name is: the second
+  `data.csv` becomes `/in/data (2).csv`, the next `/in/data (3).csv`, up to
+  999 of one name (past it, the call's arguments are refused). The result
+  lists each `/in` name with the path it copies.
 - **`outputs`**: names of the files the code writes under `/out`. They are
   **not written to disk by `code.run`**. They are staged for the
   conversation and returned to the model as handles
@@ -68,7 +73,20 @@ A new module, `code`, adds one tool, `code.run`:
   F11-4). The write is a command of its own: policy, confirmation, the
   journal, the folder constraints, and F7's overwrite guard apply as for
   any write. A file the code leaves in `/out` without naming it is dropped,
-  and the result says so.
+  and the result says so. The named outputs of one run weigh at most
+  50 MiB together (`code.output_too_large`, see the caps): past it, none is
+  staged, and the model is told to write smaller files.
+- **The staged budget.** All conversations together keep at most
+  **200 MiB** of staged outputs (`memstore.StagedBudget`). When a new
+  output would go over it, the oldest outputs, by the time they were
+  staged and whatever their conversation, are dropped until it fits.
+  Restaging a handle frees its old size, and deleting a conversation frees
+  its outputs. A single output over the budget is kept alone, every other
+  one dropped (it cannot happen while one run returns at most 50 MiB). A
+  dropped handle answers `files.staged_expired {handle}`, distinct from an
+  unknown one (`code.staged_not_found`): the write tools write nothing and
+  tell the model to run the code again. The store remembers the handles it
+  dropped, by name only, until their conversation is deleted.
 
 Reading is folded into `code.run`, and writing is not. A read has no side
 effect, and the user's rule for `code.run` already bounds its folders. A
@@ -286,7 +304,8 @@ at each audit.
   the libraries imported), and up to the 1 GiB cap during a run.
 - The files write tool accepts a staged output handle as its content
   (F11-4). Staged outputs live in memory for the conversation, and are
-  dropped with it, or when Kleia quits.
+  dropped with it, when Kleia quits, or, the oldest first, past the
+  200 MiB all conversations share (F11-6).
 - The isolated frame is built once, for this epic and F7.
 - **Accepted risks.**
   - Windows and Linux are not verified, and are left for later

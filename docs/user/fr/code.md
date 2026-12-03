@@ -76,7 +76,10 @@ permissions, confirmations et dossiers habituels et le
 avez modifié vous-même n'est jamais écrasé sans vous le demander. Les
 fichiers produits par un programme sont oubliés quand vous supprimez la
 conversation, et quand Kleia se ferme ; une autre conversation ne peut pas
-les écrire.
+les écrire. Kleia en garde au plus **200 Mio**, toutes conversations
+confondues : au-delà, les plus anciens sont oubliés en premier, et
+l'assistant relance le programme pour refaire celui dont il a encore
+besoin.
 
 Le [journal](validation.md#ce-que-garde-le-journal) garde les chemins des
 fichiers lus par une exécution, et les noms et tailles des fichiers qu'elle

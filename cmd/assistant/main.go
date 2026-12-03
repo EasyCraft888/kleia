@@ -375,8 +375,8 @@ func run() error {
 	mail.Downloaded = filesDeps.Downloaded
 	// The files code runs produce, held in memory for their conversation
 	// until a write tool writes one (ADR 0087); gone when the conversation
-	// is deleted, or when Kleia quits.
-	staged := memstore.NewStagedFiles()
+	// is deleted, or when Kleia quits; past their budget, the oldest go.
+	staged := memstore.NewStagedFiles(memstore.StagedBudget)
 	filesDeps.Staged = staged
 	// Python for the model (ADR 0087): each run goes to the engine of the
 	// frontend, a fresh interpreter in an isolated frame. Its inputs are

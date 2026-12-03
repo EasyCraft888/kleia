@@ -183,7 +183,8 @@
       "document_encrypted": "“{{name}}” is protected by a password: Kleia doesn’t open it.",
       "document_no_text": "No text was found in “{{name}}”: it is probably a photo, or a scan the document reader couldn’t read.",
       "document_unreadable": "“{{name}}” could not be read: the file seems damaged or is not in the format its name suggests.",
-      "document_no_reader": "Nothing reads this type of document ({{type}}): Kleia can’t read “{{name}}”. Use the Kleia toolkit in Settings › Documents if it reads this type."
+      "document_no_reader": "Nothing reads this type of document ({{type}}): Kleia can’t read “{{name}}”. Use the Kleia toolkit in Settings › Documents if it reads this type.",
+      "staged_expired": "The file a code run made under {{handle}} is no longer kept: run the code again."
     },
     "tasks": {
       "not_found": "This task no longer exists.",

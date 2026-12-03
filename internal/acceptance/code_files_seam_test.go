@@ -21,7 +21,7 @@ import (
 //
 //	ports.StagedFiles: the outputs of the runs, in memory, per
 //	  conversation, by handle "run:<run id>/<name>" (Put / Get /
-//	  DropConversation); memstore.NewStagedFiles() is its adapter.
+//	  DropConversation); memstore.NewStagedFiles(budget) is its adapter.
 //
 //	coderun.(*Handler).WithFiles(files.Deps, ports.StagedFiles): the inputs
 //	  read as files.read reads them (guard, downloads, artifact origins),
@@ -34,7 +34,7 @@ import (
 
 // newStagedFiles is the in-memory store of the staged outputs.
 func newStagedFiles() ports.StagedFiles {
-	return memstore.NewStagedFiles()
+	return memstore.NewStagedFiles(memstore.StagedBudget)
 }
 
 // newCodeRunWithFiles is code.run over the engine, reading its inputs as the

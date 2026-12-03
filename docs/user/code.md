@@ -68,7 +68,10 @@ the conversation. That write is a tool call of its own, with your usual
 permissions, confirmations, folders and [journal](validation.md#what-the-journal-keeps),
 and an artifact you edited yourself is never overwritten without asking.
 The files a program made are forgotten when you delete the conversation,
-and when Kleia quits; another conversation cannot write them.
+and when Kleia quits; another conversation cannot write them. Kleia keeps
+at most **200 MiB** of them, all conversations together: past it, the
+oldest are forgotten first, and the assistant runs the program again to
+make one it still needs.
 
 The [journal](validation.md#what-the-journal-keeps) keeps the paths of the
 files a run read, and the names and sizes of the files it made, never their
