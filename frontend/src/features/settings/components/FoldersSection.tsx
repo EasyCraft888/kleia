@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
+import { PresentationTemplateRow, type PresentationTemplateRowProps } from './PresentationTemplateRow'
 
 export interface FoldersSectionProps {
   folders: readonly string[]
@@ -12,6 +13,8 @@ export interface FoldersSectionProps {
   onSaveArtifactsFolder?: (folder: string) => Promise<boolean>
   /** The native folder picker: "" when cancelled. */
   pickFolder?: () => Promise<string>
+  /** The default presentation template (F7-10), beside the artifacts folder. */
+  presentationTemplate?: PresentationTemplateRowProps
 }
 
 /** Folders the files module may access, and the artifacts folder. */
@@ -21,6 +24,7 @@ export function FoldersSection({
   artifactsFolder,
   onSaveArtifactsFolder,
   pickFolder,
+  presentationTemplate,
 }: FoldersSectionProps) {
   const { t } = useTranslation()
   const [path, setPath] = useState('')
@@ -46,6 +50,7 @@ export function FoldersSection({
           </div>
         </section>
       )}
+      {presentationTemplate !== undefined && <PresentationTemplateRow {...presentationTemplate} />}
       <p className="text-muted-foreground">{t('settings.folders.description')}</p>
       {folders.length === 0 && <p className="text-muted-foreground">{t('settings.folders.empty')}</p>}
       <ul className="flex flex-col gap-1">

@@ -237,6 +237,33 @@ is allowed like the [allowed folders](#allowed-folders), for reading and
 writing, without being listed among them. Change it in
 **Settings › Allowed folders**, with **Change…**.
 
+## Presentation template
+
+```yaml
+presentation_template: ~/Work/Brand/Brand.potx
+```
+
+The template the [presentations](artifacts.md#presentations) the assistant
+makes start from, unless you name another in the conversation: a `.pptx` or
+`.potx` file of yours. Without this line, presentations use the plain
+default of `python-pptx`. Choose it in **Settings › Allowed folders**, beside
+the artifacts folder, with **Choose…** (a file dialog that shows only
+`.pptx` and `.potx` files), and remove it with **Clear**.
+
+The file must be inside one of your [allowed folders](#allowed-folders) or
+the artifacts folder: the settings refuse one outside them, or a file that
+is not a `.pptx` or `.potx`, and keep the template you had. The template is
+read like any other file the assistant reads: one you downloaded makes the
+conversation treated as having read
+[external content](external-content.md).
+
+If you later remove the allowed folder that holds it, the template stays in
+the settings, with a message saying it is outside your allowed folders, but
+the assistant no longer uses it: it falls back to the default of
+`python-pptx` until you allow the folder again or choose another template.
+If the file is deleted, the assistant is told it is missing and uses the
+default too.
+
 ## Budget
 
 ```yaml

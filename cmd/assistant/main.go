@@ -585,6 +585,9 @@ func run() error {
 		grantableTools(tools, canGrant))
 	// "Yes, always, even in contaminated conversations" saved to the
 	// user's defaults goes through the settings' own lock.
+	// The default presentation template, chosen in Settings › Allowed
+	// folders (F7-10).
+	wails.WithTemplatePicker(settingsService, desktop.PickPresentationTemplate)
 	defaultGrantsSaver.saveWith(func(g ports.Grant) error { return wails.SaveDefaultGrant(settingsService, g) })
 	desktop.Bind(wails.Services{
 		Preferences: preferences,

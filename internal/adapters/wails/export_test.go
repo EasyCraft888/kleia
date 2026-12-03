@@ -5,6 +5,10 @@ import (
 	"time"
 )
 
+// PresentationTemplateFilter is the filter of the file dialog of the default
+// presentation template (tests only).
+var PresentationTemplateFilter = presentationTemplateFilter
+
 // AttachPaths gives the tests of the package the per-file registration of
 // PickFiles and AttachDropped, which is not bound to the interface.
 func (service *ChatService) AttachPaths(ctx context.Context, paths, accepted []string) ([]AttachResult, error) {

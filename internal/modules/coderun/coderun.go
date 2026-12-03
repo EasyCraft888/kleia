@@ -91,7 +91,10 @@ type Handler struct {
 	staged ports.StagedFiles
 }
 
-var _ command.Targeter = (*Handler)(nil)
+var (
+	_ command.Targeter  = (*Handler)(nil)
+	_ command.Describer = (*Handler)(nil)
+)
 
 // New creates the tool over an engine, with the caps of ADR 0087.
 func New(engine ports.CodeEngine) *Handler {
@@ -157,6 +160,13 @@ func (handler *Handler) Spec() command.Spec {
 		// (audit K-24): the engine confirms within its own grace.
 		StopGrace: stopGrace,
 	}
+}
+
+// Describe implements command.Describer: the description of Spec, then
+// what the settings say of the default presentation template (F7-10), read
+// again at each tool listing.
+func (handler *Handler) Describe() string {
+	return handler.Spec().Description + handler.templateNote()
 }
 
 // Effects implements command.Handler: a run changes nothing outside its

@@ -129,9 +129,18 @@ par exemple « utilise mon modèle Marque.potx » : un `.pptx` ou un `.potx`
 dans l'un de vos [dossiers autorisés](files.md). L'assistante le donne au
 programme comme tout autre fichier ; un modèle que vous avez téléchargé
 fait traiter la conversation comme ayant lu du
-[contenu externe](external-content.md), comme tout fichier téléchargé. Sans
+[contenu externe](external-content.md), comme tout fichier téléchargé. Un
+modèle nommé dans la conversation sert pour cette présentation.
+
+Pour partir toujours du même modèle, choisissez-le une fois comme
+[modèle de présentation par défaut](configuration.md#modele-de-presentation),
+dans **Réglages › Dossiers autorisés** avec **Choisir…** : l'assistante le
+donne alors au programme, sauf si vous en nommez un autre. Il est lu comme
+tout autre fichier : un modèle par défaut que vous avez téléchargé fait lui
+aussi traiter la conversation comme ayant lu du contenu externe. Sans
 modèle, la présentation utilise le modèle par défaut, sobre, de
-`python-pptx`.
+`python-pptx` ; de même pour un modèle par défaut que vous avez supprimé ou
+qui n'est plus dans vos dossiers autorisés, et l'assistante le sait.
 
 Chaque diapositive utilise une disposition du modèle (diapositive de titre,
 titre et contenu, deux contenus, comparaison, en-tête de section…), et

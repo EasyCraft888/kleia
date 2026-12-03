@@ -17,6 +17,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/cost"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/providers/catalog"
 	"github.com/easycraft/kleia/internal/modules/providers/openai"
 	"github.com/easycraft/kleia/internal/ports"
@@ -184,11 +185,18 @@ type SettingsView struct {
 	AllowedFolders []string `json:"allowedFolders"`
 	// ArtifactsFolder is where the files the assistant makes land (ADR
 	// 0088), allowed like the folders above.
-	ArtifactsFolder string            `json:"artifactsFolder"`
-	Notifications   NotificationsView `json:"notifications"`
-	Budget          BudgetView        `json:"budget"`
-	SubAgents       SubAgentsView     `json:"subAgents"`
-	Language        string            `json:"language"`
+	ArtifactsFolder string `json:"artifactsFolder"`
+	// PresentationTemplate is the user's default presentation template
+	// (F7-10); "": none.
+	PresentationTemplate string `json:"presentationTemplate"`
+	// PresentationTemplateError: the template is no longer inside the
+	// allowed folders (settings.template_outside_folders): kept, but not
+	// given to the model. Read only.
+	PresentationTemplateError *ErrorPayload     `json:"presentationTemplateError,omitempty"`
+	Notifications             NotificationsView `json:"notifications"`
+	Budget                    BudgetView        `json:"budget"`
+	SubAgents                 SubAgentsView     `json:"subAgents"`
+	Language                  string            `json:"language"`
 	// ExplainCommands: a model summarizes the command of a confirmation
 	// (ADR 0070).
 	ExplainCommands bool              `json:"explainCommands"`
@@ -232,6 +240,9 @@ type SettingsService struct {
 	drafter AgentDrafter
 	// pickFolder opens the native folder picker (nil: none).
 	pickFolder func() (string, error)
+	// pickTemplate opens the native file dialog of a presentation template
+	// (nil: none).
+	pickTemplate func() (string, error)
 	// kinds are the kinds of constraints of the registered tools (nil:
 	// none offered, none checked).
 	kinds ToolKinds
@@ -268,6 +279,14 @@ func WithFolderPicker(service *SettingsService, pick func() (string, error)) *Se
 	return service
 }
 
+// WithTemplatePicker lets Settings › Allowed folders choose the default
+// presentation template with the native file dialog (F7-10). A function,
+// not a method: Wails would bind a method.
+func WithTemplatePicker(service *SettingsService, pick func() (string, error)) *SettingsService {
+	service.pickTemplate = pick
+	return service
+}
+
 // WithTargetKinds lets Settings › Permissions offer, and check at save,
 // the kinds of constraints the registered tools declare (ADR 0079). A
 // function, not a method: Wails would bind a method.
@@ -291,6 +310,20 @@ func (service *SettingsService) PickFolder() (string, error) {
 		return "", nil
 	}
 	path, err := service.pickFolder()
+	if err != nil {
+		return "", fail(err)
+	}
+	return path, nil
+}
+
+// PickPresentationTemplate opens the native file dialog, filtered to .pptx
+// and .potx, to choose the default presentation template: "" when the user
+// cancels or there is no dialog.
+func (service *SettingsService) PickPresentationTemplate() (string, error) {
+	if service.pickTemplate == nil {
+		return "", nil
+	}
+	path, err := service.pickTemplate()
 	if err != nil {
 		return "", fail(err)
 	}
@@ -340,19 +373,25 @@ func Mask(secret string) string {
 func (service *SettingsService) Get(ctx context.Context) SettingsView {
 	current := service.store.Current()
 	settingsView := SettingsView{
-		DefaultModel:       effectiveDefault(current),
-		AllowedFolders:     append([]string{}, current.AllowedFolders...),
-		ArtifactsFolder:    current.ArtifactsFolder,
-		Notifications:      NotificationsView{Native: current.Notifications.Native, Sources: map[string]bool{}},
-		Language:           current.Language,
-		ExplainCommands:    current.ExplainsCommands(),
-		Incognito:          IncognitoView(current.Incognito),
-		Contamination:      contaminationView(current.Contamination),
-		SubAgents:          service.subAgentsView(current.SubAgents),
-		SafeMode:           current.SafeMode,
-		Permissions:        []PermissionView{},
-		ContaminatedGrants: grantViews(current.ContaminatedGrants),
-		Tools:              []string{},
+		DefaultModel:         effectiveDefault(current),
+		AllowedFolders:       append([]string{}, current.AllowedFolders...),
+		ArtifactsFolder:      current.ArtifactsFolder,
+		PresentationTemplate: current.PresentationTemplate,
+		Notifications:        NotificationsView{Native: current.Notifications.Native, Sources: map[string]bool{}},
+		Language:             current.Language,
+		ExplainCommands:      current.ExplainsCommands(),
+		Incognito:            IncognitoView(current.Incognito),
+		Contamination:        contaminationView(current.Contamination),
+		SubAgents:            service.subAgentsView(current.SubAgents),
+		SafeMode:             current.SafeMode,
+		Permissions:          []PermissionView{},
+		ContaminatedGrants:   grantViews(current.ContaminatedGrants),
+		Tools:                []string{},
+	}
+	if current.PresentationTemplate != "" {
+		if err := checkTemplate(current, current.PresentationTemplate); err != nil {
+			settingsView.PresentationTemplateError = payload(err)
+		}
 	}
 	if service.tools != nil {
 		settingsView.Tools = append(settingsView.Tools, service.tools()...)
@@ -462,6 +501,41 @@ func (service *SettingsService) SaveArtifactsFolder(folder string) error {
 	settings := service.store.Current()
 	settings.ArtifactsFolder = filepath.Clean(clean)
 	return service.save(settings)
+}
+
+// SavePresentationTemplate sets the user's default presentation template
+// (F7-10); "" clears it. A file that is not a .pptx or .potx is refused with
+// settings.template_not_presentation {path}, one outside the allowed folders
+// with settings.template_outside_folders {path}; a refused path leaves the
+// setting as it was.
+func (service *SettingsService) SavePresentationTemplate(path string) error {
+	clean := strings.TrimSpace(path)
+	settings := service.store.Current()
+	if clean != "" {
+		if err := checkTemplate(settings, clean); err != nil {
+			return fail(err)
+		}
+		clean = filepath.Clean(clean)
+	}
+	settings.PresentationTemplate = clean
+	return service.save(settings)
+}
+
+// checkTemplate checks a presentation template against the settings: a
+// .pptx or .potx inside the allowed folders, resolved as code.run resolves
+// its inputs ("~" expanded, symbolic links followed).
+func checkTemplate(settings ports.Settings, path string) error {
+	if !ports.IsPresentationTemplate(path) {
+		return fmt.Errorf("settings: %w", errcode.New(errcode.SettingsTemplateNotPresentation, "path", path))
+	}
+	guard, err := fsguard.New(settings.Folders(), nil)
+	if err != nil {
+		return errcode.Wrap(errcode.SettingsTemplateOutsideFolders, err, "path", path)
+	}
+	if _, err := guard.Check(path, fsguard.Read); err != nil {
+		return errcode.Wrap(errcode.SettingsTemplateOutsideFolders, err, "path", path)
+	}
+	return nil
 }
 
 // SaveNotifications saves the notification settings.

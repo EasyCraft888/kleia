@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -31,8 +33,13 @@ type Settings struct {
 	// land (ADR 0088): Kleia in the user's Documents unless the user chose
 	// another. It is allowed for reading and writing (Folders).
 	ArtifactsFolder string
-	Notifications   NotificationSettings
-	Budget          *BudgetConfig
+	// PresentationTemplate is the user's default presentation template, a
+	// .pptx or .potx of theirs inside the allowed folders (F7-10): code.run
+	// tells the model its path, to give in the inputs of a presentation.
+	// "": none, python-pptx's default.
+	PresentationTemplate string
+	Notifications        NotificationSettings
+	Budget               *BudgetConfig
 	// Pricing is the model price grid, editable by
 	// the user: prices change.
 	Pricing []PriceRule
@@ -92,6 +99,13 @@ func (s Settings) Folders() []string {
 		folders = append(folders, s.ArtifactsFolder)
 	}
 	return folders
+}
+
+// IsPresentationTemplate tells whether path names a file a presentation
+// template may be: a .pptx or a .potx, in any case (F7-10).
+func IsPresentationTemplate(path string) bool {
+	extension := strings.ToLower(filepath.Ext(path))
+	return extension == ".pptx" || extension == ".potx"
 }
 
 // Clone returns a deep copy: the loaded configuration is frozen, so

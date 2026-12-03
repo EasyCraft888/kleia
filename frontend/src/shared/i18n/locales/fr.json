@@ -90,6 +90,8 @@
       "above_ceiling": "La règle « {{pattern}} » rendrait « {{tool}} » plus permissif que vos permissions : une conversation peut seulement les restreindre.",
       "invalid_budget": "Le budget doit être un montant positif.",
       "invalid_folder": "Un chemin de dossier est vide.",
+      "template_outside_folders": "Le modèle {{path}} est en dehors de vos dossiers autorisés.",
+      "template_not_presentation": "Le modèle {{path}} n'est pas une présentation (.pptx) ni un modèle (.potx) PowerPoint.",
       "invalid_url": "L'adresse n'est pas une URL http ou https valide.",
       "unknown_provider": "Le fournisseur « {{id}} » n'est pas configuré.",
       "provider_unreachable": "Le serveur n'a pas répondu : vérifiez qu'il tourne et son adresse.",
@@ -1002,7 +1004,12 @@
       "empty": "Aucun dossier autorisé : le module fichiers ne peut rien lire.",
       "artifacts": "Dossier des artefacts",
       "artifactsDescription": "Là où arrivent les fichiers que l'assistant crée : les pages, et plus tard les classeurs, documents et présentations. Le module fichiers y a accès lui aussi.",
-      "artifactsChange": "Changer…"
+      "artifactsChange": "Changer…",
+      "template": "Modèle de présentation",
+      "templateDescription": "La présentation ou le modèle PowerPoint (.pptx, .potx) dont partent les présentations que Kleia crée, sauf si vous en nommez un autre dans la conversation. Il doit se trouver dans l'un de vos dossiers autorisés.",
+      "templateNone": "Aucun : les présentations utilisent le modèle par défaut de python-pptx.",
+      "templateChoose": "Choisir…",
+      "templateClear": "Effacer"
     },
     "notifications": {
       "native": "Notifications du système",

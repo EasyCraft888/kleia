@@ -489,3 +489,70 @@ func TestArtifactsFolderSetting(t *testing.T) {
 		t.Error("an invalid folder was saved")
 	}
 }
+
+// The default presentation template (F7-10): a .pptx or .potx inside the
+// allowed folders, "" clears it; a refused path leaves the setting as it
+// was. A template a removed folder leaves outside is kept, shown with
+// settings.template_outside_folders.
+func TestPresentationTemplateSetting(t *testing.T) {
+	service, store, _, _ := newSettings(t)
+	root := t.TempDir()
+	projects := filepath.Join(root, "Projects")
+	if err := service.SaveFolders([]string{projects}); err != nil {
+		t.Fatal(err)
+	}
+	template := filepath.Join(projects, "brand.potx")
+	if err := service.SavePresentationTemplate(" " + template + " "); err != nil {
+		t.Fatal(err)
+	}
+	view := service.Get(context.Background())
+	if store.Current().PresentationTemplate != template || view.PresentationTemplate != template || view.PresentationTemplateError != nil {
+		t.Errorf("saved %q, shown %+v", store.Current().PresentationTemplate, view)
+	}
+	refusals := map[string]errcode.Code{
+		filepath.Join(projects, "notes.txt"):       errcode.SettingsTemplateNotPresentation,
+		filepath.Join(root, "Downloads", "x.pptx"): errcode.SettingsTemplateOutsideFolders,
+	}
+	for path, want := range refusals {
+		err := service.SavePresentationTemplate(path)
+		if coded, ok := errcode.As(err); !ok || coded.Code != want || coded.Params["path"] != path {
+			t.Errorf("%q: %v, want %s", path, err, want)
+		}
+	}
+	if store.Current().PresentationTemplate != template {
+		t.Errorf("a refused template was saved: %q", store.Current().PresentationTemplate)
+	}
+
+	if err := service.SaveFolders([]string{filepath.Join(root, "Other")}); err != nil {
+		t.Fatal(err)
+	}
+	view = service.Get(context.Background())
+	if view.PresentationTemplate != template || view.PresentationTemplateError == nil ||
+		view.PresentationTemplateError.Code != errcode.SettingsTemplateOutsideFolders || view.PresentationTemplateError.Params["path"] != template {
+		t.Errorf("outside after a folder was removed: %+v", view)
+	}
+
+	if err := service.SavePresentationTemplate(""); err != nil || store.Current().PresentationTemplate != "" {
+		t.Errorf("cleared: %q %v", store.Current().PresentationTemplate, err)
+	}
+}
+
+// The file dialog of the template keeps to presentations (F7-10); without a
+// dialog, nothing is picked.
+func TestPresentationTemplatePicker(t *testing.T) {
+	if wails.PresentationTemplateFilter.Pattern != "*.pptx;*.potx" {
+		t.Errorf("filter %q", wails.PresentationTemplateFilter.Pattern)
+	}
+	service, _, _, _ := newSettings(t)
+	if path, err := service.PickPresentationTemplate(); path != "" || err != nil {
+		t.Errorf("no dialog: %q %v", path, err)
+	}
+	wails.WithTemplatePicker(service, func() (string, error) { return "/Users/ada/brand.potx", nil })
+	if path, err := service.PickPresentationTemplate(); path != "/Users/ada/brand.potx" || err != nil {
+		t.Errorf("picked: %q %v", path, err)
+	}
+	wails.WithTemplatePicker(service, func() (string, error) { return "", errors.New("dialog failed") })
+	if _, err := service.PickPresentationTemplate(); code(err) != errcode.Internal {
+		t.Errorf("a failed dialog: %v", err)
+	}
+}

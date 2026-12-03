@@ -365,6 +365,25 @@ func (desktop *Desktop) PickFolder() (string, error) {
 	return path, nil
 }
 
+// presentationTemplateFilter keeps the file dialog of the default
+// presentation template to PowerPoint presentations and templates (F7-10).
+var presentationTemplateFilter = application.FileFilter{DisplayName: "PowerPoint (*.pptx, *.potx)", Pattern: "*.pptx;*.potx"}
+
+// PickPresentationTemplate opens the native dialog of one file, filtered to
+// .pptx and .potx: the default presentation template (F7-10). It returns ""
+// when the user cancels.
+func (desktop *Desktop) PickPresentationTemplate() (string, error) {
+	path, err := desktop.app.Dialog.OpenFile().
+		CanChooseFiles(true).CanChooseDirectories(false).
+		AddFilter(presentationTemplateFilter.DisplayName, presentationTemplateFilter.Pattern).
+		AttachToWindow(desktop.window).
+		PromptForSingleSelection()
+	if err != nil {
+		return "", fmt.Errorf("template picker: %w", err)
+	}
+	return path, nil
+}
+
 // PickFilesAndFolders opens the native picker of files and folders, several
 // at once; nothing when the user cancels.
 func (desktop *Desktop) PickFilesAndFolders() ([]string, error) {

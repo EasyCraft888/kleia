@@ -380,22 +380,25 @@ type file struct {
 	AllowedFolders     []string    `yaml:"allowed_folders,omitempty"`
 	// ArtifactsFolder is the folder of the artifacts (ADR 0088); absent:
 	// the default, Kleia in the Documents folder (appdirs.ArtifactsFolder).
-	ArtifactsFolder string             `yaml:"artifacts_folder,omitempty"`
-	Notifications   *notificationsFile `yaml:"notifications,omitempty"`
-	Budget          *budgetFile        `yaml:"budget,omitempty"`
-	Pricing         []priceFile        `yaml:"pricing,omitempty"`
-	Language        string             `yaml:"language,omitempty"`
-	ExplainCommands *bool              `yaml:"explain_commands,omitempty"`
-	MCP             *mcpFile           `yaml:"mcp,omitempty"`
-	Attachments     *attachmentsFile   `yaml:"attachments,omitempty"`
-	Knowledge       *knowledgeFile     `yaml:"knowledge,omitempty"`
-	Documents       *documentsFile     `yaml:"documents,omitempty"`
-	Transcription   *transcriptionFile `yaml:"transcription,omitempty"`
-	Toolkit         *toolkitFile       `yaml:"toolkit,omitempty"`
-	Setup           *setupFile         `yaml:"setup,omitempty"`
-	Incognito       *incognitoFile     `yaml:"incognito,omitempty"`
-	Contamination   *contaminationFile `yaml:"contamination,omitempty"`
-	SubAgents       *subAgentsFile     `yaml:"subagents,omitempty"`
+	ArtifactsFolder string `yaml:"artifacts_folder,omitempty"`
+	// PresentationTemplate is the user's default presentation template, a
+	// .pptx or .potx (F7-10); absent: none.
+	PresentationTemplate string             `yaml:"presentation_template,omitempty"`
+	Notifications        *notificationsFile `yaml:"notifications,omitempty"`
+	Budget               *budgetFile        `yaml:"budget,omitempty"`
+	Pricing              []priceFile        `yaml:"pricing,omitempty"`
+	Language             string             `yaml:"language,omitempty"`
+	ExplainCommands      *bool              `yaml:"explain_commands,omitempty"`
+	MCP                  *mcpFile           `yaml:"mcp,omitempty"`
+	Attachments          *attachmentsFile   `yaml:"attachments,omitempty"`
+	Knowledge            *knowledgeFile     `yaml:"knowledge,omitempty"`
+	Documents            *documentsFile     `yaml:"documents,omitempty"`
+	Transcription        *transcriptionFile `yaml:"transcription,omitempty"`
+	Toolkit              *toolkitFile       `yaml:"toolkit,omitempty"`
+	Setup                *setupFile         `yaml:"setup,omitempty"`
+	Incognito            *incognitoFile     `yaml:"incognito,omitempty"`
+	Contamination        *contaminationFile `yaml:"contamination,omitempty"`
+	SubAgents            *subAgentsFile     `yaml:"subagents,omitempty"`
 }
 
 type providerFile struct {
@@ -582,6 +585,12 @@ func (config *file) validate() (ports.Settings, []string) {
 	out.ArtifactsFolder = strings.TrimSpace(config.ArtifactsFolder)
 	if out.ArtifactsFolder == "" {
 		out.ArtifactsFolder = appdirs.ArtifactsFolder()
+	}
+	// A template outside the allowed folders is kept: code.run does not give
+	// it to the model while it is (F7-10).
+	out.PresentationTemplate = strings.TrimSpace(config.PresentationTemplate)
+	if out.PresentationTemplate != "" && !ports.IsPresentationTemplate(out.PresentationTemplate) {
+		add("presentation_template: %q is not a .pptx or .potx file", out.PresentationTemplate)
 	}
 
 	for id, module := range config.Modules {

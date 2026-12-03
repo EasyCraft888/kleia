@@ -28,3 +28,41 @@ it('changes the artifacts folder with the folder picker', async () => {
     expect(save).toHaveBeenCalledWith('/Users/ada/Work')
   })
 })
+
+// A default presentation template a removed folder left outside the allowed
+// folders (F7-10) is kept, shown with the reason it is not used.
+it('shows a presentation template left outside the allowed folders with the reason', () => {
+  const template = '/Users/ada/Old/brand.potx'
+  render(
+    <FoldersSection
+      folders={[]}
+      onSave={() => Promise.resolve(true)}
+      presentationTemplate={{
+        template,
+        error: { code: 'settings.template_outside_folders', params: { path: template } },
+        onSave: () => Promise.resolve(true),
+        pickTemplate: () => Promise.resolve(''),
+      }}
+    />,
+  )
+  const row = screen.getByRole('region', { name: 'Presentation template' })
+  expect(row).toHaveTextContent(template)
+  expect(row).toHaveTextContent(`The template ${template} is outside your allowed folders.`)
+})
+
+it('shows no presentation template as python-pptx’s default', () => {
+  render(
+    <FoldersSection
+      folders={[]}
+      onSave={() => Promise.resolve(true)}
+      presentationTemplate={{
+        template: '',
+        onSave: () => Promise.resolve(true),
+        pickTemplate: () => Promise.resolve(''),
+      }}
+    />,
+  )
+  const row = screen.getByRole('region', { name: 'Presentation template' })
+  expect(row).toHaveTextContent('python-pptx')
+  expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
+})

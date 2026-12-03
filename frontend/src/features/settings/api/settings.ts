@@ -55,6 +55,11 @@ export async function pickFolder(): Promise<string> {
   return SettingsService.PickFolder()
 }
 
+/** Opens the native file dialog of the default presentation template (.pptx, .potx): "" when cancelled. */
+export async function pickPresentationTemplate(): Promise<string> {
+  return SettingsService.PickPresentationTemplate()
+}
+
 export async function listModels(): Promise<ModelEntry[]> {
   return (await ModelService.List()) ?? []
 }
@@ -71,6 +76,8 @@ export const saveSettings = {
   folders: (folders: string[]) => SettingsService.SaveFolders(folders),
   /** Where the files the assistant makes land (ADR 0088). */
   artifactsFolder: (folder: string) => SettingsService.SaveArtifactsFolder(folder),
+  /** The default presentation template (F7-10); "" clears it. */
+  presentationTemplate: (path: string) => SettingsService.SavePresentationTemplate(path),
   notifications: (n: NotificationsView) => SettingsService.SaveNotifications(n),
   /** The summary of the commands to confirm (ADR 0070). */
   explainCommands: (on: boolean) => SettingsService.SaveExplainCommands(on),

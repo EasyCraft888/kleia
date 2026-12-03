@@ -115,7 +115,16 @@ my template Brand.potx": a `.pptx` or `.potx` in one of your
 [allowed folders](files.md). The assistant gives it to the program like any
 other file; a template you downloaded makes the conversation treated as
 having read [external content](external-content.md), like any downloaded
-file. Without a template, the deck uses the plain default of `python-pptx`.
+file. A template you name in the conversation is used for that deck.
+
+To start every deck from the same template, choose it once as your
+[default presentation template](configuration.md#presentation-template),
+in **Settings › Allowed folders** with **Choose…**: the assistant then gives
+it to the program unless you name another. It is read like any other file,
+so a default template you downloaded also makes the conversation treated as
+having read external content. Without a template, the deck uses the plain
+default of `python-pptx`; so does a default template you deleted or that is
+no longer in your allowed folders, and the assistant knows it.
 
 Every slide uses a layout of the template (a title slide, title and
 content, two contents, comparison, section header…), and every text,

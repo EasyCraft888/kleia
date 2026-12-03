@@ -29,7 +29,7 @@ import { ErrorMessage } from '@/shared/errors'
 import { resolveLanguage, systemLanguages, useTranslation, type LanguagePreference } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import { saveLanguagePreference, showLanguage } from '../api/language'
-import { pickFolder, saveModuleConfig, saveSettings } from '../api/settings'
+import { pickFolder, pickPresentationTemplate, saveModuleConfig, saveSettings } from '../api/settings'
 import { useSettings } from '../model/useSettings'
 import { BudgetSection } from './BudgetSection'
 import { ContaminationSection } from './ContaminationSection'
@@ -199,6 +199,12 @@ export function SettingsView({
             artifactsFolder={settings.artifactsFolder}
             onSaveArtifactsFolder={(folder) => run(() => saveSettings.artifactsFolder(folder))}
             pickFolder={pickFolder}
+            presentationTemplate={{
+              template: settings.presentationTemplate,
+              error: settings.presentationTemplateError,
+              onSave: (path) => run(() => saveSettings.presentationTemplate(path)),
+              pickTemplate: pickPresentationTemplate,
+            }}
           />
         )
         break

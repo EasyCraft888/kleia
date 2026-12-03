@@ -1,5 +1,11 @@
 package coderun
 
+import (
+	"os"
+
+	"github.com/easycraft/kleia/internal/fsguard"
+)
+
 // presentationGuide teaches the model to write and change a PowerPoint
 // presentation with python-pptx (ADR 0088, "The Office kinds"): every slide
 // on a layout of the template, every shape in a placeholder of that layout,
@@ -36,3 +42,33 @@ const presentationGuide = "A PowerPoint presentation (.pptx): use python-pptx (f
 	"To change a presentation, give its path in inputs, open it with Presentation(\"/in/<name>\"), change it, save it under /out under the same name, " +
 	"then replace it with artifact.update, the new handle as from; slides you did not change are not checked again. " +
 	"python-pptx keeps what it does not touch: animations, transitions and speaker notes stay as they are, but it does not edit them. "
+
+// templateNote tells the model of the user's default presentation template
+// (F7-10), read from the settings at each tool listing: its path, to give in
+// inputs, while it lies in the allowed folders and exists; that it cannot be
+// used, and python-pptx's default instead, otherwise; nothing without one.
+// The template is never read here: a run reads it like any input.
+func (handler *Handler) templateNote() string {
+	if handler.files == nil || handler.files.Settings == nil {
+		return ""
+	}
+	template := handler.files.Settings().PresentationTemplate
+	if template == "" {
+		return ""
+	}
+	guard, err := handler.files.Guard()
+	resolved := ""
+	if err == nil {
+		resolved, err = guard.Check(template, fsguard.Read)
+	}
+	if err != nil {
+		return " Presentation template: the configured presentation template " + template +
+			" is outside the allowed folders and cannot be read; use python-pptx's default unless the user names a template."
+	}
+	if info, err := os.Stat(resolved); err != nil || info.IsDir() {
+		return " Presentation template: the configured presentation template " + template +
+			" is missing; use python-pptx's default unless the user names a template."
+	}
+	return " Presentation template: the user's default presentation template is " + template +
+		"; when making a presentation, give its path in inputs and start from it, unless the user names another template."
+}

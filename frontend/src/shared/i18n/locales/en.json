@@ -90,6 +90,8 @@
       "above_ceiling": "The rule “{{pattern}}” would make “{{tool}}” looser than your permissions: a conversation can only restrict them.",
       "invalid_budget": "The budget must be a positive amount.",
       "invalid_folder": "A folder path is empty.",
+      "template_outside_folders": "The template {{path}} is outside your allowed folders.",
+      "template_not_presentation": "The template {{path}} is not a PowerPoint presentation (.pptx) or template (.potx).",
       "invalid_url": "The address is not a valid http or https URL.",
       "unknown_provider": "The provider “{{id}}” is not configured.",
       "provider_unreachable": "The server did not answer: check that it is running and its address.",
@@ -1002,7 +1004,12 @@
       "empty": "No folder allowed: the files module cannot read anything.",
       "artifacts": "Artifacts folder",
       "artifactsDescription": "Where the files the assistant makes land: the pages, and later the spreadsheets, documents and presentations. It is allowed for the files module too.",
-      "artifactsChange": "Change…"
+      "artifactsChange": "Change…",
+      "template": "Presentation template",
+      "templateDescription": "The PowerPoint presentation or template (.pptx, .potx) the presentations Kleia makes start from, unless you name another in the conversation. It must be inside one of your allowed folders.",
+      "templateNone": "None: presentations use python-pptx's plain default.",
+      "templateChoose": "Choose…",
+      "templateClear": "Clear"
     },
     "notifications": {
       "native": "System notifications",

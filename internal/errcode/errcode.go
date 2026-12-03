@@ -118,6 +118,12 @@ const (
 	SettingsInvalidSubAgents Code = "settings.invalid_subagents"
 	// SettingsInvalidFolder: an allowed folder is empty.
 	SettingsInvalidFolder Code = "settings.invalid_folder"
+	// SettingsTemplateOutsideFolders: the presentation template {path} is
+	// outside the allowed folders (F7-10).
+	SettingsTemplateOutsideFolders Code = "settings.template_outside_folders"
+	// SettingsTemplateNotPresentation: the presentation template {path} is
+	// not a .pptx or .potx file (F7-10).
+	SettingsTemplateNotPresentation Code = "settings.template_not_presentation"
 	// SettingsInvalidURL: a provider address is not an http or https URL.
 	SettingsInvalidURL Code = "settings.invalid_url"
 	// SettingsUnknownProvider: the provider {id} is not configured.
@@ -841,6 +847,7 @@ func Catalogue() []Code {
 		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, CommandConversationSettingsUnavailable, CommandGrantUnsaved, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidConstraint, SettingsInvalidGrant, SettingsChangePending, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
+		SettingsTemplateOutsideFolders, SettingsTemplateNotPresentation,
 		SettingsProviderUnreachable, SettingsProviderUnauthorized, SettingsProviderKeyMissing, SettingsProviderUnsupported,
 		SettingsConsentRequired, SettingsInsecureTransport, SettingsToolkitOutdated,
 		SettingsKeychainUnavailable, SettingsUnknownModule, SettingsInvalidConfig, FormUnsupportedSchema,

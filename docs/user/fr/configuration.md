@@ -255,6 +255,36 @@ qu'un fichier est créé. Il est autorisé comme les
 figurer dans leur liste. Changez-le dans **Réglages › Dossiers autorisés**,
 avec **Changer…**.
 
+## Modèle de présentation
+
+```yaml
+presentation_template: ~/Travail/Marque/Marque.potx
+```
+
+Le modèle dont partent les [présentations](artifacts.md#presentations) que
+l'assistante crée, sauf si vous en nommez un autre dans la conversation :
+un fichier `.pptx` ou `.potx` à vous. Sans cette ligne, les présentations
+utilisent le modèle par défaut, sobre, de `python-pptx`. Choisissez-le dans
+**Réglages › Dossiers autorisés**, à côté du dossier des artefacts, avec
+**Choisir…** (une fenêtre de fichiers qui ne montre que les fichiers
+`.pptx` et `.potx`), et retirez-le avec **Effacer**.
+
+Le fichier doit se trouver dans l'un de vos
+[dossiers autorisés](#dossiers-autorises) ou dans le dossier des artefacts :
+les réglages refusent un fichier en dehors, ou qui n'est pas un `.pptx` ni
+un `.potx`, et gardent le modèle que vous aviez. Le modèle est lu comme
+tout autre fichier que l'assistante lit : un modèle que vous avez
+téléchargé fait traiter la conversation comme ayant lu du
+[contenu externe](external-content.md).
+
+Si vous retirez ensuite le dossier autorisé qui le contient, le modèle
+reste dans les réglages, avec un message disant qu'il est en dehors de vos
+dossiers autorisés, mais l'assistante ne l'utilise plus : elle revient au
+modèle par défaut de `python-pptx` jusqu'à ce que vous autorisiez de
+nouveau le dossier ou choisissiez un autre modèle. Si le fichier est
+supprimé, l'assistante apprend qu'il manque et utilise aussi le modèle par
+défaut.
+
 ## Budget
 
 ```yaml
