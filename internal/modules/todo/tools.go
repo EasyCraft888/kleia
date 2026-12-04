@@ -66,8 +66,13 @@ const deleteSchema = `{
   "additionalProperties": false
 }`
 
-func spec(name, description, schema string) command.Spec {
-	return command.Spec{Name: name, Description: description, InputSchema: json.RawMessage(schema)}
+// spec is a tool's specification; object is the argument its calls read
+// as their object in the thread, "" for none (F1-8).
+func spec(name, description, schema, object string) command.Spec {
+	return command.Spec{
+		Name: name, Description: description, InputSchema: json.RawMessage(schema),
+		Activity: &command.Activity{Object: object},
+	}
 }
 
 var (
@@ -81,7 +86,7 @@ type Add struct{ store *Store }
 // Spec implements command.Handler.
 func (a *Add) Spec() command.Spec {
 	return spec(AddName, "Add a task to the user's task list, with an optional due date and priority. "+
-		"Returns the new task and its id.", addSchema)
+		"Returns the new task and its id.", addSchema, "title")
 }
 
 // Effects implements command.Handler.
@@ -110,7 +115,7 @@ type List struct{ store *Store }
 // Spec implements command.Handler.
 func (l *List) Spec() command.Spec {
 	return spec(ListName, "List the user's tasks: the open ones by default, or the done ones, or all. "+
-		"One line per task: id, [ ] or [x], title, due date and priority.", listSchema)
+		"One line per task: id, [ ] or [x], title, due date and priority.", listSchema, "")
 }
 
 // Effects implements command.Handler.
@@ -151,7 +156,7 @@ type Update struct{ store *Store }
 // Spec implements command.Handler.
 func (u *Update) Spec() command.Spec {
 	return spec(UpdateName, "Edit a task: give its id and at least one of title, due and priority. "+
-		"An empty due removes the due date. Use tasks.complete to mark it done.", updateSchema)
+		"An empty due removes the due date. Use tasks.complete to mark it done.", updateSchema, "title")
 }
 
 // Effects implements command.Handler.
@@ -180,7 +185,7 @@ type Complete struct{ store *Store }
 
 // Spec implements command.Handler.
 func (c *Complete) Spec() command.Spec {
-	return spec(CompleteName, "Mark a task done, or reopen it with done set to false.", completeSchema)
+	return spec(CompleteName, "Mark a task done, or reopen it with done set to false.", completeSchema, "")
 }
 
 // Effects implements command.Handler.
@@ -211,7 +216,7 @@ type Delete struct{ store *Store }
 
 // Spec implements command.Handler.
 func (d *Delete) Spec() command.Spec {
-	return spec(DeleteName, "Delete a task for good. To mark it done, use tasks.complete instead.", deleteSchema)
+	return spec(DeleteName, "Delete a task for good. To mark it done, use tasks.complete instead.", deleteSchema, "")
 }
 
 // Effects implements command.Handler.

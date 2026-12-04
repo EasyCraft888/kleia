@@ -213,6 +213,7 @@ func (createTool) Spec() command.Spec {
 			"Give at least a name, an organization or an email address. " +
 			`The result is {"created": true, "id", "account"}.` + writeNote,
 		InputSchema: json.RawMessage(createSchema),
+		Activity:    &command.Activity{Object: "displayName"},
 		View:        ViewContact,
 		Fixed:       []string{"account"},
 	}
@@ -349,6 +350,7 @@ func (updateTool) Spec() command.Spec {
 			"A contact changed since it was read is never overwritten: read it again. " +
 			`The result is {"updated": true, "id"}.` + writeNote,
 		InputSchema: json.RawMessage(updateSchema),
+		Activity:    &command.Activity{Object: "displayName"},
 		View:        ViewContact,
 		Fixed:       []string{"id", "account", "version"},
 	}

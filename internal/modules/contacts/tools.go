@@ -94,6 +94,7 @@ func (listTool) Spec() command.Spec {
 		Description: "List the user's contacts, of every account or of one group." + listingNote +
 			` The result also has "groups": [{id, account, name}], the groups of the accounts read.`,
 		InputSchema: json.RawMessage(listSchema),
+		Activity:    &command.Activity{},
 	}
 }
 
@@ -120,6 +121,7 @@ func (searchTool) Spec() command.Spec {
 		Name:        ToolSearch,
 		Description: "Search the user's contacts by a name, an organization, an email address or a phone number." + listingNote,
 		InputSchema: json.RawMessage(searchSchema),
+		Activity:    &command.Activity{Object: "text"},
 	}
 }
 
@@ -241,6 +243,7 @@ func (readTool) Spec() command.Spec {
 			`birthday, urls, notes, notesTruncated, groups: [{id, name}]}}: a label is home, work, mobile or other; ` +
 			`a birthday is YYYY-MM-DD, or --MM-DD without a year; the notes are cut when long (notesTruncated).`,
 		InputSchema: json.RawMessage(readSchema),
+		Activity:    &command.Activity{},
 	}
 }
 

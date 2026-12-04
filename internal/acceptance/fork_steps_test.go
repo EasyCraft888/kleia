@@ -90,7 +90,7 @@ func (settingsWorld *convSettingsWorld) forkTurns(title string) ([]wails.ChatMes
 	if err != nil {
 		return nil, fmt.Errorf("loading %q: %w", title, err)
 	}
-	return wails.Transcript(saved.Messages), nil
+	return wails.Transcript(saved.Messages, nil), nil
 }
 
 // turnOf finds the turn the point names: `the message "…"`, `the answer

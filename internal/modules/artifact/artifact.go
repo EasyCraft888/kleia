@@ -179,6 +179,7 @@ func (create *Create) Spec() command.Spec {
 			"An existing file is never replaced: a taken name gets a suffix, e.g. \"report (2).html\". " +
 			"The user sees a card with the page; tell them briefly what it does.",
 		InputSchema: json.RawMessage(createSchema),
+		Activity:    &command.Activity{Object: "name"},
 	}
 }
 

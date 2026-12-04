@@ -19,10 +19,22 @@ const expand = async () => {
 
 describeFeature(feature, ({ Scenario }) => {
   Scenario('a running tool cannot be expanded yet', ({ Given, Then, And }) => {
-    Given('the tool {string} is running with the argument to = {string}', (_ctx, name: string, to: string) => {
-      render(<ToolCallBlock call={{ id: '1', name, args: { to }, status: 'running', startedAt: Date.now() }} />)
+    Given('the tool {string} is running on {string}', (_ctx, name: string, subject: string) => {
+      render(
+        <ToolCallBlock
+          call={{
+            id: '1',
+            name,
+            args: { subject },
+            status: 'running',
+            startedAt: Date.now(),
+            known: true,
+            object: subject,
+          }}
+        />,
+      )
     })
-    Then('the block shows {string}, {string} and the preview {string}', (_ctx, a: string, b: string, c: string) => {
+    Then('the block shows {string}, {string} and {string}', (_ctx, a: string, b: string, c: string) => {
       shows(a, b, c)
     })
     And('the block cannot be expanded', () => {
@@ -85,7 +97,14 @@ describeFeature(feature, ({ Scenario }) => {
     Given('the sub-agent {string} calls {string}, awaiting validation', (_ctx, subagent: string, name: string) => {
       render(
         <ToolCallBlock
-          call={{ id: '1', name, args: {}, status: 'awaiting', chain: ['agent:agent', `subagent:${subagent}`] }}
+          call={{
+            id: '1',
+            name,
+            args: {},
+            status: 'awaiting',
+            chain: ['agent:agent', `subagent:${subagent}`],
+            known: true,
+          }}
         />,
       )
     })

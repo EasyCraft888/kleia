@@ -86,6 +86,7 @@ func (r *Read) Spec() command.Spec {
 		Description: "Read this conversation's scratchpad: your private working document (plan, progress, " +
 			"decisions). Read it before resuming a long task.",
 		InputSchema: json.RawMessage(readSchema),
+		Activity:    &command.Activity{},
 	}
 }
 
@@ -125,6 +126,7 @@ func (w *Write) Spec() command.Spec {
 			"from the thread: a plan for a long task, its progress (\"3/10 emails done\"), decisions taken. " +
 			fmt.Sprintf("At most %d bytes. The user sees it folded, not as an answer.", MaxBytes),
 		InputSchema: json.RawMessage(writeSchema),
+		Activity:    &command.Activity{},
 	}
 }
 

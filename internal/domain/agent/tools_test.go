@@ -10,6 +10,7 @@ import (
 	"github.com/easycraft/kleia/internal/command/commandtest"
 	"github.com/easycraft/kleia/internal/domain/agent"
 	"github.com/easycraft/kleia/internal/domain/conversation"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
 	"github.com/easycraft/kleia/internal/registry"
@@ -157,11 +158,12 @@ func TestModelWithoutToolsReceivesNoTools(t *testing.T) {
 	llm := llmtest.New(llmtest.Text("ok")).WithCapabilities(ports.Capabilities{Tools: false})
 	var signaled bool
 	hub := agent.NewHub(func(_ ports.ConversationID, e agent.Event) {
-		if _, ok := e.(agent.ToolsUnavailable); ok {
+		// The thread's notice names the model (F1-8).
+		if notice, ok := e.(agent.Notice); ok && notice.Code == errcode.AgentToolsUnavailable && notice.Params["model"] == "qwen3-8b" {
 			signaled = true
 		}
 	})
-	a, _ := agent.New(llm, env.registry, agent.Config{}, agent.WithHub(hub))
+	a, _ := agent.New(llm, env.registry, agent.Config{Model: "qwen3-8b"}, agent.WithHub(hub))
 	if err := a.Send(context.Background(), &ports.Conversation{}, "?"); err != nil {
 		t.Fatal(err)
 	}

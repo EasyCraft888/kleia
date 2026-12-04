@@ -9,7 +9,7 @@ Feature: Answers only
     Given an open conversation
     When I send "List my tasks"
     And the agent runs the tool "tasks.list"
-    Then the tool block "tasks.list" is shown
+    Then the tool block "Listing tasks" is shown
 
   Scenario: the answers only hide the steps
     Given an open conversation

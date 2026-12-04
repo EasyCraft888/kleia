@@ -168,6 +168,9 @@ func (c *Core) Wrap(h Handler) (*Command, error) {
 	if err != nil {
 		return nil, fmt.Errorf("command: %s: %w", spec.Name, err)
 	}
+	if err := checkActivity(spec); err != nil {
+		return nil, fmt.Errorf("command: %s: %w", spec.Name, err)
+	}
 	prepare, _ := h.(Preparer)
 	describe, _ := h.(Describer)
 	targets, _ := h.(Targeter)

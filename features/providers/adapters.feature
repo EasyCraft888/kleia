@@ -87,7 +87,7 @@ Feature: Model provider adapters
       | LM Studio  | qwen3-8b                  | with    | without | 32768   | yes | no  |
       | LM Studio  | gemma-vision              | without | with    | 8192    | no  | yes |
 
-  @E4-3
+  @E4-3 @F1-8
   Scenario Outline: a model without tools gets a request without tools, and the interface reports it
     Given the <provider> server announces the model "<model>" <tools> tools, without images and a window of 8192 tokens
     And the tool "files.read" is declared in the request

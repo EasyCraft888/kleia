@@ -24,11 +24,14 @@ type Handler struct {
 	OnceOnly bool
 	// StopGrace is the tool's wait for its handler after a stop (command.Spec).
 	StopGrace time.Duration
-	Text      string
-	Fn        func(ctx context.Context, args json.RawMessage) (command.Output, error)
-	OnRun     func() // called at the start of Run, to check the order of the steps
-	mu        sync.Mutex
-	calls     []json.RawMessage
+	// Activity is how a call reads in the thread (command.Spec); nil: a
+	// tool Kleia does not know.
+	Activity *command.Activity
+	Text     string
+	Fn       func(ctx context.Context, args json.RawMessage) (command.Output, error)
+	OnRun    func() // called at the start of Run, to check the order of the steps
+	mu       sync.Mutex
+	calls    []json.RawMessage
 }
 
 // NewHandler creates a read-only handler with a trusted output and no
@@ -43,7 +46,7 @@ func (h *Handler) Spec() command.Spec {
 	if schema == "" {
 		schema = `{"type":"object"}`
 	}
-	return command.Spec{Name: h.Name, Description: "test tool " + h.Name, InputSchema: json.RawMessage(schema), OnceOnly: h.OnceOnly, StopGrace: h.StopGrace}
+	return command.Spec{Name: h.Name, Description: "test tool " + h.Name, InputSchema: json.RawMessage(schema), OnceOnly: h.OnceOnly, StopGrace: h.StopGrace, Activity: h.Activity}
 }
 
 // Effects implements command.Handler.

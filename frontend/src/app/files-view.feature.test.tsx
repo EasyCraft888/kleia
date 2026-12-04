@@ -89,6 +89,7 @@ const meetingSearch = {
   name: 'files.search',
   args: { content: 'budget' },
   status: 'success',
+  known: true,
   result: '/Users/me/Documents/notes/meeting.txt:3: Budget review on Monday',
   data: [
     {
@@ -184,6 +185,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
           name: 'files.read',
           args: { path },
           status: 'success',
+          known: true,
+          object: path,
           result: content,
           data: { path, size: 900000, content, truncated: true, downloaded: true },
         }
@@ -214,6 +217,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
           name: 'files.read',
           args: { path },
           status: 'success',
+          known: true,
+          object: path,
           result: content,
           data: { path, size: content.length, content, truncated: false, downloaded: false },
         }
@@ -243,7 +248,9 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     )
     When('I open the conversation', openConversation)
     And('I expand the block {string}', async (_ctx, name: string) => {
-      await user.click(await screen.findByRole('button', { name: `Details of ${name}` }))
+      // A built-in tool reads as its action; its details name the tool (F1-8).
+      await user.click(await screen.findByRole('button', { name: /^Details of / }))
+      expect(await screen.findByText(name)).toBeVisible()
     })
     Then('the result {string} is shown as text', async (_ctx, text: string) => {
       expect(await screen.findByText(text)).toBeVisible()

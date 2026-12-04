@@ -24,6 +24,10 @@ type TextDelta struct {
 // ToolCallStarted signals the start of a tool call.
 type ToolCallStarted struct {
 	Call ports.ToolCall
+	// Known tells whether Kleia knows the tool (a built-in one): its call
+	// reads as an action, on Object (Tools.Describe, F1-8).
+	Known  bool
+	Object string
 }
 
 // ApprovalRequested signals that a validation by the user is awaited.
@@ -68,10 +72,6 @@ type ToolCallFinished struct {
 	// generic failure.
 	Error *errcode.Error
 }
-
-// ToolsUnavailable signals that the model does not handle tool calls:
-// the request goes out without tools.
-type ToolsUnavailable struct{}
 
 // Contaminated signals that the conversation has just been contaminated.
 type Contaminated struct{}
@@ -129,7 +129,6 @@ func (ApprovalExplained) isAgentEvent() {}
 func (ToolCallFinished) isAgentEvent()  {}
 func (Contaminated) isAgentEvent()      {}
 func (Notice) isAgentEvent()            {}
-func (ToolsUnavailable) isAgentEvent()  {}
 func (SubAgentEnded) isAgentEvent()     {}
 func (SubAgentStep) isAgentEvent()      {}
 func (Finished) isAgentEvent()          {}

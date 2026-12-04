@@ -285,7 +285,8 @@ conversation ; celle dont Kleia n'a plus le fichier indique « Fichier
 indisponible », et ne peut être ni ouverte ni enregistrée.
 
 Pendant que l'assistante travaille, la barre sous le champ affiche son étape
-en cours (par exemple « Étape 2 · rédaction ») et un bouton **Arrêter** :
+en cours (par exemple « Étape 2 · Lecture du fichier » pendant un outil,
+« Étape 3 · rédaction » pendant qu'elle écrit) et un bouton **Arrêter** :
 cliquez dessus ou appuyez sur Échap pour arrêter immédiatement. Les étapes
 déjà faites sont conservées, pas une réponse coupée en pleine phrase (voir
 [Quand une réponse échoue](#quand-une-reponse-echoue)). Tant qu'elle n'a pas
@@ -462,7 +463,11 @@ fournisseur ; le message suivant l'utilise. Une nouvelle conversation démarre
 avec le modèle par défaut de la [configuration](configuration.md). Si la
 conversation contient des images et que vous passez à un modèle qui ne lit pas
 les images, un avis dans le fil vous indique une fois que ce modèle ne reçoit
-que les noms de fichier des images précédentes.
+que les noms de fichier des images précédentes. Un modèle qui ne sait pas
+utiliser d'outils répond sans eux : un avis dans le fil le dit (« qwen3-8b ne
+sait pas utiliser d’outils : cette réponse se fait sans notes, fichiers,
+e-mails ni aucune autre action. ») et propose **Ouvrir Réglages ›
+Fournisseurs et modèles**, pour en choisir un autre.
 
 Sans modèle configuré, l'en-tête affiche **Aucun modèle**, **Envoyer** reste
 désactivé et la zone de saisie propose **Ouvrir Réglages › Fournisseurs et
@@ -584,9 +589,18 @@ partageriez pas.
 
 ## Appels d'outils
 
-Chaque action de l'assistante apparaît dans sa réponse sous forme de bloc : l'outil
-(`tasks.list`, ou `research → email.send` quand un sous-agent l'appelle), un aperçu
-de ses arguments, son statut et le temps qu'il a pris.
+Chaque action de l'assistante apparaît dans sa réponse sous forme de bloc,
+à l'endroit où elle a eu lieu entre les textes de la réponse. Le bloc se lit
+comme l'action : un verbe et ce sur quoi elle porte, par exemple « E-mail
+envoyé · Devis T3 » ou « Lecture du fichier · notes/q3.md » (avec
+« research → Envoi de l’e-mail » quand un sous-agent l'appelle), puis son
+statut et le temps qu'elle a pris. Ce sur quoi elle porte vient de la
+demande de l'assistante, affiché en texte brut et coupé après 80 caractères.
+
+Une action refusée ou en échec garde le verbe de ce qu'elle allait faire et
+le dit : « Envoi de l’e-mail · Devis T3 — refusé ». Un outil que Kleia ne
+connaît pas lui-même, d'un [serveur MCP](mcp.md) par exemple, se
+lit par son nom : « Outil utilisé : github.search_issues ».
 
 | Statut | Signification |
 | --- | --- |
@@ -597,7 +611,8 @@ de ses arguments, son statut et le temps qu'il a pris.
 | Erreur | l'outil a échoué ; ouvrez le bloc pour voir pourquoi |
 | Arrêté | un sous-agent a été arrêté avant d'avoir fini ; ouvrez le bloc pour voir pourquoi |
 
-Cliquez sur un bloc terminé pour voir ses arguments et son résultat.
+Cliquez sur un bloc terminé pour voir l'outil exécuté (`email.send`), ses
+arguments tels que l'assistante les a envoyés, et son résultat.
 
 Le bloc d'un [sous-agent](sub-agents.md) (`core.delegate`) reste **En
 cours** tant que le sous-agent travaille, même quand l'assistante est passée

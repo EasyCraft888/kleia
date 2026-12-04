@@ -52,6 +52,7 @@ func (h *Handler) Spec() command.Spec {
 		Description: "Ask the user for structured input when you need information only they have. " +
 			"The answer is {\"action\": \"accept\", \"content\": {...}}, {\"action\": \"decline\"} or {\"action\": \"cancel\"}.",
 		InputSchema: json.RawMessage(inputSchema),
+		Activity:    &command.Activity{Object: "message"},
 		Timeout:     Timeout,
 	}
 }

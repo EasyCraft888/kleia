@@ -48,6 +48,7 @@ func (w *waitHandler) Spec() command.Spec {
 			"\"<name> (failed: <code>)\" or \"<name> (stopped: <code>)\", followed by its answer. " +
 			"Wait for or stop every sub-agent before you answer.",
 		InputSchema: json.RawMessage(waitSchema),
+		Activity:    &command.Activity{Object: "names"},
 		// A margin over a sub-agent's lifetime: a sub-agent that runs out of
 		// it is reported "stopped: tool.timeout" before the wait itself
 		// could time out.
@@ -137,6 +138,7 @@ func (s *stopHandler) Spec() command.Spec {
 		Description: "Stop a sub-agent started with core.delegate, by its name, when its answer is no longer needed. " +
 			"The other sub-agents keep working.",
 		InputSchema: json.RawMessage(stopSchema),
+		Activity:    &command.Activity{Object: "name"},
 	}
 }
 

@@ -63,7 +63,8 @@
     "agent": {
       "turn_limit": "L'assistant s'est arrêté après {{max}} étapes sans réponse finale.",
       "busy": "L'assistant travaille déjà sur cette conversation.",
-      "not_resumable": "Il n'y a pas de réponse échouée à reprendre dans cette conversation."
+      "not_resumable": "Il n'y a pas de réponse échouée à reprendre dans cette conversation.",
+      "tools_unavailable": "{{model}} ne sait pas utiliser d’outils : cette réponse se fait sans notes, fichiers, e-mails ni aucune autre action."
     },
     "model": {
       "failed": "Le fournisseur du modèle a renvoyé une erreur.",
@@ -709,7 +710,252 @@
     "arguments": "Arguments",
     "result": "Résultat",
     "noArguments": "Aucun argument",
-    "details": "Détails de {{name}}"
+    "details": "Détails de {{name}}",
+    "name": "Outil",
+    "activity": {
+      "unknown": {
+        "running": "Utilisation de l’outil {{name}}",
+        "done": "Outil utilisé : {{name}}"
+      },
+      "withObject": "{{verb}} · {{object}}",
+      "refused": "{{action}} — refusé",
+      "failed": "{{action}} — échec",
+      "stopped": "{{action}} — arrêté"
+    },
+    "action": {
+      "core": {
+        "ask_user": {
+          "running": "Question en cours",
+          "done": "Question posée"
+        },
+        "delegate": {
+          "running": "Lancement du sous-agent",
+          "done": "Sous-agent lancé"
+        },
+        "subagent_wait": {
+          "running": "Attente des sous-agents",
+          "done": "Sous-agents attendus"
+        },
+        "subagent_stop": {
+          "running": "Arrêt du sous-agent",
+          "done": "Sous-agent arrêté"
+        }
+      },
+      "permissions": {
+        "request": {
+          "running": "Demande d’autorisation",
+          "done": "Autorisation demandée"
+        }
+      },
+      "code": {
+        "run": {
+          "running": "Exécution de code",
+          "done": "Code exécuté"
+        }
+      },
+      "files": {
+        "search": {
+          "running": "Recherche de fichiers",
+          "done": "Fichiers recherchés"
+        },
+        "read": {
+          "running": "Lecture du fichier",
+          "done": "Fichier lu"
+        },
+        "create": {
+          "running": "Écriture du fichier",
+          "done": "Fichier écrit"
+        },
+        "move": {
+          "running": "Déplacement du fichier",
+          "done": "Fichier déplacé"
+        },
+        "delete": {
+          "running": "Suppression de fichiers",
+          "done": "Fichiers supprimés"
+        }
+      },
+      "artifact": {
+        "create": {
+          "running": "Création de l’artefact",
+          "done": "Artefact créé"
+        },
+        "update": {
+          "running": "Modification de l’artefact",
+          "done": "Artefact modifié"
+        }
+      },
+      "tasks": {
+        "add": {
+          "running": "Ajout de la tâche",
+          "done": "Tâche ajoutée"
+        },
+        "list": {
+          "running": "Liste des tâches",
+          "done": "Tâches listées"
+        },
+        "update": {
+          "running": "Modification de la tâche",
+          "done": "Tâche modifiée"
+        },
+        "complete": {
+          "running": "Clôture de la tâche",
+          "done": "Tâche clôturée"
+        },
+        "delete": {
+          "running": "Suppression de la tâche",
+          "done": "Tâche supprimée"
+        }
+      },
+      "notes": {
+        "create": {
+          "running": "Création de la note",
+          "done": "Note créée"
+        },
+        "read": {
+          "running": "Lecture de la note",
+          "done": "Note lue"
+        },
+        "update": {
+          "running": "Modification de la note",
+          "done": "Note modifiée"
+        },
+        "search": {
+          "running": "Recherche dans les notes",
+          "done": "Notes parcourues"
+        },
+        "list": {
+          "running": "Liste des notes",
+          "done": "Notes listées"
+        },
+        "delete": {
+          "running": "Suppression de la note",
+          "done": "Note supprimée"
+        }
+      },
+      "scratchpad": {
+        "read": {
+          "running": "Lecture du brouillon de travail",
+          "done": "Brouillon de travail lu"
+        },
+        "write": {
+          "running": "Écriture du brouillon de travail",
+          "done": "Brouillon de travail écrit"
+        }
+      },
+      "help": {
+        "list": {
+          "running": "Liste des pages du guide",
+          "done": "Pages du guide listées"
+        },
+        "read": {
+          "running": "Lecture du guide",
+          "done": "Guide lu"
+        },
+        "search": {
+          "running": "Recherche dans le guide",
+          "done": "Guide parcouru"
+        }
+      },
+      "skills": {
+        "load": {
+          "running": "Chargement du skill",
+          "done": "Skill chargé"
+        }
+      },
+      "websearch": {
+        "search": {
+          "running": "Recherche sur le web",
+          "done": "Recherche web faite"
+        },
+        "fetch": {
+          "running": "Lecture de la page web",
+          "done": "Page web lue"
+        }
+      },
+      "memory": {
+        "save": {
+          "running": "Mémorisation",
+          "done": "Mémorisé"
+        },
+        "search": {
+          "running": "Recherche dans la mémoire",
+          "done": "Mémoire consultée"
+        }
+      },
+      "knowledge": {
+        "search": {
+          "running": "Recherche sémantique",
+          "done": "Recherche sémantique faite"
+        }
+      },
+      "email": {
+        "list": {
+          "running": "Liste des e-mails",
+          "done": "E-mails listés"
+        },
+        "search": {
+          "running": "Recherche d’e-mails",
+          "done": "E-mails recherchés"
+        },
+        "read": {
+          "running": "Lecture de l’e-mail",
+          "done": "E-mail lu"
+        },
+        "send": {
+          "running": "Envoi de l’e-mail",
+          "done": "E-mail envoyé"
+        }
+      },
+      "calendar": {
+        "list": {
+          "running": "Liste des événements",
+          "done": "Événements listés"
+        },
+        "search": {
+          "running": "Recherche d’événements",
+          "done": "Événements recherchés"
+        },
+        "read": {
+          "running": "Lecture de l’événement",
+          "done": "Événement lu"
+        },
+        "create": {
+          "running": "Création de l’événement",
+          "done": "Événement créé"
+        },
+        "update": {
+          "running": "Modification de l’événement",
+          "done": "Événement modifié"
+        },
+        "delete": {
+          "running": "Suppression de l’événement",
+          "done": "Événement supprimé"
+        }
+      },
+      "contacts": {
+        "list": {
+          "running": "Liste des contacts",
+          "done": "Contacts listés"
+        },
+        "search": {
+          "running": "Recherche de contacts",
+          "done": "Contacts recherchés"
+        },
+        "read": {
+          "running": "Lecture du contact",
+          "done": "Contact lu"
+        },
+        "create": {
+          "running": "Création du contact",
+          "done": "Contact créé"
+        },
+        "update": {
+          "running": "Modification du contact",
+          "done": "Contact modifié"
+        }
+      }
+    }
   },
   "models": {
     "selector": "Modèle : {{model}} ({{location}})",

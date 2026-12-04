@@ -29,7 +29,14 @@ export interface ToolCall {
   approval?: { id: string; prior: ToolStatus }
   /** A running sub-agent's step (E37-4): the tool it runs, "" between calls; live only, never saved. */
   step?: string
+  /** Kleia knows the tool, as the backend tells (F1-8): the call reads as an action. */
+  known?: boolean
+  /** The object of the action, one line of plain text from the model's arguments (F1-8). */
+  object?: string
 }
+
+/** A piece of an assistant turn, in the order it happened: a text, or a tool call by its id (F1-8). */
+export type TurnPart = { kind: 'text'; text: string } | { kind: 'tool'; id: string }
 
 /** Usage and cost of one model call, computed at the time of the exchange. */
 export interface CallUsage {
@@ -95,9 +102,13 @@ export type Derived = { mode: 'truncated'; lines: number } | { mode: 'summary'; 
 
 export interface Turn {
   role: 'user' | 'assistant'
+  /** The whole text of the turn; an answer's texts of several model calls are separated by a blank line. */
   text: string
   at?: Date
+  /** The tool calls, by id: their state. */
   toolCalls: ToolCall[]
+  /** An answer's texts and tool calls, in the order they happened (F1-8); empty for a user turn. */
+  parts: TurnPart[]
   /** Model calls of an assistant turn (E7-14); absent for older messages. */
   usage?: CallUsage[]
   /** Attachments of a user turn, in the order the user attached them; absent when none. */
@@ -125,11 +136,11 @@ export interface Thread {
   currency?: string
   /** Finished in error, cancellation included. */
   error?: ThreadError
-  /** Notice about the conversation (a code, not an error), until the next message (E17-3). */
-  notice?: ThreadError
+  /** Notices about the conversation (codes, not errors), one per code, until the next message (E17-3). */
+  notices: ThreadError[]
 }
 
-export const EMPTY: Thread = { turns: [], running: false, tainted: false }
+export const EMPTY: Thread = { turns: [], running: false, tainted: false, notices: [] }
 
 /** Maps a backend status (command.Status) to a display status. */
 export function toolStatus(outcome: string | undefined): ToolStatus {
@@ -154,26 +165,30 @@ export function fromState(state: ChatState): Thread {
     running: state.running,
     tainted: state.tainted,
     currency: state.currency,
+    notices: [],
     turns: (state.messages ?? []).map((m) => {
+      const role = m.role === 'user' ? 'user' : 'assistant'
+      const toolCalls = (m.toolCalls ?? []).map((c) => {
+        const call: ToolCall = { id: c.id, name: c.name, args: c.args, status: toolStatus(c.status) }
+        if (c.status !== undefined && c.status !== '') {
+          call.outcome = c.status
+        }
+        if (c.result !== undefined && c.result !== '') {
+          call.result = c.result
+        }
+        if (c.data != null) {
+          call.data = c.data
+        }
+        if (c.error != null) {
+          call.error = { code: c.error.code, params: {} }
+        }
+        return activityOf(c.name === DELEGATE_TOOL ? reopenedDelegate(call, state.running) : call, c)
+      })
       const turn: Turn = {
-        role: m.role === 'user' ? 'user' : 'assistant',
+        role,
         text: m.text,
-        toolCalls: (m.toolCalls ?? []).map((c) => {
-          const call: ToolCall = { id: c.id, name: c.name, args: c.args, status: toolStatus(c.status) }
-          if (c.status !== undefined && c.status !== '') {
-            call.outcome = c.status
-          }
-          if (c.result !== undefined && c.result !== '') {
-            call.result = c.result
-          }
-          if (c.data != null) {
-            call.data = c.data
-          }
-          if (c.error != null) {
-            call.error = { code: c.error.code, params: {} }
-          }
-          return c.name === DELEGATE_TOOL ? reopenedDelegate(call, state.running) : call
-        }),
+        toolCalls,
+        parts: role === 'user' ? [] : turnParts(m.parts, m.text, toolCalls),
       }
       if (m.at !== undefined && m.at !== '') {
         turn.at = new Date(m.at)
@@ -194,6 +209,39 @@ export function fromState(state: ChatState): Thread {
       return turn
     }),
   }
+}
+
+/** A call with how it reads, as the backend tells it (F1-8). */
+function activityOf(call: ToolCall, told: { known?: boolean; object?: string }): ToolCall {
+  const next: ToolCall = told.known === true ? { ...call, known: true } : call
+  if (told.object !== undefined && told.object !== '') {
+    next.object = told.object
+  }
+  return next
+}
+
+/**
+ * The parts of a reopened answer, as saved (F1-8). An answer without them
+ * (an older backend) reads as its calls, then its text.
+ */
+function turnParts(
+  saved: readonly ({ kind: string; text?: string; callId?: string } | null)[] | null | undefined,
+  text: string,
+  toolCalls: readonly ToolCall[],
+): TurnPart[] {
+  const parts: TurnPart[] = []
+  for (const part of saved ?? []) {
+    if (part?.kind === 'text' && part.text !== undefined && part.text !== '') {
+      parts.push({ kind: 'text', text: part.text })
+    } else if (part?.kind === 'tool' && part.callId !== undefined && toolCalls.some((c) => c.id === part.callId)) {
+      parts.push({ kind: 'tool', id: part.callId })
+    }
+  }
+  if (parts.length > 0) {
+    return parts
+  }
+  const legacy: TurnPart[] = toolCalls.map((c) => ({ kind: 'tool', id: c.id }))
+  return text === '' ? legacy : [...legacy, { kind: 'text', text }]
 }
 
 /** The state of a sub-agent, as its delegate call's data says it once the message ended (ADR 0061). */
@@ -351,12 +399,14 @@ function params(raw: Record<string, string | undefined> | null | undefined): Rec
 }
 
 function withoutError(thread: Thread): Omit<Thread, 'error'> {
-  const rest: Omit<Thread, 'error'> = { turns: thread.turns, running: thread.running, tainted: thread.tainted }
+  const rest: Omit<Thread, 'error'> = {
+    turns: thread.turns,
+    running: thread.running,
+    tainted: thread.tainted,
+    notices: thread.notices,
+  }
   if (thread.currency !== undefined) {
     rest.currency = thread.currency
-  }
-  if (thread.notice !== undefined) {
-    rest.notice = thread.notice
   }
   return rest
 }
@@ -378,16 +428,15 @@ export function resumed(thread: Thread): Thread {
 
 /** Adds the user's message, with its attachments, and an empty assistant turn, before the answer. */
 export function sent(thread: Thread, text: string, at: Date, attachments: Attachment[] = []): Thread {
-  // The notice was told: the next message clears it.
-  const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: true }
-  delete rest.notice
-  const user: Turn = { role: 'user', text, at, toolCalls: [] }
+  // The notices were told: the next message clears them.
+  const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: true, notices: [] }
+  const user: Turn = { role: 'user', text, at, toolCalls: [], parts: [] }
   if (attachments.length > 0) {
     user.attachments = attachments
   }
   return {
     ...rest,
-    turns: [...thread.turns, user, { role: 'assistant', text: '', toolCalls: [] }],
+    turns: [...thread.turns, user, { role: 'assistant', text: '', toolCalls: [], parts: [] }],
   }
 }
 
@@ -401,25 +450,28 @@ export function edited(thread: Thread, position: number, text: string, at: Date)
   if (turn === undefined) {
     return thread
   }
-  const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: true }
-  delete rest.notice
+  const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: true, notices: [] }
   return {
     ...rest,
-    turns: [...thread.turns.slice(0, position), { ...turn, text, at }, { role: 'assistant', text: '', toolCalls: [] }],
+    turns: [
+      ...thread.turns.slice(0, position),
+      { ...turn, text, at },
+      { role: 'assistant', text: '', toolCalls: [], parts: [] },
+    ],
   }
 }
 
 /**
- * The error and notice of the live thread kept over a reloaded one (a
+ * The error and notices of the live thread kept over a reloaded one (a
  * request saved): the failure saved on the last turn is shown there, not
  * twice. Another error stays: a message refused before it was added, or an
  * edit refused on a conversation whose last turn failed with another error.
  */
-export function keepError(thread: Thread, reloaded: Thread): Pick<Thread, 'error' | 'notice'> {
+export function keepError(thread: Thread, reloaded: Thread): Partial<Pick<Thread, 'error' | 'notices'>> {
   const saved = thread.error !== undefined && sameError(reloaded.turns.at(-1)?.failure, thread.error)
   return {
     ...(thread.error === undefined || saved ? {} : { error: thread.error }),
-    ...(thread.notice === undefined ? {} : { notice: thread.notice }),
+    ...(thread.notices.length === 0 ? {} : { notices: thread.notices }),
   }
 }
 
@@ -437,7 +489,7 @@ function withLastAssistant(thread: Thread, update: (turn: Turn) => Turn): Thread
   if (last?.role === 'assistant') {
     turns[turns.length - 1] = update(last)
   } else {
-    turns.push(update({ role: 'assistant', text: '', toolCalls: [] }))
+    turns.push(update({ role: 'assistant', text: '', toolCalls: [], parts: [] }))
   }
   return { ...thread, turns }
 }
@@ -464,25 +516,51 @@ function parseArgs(raw: unknown): unknown {
   return raw
 }
 
+/**
+ * Streamed text joins the answer: it continues the last text part, or
+ * starts a new one after a tool call, separated from the earlier text by a
+ * blank line as the reopened answer reads.
+ */
+function withText(turn: Turn, delta: string): Turn {
+  if (delta === '') {
+    return turn
+  }
+  const last = turn.parts.at(-1)
+  if (last?.kind === 'text') {
+    return {
+      ...turn,
+      text: turn.text + delta,
+      parts: [...turn.parts.slice(0, -1), { kind: 'text', text: last.text + delta }],
+    }
+  }
+  return {
+    ...turn,
+    text: turn.text + (turn.text === '' ? '' : '\n\n') + delta,
+    parts: [...turn.parts, { kind: 'text', text: delta }],
+  }
+}
+
 /** Applies an event of the agent loop to the thread. */
 export function apply(thread: Thread, event: AgentEvent, now: number = Date.now()): Thread {
   switch (event.kind) {
     case 'text':
-      return withLastAssistant({ ...thread, running: true }, (turn) => ({
-        ...turn,
-        text: turn.text + (event.text ?? ''),
-      }))
+      return withLastAssistant({ ...thread, running: true }, (turn) => withText(turn, event.text ?? ''))
     case 'tool_call_started': {
       const call = event.toolCall
       if (call == null) {
         return thread
       }
+      const started: ToolCall = {
+        id: call.id,
+        name: call.name,
+        args: parseArgs(call.args),
+        status: 'running',
+        startedAt: now,
+      }
       return withLastAssistant(thread, (turn) => ({
         ...turn,
-        toolCalls: [
-          ...turn.toolCalls,
-          { id: call.id, name: call.name, args: parseArgs(call.args), status: 'running', startedAt: now },
-        ],
+        toolCalls: [...turn.toolCalls, activityOf(started, call)],
+        parts: [...turn.parts, { kind: 'tool', id: call.id }],
       }))
     }
     case 'approval_requested': {
@@ -569,10 +647,15 @@ export function apply(thread: Thread, event: AgentEvent, now: number = Date.now(
     }
     case 'contaminated':
       return { ...thread, tainted: true }
-    case 'notice':
-      return event.notice == null
-        ? thread
-        : { ...thread, notice: { code: event.notice.code, params: params(event.notice.params) } }
+    case 'notice': {
+      if (event.notice == null) {
+        return thread
+      }
+      // One notice per code: a later one replaces it.
+      const code: string = event.notice.code
+      const notice = { code, params: params(event.notice.params) }
+      return { ...thread, notices: [...thread.notices.filter((n) => n.code !== notice.code), notice] }
+    }
     case 'finished': {
       const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: false }
       if (event.error == null) {
@@ -623,16 +706,16 @@ function subAgentEnded(thread: Thread, event: AgentEvent): Thread {
   }
 }
 
-/** Step indicator: step number (1-based) and current activity. */
-export function progress(thread: Thread): { step: number; activity: string | undefined } {
+/** Step indicator: step number (1-based), and the call running or "writing" (F1-8: the call reads as its verb). */
+export function progress(thread: Thread): { step: number; running?: ToolCall; writing: boolean } {
   const turn = thread.turns.at(-1)
   if (turn?.role !== 'assistant') {
-    return { step: 1, activity: undefined }
+    return { step: 1, writing: false }
   }
   const running = turn.toolCalls.find((c) => c.status === 'running' || c.status === 'awaiting')
   const done = turn.toolCalls.filter((c) => c.status !== 'running' && c.status !== 'awaiting').length
   if (running !== undefined) {
-    return { step: done + 1, activity: running.name }
+    return { step: done + 1, running, writing: false }
   }
-  return { step: done + 1, activity: turn.text === '' ? undefined : 'writing' }
+  return { step: done + 1, writing: turn.text !== '' }
 }

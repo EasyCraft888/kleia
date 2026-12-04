@@ -76,6 +76,38 @@ func TestWrapRejectsInvalidDeclarations(t *testing.T) {
 	}
 }
 
+// A tool's activity names one of its own arguments, read as text: a typo
+// fails at startup, never in the thread (F1-8).
+func TestWrapRefusesAnActivityObjectOutsideTheSchema(t *testing.T) {
+	core := newCore(t)
+	schema := `{"type":"object","properties":{"subject":{"type":"string"},"paths":{"type":"array","items":{"type":"string"}},` +
+		`"count":{"type":"integer"},"ids":{"type":"array","items":{"type":"integer"}}}}`
+	handler := func(object string) *commandtest.Handler {
+		tool := commandtest.NewHandler("test.a")
+		tool.Schema = schema
+		tool.Activity = &command.Activity{Object: object}
+		return tool
+	}
+	for _, object := range []string{"subjet", "count", "ids"} {
+		t.Run("refused "+object, func(t *testing.T) {
+			if _, err := core.Wrap(handler(object)); err == nil {
+				t.Errorf("the object %q was accepted", object)
+			}
+		})
+	}
+	for _, object := range []string{"subject", "paths", ""} {
+		t.Run("accepted "+object, func(t *testing.T) {
+			wrapped, err := core.Wrap(handler(object))
+			if err != nil {
+				t.Fatalf("the object %q was refused: %v", object, err)
+			}
+			if got := wrapped.Spec().Activity; got == nil || got.Object != object {
+				t.Errorf("activity = %+v, want the object %q", got, object)
+			}
+		})
+	}
+}
+
 // Neither a module nor an MCP server can set an approval level: the Handler
 // contract holds only Spec, Effects and Run, and nothing in Spec or Effects
 // carries a level.

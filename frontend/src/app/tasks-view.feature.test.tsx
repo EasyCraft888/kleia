@@ -189,7 +189,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     })
   }
   const toolCall = (name: string, data: unknown, result = 'Done.') => {
-    backend.state.toolCall = { id: 'c1t1', name, args: {}, status: 'success', result, data }
+    backend.state.toolCall = { id: 'c1t1', name, args: {}, status: 'success', known: true, result, data }
   }
   const listedByAssistant = (_ctx: unknown, a: string, b: string) => {
     toolCall('tasks.list', {
@@ -402,7 +402,9 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     )
     When('I open the conversation', openConversation)
     And('I expand the block {string}', async (_ctx, name: string) => {
-      await user.click(await screen.findByRole('button', { name: `Details of ${name}` }))
+      // A built-in tool reads as its action; its details name the tool (F1-8).
+      await user.click(await screen.findByRole('button', { name: /^Details of / }))
+      expect(await screen.findByText(name)).toBeVisible()
     })
     Then('the result {string} is shown as text', async (_ctx, text: string) => {
       expect(await screen.findByText(text)).toBeVisible()

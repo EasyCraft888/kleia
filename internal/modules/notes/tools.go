@@ -67,8 +67,13 @@ const listSchema = `{
   "additionalProperties": false
 }`
 
-func spec(name, description, schema string) command.Spec {
-	return command.Spec{Name: name, Description: description, InputSchema: json.RawMessage(schema)}
+// spec is a tool's specification; object is the argument its calls read
+// as their object in the thread, "" for none (F1-8).
+func spec(name, description, schema, object string) command.Spec {
+	return command.Spec{
+		Name: name, Description: description, InputSchema: json.RawMessage(schema),
+		Activity: &command.Activity{Object: object},
+	}
 }
 
 var (
@@ -93,7 +98,7 @@ type Create struct{ *tools }
 
 // Spec implements command.Handler.
 func (c *Create) Spec() command.Spec {
-	return spec(CreateName, "Create a Markdown note in the user's notes. Returns its id.", createSchema)
+	return spec(CreateName, "Create a Markdown note in the user's notes. Returns its id.", createSchema, "title")
 }
 
 // Effects implements command.Handler.
@@ -121,7 +126,7 @@ type Read struct{ *tools }
 
 // Spec implements command.Handler.
 func (r *Read) Spec() command.Spec {
-	return spec(ReadName, "Read a note: its title, its dates and its Markdown body.", readSchema)
+	return spec(ReadName, "Read a note: its title, its dates and its Markdown body.", readSchema, "")
 }
 
 // Effects implements command.Handler.
@@ -149,7 +154,7 @@ type Update struct{ *tools }
 // Spec implements command.Handler.
 func (u *Update) Spec() command.Spec {
 	return spec(UpdateName, "Edit a note: give its id and a new title, and either content (replaces the body) "+
-		"or append (adds a paragraph at the end), not both.", updateSchema)
+		"or append (adds a paragraph at the end), not both.", updateSchema, "title")
 }
 
 // Effects implements command.Handler.
@@ -183,7 +188,7 @@ type Search struct{ *tools }
 // Spec implements command.Handler.
 func (s *Search) Spec() command.Spec {
 	return spec(SearchName, "Search the user's notes for a text, in the titles and bodies, whatever its case. "+
-		"One line per note: id, title and an extract.", searchSchema)
+		"One line per note: id, title and an extract.", searchSchema, "query")
 }
 
 // Effects implements command.Handler.
@@ -222,7 +227,7 @@ type List struct{ *tools }
 // Spec implements command.Handler.
 func (l *List) Spec() command.Spec {
 	return spec(ListName, "List the user's notes, the most recently updated first. "+
-		"One line per note: id, update date and title.", listSchema)
+		"One line per note: id, update date and title.", listSchema, "")
 }
 
 // Effects implements command.Handler.
@@ -283,7 +288,7 @@ type Delete struct{ *tools }
 
 // Spec implements command.Handler.
 func (d *Delete) Spec() command.Spec {
-	return spec(DeleteName, "Delete a note for good: its file is removed and cannot be recovered.", readSchema)
+	return spec(DeleteName, "Delete a note for good: its file is removed and cannot be recovered.", readSchema, "")
 }
 
 // Effects implements command.Handler.

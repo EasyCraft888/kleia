@@ -82,6 +82,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       name: 'code.run',
       args: { code: SOURCE, ...args },
       status: 'success',
+      // A built-in tool: it reads as its action (F1-8).
+      known: true,
       result: 'Ran.',
       data: { code: SOURCE, ...data },
     })
@@ -97,7 +99,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     await screen.findByText(REQUEST)
   }
   const block = async () => {
-    expect(await thread().findByRole('button', { name: 'Details of code.run' })).toBeVisible()
+    // code.run reads as its action (F1-8).
+    expect(await thread().findByRole('button', { name: 'Details of Ran code' })).toBeVisible()
     return thread()
   }
   const shownUnder = async (_ctx: unknown, _name: string, path: string, section: string) => {

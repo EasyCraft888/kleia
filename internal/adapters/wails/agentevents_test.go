@@ -21,6 +21,9 @@ func TestNewAgentEvent(t *testing.T) {
 		{agent.TextDelta{Text: "Bon"}, `{"conversation":"c","kind":"text","text":"Bon"}`},
 		{agent.ToolCallStarted{Call: ports.ToolCall{ID: "1", Name: "files.read", Args: json.RawMessage(`{"path":"a"}`)}},
 			`{"conversation":"c","kind":"tool_call_started","toolCall":{"id":"1","name":"files.read","args":{"path":"a"}}}`},
+		// A call to a tool Kleia knows reads as an action, on its object (F1-8).
+		{agent.ToolCallStarted{Call: ports.ToolCall{ID: "1", Name: "files.read", Args: json.RawMessage(`{"path":"a"}`)}, Known: true, Object: "a"},
+			`{"conversation":"c","kind":"tool_call_started","toolCall":{"id":"1","name":"files.read","args":{"path":"a"},"known":true,"object":"a"}}`},
 		{agent.ApprovalRequested{Request: ports.ApprovalRequest{
 			ID: "a1", Tool: "email.send", Reason: ports.ReasonContaminated, Scopes: []ports.Scope{ports.ScopeOnce},
 			Chain: []ports.Caller{{Kind: ports.CallerAgent, ID: "agent"}, {Kind: ports.CallerSubagent, ID: "researcher"}},
@@ -64,7 +67,8 @@ func TestNewAgentEvent(t *testing.T) {
 		{agent.ToolCallFinished{CallID: "4", Name: "files.read", Status: command.StatusFailed, Error: errcode.New(errcode.FilesNotFound, "path", "a.txt")},
 			`{"conversation":"c","kind":"tool_call_finished","toolCall":{"id":"4","name":"files.read","status":"failed","error":{"code":"files.not_found","params":{"path":"a.txt"}}}}`},
 		{agent.Contaminated{}, `{"conversation":"c","kind":"contaminated"}`},
-		{agent.ToolsUnavailable{}, `{"conversation":"c","kind":"tools_unavailable"}`},
+		{agent.Notice{Code: errcode.AgentToolsUnavailable, Params: map[string]string{"model": "qwen3-8b"}},
+			`{"conversation":"c","kind":"notice","notice":{"code":"agent.tools_unavailable","params":{"model":"qwen3-8b"}}}`},
 		{agent.Notice{Code: errcode.AttachmentImagesOmitted, Params: map[string]string{"model": "qwen3-8b"}},
 			`{"conversation":"c","kind":"notice","notice":{"code":"attachment.images_omitted","params":{"model":"qwen3-8b"}}}`},
 		{agent.Finished{Usage: ports.Usage{InputTokens: 3, OutputTokens: 4}, Err: errors.New("network")},

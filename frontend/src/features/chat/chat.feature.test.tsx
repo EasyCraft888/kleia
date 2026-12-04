@@ -142,7 +142,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     When('I send {string}', (_ctx, text: string) => send(text))
     And('the agent starts the tool {string}', (_ctx, name: string) => {
       act(() => {
-        backend.emit({ kind: 'tool_call_started', toolCall: { id: '1', name, args: {} } })
+        backend.emit({ kind: 'tool_call_started', toolCall: { id: '1', name, args: {}, known: true } })
       })
     })
     Then('the step indicator reads {string}', (_ctx, text: string) => {

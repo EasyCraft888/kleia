@@ -1,12 +1,12 @@
 # language: en
 @E7-4
 Feature: Tool call blocks
-  Each tool call shows its name, status and duration, and expands to its
-  arguments and result.
+  Each tool call shows its action (F1-8), status and duration, and expands to
+  its tool, arguments and result.
 
   Scenario: a running tool cannot be expanded yet
-    Given the tool "email.draft" is running with the argument to = "claire@example.com"
-    Then the block shows "email.draft", "Running" and the preview 'to="claire@example.com"'
+    Given the tool "email.send" is running on "Q3 quote"
+    Then the block shows "Sending email", "Q3 quote" and "Running"
     And the block cannot be expanded
 
   Scenario: a finished tool expands to its arguments and result
@@ -27,7 +27,7 @@ Feature: Tool call blocks
 
   Scenario: a tool called by a sub-agent awaiting validation
     Given the sub-agent "research" calls "email.send", awaiting validation
-    Then the block shows "research → email.send" and "Awaiting validation"
+    Then the block shows "research → Sending email" and "Awaiting validation"
 
   Scenario: the block is translated
     Given the tool "tasks.list" succeeded in 400 ms, shown in "fr"

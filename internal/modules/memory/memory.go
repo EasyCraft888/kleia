@@ -127,6 +127,7 @@ func (h *saveHandler) Spec() command.Spec {
 			"(a preference, a role, a recurring constraint), to find it in later conversations. " +
 			"Never save a secret: no password, API key, card or account number.",
 		InputSchema: json.RawMessage(saveSchema),
+		Activity:    &command.Activity{Object: "text"},
 	}
 }
 
@@ -169,6 +170,7 @@ func (h *searchHandler) Spec() command.Spec {
 		Description: "Search your memory of the user (full text, a few keywords) when their preferences, " +
 			"their contacts or their habits may matter. Returns a numbered list of the saved facts that match.",
 		InputSchema: json.RawMessage(searchSchema),
+		Activity:    &command.Activity{Object: "query"},
 	}
 }
 

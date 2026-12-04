@@ -351,8 +351,6 @@ func describe(e agent.Event) (kind, detail string) {
 		return "call end", e.Name + ": " + statusWord(e.Status)
 	case agent.Contaminated:
 		return "taint", ""
-	case agent.ToolsUnavailable:
-		return "tools unavailable", ""
 	case agent.Finished:
 		if e.Err != nil {
 			return "end", "error"

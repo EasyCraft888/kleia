@@ -635,6 +635,12 @@ func (w without) Execute(ctx context.Context, inv command.Invocation, call ports
 	return res, nil
 }
 
+// Describe reads a call as the tools do: hiding a tool from the model does
+// not change how its calls read (F1-8).
+func (w without) Describe(name string, arguments json.RawMessage) (string, bool) {
+	return w.tools.Describe(name, arguments)
+}
+
 func (m *Manager) release(ctx context.Context, ids []ports.AttachmentRef, saved bool) {
 	if len(ids) > 0 && m.d.Attachments != nil {
 		// Released even when the request was cancelled.

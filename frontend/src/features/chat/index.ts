@@ -3,4 +3,5 @@ export { DetailsToggle, type DetailsToggleProps } from './components/DetailsTogg
 export { useShowDetails } from './model/details'
 export type { SkillOption } from './components/Composer'
 export { asAnswers, type AnswerView, type ResultView, type ResultViews } from './model/resultViews'
+export { activity, activityLine } from './model/activity'
 export type { ToolCall, ToolStatus } from './model/thread'

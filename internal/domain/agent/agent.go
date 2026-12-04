@@ -23,6 +23,9 @@ import (
 type Tools interface {
 	Tools(ctx context.Context, conv ports.ConversationID) []ports.ToolSpec
 	Execute(ctx context.Context, inv command.Invocation, call ports.ToolCall) (command.Result, error)
+	// Describe tells whether Kleia knows the tool and the object of a call
+	// with these arguments, as it reads in the thread (F1-8).
+	Describe(name string, arguments json.RawMessage) (object string, known bool)
 }
 
 // DefaultMaxTurns is the maximum number of model calls per user message,
@@ -223,7 +226,8 @@ func (a *Agent) accept(ctx context.Context, conv *ports.Conversation, msg ports.
 // answer or the turn limit.
 func (a *Agent) turns(ctx context.Context, conv *ports.Conversation, res *resolver, usage *ports.Usage) error {
 	if a.tools != nil && !a.llm.Capabilities().Tools {
-		a.hub.emit(conv.ID, ToolsUnavailable{})
+		// The request goes out without tools; the thread says so (F1-8).
+		a.hub.emit(conv.ID, Notice{Code: errcode.AgentToolsUnavailable, Params: map[string]string{"model": a.cfg.Model}})
 	}
 	for turn := 0; ; turn++ {
 		if turn == a.cfg.MaxTurns {
@@ -269,7 +273,7 @@ func (a *Agent) runTools(ctx context.Context, conv *ports.Conversation, calls []
 			results = append(results, ports.ToolResultPart{CallID: call.ID, Content: "not executed: turn interrupted", IsError: true})
 			continue
 		}
-		a.hub.emit(conv.ID, ToolCallStarted{Call: call})
+		a.hub.emit(conv.ID, a.started(call))
 		start := time.Now()
 		res, err := a.execute(ctx, conv, call, caller)
 		data := viewData(res)
@@ -308,6 +312,16 @@ func viewData(res command.Result) json.RawMessage {
 		return nil
 	}
 	return res.Output.Data
+}
+
+// started is the start of a call, as it reads in the thread: a call to a
+// tool Kleia does not know reads by its name, with no object (F1-8).
+func (a *Agent) started(call ports.ToolCall) ToolCallStarted {
+	if a.tools == nil {
+		return ToolCallStarted{Call: call}
+	}
+	object, known := a.tools.Describe(call.Name, call.Args)
+	return ToolCallStarted{Call: call, Known: known, Object: object}
 }
 
 func (a *Agent) execute(ctx context.Context, conv *ports.Conversation, call ports.ToolCall, caller ports.Caller) (command.Result, error) {

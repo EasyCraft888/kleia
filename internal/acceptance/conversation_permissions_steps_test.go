@@ -264,7 +264,7 @@ func (w *convPermsWorld) forkOf(ctx context.Context, name, source string) error 
 	if err := w.hist.Save(ctx, original); err != nil {
 		return err
 	}
-	turns := wails.Transcript(original.Messages)
+	turns := wails.Transcript(original.Messages, nil)
 	answer := turns[len(turns)-1]
 	if !answer.Forkable {
 		return fmt.Errorf("the answer of %q offers no fork", source)

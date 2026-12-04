@@ -53,6 +53,7 @@ func (h *Handler) Spec() command.Spec {
 		Description: "Load one of the user's skills, listed in the system prompt: returns its instructions and the paths of its resources. " +
 			"With a resource path, returns that file of the skill.",
 		InputSchema: json.RawMessage(inputSchema),
+		Activity:    &command.Activity{Object: "name"},
 	}
 }
 

@@ -614,7 +614,9 @@ func run() error {
 			wails.WithBlobs(blobs), wails.WithTextExtractor(documents), wails.WithArtifactOrigins(origins),
 			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog()),
 			// The user cancels a running sub-agent from its block (E37-4).
-			wails.WithSubAgents(delegate)),
+			wails.WithSubAgents(delegate),
+			// A reopened conversation reads its tool calls as actions (F1-8).
+			wails.WithToolActivities(tools)),
 		Models: wails.NewModelService(sessions, models, tracker, config.Current),
 		Costs:  wails.NewCostService(tracker, convs, config.Current),
 		// The email panel reads through the module's use case, outside the

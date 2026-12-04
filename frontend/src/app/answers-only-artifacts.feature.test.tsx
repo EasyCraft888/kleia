@@ -87,6 +87,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       name,
       args,
       status,
+      // Built-in tools: they read as their action (F1-8).
+      known: true,
       ...extra,
     })
   }
@@ -130,7 +132,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     And(
       'the thread shows no {string} block, no {string} and no {string}',
       (_ctx, name: string, code: string, output: string) => {
-        expect(thread().queryByRole('button', { name: `Details of ${name}` })).toBeNull()
+        // A step reads as its action (F1-8): no step block at all.
+        expect(thread().queryByRole('button', { name: /^Details of / })).toBeNull()
         expect(thread().queryByText(name)).toBeNull()
         expect(thread().queryByRole('region', { name: code })).toBeNull()
         expect(thread().queryByText(output)).toBeNull()
@@ -155,7 +158,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       expect(thread().getByRole('button', { name: view })).toBeEnabled()
     })
     And('the thread shows no {string} block', (_ctx, name: string) => {
-      expect(thread().queryByRole('button', { name: `Details of ${name}` })).toBeNull()
+      // A step reads as its action (F1-8): no step block at all.
+      expect(thread().queryByRole('button', { name: /^Details of / })).toBeNull()
       expect(thread().queryByText(name)).toBeNull()
     })
   })
@@ -167,8 +171,9 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     When('I open the conversation {string}', openConversation)
     Then(
       'the thread shows the {string} block with {string} and {string}',
-      async (_ctx, name: string, code: string, output: string) => {
-        expect(await thread().findByRole('button', { name: `Details of ${name}` })).toBeVisible()
+      async (_ctx, _name: string, code: string, output: string) => {
+        // code.run reads as its action (F1-8).
+        expect(await thread().findByRole('button', { name: 'Details of Ran code' })).toBeVisible()
         expect(thread().getByRole('region', { name: code })).toBeVisible()
         expect(thread().getByText(output)).toBeVisible()
       },

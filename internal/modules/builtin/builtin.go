@@ -35,7 +35,13 @@ type Catalog struct {
 }
 
 // New creates the catalog of these modules, registering in this registry.
+// Every module's tools are declared to it, enabled or not: a call of a
+// module switched off still reads as an action in a reopened conversation
+// (F1-8).
 func New(tools *registry.Registry, modules ...Module) *Catalog {
+	for _, builtin := range modules {
+		tools.Declare(builtin.Commands...)
+	}
 	return &Catalog{tools: tools, modules: modules}
 }
 

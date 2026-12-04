@@ -91,6 +91,7 @@ func (listTool) Spec() command.Spec {
 		Name:        ToolList,
 		Description: "List the newest messages of the user's email accounts." + listingNote,
 		InputSchema: json.RawMessage(listSchema),
+		Activity:    &command.Activity{},
 	}
 }
 
@@ -117,6 +118,7 @@ func (searchTool) Spec() command.Spec {
 		Description: "Search the messages of the user's email accounts. Give at least one of text, from, since, before, unread; " +
 			"messages match every criterion given." + listingNote + searchLimitsNote,
 		InputSchema: json.RawMessage(searchSchema),
+		Activity:    &command.Activity{Object: "text"},
 	}
 }
 
@@ -219,6 +221,7 @@ func (readTool) Spec() command.Spec {
 			`The result is {id, from, to, cc, subject, date, text, truncated, attachments: [{name, contentType, size}]}; ` +
 			"the text is cut when long (truncated). Attachments are described, never opened.",
 		InputSchema: json.RawMessage(readSchema),
+		Activity:    &command.Activity{},
 	}
 }
 

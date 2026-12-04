@@ -49,6 +49,19 @@ type Spec struct {
 	// prepared ones (absent = absent), are refused with StatusInvalidArgs and
 	// nothing runs (ADR 0023). email.send fixes its account.
 	Fixed []string
+	// Activity tells how a call to the tool reads in the thread (F1-8): nil
+	// for a tool Kleia does not know (an MCP server, a plugin), which reads
+	// by its name. Never presented to the model.
+	Activity *Activity
+}
+
+// Activity is how a call to a built-in tool reads in the thread: a verb (the
+// interface's, from the tool's name) and, if any, its object.
+type Activity struct {
+	// Object names the top-level argument whose value is the object of the
+	// call (the subject of an email), "" for none. It must be a string or
+	// an array of strings in the schema: Wrap refuses anything else.
+	Object string
 }
 
 // ToolSpec returns the tool's description as presented to the model.

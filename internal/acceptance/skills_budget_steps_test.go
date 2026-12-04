@@ -110,7 +110,7 @@ func initSkillsBudget(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		if err != nil {
 			return err
 		}
-		for _, m := range wails.Transcript(conv.Messages) {
+		for _, m := range wails.Transcript(conv.Messages, nil) {
 			if m.Role != "assistant" {
 				continue
 			}

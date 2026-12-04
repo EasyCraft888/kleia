@@ -192,7 +192,7 @@ func initSkillsInvoke(sc *godog.ScenarioContext, world func() *skillsWorld) {
 		if err != nil {
 			return err
 		}
-		for _, m := range wails.Transcript(conv.Messages) {
+		for _, m := range wails.Transcript(conv.Messages, nil) {
 			for _, c := range m.ToolCalls {
 				if c.Name == skills.Name && strings.Contains(string(c.Args), `"`+name+`"`) && c.Status == "success" {
 					return nil

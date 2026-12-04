@@ -2,11 +2,14 @@ package registry
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/ports"
@@ -16,16 +19,35 @@ import (
 type Registry struct {
 	mu       sync.RWMutex
 	commands map[string]*command.Command
+	// declared are the activities of the tools Kleia knows (F1-8),
+	// registered now or not: a call of a module switched off still reads as
+	// an action in a reopened conversation.
+	declared map[string]command.Activity
 }
+
+// The format characters an object keeps (F1-8).
+const (
+	zeroWidthNonJoiner = '\u200c'
+	zeroWidthJoiner    = '\u200d'
+)
+
+// ObjectLength is the length, in characters, an object is cut to (F1-8).
+const ObjectLength = 80
 
 // New creates an empty registry.
 func New() *Registry {
-	return &Registry{commands: make(map[string]*command.Command)}
+	return &Registry{commands: make(map[string]*command.Command), declared: make(map[string]command.Activity)}
 }
 
 // Register adds commands. The addition is atomic: if a command is invalid or
-// a name already exists, none is added.
+// a name already exists, none is added. A command without an activity (an
+// MCP server's) forgets the declaration of its name: a server named like a
+// built-in module switched off never reads as Kleia's own action (F1-8). A
+// built-in module enabled again registers its activities back.
 func (r *Registry) Register(cmds ...*command.Command) error {
+	// Read before the lock: the description of a command.Describer may
+	// itself read the registry.
+	activities := activitiesOf(cmds)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	batch := make(map[string]bool, len(cmds))
@@ -41,8 +63,89 @@ func (r *Registry) Register(cmds ...*command.Command) error {
 	}
 	for _, cmd := range cmds {
 		r.commands[cmd.Name()] = cmd
+		if _, declared := activities[cmd.Name()]; !declared {
+			delete(r.declared, cmd.Name())
+		}
 	}
+	maps.Copy(r.declared, activities)
 	return nil
+}
+
+// Declare records how the calls of these tools read in the thread, without
+// registering them: the built-in modules declare every tool, enabled or not.
+// A tool without an activity is left unknown.
+func (r *Registry) Declare(cmds ...*command.Command) {
+	activities := activitiesOf(cmds)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	maps.Copy(r.declared, activities)
+}
+
+// activitiesOf are the activities these commands declare, by name. It reads
+// their specifications: never under the lock.
+func activitiesOf(cmds []*command.Command) map[string]command.Activity {
+	activities := make(map[string]command.Activity, len(cmds))
+	for _, cmd := range cmds {
+		if activity := cmd.Spec().Activity; activity != nil {
+			activities[cmd.Name()] = *activity
+		}
+	}
+	return activities
+}
+
+// Describe tells whether Kleia knows the tool name and, if so, the object of
+// a call with these arguments: the declared argument, a string or strings
+// joined with ", ", as one line of plain text with no control or format
+// character (a bidi override), cut to ObjectLength characters. Arguments
+// that are not a JSON object, or an object of another type, give none.
+func (r *Registry) Describe(name string, arguments json.RawMessage) (object string, known bool) {
+	r.mu.RLock()
+	activity, known := r.declared[name]
+	r.mu.RUnlock()
+	if !known || activity.Object == "" {
+		return "", known
+	}
+	var values map[string]json.RawMessage
+	if err := json.Unmarshal(arguments, &values); err != nil {
+		return "", true
+	}
+	return objectText(values[activity.Object]), true
+}
+
+// objectText reads a string, or strings joined with ", ", as one line cut to
+// ObjectLength characters; anything else reads as "".
+func objectText(value json.RawMessage) string {
+	var text string
+	if err := json.Unmarshal(value, &text); err != nil {
+		var texts []string
+		if err := json.Unmarshal(value, &texts); err != nil {
+			return ""
+		}
+		text = strings.Join(texts, ", ")
+	}
+	text = strings.Join(strings.Fields(strings.Map(printable, text)), " ")
+	if runes := []rune(text); len(runes) > ObjectLength {
+		return string(runes[:ObjectLength]) + "…"
+	}
+	return text
+}
+
+// printable turns a line break or a tab into a space, so it still separates
+// words, and drops any other control or format character (a bidi embedding,
+// override or isolate, a direction mark, a byte order mark, a tag), but the
+// zero-width joiner and non-joiner: emoji sequences and Persian or Indic
+// scripts need them.
+func printable(character rune) rune {
+	switch {
+	case unicode.IsSpace(character):
+		return ' '
+	case character == zeroWidthNonJoiner, character == zeroWidthJoiner:
+		return character
+	case unicode.IsControl(character), unicode.Is(unicode.Cf, character):
+		return -1
+	default:
+		return character
+	}
 }
 
 // UnregisterPrefix removes all the tools of a module or an MCP server (prefix

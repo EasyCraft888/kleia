@@ -25,7 +25,25 @@ type ChatToolCall struct {
 	// Data is the structured data of a successful result for its view
 	// (ADR 0011).
 	Data json.RawMessage `json:"data,omitempty"`
+	// Known: Kleia knows the tool, and the call reads as an action, on
+	// Object (F1-8). Derived again at each opening, never stored.
+	Known  bool   `json:"known,omitempty"`
+	Object string `json:"object,omitempty"`
 }
+
+// ChatPart is a piece of an assistant turn, in the order it happened: a
+// text, or a tool call named by its id (F1-8).
+type ChatPart struct {
+	Kind   string `json:"kind"` // text, tool
+	Text   string `json:"text,omitempty"`
+	CallID string `json:"callId,omitempty"`
+}
+
+// The kinds of ChatPart.
+const (
+	partText = "text"
+	partTool = "tool"
+)
 
 // CallUsage is the usage and cost of one model call of an answer, computed
 // at the time of the exchange.
@@ -55,6 +73,9 @@ type ChatMessage struct {
 	// At is an RFC 3339 date, empty if unknown.
 	At        string         `json:"at,omitempty"`
 	ToolCalls []ChatToolCall `json:"toolCalls,omitempty"`
+	// Parts are the texts and the tool calls of an assistant turn, in the
+	// order they happened; empty for a user turn (F1-8).
+	Parts []ChatPart `json:"parts,omitempty"`
 	// Usage lists the model calls of an assistant turn; empty for messages
 	// recorded before per-message usage.
 	Usage []CallUsage `json:"usage,omitempty"`
@@ -109,6 +130,21 @@ type ChatService struct {
 	// the attachments registered from one (ADR 0088).
 	origins  ports.ArtifactOrigins
 	external externalAttachments
+	// activities read the tool calls as actions (F1-8); nil: every tool
+	// reads by its name.
+	activities ToolActivities
+}
+
+// ToolActivities tell how a tool call reads in the thread: whether Kleia
+// knows the tool, and the object of the call (registry.Registry).
+type ToolActivities interface {
+	Describe(name string, arguments json.RawMessage) (object string, known bool)
+}
+
+// WithToolActivities lets Open read the tool calls as actions; without it,
+// every call reads by its tool's name.
+func WithToolActivities(activities ToolActivities) ChatOption {
+	return func(service *ChatService) { service.activities = activities }
 }
 
 // SubAgents are the sub-agents working in the background
@@ -166,7 +202,11 @@ func (service *ChatService) Open(ctx context.Context, id string) (ChatState, err
 	if err != nil {
 		return ChatState{}, fail(withID(err, id))
 	}
-	messages := Transcript(conversation.Messages)
+	var describe func(string, json.RawMessage) (string, bool)
+	if service.activities != nil {
+		describe = service.activities.Describe
+	}
+	messages := Transcript(conversation.Messages, describe)
 	service.markAvailable(ctx, messages)
 	return ChatState{
 		ID: id, Title: conversation.Title, Tainted: conversation.Contaminated, Running: service.sessions.Running(conversation.ID),
@@ -261,8 +301,10 @@ func (service *ChatService) CancelSubAgent(conversation, callID string) bool {
 }
 
 // Transcript turns the history into turns: tool results are attached to
-// their calls, tool messages are not shown on their own.
-func Transcript(messages []ports.Message) []ChatMessage {
+// their calls, tool messages are not shown on their own. describe reads each
+// call as an action (ToolActivities.Describe); nil: every call reads by its
+// tool's name.
+func Transcript(messages []ports.Message, describe func(name string, arguments json.RawMessage) (string, bool)) []ChatMessage {
 	out := make([]ChatMessage, 0, len(messages))
 	calls := map[string]*ChatToolCall{}
 	for index, stored := range messages {
@@ -270,7 +312,7 @@ func Transcript(messages []ports.Message) []ChatMessage {
 		case ports.RoleAssistant:
 			// The model calls of one answer form one turn.
 			if count := len(out); count > 0 && out[count-1].Role == string(ports.RoleAssistant) {
-				appendAssistant(&out[count-1], stored, calls)
+				appendAssistant(&out[count-1], stored, calls, describe)
 				continue
 			}
 			fallthrough
@@ -279,13 +321,18 @@ func Transcript(messages []ports.Message) []ChatMessage {
 			if !stored.At.IsZero() {
 				message.At = stored.At.Format(time.RFC3339)
 			}
+			assistant := stored.Role == ports.RoleAssistant
 			var text strings.Builder
 			for _, part := range stored.Parts {
 				switch typed := part.(type) {
 				case ports.TextPart:
 					text.WriteString(typed.Text)
+					if assistant {
+						message.Parts = addText(message.Parts, typed.Text, false)
+					}
 				case ports.ToolCallPart:
-					message.ToolCalls = append(message.ToolCalls, ChatToolCall{ID: typed.ID, Name: typed.Name, Args: typed.Args})
+					message.ToolCalls = append(message.ToolCalls, chatToolCall(typed, describe))
+					message.Parts = append(message.Parts, ChatPart{Kind: partTool, CallID: typed.ID})
 				case ports.AttachmentPart:
 					message.Attachments = append(message.Attachments, attachmentInfo(typed))
 				case ports.TurnFailurePart:
@@ -373,15 +420,47 @@ func failurePayload(part ports.TurnFailurePart) *ErrorPayload {
 	return &ErrorPayload{Code: errcode.Code(part.Code), Params: part.Params}
 }
 
+// chatToolCall is a stored tool call, read as an action by describe (nil:
+// by its tool's name).
+func chatToolCall(part ports.ToolCallPart, describe func(string, json.RawMessage) (string, bool)) ChatToolCall {
+	call := ChatToolCall{ID: part.ID, Name: part.Name, Args: part.Args}
+	if describe != nil {
+		call.Object, call.Known = describe(part.Name, part.Args)
+	}
+	return call
+}
+
+// addText adds a text to the parts of a turn: it continues the last part
+// when that is a text, else starts a new one. A text of another model call
+// (separate) continues it after a blank line, as ChatMessage.Text does.
+func addText(parts []ChatPart, text string, separate bool) []ChatPart {
+	if text == "" {
+		return parts
+	}
+	last := len(parts) - 1
+	if last < 0 || parts[last].Kind != partText {
+		return append(parts, ChatPart{Kind: partText, Text: text})
+	}
+	if separate {
+		parts[last].Text += "\n\n"
+	}
+	parts[last].Text += text
+	return parts
+}
+
 // appendAssistant adds a following model call to an assistant turn.
-func appendAssistant(turn *ChatMessage, message ports.Message, calls map[string]*ChatToolCall) {
+func appendAssistant(turn *ChatMessage, message ports.Message, calls map[string]*ChatToolCall, describe func(string, json.RawMessage) (string, bool)) {
 	var text strings.Builder
 	for _, part := range message.Parts {
 		switch typed := part.(type) {
 		case ports.TextPart:
+			// The first text of this model call is separated from the text
+			// of the previous one.
+			turn.Parts = addText(turn.Parts, typed.Text, text.Len() == 0)
 			text.WriteString(typed.Text)
 		case ports.ToolCallPart:
-			turn.ToolCalls = append(turn.ToolCalls, ChatToolCall{ID: typed.ID, Name: typed.Name, Args: typed.Args})
+			turn.ToolCalls = append(turn.ToolCalls, chatToolCall(typed, describe))
+			turn.Parts = append(turn.Parts, ChatPart{Kind: partTool, CallID: typed.ID})
 		case ports.TurnFailurePart:
 			turn.Failure = failurePayload(typed)
 		}

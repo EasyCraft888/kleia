@@ -1,11 +1,12 @@
 import { Upload } from 'lucide-react'
 import { useCallback, useEffect, useRef } from 'react'
-import { ErrorMessage, useErrorMessage } from '@/shared/errors'
+import { CodeLinkButtons, ErrorMessage, useErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { useChat } from '../model/useChat'
 import { useFileDrag } from '../model/useFileDrag'
 import { useModelSelection } from '../model/useModelReads'
 import { answerView, resultView, type ResultViews } from '../model/resultViews'
+import { activity } from '../model/activity'
 import { progress, WAIT_TOOL, type ToolCall } from '../model/thread'
 import { AssistantTurn } from './AssistantTurn'
 import { useQuestions } from '../model/useQuestions'
@@ -111,11 +112,15 @@ export function ChatView({
     }
   }, [thread.running, cancel, dragging])
 
-  const { step, activity } = progress(thread)
-  const label =
-    activity === undefined
-      ? t('chat.step', { n: step, activity: t('chat.activity.thinking') })
-      : t('chat.step', { n: step, activity: activity === 'writing' ? t('chat.activity.writing') : activity })
+  // The step reads as the verb of the call running (F1-8).
+  const { step, running, writing } = progress(thread)
+  let doing: string = t('chat.activity.thinking')
+  if (running !== undefined) {
+    doing = activity(running, t).verb
+  } else if (writing) {
+    doing = t('chat.activity.writing')
+  }
+  const label = t('chat.step', { n: step, activity: doing })
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -158,11 +163,12 @@ export function ChatView({
             {questions.map((q) => (
               <QuestionCard key={q.id} question={q} />
             ))}
-            {thread.notice !== undefined && (
-              <p role="status" className="max-w-[640px] text-[13px] text-muted-foreground">
-                {message(thread.notice)}
+            {thread.notices.map((notice) => (
+              <p key={notice.code} role="status" className="max-w-[640px] text-[13px] text-muted-foreground">
+                {message(notice)}
+                <CodeLinkButtons code={notice.code} />
               </p>
-            )}
+            ))}
             {thread.error !== undefined &&
               (thread.error.code === 'cancelled' ? (
                 <p className="max-w-[640px] text-muted-foreground">{t('chat.stopped')}</p>

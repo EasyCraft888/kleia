@@ -91,11 +91,12 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
   }
   const runTool = (_ctx: unknown, name: string) => {
     act(() => {
-      backend.emit({ kind: 'tool_call_started', toolCall: { id: '1', name, args: {} } })
+      backend.emit({ kind: 'tool_call_started', toolCall: { id: '1', name, args: {}, known: true } })
     })
   }
   const noToolBlock = () => {
-    expect(screen.queryByText('tasks.list')).toBeNull()
+    // The block reads as its action, running or done (F1-8).
+    expect(screen.queryByText(/^(Listing|Listed) tasks$/)).toBeNull()
     expect(screen.queryByText(/^Step \d/)).toBeNull()
   }
 

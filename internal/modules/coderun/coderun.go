@@ -155,6 +155,7 @@ func (handler *Handler) Spec() command.Spec {
 			fmt.Sprintf("A run is stopped after %d s, %d MiB of memory or %d KiB of text, and at most %d runs are allowed per message.",
 				int(handler.limits.Time.Seconds()), handler.limits.HeapBytes>>20, handler.limits.TextBytes>>10, handler.runs),
 		InputSchema: json.RawMessage(inputSchema),
+		Activity:    &command.Activity{},
 		Timeout:     handler.limits.Time + startAllowance,
 		// A stopped run's interpreter is destroyed before the call ends
 		// (audit K-24): the engine confirms within its own grace.

@@ -27,6 +27,9 @@ func (b *background) Tools(context.Context, ports.ConversationID) []ports.ToolSp
 	return []ports.ToolSpec{{Name: "bg.start", InputSchema: json.RawMessage(`{"type":"object"}`)}}
 }
 
+// Describe implements agent.Tools: a tool Kleia does not know.
+func (b *background) Describe(string, json.RawMessage) (string, bool) { return "", false }
+
 func (b *background) Execute(ctx context.Context, inv command.Invocation, _ ports.ToolCall) (command.Result, error) {
 	scope, ok := ports.TurnScopeFrom(ctx)
 	if !ok {

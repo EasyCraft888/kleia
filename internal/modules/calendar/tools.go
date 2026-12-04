@@ -97,6 +97,7 @@ func (listTool) Spec() command.Spec {
 		Name:        ToolList,
 		Description: "List the events of the user's calendars in a window of time." + listingNote,
 		InputSchema: json.RawMessage(listSchema),
+		Activity:    &command.Activity{},
 	}
 }
 
@@ -124,6 +125,7 @@ func (searchTool) Spec() command.Spec {
 		Name:        ToolSearch,
 		Description: "Search the events of the user's calendars in a window of time by words." + listingNote,
 		InputSchema: json.RawMessage(searchSchema),
+		Activity:    &command.Activity{Object: "text"},
 	}
 }
 
@@ -258,6 +260,7 @@ func (readTool) Spec() command.Spec {
 			`description, truncated, organizer, attendees}}: times are in the user's zone; the description is cut when long (truncated). ` +
 			`Read the series of an occurrence with its "series" id.`,
 		InputSchema: json.RawMessage(readSchema),
+		Activity:    &command.Activity{},
 	}
 }
 

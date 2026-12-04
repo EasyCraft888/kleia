@@ -79,7 +79,10 @@ const delegateOn = async (model: string | undefined, ...names: string[]) => {
   act(() => {
     for (const name of names) {
       const args = { name, task: `Work on ${name}`, tools: ['notes.create'] }
-      backend.emit({ kind: 'tool_call_started', toolCall: { id: callId(name), name: 'core.delegate', args } })
+      backend.emit({
+        kind: 'tool_call_started',
+        toolCall: { id: callId(name), name: 'core.delegate', args, known: true, object: name },
+      })
     }
     for (const name of names) {
       backend.emit({
@@ -110,10 +113,10 @@ const asks = (name: string, tool: string) => {
   })
 }
 
-/** The delegate block of a sub-agent: the block whose arguments name it. */
+/** The delegate block of a sub-agent: the block whose action names it, "Starting sub-agent · <name>" (F1-8). */
 const block = (name: string): HTMLElement => {
-  const preview = screen.getByText(new RegExp(`name="${name}"`))
-  const found = preview.closest<HTMLElement>('[data-status]')
+  const [object] = screen.getAllByText(name)
+  const found = object?.closest<HTMLElement>('[data-status]') ?? null
   if (found === null) {
     throw new Error(`no delegate block for ${name}`)
   }
@@ -242,8 +245,10 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         'the delegate block of {string} reads {string}, {string} and {string}',
         async (_ctx, name: string, a: string, b: string, c: string) => {
           await waitFor(() => {
+            // The name is also the object of the block's action (F1-8):
+            // the row, under the header, holds the last one.
             for (const text of [a, b, c]) {
-              expect(within(block(name)).getByText(text)).toBeVisible()
+              expect(within(block(name)).getAllByText(text).at(-1)).toBeVisible()
             }
           })
         },

@@ -1,5 +1,5 @@
 import { Check, Copy, GitFork, RotateCcw, Type } from 'lucide-react'
-import { memo, useRef, type ReactNode } from 'react'
+import { memo, useCallback, useRef, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
 import { Button } from '@/shared/ui/button'
@@ -71,7 +71,8 @@ function AnswerActions({
   onFork,
 }: {
   text: string
-  rendered: () => HTMLElement | null
+  /** The answer's texts as rendered, in order; none: the Markdown is copied. */
+  rendered: () => HTMLElement[]
   onFork: (() => void) | undefined
 }) {
   const { t } = useTranslation()
@@ -94,8 +95,9 @@ function AnswerActions({
       <IconButton
         aria-label={plain.copied ? t('markdown.copied') : t('markdown.message.copyText')}
         onClick={() => {
-          const element = rendered()
-          plain.copy(element === null ? text : plainText(element))
+          // Each text of the answer, as it reads; never its tool blocks.
+          const elements = rendered()
+          plain.copy(elements.length === 0 ? text : elements.map((element) => plainText(element)).join('\n\n'))
         }}
       >
         {plain.copied ? <Check aria-hidden className="size-3.5" /> : <Type aria-hidden className="size-3.5" />}
@@ -109,19 +111,59 @@ function AnswerActions({
   )
 }
 
+/** A text of an answer, as Markdown, with the cursor while it is written. */
+function TextPart({
+  position,
+  text,
+  streaming,
+  cursor,
+  register,
+}: {
+  position: number
+  text: string
+  streaming: boolean
+  cursor: boolean
+  register: (position: number, element: HTMLElement | null) => void
+}) {
+  const { t } = useTranslation()
+  // Stable: a streamed chunk does not render the earlier texts again.
+  const ref = useCallback(
+    (element: HTMLElement | null) => {
+      register(position, element)
+    },
+    [register, position],
+  )
+  return (
+    <div className="[text-wrap:pretty]">
+      <Markdown ref={ref} onOpenLink={openExternal} streaming={streaming}>
+        {text}
+      </Markdown>
+      {cursor && (
+        <span
+          role="status"
+          aria-label={t('chat.generating')}
+          className="ml-0.5 inline-block h-4 w-2 animate-pulse bg-primary align-[-3px]"
+        />
+      )}
+    </div>
+  )
+}
+
 function isWorking(call: ToolCall): boolean {
   return call.status === 'running' || call.status === 'awaiting'
 }
 
 /**
- * Assistant turn: accent label, no bubble, Markdown and tool blocks, then
- * the copy actions once the answer is complete. While the agent works
- * without writing, the working indicator; while it writes, the block cursor.
- * Without the details, only the answer: its text, then the results that are
+ * Assistant turn: accent label, no bubble, its texts (Markdown) and tool
+ * blocks in the order they happened (F1-8), then the copy actions once the
+ * answer is complete. While the agent works without writing, the working
+ * indicator, also after a call until the next text; while it writes, the
+ * block cursor after the text being written, the last part.
+ * Without the details, only the answer: its texts, then the results that are
  * answers (the card of a file made, F7-13); a finished turn with neither is
- * not shown, unless it failed. A failed turn shows its error, and the last one
- * the action that resumes it. Memoised: while an answer streams, the earlier
- * turns do not render again.
+ * not shown, unless it failed. A failed turn shows its error, and the last
+ * one the action that resumes it. Memoised: while an answer streams, the
+ * earlier turns do not render again.
  */
 export const AssistantTurn = memo(function AssistantTurn({
   turn,
@@ -134,7 +176,16 @@ export const AssistantTurn = memo(function AssistantTurn({
   onFork,
 }: AssistantTurnProps) {
   const { t } = useTranslation()
-  const body = useRef<HTMLDivElement>(null)
+  // The rendered texts, by their position in the parts: the plain-text copy
+  // reads them.
+  const texts = useRef(new Map<number, HTMLElement>())
+  const register = useCallback((position: number, element: HTMLElement | null) => {
+    if (element === null) {
+      texts.current.delete(position)
+    } else {
+      texts.current.set(position, element)
+    }
+  }, [])
   const answers = showDetails
     ? []
     : turn.toolCalls.flatMap((call) => {
@@ -144,26 +195,33 @@ export const AssistantTurn = memo(function AssistantTurn({
   if (!showDetails && !streaming && turn.text === '' && answers.length === 0 && turn.failure === undefined) {
     return null
   }
-  const working = streaming && (turn.text === '' || turn.toolCalls.some(isWorking))
+  const lastPart = turn.parts.length - 1
+  // After a call, until the next text, the agent works without writing.
+  const working =
+    streaming && (turn.text === '' || turn.toolCalls.some(isWorking) || turn.parts[lastPart]?.kind === 'tool')
   const forkIndex = turn.index
+  const calls = new Map(turn.toolCalls.map((call) => [call.id, call]))
   return (
     <div className="group/turn flex max-w-[640px] flex-col gap-2">
       <div className="text-[12px] font-medium text-primary">{t('chat.assistant')}</div>
-      {showDetails && turn.toolCalls.map((call) => <div key={call.id}>{renderToolCall(call)}</div>)}
-      {turn.text !== '' && (
-        <div className="[text-wrap:pretty]">
-          <Markdown ref={body} onOpenLink={openExternal} streaming={streaming}>
-            {turn.text}
-          </Markdown>
-          {streaming && !working && (
-            <span
-              role="status"
-              aria-label={t('chat.generating')}
-              className="ml-0.5 inline-block h-4 w-2 animate-pulse bg-primary align-[-3px]"
-            />
-          )}
-        </div>
-      )}
+      {turn.parts.map((part, position) => {
+        if (part.kind === 'tool') {
+          const call = calls.get(part.id)
+          return showDetails && call !== undefined ? <div key={`tool-${part.id}`}>{renderToolCall(call)}</div> : null
+        }
+        // Only the text being written, the last part, streams with the cursor.
+        const live = streaming && position === lastPart
+        return (
+          <TextPart
+            key={`text-${String(position)}`}
+            position={position}
+            text={part.text}
+            streaming={live}
+            cursor={live && !working}
+            register={register}
+          />
+        )
+      })}
       {answers.map(({ id, answer }) => (
         <div key={id}>{answer}</div>
       ))}
@@ -171,7 +229,9 @@ export const AssistantTurn = memo(function AssistantTurn({
       {!streaming && turn.text !== '' && (
         <AnswerActions
           text={turn.text}
-          rendered={() => body.current}
+          rendered={() =>
+            [...texts.current.entries()].sort(([first], [second]) => first - second).map(([, element]) => element)
+          }
           onFork={
             onFork !== undefined && turn.forkable === true && forkIndex !== undefined
               ? () => {

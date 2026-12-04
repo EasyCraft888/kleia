@@ -17,6 +17,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/ports"
 	"github.com/easycraft/kleia/internal/ports/llmtest"
+	"github.com/easycraft/kleia/internal/registry"
 )
 
 // Steps of a failed turn kept in the conversation and resumed (F1-1).
@@ -27,6 +28,10 @@ import (
 // The agent steps' vocabulary is reused: "the model answers in turn" and "the
 // model requests … at every turn" script the model, and the checks on the
 // model's calls and the tools' runs read the same fake LLM and handlers.
+//
+// The events of the conversation are kept as the interface receives them
+// (wails.NewAgentEvent), and the chat service reads the tools' activity from
+// the registry of the session (F1-8, tool_activity_steps_test.go).
 
 // recoveryReference is the reference date of the feature: the session's
 // clock, never the real one.
@@ -42,11 +47,21 @@ type recoveryWorld struct {
 	manager *session.Manager
 	service *wails.ChatService
 
+	// tools is the registry of the session, which the chat service reads the
+	// tools' activity from (F1-8).
+	tools *registry.Registry
+
 	// resumeErr is what Resume returned (a refusal); nil when it started.
 	resumeErr error
 
+	// provider and model are the conversation's own model; "": the default
+	// one. toolsOff: the model cannot use tools (F1-8).
+	provider, model string
+	toolsOff        bool
+
 	mu       sync.Mutex
-	streamed strings.Builder // text streamed since the last action
+	streamed strings.Builder    // text streamed since the last action
+	events   []wails.AgentEvent // every event, as the interface receives it
 }
 
 var recoveryState *recoveryWorld
@@ -63,7 +78,11 @@ func (recovery *recoveryWorld) setup(ctx context.Context) error {
 		return err
 	}
 	recovery.store = store
-	if err := store.Save(ctx, ports.Conversation{ID: recoveryID, CreatedAt: recoveryReference, UpdatedAt: recoveryReference}); err != nil {
+	saved := ports.Conversation{
+		ID: recoveryID, Provider: recovery.provider, Model: recovery.model,
+		CreatedAt: recoveryReference, UpdatedAt: recoveryReference,
+	}
+	if err := store.Save(ctx, saved); err != nil {
 		return fmt.Errorf("saving the conversation: %w", err)
 	}
 	turns := agentState.turns
@@ -74,6 +93,9 @@ func (recovery *recoveryWorld) setup(ctx context.Context) error {
 		}
 	}
 	recovery.llm = llmtest.New(turns...)
+	if recovery.toolsOff {
+		recovery.llm = recovery.llm.WithCapabilities(ports.Capabilities{Images: true, ContextWindow: 200_000})
+	}
 	// The agent steps' checks ("the model was called", "at turn N, the model
 	// receives") read this LLM.
 	agentState.llm = recovery.llm
@@ -91,17 +113,25 @@ func (recovery *recoveryWorld) setup(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("session: %w", err)
 	}
-	recovery.manager = manager
-	recovery.service = wails.NewChatService(manager, store, nil, nil, nil)
+	recovery.manager, recovery.tools = manager, tools
+	recovery.service = wails.NewChatService(manager, store, nil, nil, nil, wails.WithToolActivities(tools))
 	return nil
 }
 
-func (recovery *recoveryWorld) record(_ ports.ConversationID, event agent.Event) {
+func (recovery *recoveryWorld) record(id ports.ConversationID, event agent.Event) {
+	recovery.mu.Lock()
+	defer recovery.mu.Unlock()
+	recovery.events = append(recovery.events, wails.NewAgentEvent(id, event))
 	if delta, ok := event.(agent.TextDelta); ok {
-		recovery.mu.Lock()
-		defer recovery.mu.Unlock()
 		recovery.streamed.WriteString(delta.Text)
 	}
+}
+
+// received returns the events the interface received, in order.
+func (recovery *recoveryWorld) received() []wails.AgentEvent {
+	recovery.mu.Lock()
+	defer recovery.mu.Unlock()
+	return slices.Clone(recovery.events)
 }
 
 func (recovery *recoveryWorld) resetStream() {

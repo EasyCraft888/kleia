@@ -2,6 +2,7 @@ package session_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/command"
@@ -25,6 +26,9 @@ func (s *modelSpy) Execute(ctx context.Context, _ command.Invocation, _ ports.To
 	s.got, s.ok = append(s.got, m), append(s.ok, ok)
 	return command.Result{Status: command.StatusSuccess, Output: command.Output{Text: "ok"}}, nil
 }
+
+// Describe implements agent.Tools: a tool Kleia does not know.
+func (s *modelSpy) Describe(string, json.RawMessage) (string, bool) { return "", false }
 
 // A tool reads the model of the request it runs in (a sub-agent without a
 // model of its own runs on it, E37-1).

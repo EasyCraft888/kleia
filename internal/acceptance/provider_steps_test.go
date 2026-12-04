@@ -365,9 +365,10 @@ func initProviders(sc *godog.ScenarioContext) {
 			return nil
 		})
 	step(sc, `^the agent (signals|does not signal) that the tools are unavailable$`, func(word string) error {
+		// The thread's notice naming the model (F1-8).
 		signaled := false
 		for _, e := range providers.agentEvents {
-			if _, ok := e.(agent.ToolsUnavailable); ok {
+			if notice, ok := e.(agent.Notice); ok && notice.Code == "agent.tools_unavailable" {
 				signaled = true
 			}
 		}
@@ -604,6 +605,9 @@ func (s specTools) Tools(context.Context, ports.ConversationID) []ports.ToolSpec
 func (specTools) Execute(context.Context, command.Invocation, ports.ToolCall) (command.Result, error) {
 	return command.Result{}, errors.New("no tool is run in these scenarios")
 }
+
+// Describe implements agent.Tools: the providers scenarios read no call.
+func (specTools) Describe(string, json.RawMessage) (string, bool) { return "", false }
 
 type fakeSecrets map[ports.SecretRef]string
 

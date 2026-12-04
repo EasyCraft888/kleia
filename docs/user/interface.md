@@ -255,7 +255,8 @@ one whose file Kleia no longer has reads "File no longer available", and
 cannot be opened or saved.
 
 While the assistant works, the bar under the field shows its current step
-(for example "Step 2 · drafting") and a **Stop** button: click it or press
+(for example "Step 2 · Reading file" while it runs a tool, "Step 3 ·
+drafting" while it writes) and a **Stop** button: click it or press
 Esc to stop at once. The steps already done are kept: an answer cut off
 mid-sentence is not (see [When an answer fails](#when-an-answer-fails)).
 Until it starts writing, the answer shows a pulsing star and a word that
@@ -421,7 +422,11 @@ another model, grouped by provider; the next message uses it. A new
 conversation starts with the default model of the
 [configuration](configuration.md). If the conversation holds images and you
 switch to a model that can't read images, a notice in the thread tells you
-once that this model gets only the file names of the earlier images.
+once that this model gets only the file names of the earlier images. A
+model that can't use tools answers without them: a notice in the thread
+says so ("qwen3-8b can’t use tools: this answer comes without notes, files,
+emails or any other action.") and links to **Open Settings › Providers and
+models**, where you can choose another one.
 
 With no model configured, the header reads **No model**, **Send** stays
 disabled and the composer offers **Open Settings › Providers and models**.
@@ -532,9 +537,17 @@ may come from that content: do not enter anything you would not share.
 
 ## Tool calls
 
-Each action of the assistant appears in its answer as a block: the tool
-(`tasks.list`, or `research → email.send` when a sub-agent calls it), a preview of
-its arguments, its status and how long it took.
+Each action of the assistant appears in its answer as a block, where it
+happened between the texts of the answer. The block reads as the action: a
+verb and what it acts on, for example "Sent email · Q3 quote" or "Reading
+file · notes/q3.md" (with "research → Sending email" when a sub-agent calls
+it), then its status and how long it took. What it acts on comes from the
+assistant's request, shown as plain text and cut after 80 characters.
+
+A refused or failed action keeps the verb of what it was about to do and
+says so: "Sending email · Q3 quote — refused". A tool Kleia does not know
+itself, from an [MCP server](mcp.md) for example, reads by its
+name: "Used tool github.search_issues".
 
 | Status | Meaning |
 | --- | --- |
@@ -545,7 +558,8 @@ its arguments, its status and how long it took.
 | Error | the tool failed; open the block to see why |
 | Stopped | a sub-agent was stopped before it finished; open the block to see why |
 
-Click a finished block to see its arguments and its result.
+Click a finished block to see the tool it ran (`email.send`), its arguments
+as the assistant sent them, and its result.
 
 A [sub-agent](sub-agents.md)'s block (`core.delegate`) stays **Running**
 while the sub-agent works, even once the assistant has moved on; its

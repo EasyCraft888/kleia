@@ -7,19 +7,17 @@ import { useErrorMessage } from './useErrorMessage'
 const LINK = 'h-auto p-0 text-[inherit]'
 
 /**
- * Shows an error from its backend code, in the active locale, followed by
- * the links its code offers (CODE_LINKS) when the app provides them.
+ * The links an error or notice code offers (CODE_LINKS), when the app
+ * provides them: each a button after the message.
  */
-export function ErrorMessage({ error }: { error: unknown }) {
-  const message = useErrorMessage()
+export function CodeLinkButtons({ code }: { code: string }) {
   const { t } = useTranslation()
   const { openSettings, openGuide } = useErrorLinks()
-  const links = CODE_LINKS[toAppError(error).code]
+  const links = CODE_LINKS[code]
   const settings = links?.settings
   const guide = links?.guide
   return (
     <>
-      <span role="alert">{message(error)}</span>
       {settings !== undefined && openSettings !== undefined && (
         <>
           {' '}
@@ -50,6 +48,20 @@ export function ErrorMessage({ error }: { error: unknown }) {
           </Button>
         </>
       )}
+    </>
+  )
+}
+
+/**
+ * Shows an error from its backend code, in the active locale, followed by
+ * the links its code offers (CODE_LINKS) when the app provides them.
+ */
+export function ErrorMessage({ error }: { error: unknown }) {
+  const message = useErrorMessage()
+  return (
+    <>
+      <span role="alert">{message(error)}</span>
+      <CodeLinkButtons code={toAppError(error).code} />
     </>
   )
 }

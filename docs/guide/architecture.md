@@ -3054,6 +3054,10 @@ to their codes with the `provider` param, and a rate limit's delay from
 anything else stays `model.failed` and is logged by `wails.Classify`. The
 interface decides from the code: a refused key or an unknown model links to
 the providers' settings and offers no "Retry", the other causes offer it.
+The links of a code (`CODE_LINKS`, `shared/errors`) follow a notice too:
+`CodeLinkButtons` renders them after an error and after each notice of the
+thread, so `agent.tools_unavailable` (`model`), the notice of a model that
+cannot use tools, links to the providers' settings (F1-8).
 `retry.Wrap` retries transient failures before any content (E4-5); nothing
 retries a turn without the user's click.
 
@@ -3219,6 +3223,69 @@ reads ([ADR 0011](../adr/0011-structured-tool-results.md)).
 | Tool | Data | View |
 | --- | --- | --- |
 | `websearch.search` | `{"results":[{"title","url","snippet"}]}` | `WebSearchResults` (`features/websearch`) |
+
+## Tool activity
+
+Each tool call reads in the thread as an action: a verb and its object,
+"Sent email · Q3 quote" (F1-8).
+
+- A built-in tool declares how its calls read in its registry entry, never
+  in what the model is offered: `command.Spec.Activity` (`Object`: the name
+  of one top-level argument, or none). `Spec.ToolSpec()` does not copy it.
+  `Core.Wrap` refuses an object that is not a top-level property of the
+  schema of type string or array of strings: a typo fails at startup. A tool
+  of an MCP server, a plugin or the toolkit declares none (nil): Kleia does
+  not know it.
+- The registry keeps the declarations apart from the registered tools:
+  `Register` records the activity of each command, `Declare` records it
+  without registering, and `UnregisterPrefix` leaves it. `builtin.New`
+  declares every built-in module's tools, enabled or not, so a call of a
+  module switched off still reads as an action when its conversation is
+  reopened. A registered command without an activity forgets the
+  declaration of its name: an MCP server named like a built-in module
+  switched off (`email.send`) reads as an unknown tool, never as Kleia's
+  own verb; the module enabled again registers its activities back.
+- `Registry.Describe(name, arguments)` gives the object of a call, in one
+  place: the declared argument, a string or strings joined with ", ", with
+  its control and format characters dropped (bidi embeddings, overrides
+  and isolates, direction marks, BOM, tags) but the zero-width joiner and
+  non-joiner (emoji sequences, Persian and Indic scripts), its
+  whitespace collapsed to single spaces, cut to `registry.ObjectLength` (80)
+  characters followed by "…". Invalid arguments give none; a tool that
+  declares no activity is unknown.
+- `agent.Tools` has `Describe` (the session's `without` and a sub-agent's
+  `scoped` tools forward it). `agent.ToolCallStarted` carries `Known` and
+  `Object`, sent as `known` and `object` on the `ToolCallEvent`. On a
+  reopened conversation, `Transcript` derives them again for each
+  `ChatToolCall`, through the `wails.ToolActivities` the composition root
+  gives the chat service (`WithToolActivities`, the registry): nothing is
+  persisted.
+- An assistant `ChatMessage` lists its texts and its calls in the order they
+  happened as `parts` (`{kind: "text", text}` or `{kind: "tool", callId}`);
+  `text` and `toolCalls` stay. A text of a later model call continues a text
+  part after a blank line, as `text` does. The live thread builds the same
+  parts from the stream (`Turn.parts`), and `AssistantTurn` renders them in
+  order; an answer without parts (an older backend) reads as its calls, then
+  its text.
+- The line is composed in the frontend: `activity(call, t)` and
+  `activityLine(call, t)` (`features/chat/model/activity.ts`, exported by the
+  feature). A known call reads `tool.action.<name>.done` once it succeeded,
+  `tool.action.<name>.running` otherwise; a refused, failed or stopped call
+  adds its outcome (`tool.activity.refused`, `failed`, `stopped`); an unknown
+  tool reads `tool.activity.unknown.running` or `done` with its name, never
+  an object. The key is chosen from `known`, never from the keys that exist.
+  The tool block, its label and the step indicator read these functions.
+- The object comes from the model: the block renders it as a plain React
+  text node, never as Markdown or a link, and the separator before it is
+  drawn by the style. The expanded block shows the tool's name, its raw
+  arguments and its result.
+- `TestEveryBuiltinToolReadsAsAnAction` (`cmd/assistant`) fails when a
+  built-in tool declares no activity, when one has no
+  `tool.action.<name>.running` or `.done` in `en.json` or `fr.json`, or when
+  a locale has the verbs of a tool Kleia does not have.
+- A model that cannot use tools gets its request without them, and the
+  agent emits the notice `agent.tools_unavailable` (`model`) instead of an
+  event of its own.
 
 ## Repository layout
 

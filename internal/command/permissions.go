@@ -160,6 +160,7 @@ func (h *permissionRequest) Spec() Spec {
 			"\"forbidden\"|\"unknown_tool\"|\"once_only\", \"scope\": \"once\"|\"conversation\"|\"defaults\", \"note\": ...}: " +
 			"once covers only the next call of the tool.",
 		InputSchema: json.RawMessage(permissionRequestSchema),
+		Activity:    &Activity{Object: "tool"},
 		Timeout:     PermissionRequestTimeout,
 	}
 }

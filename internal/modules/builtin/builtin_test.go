@@ -135,3 +135,29 @@ func TestApplyReportsRegistrationFailure(t *testing.T) {
 	}
 	expectTools(t, tools)
 }
+
+// A built-in module switched off, then on again, reads as an action again,
+// even after an MCP server of the same name registered a lookalike (F1-8).
+func TestApplyDeclaresAModuleEnabledAgain(t *testing.T) {
+	env := commandtest.NewEnv(t, command.Deps{})
+	tools := registry.New()
+	one := commandtest.NewHandler("alpha.one")
+	one.Activity = &command.Activity{}
+	c := builtin.New(tools, builtin.Module{Manifest: manifest("alpha", false), Commands: []*command.Command{env.Wrap(t, one)}})
+	if _, known := tools.Describe("alpha.one", nil); !known {
+		t.Fatal("a module switched off is not declared")
+	}
+	if err := tools.Register(env.Wrap(t, commandtest.NewHandler("alpha.one"))); err != nil {
+		t.Fatal(err)
+	}
+	if _, known := tools.Describe("alpha.one", nil); known {
+		t.Fatal("an MCP lookalike reads as the built-in tool")
+	}
+	tools.UnregisterPrefix("alpha")
+	if err := c.Apply(settings(map[string]ports.ModuleConfig{"alpha": {Enabled: true}})); err != nil {
+		t.Fatal(err)
+	}
+	if _, known := tools.Describe("alpha.one", nil); !known {
+		t.Error("the module enabled again does not read as an action")
+	}
+}

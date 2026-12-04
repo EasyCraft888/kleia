@@ -55,6 +55,7 @@ func (r *Read) Spec() command.Spec {
 			"Other binary files cannot be read; do not try other tools to read them. " +
 			"Paths outside the allowed folders or in the application's own folders are refused.",
 		InputSchema: json.RawMessage(readSchema),
+		Activity:    &command.Activity{Object: "path"},
 	}
 }
 

@@ -143,6 +143,7 @@ func (createTool) Spec() command.Spec {
 		Description: "Add a single event to one of the user's calendars (no recurring event). " +
 			`The result is {"created": true, "id", "calendar"}.` + writeNote,
 		InputSchema: json.RawMessage(createSchema),
+		Activity:    &command.Activity{Object: "title"},
 		View:        ViewEvent,
 		OnceOnly:    true,
 		Fixed:       []string{"account"},
@@ -503,6 +504,7 @@ func (updateTool) Spec() command.Spec {
 			"An event changed since it was read is never overwritten: read it again. " +
 			`The result is {"updated": true, "id", "apply"}.` + writeNote,
 		InputSchema: json.RawMessage(updateSchema),
+		Activity:    &command.Activity{},
 		View:        ViewEvent,
 		OnceOnly:    true,
 		Fixed:       changeFixed,
@@ -661,6 +663,7 @@ func (deleteTool) Spec() command.Spec {
 			"or the whole series of a recurring event. An event changed since it was read is never deleted: read it again. " +
 			`The result is {"deleted": true, "id", "apply"}.` + writeNote,
 		InputSchema: json.RawMessage(deleteSchema),
+		Activity:    &command.Activity{},
 		View:        ViewEvent,
 		OnceOnly:    true,
 		Fixed:       changeFixed,

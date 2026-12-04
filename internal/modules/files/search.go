@@ -64,6 +64,7 @@ func (s *Search) Spec() command.Spec {
 			"Returns one line per file (path, size, modification date) or, for a content search, one line per match: path:line: snippet. " +
 			"The application's own folders are never searched.",
 		InputSchema: json.RawMessage(searchSchema),
+		Activity:    &command.Activity{Object: "name"},
 	}
 }
 

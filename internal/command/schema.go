@@ -24,6 +24,33 @@ func compileSchema(name string, raw json.RawMessage) (*jsonschema.Schema, error)
 	return schema, nil
 }
 
+// checkActivity refuses an activity whose object is not a top-level
+// argument of the schema read as text: a string or an array of strings.
+func checkActivity(spec Spec) error {
+	if spec.Activity == nil || spec.Activity.Object == "" {
+		return nil
+	}
+	var schema struct {
+		Properties map[string]struct {
+			Type  string `json:"type"`
+			Items struct {
+				Type string `json:"type"`
+			} `json:"items"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(spec.InputSchema, &schema); err != nil {
+		return fmt.Errorf("activity: reading the schema: %w", err)
+	}
+	property, ok := schema.Properties[spec.Activity.Object]
+	if !ok {
+		return fmt.Errorf("activity: the object %q is not an argument of the tool", spec.Activity.Object)
+	}
+	if property.Type != "string" && (property.Type != "array" || property.Items.Type != "string") {
+		return fmt.Errorf("activity: the object %q is neither a string nor an array of strings", spec.Activity.Object)
+	}
+	return nil
+}
+
 // normalizeArgs replaces missing arguments with an empty object.
 func normalizeArgs(args json.RawMessage) json.RawMessage {
 	if len(bytes.TrimSpace(args)) == 0 {

@@ -36,7 +36,7 @@ describe('thread', () => {
   it('tracks tool calls through validation to their outcome', () => {
     let t = sent(EMPTY, 'send it', new Date())
     t = apply(t, ev('tool_call_started', { toolCall: { id: '1', name: 'email.send', args: '{"to":"a"}' } }), 1000)
-    expect(progress(t)).toEqual({ step: 1, activity: 'email.send' })
+    expect(progress(t)).toMatchObject({ step: 1, running: { id: '1', name: 'email.send' }, writing: false })
     t = apply(
       t,
       ev('approval_requested', { approval: { id: 'a', tool: 'email.send', callId: '1', chain: ['agent:agent'] } }),
@@ -49,7 +49,7 @@ describe('thread', () => {
     )
     expect(t.turns[1]?.toolCalls[0]).toMatchObject({ status: 'refused', durationMs: 400 })
     t = apply(t, ev('text', { text: 'Not sent.' }))
-    expect(progress(t)).toEqual({ step: 2, activity: 'writing' })
+    expect(progress(t)).toEqual({ step: 2, writing: true })
   })
 
   it('keeps the error code and the taint', () => {
@@ -152,19 +152,19 @@ describe('thread', () => {
     expect(t.turns.map((turn) => turn.index)).toEqual([0, 1, 4, 5])
     const at = new Date('2026-12-03T10:00:00Z')
     const again = edited(
-      { ...t, error: { code: 'model.failed', params: {} }, notice: { code: 'n', params: {} } },
+      { ...t, error: { code: 'model.failed', params: {} }, notices: [{ code: 'n', params: {} }] },
       2,
       'Read it',
       at,
     )
     expect(again.running).toBe(true)
     expect(again.error).toBeUndefined()
-    expect(again.notice).toBeUndefined()
+    expect(again.notices).toEqual([])
     expect(again.turns).toHaveLength(4)
     expect(again.turns.slice(0, 2)).toEqual(t.turns.slice(0, 2))
     expect(again.turns[2]).toMatchObject({ role: 'user', text: 'Read it', at, index: 4 })
     expect(again.turns[2]?.attachments).toEqual(t.turns[2]?.attachments)
-    expect(again.turns[3]).toEqual({ role: 'assistant', text: '', toolCalls: [] })
+    expect(again.turns[3]).toEqual({ role: 'assistant', text: '', toolCalls: [], parts: [] })
     // No such turn: nothing changes.
     expect(edited(t, 9, 'x', at)).toBe(t)
   })
@@ -173,8 +173,8 @@ describe('thread', () => {
     const failed = (code: string, params: Record<string, string> = {}) => ({
       ...EMPTY,
       turns: [
-        { role: 'user' as const, text: 'hi', toolCalls: [] },
-        { role: 'assistant' as const, text: '', toolCalls: [], failure: { code, params } },
+        { role: 'user' as const, text: 'hi', toolCalls: [], parts: [] },
+        { role: 'assistant' as const, text: '', toolCalls: [], parts: [], failure: { code, params } },
       ],
     })
     const live = { ...EMPTY, error: { code: 'model.failed', params: { status: '529' } } }
@@ -185,7 +185,7 @@ describe('thread', () => {
     expect(keepError(live, failed('model.failed', { status: '500' }))).toEqual({ error: live.error })
     expect(keepError(live, EMPTY)).toEqual({ error: live.error })
     const notice = { code: 'attachment.images_omitted', params: {} }
-    expect(keepError({ ...EMPTY, notice }, EMPTY)).toEqual({ notice })
+    expect(keepError({ ...EMPTY, notices: [notice] }, EMPTY)).toEqual({ notices: [notice] })
   })
 
   it('keeps the structured data of a finished call', () => {
@@ -631,5 +631,119 @@ describe('toAttachment', () => {
       expect(waitedNames(wait({ names: [] }))).toEqual([])
       expect(waitedNames(wait(null, 'garbage'))).toEqual([])
     })
+  })
+})
+
+describe('the parts of an answer (F1-8)', () => {
+  it('interleaves the streamed text and the calls in the order they happened', () => {
+    let t = sent(EMPTY, 'send it', new Date())
+    t = apply(t, ev('text', { text: 'Let me ' }))
+    t = apply(t, ev('text', { text: 'look.' }))
+    t = apply(
+      t,
+      ev('tool_call_started', {
+        toolCall: { id: '1', name: 'email.send', args: '{"subject":"Q3"}', known: true, object: 'Q3' },
+      }),
+    )
+    t = apply(t, ev('tool_call_finished', { toolCall: { id: '1', name: 'email.send', status: 'success' } }))
+    t = apply(t, ev('text', { text: 'Sent.' }))
+    const answer = t.turns[1]
+    expect(answer?.parts).toEqual([
+      { kind: 'text', text: 'Let me look.' },
+      { kind: 'tool', id: '1' },
+      { kind: 'text', text: 'Sent.' },
+    ])
+    // The whole text reads as the reopened answer does.
+    expect(answer?.text).toBe('Let me look.\n\nSent.')
+    expect(answer?.toolCalls[0]).toMatchObject({ known: true, object: 'Q3', status: 'success' })
+    expect(t.turns[0]?.parts).toEqual([])
+  })
+
+  it('tells nothing of a call the backend did not describe', () => {
+    let t = sent(EMPTY, 'search', new Date())
+    t = apply(t, ev('tool_call_started', { toolCall: { id: '1', name: 'github.search', args: '{}', object: '' } }))
+    t = apply(t, ev('text', { text: '' }))
+    const call = t.turns[1]?.toolCalls[0]
+    expect(call?.known).toBeUndefined()
+    expect(call?.object).toBeUndefined()
+    expect(t.turns[1]?.parts).toEqual([{ kind: 'tool', id: '1' }])
+  })
+
+  it('reopens an answer in the order it was saved', () => {
+    const t = fromState({
+      id: 'c',
+      title: 'x',
+      tainted: false,
+      running: false,
+      currency: 'EUR',
+      messages: [
+        { role: 'user', text: 'Send it', index: 0, parts: [] },
+        {
+          role: 'assistant',
+          text: 'Looking.\n\nSent.',
+          index: 1,
+          toolCalls: [
+            { id: '1', name: 'email.send', status: 'success', known: true, object: 'Q3' },
+            { id: '2', name: 'github.search', status: 'success' },
+          ],
+          parts: [
+            { kind: 'text', text: 'Looking.' },
+            { kind: 'tool', callId: '1' },
+            { kind: 'tool', callId: '2' },
+            // A call it does not hold, and an unknown kind, are left out.
+            { kind: 'tool', callId: '9' },
+            { kind: 'image' },
+            { kind: 'text', text: 'Sent.' },
+          ],
+        },
+      ],
+    })
+    expect(t.turns[0]?.parts).toEqual([])
+    expect(t.turns[1]?.parts).toEqual([
+      { kind: 'text', text: 'Looking.' },
+      { kind: 'tool', id: '1' },
+      { kind: 'tool', id: '2' },
+      { kind: 'text', text: 'Sent.' },
+    ])
+    expect(t.turns[1]?.toolCalls[0]).toMatchObject({ known: true, object: 'Q3' })
+    expect(t.turns[1]?.toolCalls[1]?.known).toBeUndefined()
+  })
+
+  it('reopens an answer saved without its parts as its calls, then its text', () => {
+    const t = fromState({
+      id: 'c',
+      title: 'x',
+      tainted: false,
+      running: false,
+      currency: 'EUR',
+      messages: [
+        { role: 'assistant', text: 'Done.', index: 0, toolCalls: [{ id: '1', name: 'tasks.list', status: 'success' }] },
+        { role: 'assistant', text: '', index: 1, toolCalls: [{ id: '2', name: 'tasks.list', status: 'success' }] },
+      ],
+    })
+    expect(t.turns[0]?.parts).toEqual([
+      { kind: 'tool', id: '1' },
+      { kind: 'text', text: 'Done.' },
+    ])
+    expect(t.turns[1]?.parts).toEqual([{ kind: 'tool', id: '2' }])
+  })
+})
+
+describe('the notices of the thread (F1-8)', () => {
+  const notice = (code: string, model: string) => ev('notice', { notice: { code, params: { model } } })
+
+  it('keeps one notice per code, the latest, until the next message', () => {
+    let t = sent(EMPTY, 'hi', new Date())
+    t = apply(t, notice('attachment.images_omitted', 'a'))
+    t = apply(t, notice('agent.tools_unavailable', 'a'))
+    t = apply(t, notice('agent.tools_unavailable', 'b'))
+    t = apply(t, ev('notice'))
+    expect(t.notices).toEqual([
+      { code: 'attachment.images_omitted', params: { model: 'a' } },
+      { code: 'agent.tools_unavailable', params: { model: 'b' } },
+    ])
+    t = apply(t, ev('finished', { error: { code: 'model.failed', params: {} } }))
+    expect(t.notices).toHaveLength(2)
+    expect(sent(t, 'again', new Date()).notices).toEqual([])
   })
 })

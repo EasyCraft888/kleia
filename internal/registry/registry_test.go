@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/command"
@@ -217,5 +218,110 @@ func TestTargetKinds(t *testing.T) {
 	}
 	if (&command.Command{}).TargetKinds() != nil {
 		t.Error("an invalid command declares no kind")
+	}
+}
+
+// A call reads in the thread as its tool's object: one line of plain text,
+// cut to ObjectLength characters (F1-8).
+func TestDescribeReadsTheObjectOfACall(t *testing.T) {
+	env := commandtest.NewEnv(t, command.Deps{}, "*", "auto")
+	tools := registry.New()
+	send := commandtest.NewHandler("email.send")
+	send.Schema = `{"type":"object","properties":{"subject":{"type":"string"}}}`
+	send.Activity = &command.Activity{Object: "subject"}
+	remove := commandtest.NewHandler("files.delete")
+	remove.Schema = `{"type":"object","properties":{"paths":{"type":"array","items":{"type":"string"}}}}`
+	remove.Activity = &command.Activity{Object: "paths"}
+	list := commandtest.NewHandler("tasks.list")
+	list.Activity = &command.Activity{}
+	if err := tools.Register(env.Wrap(t, send), env.Wrap(t, remove), env.Wrap(t, list),
+		env.Wrap(t, commandtest.NewHandler("github.search"))); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name, tool, arguments, object string
+		known                         bool
+	}{
+		{"a string", "email.send", `{"subject":"Q3 quote"}`, "Q3 quote", true},
+		{"an array of strings", "files.delete", `{"paths":["a.md","b.md"]}`, "a.md, b.md", true},
+		{"a number", "email.send", `{"subject":42}`, "", true},
+		{"an array of numbers", "files.delete", `{"paths":[1,2]}`, "", true},
+		{"a missing argument", "email.send", `{"to":"claire@example.com"}`, "", true},
+		{"no object declared", "tasks.list", `{"title":"Q3"}`, "", true},
+		{"80 characters", "email.send", `{"subject":"` + strings.Repeat("é", 80) + `"}`, strings.Repeat("é", 80), true},
+		{"81 characters", "email.send", `{"subject":"` + strings.Repeat("é", 81) + `"}`, strings.Repeat("é", 80) + "…", true},
+		{"line breaks and tabs", "email.send", `{"subject":"Q3\nquote\t\r\n  final "}`, "Q3 quote final", true},
+		{"a bidi override", "email.send", `{"subject":"invoice\u202etxt.exe"}`, "invoicetxt.exe", true},
+		{"control characters", "email.send", `{"subject":"Q3\u0007\u0000 quote\u200b"}`, "Q3 quote", true},
+		{"a raw bidi override", "email.send", "{\"subject\":\"invoice\u202etxt.exe\"}", "invoicetxt.exe", true},
+		{"a bidi isolate", "email.send", `{"subject":"\u2066Q3\u2069 quote"}`, "Q3 quote", true},
+		{"a direction mark", "email.send", `{"subject":"Q3\u200e quote"}`, "Q3 quote", true},
+		{"a byte order mark and a tag", "email.send", "{\"subject\":\"\ufeffQ3 quote\U000e0041\"}", "Q3 quote", true},
+		{"a zero-width joiner", "email.send", "{\"subject\":\"team \U0001F469\u200d\U0001F4BB\"}", "team \U0001F469\u200d\U0001F4BB", true},
+		{"a zero-width non-joiner", "email.send", "{\"subject\":\"\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645\"}", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", true},
+		{"invalid JSON", "email.send", `{"subject":`, "", true},
+		{"no arguments", "email.send", ``, "", true},
+		{"a tool Kleia does not know", "github.search", `{"subject":"Q3 quote"}`, "", false},
+		{"a tool never declared", "nobody.knows", `{"subject":"Q3 quote"}`, "", false},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			object, known := tools.Describe(test.tool, json.RawMessage(test.arguments))
+			if object != test.object || known != test.known {
+				t.Errorf("Describe = %q, %v, want %q, %v", object, known, test.object, test.known)
+			}
+		})
+	}
+}
+
+// A declared tool reads as an action registered or not: a module switched
+// off still describes its old calls (F1-8).
+func TestDescribeOutlivesTheRegistration(t *testing.T) {
+	env := commandtest.NewEnv(t, command.Deps{}, "*", "auto")
+	tools := registry.New()
+	send := commandtest.NewHandler("email.send")
+	send.Schema = `{"type":"object","properties":{"subject":{"type":"string"}}}`
+	send.Activity = &command.Activity{Object: "subject"}
+	tools.Declare(env.Wrap(t, send), env.Wrap(t, commandtest.NewHandler("email.other")))
+	if names := tools.Names(); len(names) != 0 {
+		t.Fatalf("declared tools registered: %v", names)
+	}
+	if object, known := tools.Describe("email.send", json.RawMessage(`{"subject":"Q3"}`)); !known || object != "Q3" {
+		t.Errorf("declared: %q, %v", object, known)
+	}
+	if _, known := tools.Describe("email.other", nil); known {
+		t.Error("a tool without an activity reads as known")
+	}
+	if err := tools.Register(env.Wrap(t, send)); err != nil {
+		t.Fatal(err)
+	}
+	tools.UnregisterPrefix("email")
+	if object, known := tools.Describe("email.send", json.RawMessage(`{"subject":"Q3"}`)); !known || object != "Q3" {
+		t.Errorf("unregistered: %q, %v", object, known)
+	}
+}
+
+// An MCP server named like a built-in module switched off never reads as
+// Kleia's own action; the module enabled again does (F1-8).
+func TestAnUndeclaredLookalikeReadsAsUnknown(t *testing.T) {
+	env := commandtest.NewEnv(t, command.Deps{}, "*", "auto")
+	tools := registry.New()
+	send := commandtest.NewHandler("email.send")
+	send.Schema = `{"type":"object","properties":{"subject":{"type":"string"}}}`
+	send.Activity = &command.Activity{Object: "subject"}
+	builtinSend := env.Wrap(t, send)
+	tools.Declare(builtinSend)
+	if err := tools.Register(env.Wrap(t, commandtest.NewHandler("email.send"))); err != nil {
+		t.Fatal(err)
+	}
+	if object, known := tools.Describe("email.send", json.RawMessage(`{"subject":"Q3"}`)); known || object != "" {
+		t.Errorf("lookalike: %q, %v", object, known)
+	}
+	tools.UnregisterPrefix("email")
+	if err := tools.Register(builtinSend); err != nil {
+		t.Fatal(err)
+	}
+	if object, known := tools.Describe("email.send", json.RawMessage(`{"subject":"Q3"}`)); !known || object != "Q3" {
+		t.Errorf("built-in again: %q, %v", object, known)
 	}
 }

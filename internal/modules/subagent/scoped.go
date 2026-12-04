@@ -2,6 +2,7 @@ package subagent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sync"
@@ -66,6 +67,11 @@ func (s *scoped) Execute(ctx context.Context, inv command.Invocation, call ports
 		return res, fmt.Errorf("subagent: %w", err)
 	}
 	return res, nil
+}
+
+// Describe reads a call as the agent's tools do (F1-8).
+func (s *scoped) Describe(name string, arguments json.RawMessage) (string, bool) {
+	return s.tools.Describe(name, arguments)
 }
 
 // untrusted: a result of the sub-agent's calls was untrusted.

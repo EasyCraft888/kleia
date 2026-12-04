@@ -88,6 +88,7 @@ func (c *Create) Spec() command.Spec {
 			"An existing file is refused unless overwrite is true. " +
 			"Paths outside the allowed folders or in the application's own folders are refused.",
 		InputSchema: json.RawMessage(createSchema),
+		Activity:    &command.Activity{Object: "path"},
 	}
 }
 
@@ -212,6 +213,7 @@ func (m *Move) Spec() command.Spec {
 			"The destination is the full new path and must not exist: nothing is ever overwritten. " +
 			"Paths outside the allowed folders or in the application's own folders are refused.",
 		InputSchema: json.RawMessage(moveSchema),
+		Activity:    &command.Activity{Object: "from"},
 	}
 }
 
@@ -288,6 +290,7 @@ func (d *Delete) Spec() command.Spec {
 			"Every path is checked before anything is deleted; one refused path refuses the whole call. " +
 			"Paths outside the allowed folders or in the application's own folders are refused.",
 		InputSchema: json.RawMessage(deleteSchema),
+		Activity:    &command.Activity{Object: "paths"},
 		View:        DeleteView,
 	}
 }

@@ -47,8 +47,13 @@ const searchSchema = `{
 
 var readOnly = command.Effects{Impact: command.ReadOnly, Output: command.Trusted}
 
-func spec(name, description, schema string) command.Spec {
-	return command.Spec{Name: name, Description: description, InputSchema: json.RawMessage(schema)}
+// spec is a tool's specification; object is the argument its calls read
+// as their object in the thread, "" for none (F1-8).
+func spec(name, description, schema, object string) command.Spec {
+	return command.Spec{
+		Name: name, Description: description, InputSchema: json.RawMessage(schema),
+		Activity: &command.Activity{Object: object},
+	}
 }
 
 // tools is what the tools share: the guide and the interface language.
@@ -71,7 +76,7 @@ type List struct{ *tools }
 // Spec implements command.Handler.
 func (l *List) Spec() command.Spec {
 	return spec(ListName, "List the pages of Kleia's user guide, in order, with the anchors of their sections. "+
-		"One line per page: slug, title, then its sections as anchor (title).", listSchema)
+		"One line per page: slug, title, then its sections as anchor (title).", listSchema, "")
 }
 
 // Effects implements command.Handler.
@@ -107,7 +112,7 @@ type Read struct{ *tools }
 // Spec implements command.Handler.
 func (r *Read) Spec() command.Spec {
 	return spec(ReadName, "Read a page of Kleia's user guide, or one of its sections, in Markdown. "+
-		"Pages: "+strings.Join(r.guide.slugs, ", ")+".", readSchema)
+		"Pages: "+strings.Join(r.guide.slugs, ", ")+".", readSchema, "page")
 }
 
 // Effects implements command.Handler.
@@ -149,7 +154,7 @@ type Search struct{ *tools }
 // Spec implements command.Handler.
 func (s *Search) Spec() command.Spec {
 	return spec(SearchName, "Search Kleia's user guide for words, whatever their case and accents. "+
-		"One line per section: page#section, title and an extract. Then read the section with help.read.", searchSchema)
+		"One line per section: page#section, title and an extract. Then read the section with help.read.", searchSchema, "query")
 }
 
 // Effects implements command.Handler.

@@ -28,6 +28,9 @@ const (
 	// AgentNotResumable: the conversation has no failed turn to resume
 	// (ADR 0089).
 	AgentNotResumable Code = "agent.not_resumable"
+	// AgentToolsUnavailable is a notice, not a failure: the model {model}
+	// cannot use tools, and answers without them (F1-8).
+	AgentToolsUnavailable Code = "agent.tools_unavailable"
 	// SubagentLimitReached: {max} sub-agents already work in the
 	// conversation; another starts once one ended (E37-3).
 	SubagentLimitReached Code = "subagent.limit_reached"
@@ -869,7 +872,7 @@ const (
 // Catalogue returns every code, sorted.
 func Catalogue() []Code {
 	codes := []Code{
-		Internal, Cancelled, AgentTurnLimit, AgentBusy, AgentNotResumable, ModelFailed, ModelNotConfigured,
+		Internal, Cancelled, AgentTurnLimit, AgentBusy, AgentNotResumable, AgentToolsUnavailable, ModelFailed, ModelNotConfigured,
 		ModelUnauthorized, ModelUnreachable, ModelRateLimited, ModelContextTooLong, ModelNotFound,
 		SubagentLimitReached, SubagentStopped, SubagentStoppedAnswerEnded, SubagentCancelledByUser, SettingsInvalidSubAgents,
 		SubagentUnknownAgent, SubagentAgentUnavailable, SubagentAgentDisabled, SubagentDraftFailed,

@@ -63,7 +63,8 @@
     "agent": {
       "turn_limit": "The assistant stopped after {{max}} steps without a final answer.",
       "busy": "The assistant is already working on this conversation.",
-      "not_resumable": "There is no failed answer to resume in this conversation."
+      "not_resumable": "There is no failed answer to resume in this conversation.",
+      "tools_unavailable": "{{model}} can’t use tools: this answer comes without notes, files, emails or any other action."
     },
     "model": {
       "failed": "The model provider returned an error.",
@@ -709,7 +710,252 @@
     "arguments": "Arguments",
     "result": "Result",
     "noArguments": "No arguments",
-    "details": "Details of {{name}}"
+    "details": "Details of {{name}}",
+    "name": "Tool",
+    "activity": {
+      "unknown": {
+        "running": "Using tool {{name}}",
+        "done": "Used tool {{name}}"
+      },
+      "withObject": "{{verb}} · {{object}}",
+      "refused": "{{action}} — refused",
+      "failed": "{{action}} — failed",
+      "stopped": "{{action}} — stopped"
+    },
+    "action": {
+      "core": {
+        "ask_user": {
+          "running": "Asking you",
+          "done": "Asked you"
+        },
+        "delegate": {
+          "running": "Starting sub-agent",
+          "done": "Started sub-agent"
+        },
+        "subagent_wait": {
+          "running": "Waiting for sub-agents",
+          "done": "Waited for sub-agents"
+        },
+        "subagent_stop": {
+          "running": "Stopping sub-agent",
+          "done": "Stopped sub-agent"
+        }
+      },
+      "permissions": {
+        "request": {
+          "running": "Requesting a permission",
+          "done": "Requested a permission"
+        }
+      },
+      "code": {
+        "run": {
+          "running": "Running code",
+          "done": "Ran code"
+        }
+      },
+      "files": {
+        "search": {
+          "running": "Searching files",
+          "done": "Searched files"
+        },
+        "read": {
+          "running": "Reading file",
+          "done": "Read file"
+        },
+        "create": {
+          "running": "Writing file",
+          "done": "Wrote file"
+        },
+        "move": {
+          "running": "Moving file",
+          "done": "Moved file"
+        },
+        "delete": {
+          "running": "Deleting files",
+          "done": "Deleted files"
+        }
+      },
+      "artifact": {
+        "create": {
+          "running": "Creating artifact",
+          "done": "Created artifact"
+        },
+        "update": {
+          "running": "Updating artifact",
+          "done": "Updated artifact"
+        }
+      },
+      "tasks": {
+        "add": {
+          "running": "Adding task",
+          "done": "Added task"
+        },
+        "list": {
+          "running": "Listing tasks",
+          "done": "Listed tasks"
+        },
+        "update": {
+          "running": "Updating task",
+          "done": "Updated task"
+        },
+        "complete": {
+          "running": "Completing task",
+          "done": "Completed task"
+        },
+        "delete": {
+          "running": "Deleting task",
+          "done": "Deleted task"
+        }
+      },
+      "notes": {
+        "create": {
+          "running": "Creating note",
+          "done": "Created note"
+        },
+        "read": {
+          "running": "Reading note",
+          "done": "Read note"
+        },
+        "update": {
+          "running": "Updating note",
+          "done": "Updated note"
+        },
+        "search": {
+          "running": "Searching notes",
+          "done": "Searched notes"
+        },
+        "list": {
+          "running": "Listing notes",
+          "done": "Listed notes"
+        },
+        "delete": {
+          "running": "Deleting note",
+          "done": "Deleted note"
+        }
+      },
+      "scratchpad": {
+        "read": {
+          "running": "Reading the scratchpad",
+          "done": "Read the scratchpad"
+        },
+        "write": {
+          "running": "Writing the scratchpad",
+          "done": "Wrote the scratchpad"
+        }
+      },
+      "help": {
+        "list": {
+          "running": "Listing guide pages",
+          "done": "Listed guide pages"
+        },
+        "read": {
+          "running": "Reading the user guide",
+          "done": "Read the user guide"
+        },
+        "search": {
+          "running": "Searching the user guide",
+          "done": "Searched the user guide"
+        }
+      },
+      "skills": {
+        "load": {
+          "running": "Loading skill",
+          "done": "Loaded skill"
+        }
+      },
+      "websearch": {
+        "search": {
+          "running": "Searching the web",
+          "done": "Searched the web"
+        },
+        "fetch": {
+          "running": "Reading web page",
+          "done": "Read web page"
+        }
+      },
+      "memory": {
+        "save": {
+          "running": "Remembering",
+          "done": "Remembered"
+        },
+        "search": {
+          "running": "Searching memory",
+          "done": "Searched memory"
+        }
+      },
+      "knowledge": {
+        "search": {
+          "running": "Searching your sources",
+          "done": "Searched your sources"
+        }
+      },
+      "email": {
+        "list": {
+          "running": "Listing emails",
+          "done": "Listed emails"
+        },
+        "search": {
+          "running": "Searching emails",
+          "done": "Searched emails"
+        },
+        "read": {
+          "running": "Reading email",
+          "done": "Read email"
+        },
+        "send": {
+          "running": "Sending email",
+          "done": "Sent email"
+        }
+      },
+      "calendar": {
+        "list": {
+          "running": "Listing events",
+          "done": "Listed events"
+        },
+        "search": {
+          "running": "Searching events",
+          "done": "Searched events"
+        },
+        "read": {
+          "running": "Reading event",
+          "done": "Read event"
+        },
+        "create": {
+          "running": "Creating event",
+          "done": "Created event"
+        },
+        "update": {
+          "running": "Updating event",
+          "done": "Updated event"
+        },
+        "delete": {
+          "running": "Deleting event",
+          "done": "Deleted event"
+        }
+      },
+      "contacts": {
+        "list": {
+          "running": "Listing contacts",
+          "done": "Listed contacts"
+        },
+        "search": {
+          "running": "Searching contacts",
+          "done": "Searched contacts"
+        },
+        "read": {
+          "running": "Reading contact",
+          "done": "Read contact"
+        },
+        "create": {
+          "running": "Creating contact",
+          "done": "Created contact"
+        },
+        "update": {
+          "running": "Updating contact",
+          "done": "Updated contact"
+        }
+      }
+    }
   },
   "models": {
     "selector": "Model: {{model}} ({{location}})",

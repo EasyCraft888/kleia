@@ -199,7 +199,10 @@ const description = "Start a sub-agent in the background on a self-contained sub
 // Spec implements command.Handler. The call returns at once: the default
 // tool timeout applies.
 func (h *Handler) Spec() command.Spec {
-	return command.Spec{Name: Name, Description: h.Describe(), InputSchema: json.RawMessage(inputSchema)}
+	return command.Spec{
+		Name: Name, Description: h.Describe(), InputSchema: json.RawMessage(inputSchema),
+		Activity: &command.Activity{Object: "name"},
+	}
 }
 
 // Describe implements command.Describer: read at each tool listing, the

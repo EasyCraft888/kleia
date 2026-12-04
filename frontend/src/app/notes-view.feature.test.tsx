@@ -239,7 +239,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     backend.changed()
   }
   const toolCall = (name: string, data: unknown, result = 'Done.') => {
-    backend.state.toolCall = { id: 'c1t1', name, args: {}, status: 'success', result, data }
+    backend.state.toolCall = { id: 'c1t1', name, args: {}, status: 'success', known: true, result, data }
   }
   const openConversation = async () => {
     render(<App />)
@@ -452,7 +452,9 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     )
     When('I open the conversation', openConversation)
     And('I expand the block {string}', async (_ctx, name: string) => {
-      await user.click(await screen.findByRole('button', { name: `Details of ${name}` }))
+      // A built-in tool reads as its action; its details name the tool (F1-8).
+      await user.click(await screen.findByRole('button', { name: /^Details of / }))
+      expect(await screen.findByText(name)).toBeVisible()
     })
     Then('the result {string} is shown as text', async (_ctx, text: string) => {
       expect(await screen.findByText(text)).toBeVisible()
@@ -509,14 +511,16 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
           name: 'scratchpad.write',
           args: { content },
           status: 'success',
+          known: true,
           result: 'Scratchpad saved (16 bytes).',
           data: { content, updated, size: new TextEncoder().encode(content).length },
         }
       },
     )
     When('I open the conversation', openConversation)
-    Then('the block {string} is folded and says {string}', async (_ctx, name: string, text: string) => {
-      expect(await screen.findByRole('button', { name: `Details of ${name}` })).toHaveAttribute(
+    Then('the block {string} is folded and says {string}', async (_ctx, _tool: string, text: string) => {
+      // scratchpad.write reads as its action (F1-8).
+      expect(await screen.findByRole('button', { name: 'Details of Wrote the scratchpad' })).toHaveAttribute(
         'aria-expanded',
         'false',
       )
@@ -544,7 +548,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario }) => {
     })
     When('I open the conversation', openConversation)
     Then('the thread offers no {string}', async (_ctx, name: string) => {
-      await screen.findByRole('button', { name: 'Details of scratchpad.read' })
+      await screen.findByRole('button', { name: 'Details of Read the scratchpad' })
       expect(within(thread()).queryByRole('button', { name })).toBeNull()
     })
   })

@@ -103,6 +103,7 @@ func (sendTool) Spec() command.Spec {
 			"To reply to a message, give its id in inReplyTo and your subject: \"Re: \" is added when missing. " +
 			"If the call times out, the outcome is unknown: the email may have been sent; never send it again without asking the user.",
 		InputSchema: json.RawMessage(sendSchema),
+		Activity:    &command.Activity{Object: "subject"},
 		View:        ViewDraft,
 		OnceOnly:    true,
 		Timeout:     SendTimeout,

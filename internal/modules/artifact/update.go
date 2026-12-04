@@ -107,6 +107,7 @@ func (update *Update) Spec() command.Spec {
 			updatePresentationGuide +
 			"If the user edited the file since Kleia wrote it, they are asked first and may have the change written as a new file beside it.",
 		InputSchema: json.RawMessage(updateSchema),
+		Activity:    &command.Activity{Object: "artifact"},
 	}
 }
 

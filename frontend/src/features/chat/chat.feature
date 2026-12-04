@@ -31,7 +31,7 @@ Feature: Chat
     Given an open conversation
     When I send "List my tasks"
     And the agent starts the tool "tasks.list"
-    Then the step indicator reads "Step 1 · tasks.list"
+    Then the step indicator reads "Step 1 · Listing tasks"
 
   Scenario: an agent error is displayed from its code
     Given an open conversation

@@ -23,7 +23,7 @@ func init() {
 // AgentEvent is the serialized form of a loop event.
 type AgentEvent struct {
 	Conversation string         `json:"conversation"`
-	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_explained, approval_resolved, tool_call_finished, subagent_ended, subagent_step, contaminated, tools_unavailable, notice, finished
+	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_explained, approval_resolved, tool_call_finished, subagent_ended, subagent_step, contaminated, notice, finished
 	Text         string         `json:"text,omitempty"`
 	ToolCall     *ToolCallEvent `json:"toolCall,omitempty"`
 	Approval     *ApprovalEvent `json:"approval,omitempty"`
@@ -76,6 +76,10 @@ type ToolCallEvent struct {
 	Untrusted  bool            `json:"untrusted,omitempty"`
 	DurationMs int64           `json:"durationMs,omitempty"`
 	Result     string          `json:"result,omitempty"`
+	// Known: Kleia knows the tool, and its call reads as an action, on
+	// Object, one line of plain text (kind tool_call_started, F1-8).
+	Known  bool   `json:"known,omitempty"`
+	Object string `json:"object,omitempty"`
 	// Error is the code of a failed call (status other than success or a
 	// refusal), never the handler's text.
 	Error *ErrorPayload `json:"error,omitempty"`
@@ -171,7 +175,9 @@ func NewAgentEvent(conversation ports.ConversationID, event agent.Event) AgentEv
 		out.Kind, out.Text = "text", typed.Text
 	case agent.ToolCallStarted:
 		out.Kind = "tool_call_started"
-		out.ToolCall = &ToolCallEvent{ID: typed.Call.ID, Name: typed.Call.Name, Args: typed.Call.Args}
+		out.ToolCall = &ToolCallEvent{
+			ID: typed.Call.ID, Name: typed.Call.Name, Args: typed.Call.Args, Known: typed.Known, Object: typed.Object,
+		}
 	case agent.ApprovalRequested:
 		out.Kind = "approval_requested"
 		approval := approvalEvent(typed.Request)
@@ -206,8 +212,6 @@ func NewAgentEvent(conversation ports.ConversationID, event agent.Event) AgentEv
 		out.Step = &SubAgentStepEvent{CallID: typed.CallID, Name: typed.Name, Tool: typed.Tool}
 	case agent.Contaminated:
 		out.Kind = "contaminated"
-	case agent.ToolsUnavailable:
-		out.Kind = "tools_unavailable"
 	case agent.Notice:
 		out.Kind = "notice"
 		out.Notice = &ErrorPayload{Code: typed.Code, Params: typed.Params}

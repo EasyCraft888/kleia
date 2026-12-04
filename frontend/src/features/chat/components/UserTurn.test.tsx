@@ -14,7 +14,14 @@ const attachment: Attachment = {
   available: true,
 }
 
-const turn = (extra: Partial<Turn> = {}): Turn => ({ role: 'user', text: 'Hello', toolCalls: [], index: 0, ...extra })
+const turn = (extra: Partial<Turn> = {}): Turn => ({
+  role: 'user',
+  text: 'Hello',
+  toolCalls: [],
+  parts: [],
+  index: 0,
+  ...extra,
+})
 
 const editing = async (props: { turn: Turn; noModel?: boolean }) => {
   const onEdit = vi.fn()
