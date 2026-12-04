@@ -44,6 +44,14 @@ services:
       - "traefik.http.routers.kleia-toolkit.service=kleia-toolkit"
       - "traefik.http.services.kleia-toolkit.loadbalancer.server.port=8765"
       - "traefik.http.services.kleia-toolkit.loadbalancer.server.scheme=h2c"
+      # GET /health, the gateway's one HTTP route (ADR 0097), on its own
+      # port, in plain HTTP; the longer rule wins over the router above.
+      - "traefik.http.routers.kleia-toolkit-health.rule=Host(`${KLEIA_TOOLKIT_DOMAIN}`) && Path(`/health`)"
+      - "traefik.http.routers.kleia-toolkit-health.entrypoints=websecure"
+      - "traefik.http.routers.kleia-toolkit-health.tls=true"
+      - "traefik.http.routers.kleia-toolkit-health.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.kleia-toolkit-health.service=kleia-toolkit-health"
+      - "traefik.http.services.kleia-toolkit-health.loadbalancer.server.port=8766"
 
   # Always on, whatever the profiles.
   qdrant:

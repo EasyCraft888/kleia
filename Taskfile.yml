@@ -207,6 +207,7 @@ tasks:
         [ "$qdrant" = "http://qdrant:6334" ] && qdrant=http://127.0.0.1:16334
         mkdir -p .task/toolkit-uploads
         export KLEIA_TOOLKIT_LISTEN=127.0.0.1:8765 \
+          KLEIA_TOOLKIT_HEALTH_LISTEN=127.0.0.1:8766 \
           KLEIA_TOOLKIT_REDIS_URL="redis://:$password@127.0.0.1:16379/0" \
           KLEIA_TOOLKIT_EMBEDDINGS_URL=http://127.0.0.1:18080 \
           KLEIA_TOOLKIT_DOCLING_URL=http://127.0.0.1:15001 \

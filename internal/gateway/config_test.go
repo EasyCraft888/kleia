@@ -18,7 +18,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config != (gateway.Config{Listen: ":8765", EmbeddingModel: ports.ToolkitEmbeddingModel, QdrantCollection: gateway.DefaultCollection,
+	if config != (gateway.Config{Listen: ":8765", HealthListen: ":8766", EmbeddingModel: ports.ToolkitEmbeddingModel, QdrantCollection: gateway.DefaultCollection,
 		UploadDirectory: gateway.DefaultUploadDirectory}) {
 		t.Errorf("defaults %+v", config)
 	}
@@ -28,6 +28,7 @@ func TestLoadConfigReadsTheEnvironment(t *testing.T) {
 	key := strings.Repeat("a", gateway.MinKeyLength)
 	config, err := gateway.LoadConfig(environment(map[string]string{
 		"KLEIA_TOOLKIT_LISTEN":          "127.0.0.1:9000",
+		"KLEIA_TOOLKIT_HEALTH_LISTEN":   " 127.0.0.1:9001 ",
 		"KLEIA_TOOLKIT_API_KEY":         key,
 		"KLEIA_TOOLKIT_EMBEDDINGS_URL":  " http://embeddings:8080/ ",
 		"KLEIA_TOOLKIT_EMBEDDING_MODEL": "other",
@@ -35,7 +36,7 @@ func TestLoadConfigReadsTheEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := gateway.Config{Listen: "127.0.0.1:9000", APIKey: key, EmbeddingsURL: "http://embeddings:8080", EmbeddingModel: "other"}
+	want := gateway.Config{Listen: "127.0.0.1:9000", HealthListen: "127.0.0.1:9001", APIKey: key, EmbeddingsURL: "http://embeddings:8080", EmbeddingModel: "other"}
 	want.QdrantCollection, want.UploadDirectory = gateway.DefaultCollection, gateway.DefaultUploadDirectory
 	if config != want {
 		t.Errorf("config %+v, want %+v", config, want)

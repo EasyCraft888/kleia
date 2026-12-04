@@ -317,6 +317,31 @@ would share the indexed content with. A computer reinstalled, or whose
 Kleia data folder was deleted, starts a new index: the old one stays on
 the server, in its collection `kleia-<id>`, until you delete it there.
 
+## Check that it answers
+
+The toolkit tells whether it is up, and which of its services is not, at
+`/health`, without a key and from any machine:
+
+```sh
+curl http://127.0.0.1:8766/health            # on this computer
+curl https://toolkit.example.com/health      # on a server, at its address
+```
+
+```json
+{ "status": "ok", "upstreams": { "docling": "ok", "embeddings": "ok", "pandoc": "ok", "qdrant": "ok", "redis": "ok", "speaches": "ok" } }
+```
+
+`status` is `ok` when every service answers (HTTP `200`), `down` when one
+does not (HTTP `503`); `upstreams` names the one to look at
+(`docker compose logs <name>`). The answer holds nothing else: no
+address, no version, none of your content. A service still downloading
+its model at the first start is `down` until it is ready.
+
+On this computer the address is `http://127.0.0.1:8766/health`, a port of
+its own beside the one Kleia uses; on a server it is the toolkit's
+address followed by `/health`, the public port included behind a NAT
+(`https://toolkit.example.com:20001/health`).
+
 ## Use it in Kleia
 
 Open **Settings › Kleia toolkit** and keep the address

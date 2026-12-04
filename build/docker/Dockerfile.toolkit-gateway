@@ -30,6 +30,7 @@ RUN mkdir -p /out/uploads
 FROM ${RUNTIME_IMAGE}
 COPY --from=builder /out/toolkit-gateway /toolkit-gateway
 COPY --from=builder --chown=nonroot:nonroot /out/uploads /var/lib/kleia-toolkit/uploads
-EXPOSE 8765
+# 8765: gRPC. 8766: GET /health, the one HTTP route (ADR 0097).
+EXPOSE 8765 8766
 USER nonroot:nonroot
 ENTRYPOINT ["/toolkit-gateway"]

@@ -78,6 +78,9 @@ type Dependencies struct {
 	Upstreams Upstreams
 	// Version is the gateway's build version.
 	Version string
+	// Probes check the upstreams and stores for Health; none: the gateway
+	// alone is healthy.
+	Probes []HealthProbe
 
 	// The jobs and uploads (Redis, a directory). Without all four, neither
 	// the document capability nor transcription is served.
@@ -115,6 +118,8 @@ type Gateway struct {
 	indexes map[indexKey]Index // the opened indexes, never evicted
 
 	engine *jobEngine // nil: neither documents nor transcription
+
+	health *healthState
 }
 
 // New returns the gateway over the dependencies' upstreams.
@@ -128,7 +133,10 @@ func New(dependencies Dependencies) *Gateway {
 	if dependencies.Upstreams.Collection == "" {
 		dependencies.Upstreams.Collection = DefaultCollection
 	}
-	return &Gateway{upstreams: dependencies.Upstreams, version: dependencies.Version, engine: newJobEngine(dependencies)}
+	return &Gateway{
+		upstreams: dependencies.Upstreams, version: dependencies.Version,
+		engine: newJobEngine(dependencies), health: newHealthState(dependencies),
+	}
 }
 
 // Info returns the gateway's version, API revision and capabilities.

@@ -19,6 +19,10 @@ const MinKeyLength = 32
 // DefaultListen is the gateway's address when KLEIA_TOOLKIT_LISTEN is unset.
 const DefaultListen = ":8765"
 
+// DefaultHealthListen is the address of the gateway's one HTTP route when
+// KLEIA_TOOLKIT_HEALTH_LISTEN is unset.
+const DefaultHealthListen = ":8766"
+
 // DefaultCollection is the base of the index's collections when
 // KLEIA_TOOLKIT_QDRANT_COLLECTION is unset.
 const DefaultCollection = "kleia"
@@ -32,6 +36,9 @@ const maxCollection = 64
 type Config struct {
 	// Listen is the address served, h2c (KLEIA_TOOLKIT_LISTEN).
 	Listen string
+	// HealthListen is the address of GET /health, the gateway's one HTTP
+	// route, on a port of its own (KLEIA_TOOLKIT_HEALTH_LISTEN).
+	HealthListen string
 	// APIKey is the key callers present, trimmed of the spaces and line
 	// ends around it as the presented key is; empty requires none
 	// (KLEIA_TOOLKIT_API_KEY).
@@ -97,6 +104,10 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	config.QdrantCollection = strings.TrimSpace(getenv("KLEIA_TOOLKIT_QDRANT_COLLECTION"))
 	if config.Listen == "" {
 		config.Listen = DefaultListen
+	}
+	config.HealthListen = strings.TrimSpace(getenv("KLEIA_TOOLKIT_HEALTH_LISTEN"))
+	if config.HealthListen == "" {
+		config.HealthListen = DefaultHealthListen
 	}
 	if config.EmbeddingModel == "" {
 		config.EmbeddingModel = ports.ToolkitEmbeddingModel

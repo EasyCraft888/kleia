@@ -2461,6 +2461,13 @@ flowchart LR
   generates `pkg/toolkitpb` (committed) with `buf` and the plugins pinned as
   `go tool` directives; `task lint` runs `buf lint`, fails on drift and runs
   `buf breaking` against `origin/main`.
+- **Health route.** Beside gRPC, the gateway serves one HTTP route and
+  only one, `GET /health` (ADR 0097), on a port of its own
+  (`KLEIA_TOOLKIT_HEALTH_LISTEN`, `:8766`): `200` or `503` and each
+  upstream's status, without a key. `internal/adapters/toolkithttp` is
+  its adapter, over `Gateway.Health`, which runs the `HealthProbe`s
+  `cmd/toolkit-gateway` builds for the configured upstreams (once per 5
+  seconds at most). Any other path is `404`.
 - **Core.** `internal/gateway` imports only the standard library,
   `internal/ports` and `internal/errcode` (depguard). `Identities` resolves
   the presented key (`SingleKey`: no key, or one compared in constant time;

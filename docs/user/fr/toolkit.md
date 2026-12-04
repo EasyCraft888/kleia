@@ -402,6 +402,33 @@ dont le dossier de données de Kleia a été supprimé, démarre un nouvel
 index : l'ancien reste sur le serveur, dans sa collection
 `kleia-<identifiant>`, jusqu'à ce que vous l'y supprimiez.
 
+## Vérifier qu'elle répond
+
+La boîte à outils indique si elle fonctionne, et lequel de ses services
+ne répond pas, à l'adresse `/health`, sans clé et depuis n'importe quelle
+machine :
+
+```sh
+curl http://127.0.0.1:8766/health            # sur cet ordinateur
+curl https://toolkit.example.com/health      # sur un serveur, à son adresse
+```
+
+```json
+{ "status": "ok", "upstreams": { "docling": "ok", "embeddings": "ok", "pandoc": "ok", "qdrant": "ok", "redis": "ok", "speaches": "ok" } }
+```
+
+`status` vaut `ok` quand tous les services répondent (HTTP `200`), `down`
+quand l'un d'eux ne répond pas (HTTP `503`) ; `upstreams` nomme celui à
+regarder (`docker compose logs <nom>`). La réponse ne contient rien
+d'autre : ni adresse, ni version, ni votre contenu. Un service qui
+télécharge encore son modèle au premier démarrage est `down` jusqu'à ce
+qu'il soit prêt.
+
+Sur cet ordinateur, l'adresse est `http://127.0.0.1:8766/health`, un port
+à part de celui qu'utilise Kleia ; sur un serveur, c'est l'adresse de la
+boîte à outils suivie de `/health`, port public compris derrière un NAT
+(`https://toolkit.example.com:20001/health`).
+
 ## L'utiliser dans Kleia
 
 Ouvrez **Réglages › Boîte à outils Kleia** et gardez l'adresse

@@ -3,7 +3,8 @@
 // it). It is a composition root: it reads its environment
 // (gateway.LoadConfig), builds the upstreams as ports and the jobs' stores
 // (Redis, required, and the upload directory), and serves the gateway's
-// core through the server adapter.
+// core through the server adapter. On a second port it answers the
+// gateway's one HTTP route, GET /health (ADR 0097).
 package main
 
 import (
@@ -25,6 +26,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/remotetranscriber"
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc/server"
 	"github.com/easycraft/kleia/internal/adapters/toolkitgrpc/wire"
+	"github.com/easycraft/kleia/internal/adapters/toolkithttp"
 	"github.com/easycraft/kleia/internal/adapters/uploaddir"
 	"github.com/easycraft/kleia/internal/gateway"
 	"github.com/easycraft/kleia/internal/ports"
@@ -69,6 +71,7 @@ func run() error {
 	}
 	defer closeStores()
 	dependencies.Upstreams, dependencies.Version = upstreams, version
+	dependencies.Probes = append(upstreamProbes(config), dependencies.Probes...)
 	toolkitGateway := gateway.New(dependencies)
 	grpcServer := server.New(toolkitGateway, gateway.SingleKey(config.APIKey))
 
@@ -81,8 +84,20 @@ func run() error {
 	slog.Info("toolkit gateway listening", "address", listener.Addr().String(), "version", version,
 		"capabilities", toolkitGateway.Info().Capabilities, "keyed", config.APIKey != "")
 
-	served := make(chan error, 2)
+	// The gateway's one HTTP route, GET /health, on a port of its own: the
+	// gRPC port serves gRPC only.
+	healthListener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", config.HealthListen)
+	if err != nil {
+		_ = listener.Close()
+		return fmt.Errorf("listen on %s: %w", config.HealthListen, err)
+	}
+	healthServer := toolkithttp.NewServer(toolkitGateway)
+	defer func() { _ = healthServer.Close() }()
+	slog.Info("toolkit gateway health route", "address", healthListener.Addr().String(), "path", toolkithttp.HealthPath)
+
+	served := make(chan error, 3)
 	go func() { served <- grpcServer.Serve(listener) }()
+	go func() { served <- healthServer.Serve(healthListener) }()
 	// The jobs: recovery first, then the sweeper and the workers.
 	jobsCtx, stopJobs := context.WithCancel(ctx)
 	defer stopJobs()
@@ -185,5 +200,6 @@ func jobStores(ctx context.Context, config gateway.Config) (gateway.Dependencies
 	return gateway.Dependencies{
 		JobStore: redis.NewJobs(redisClient), JobEvents: redis.NewEvents(redisClient), Uploads: redis.NewUploads(redisClient), UploadFiles: files,
 		Errors: wire.Registry{}, Limits: config.Limits,
+		Probes: []gateway.HealthProbe{{Name: "redis", Check: func(ctx context.Context) error { return redisClient.Ping(ctx).Err() }}},
 	}, func() { _ = redisClient.Close() }, nil
 }

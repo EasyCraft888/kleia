@@ -54,6 +54,9 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8765:8765"
+      # GET /health, the gateway's one HTTP route (ADR 0097), on a port of
+      # its own: curl http://127.0.0.1:8766/health
+      - "127.0.0.1:8766:8766"
     environment:
       KLEIA_TOOLKIT_EMBEDDINGS_URL: "http://embeddings:8080"
       KLEIA_TOOLKIT_API_KEY: "${KLEIA_TOOLKIT_API_KEY:-}"
