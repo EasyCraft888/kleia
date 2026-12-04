@@ -16,7 +16,8 @@ panel reopens on the last tab you used.
 ## Files
 
 - **Files written**: the files the assistant created or moved in this
-  conversation, the most recent first. Click one to preview it. A file
+  conversation, documents it made (presentations, spreadsheets…) included,
+  the most recent first. Click one to preview it. A file
   deleted or moved away since is marked **Missing**.
 - **Attachments**: the files you attached to your messages, with their
   size.

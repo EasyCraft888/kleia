@@ -16,7 +16,8 @@ ouvrez. Il a quatre onglets : **Fichiers**, **Sources**, **Permissions** et
 ## Fichiers
 
 - **Fichiers écrits** : les fichiers que l'assistante a créés ou déplacés
-  dans cette conversation, les plus récents d'abord. Cliquez sur l'un d'eux
+  dans cette conversation, documents qu'elle a produits compris
+  (présentations, tableurs…), les plus récents d'abord. Cliquez sur l'un d'eux
   pour le prévisualiser. Un fichier supprimé ou déplacé depuis est marqué
   **Introuvable**.
 - **Pièces jointes** : les fichiers joints à vos messages, avec leur taille.

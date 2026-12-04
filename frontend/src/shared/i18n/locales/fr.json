@@ -2444,7 +2444,7 @@
     "files": {
       "written": "Fichiers écrits",
       "attachments": "Pièces jointes",
-      "noWritten": "L’assistant n’a créé ni déplacé aucun fichier dans cette conversation.",
+      "noWritten": "L’assistant n’a créé, modifié ni déplacé aucun fichier dans cette conversation.",
       "noAttachments": "Aucun fichier n’est joint à cette conversation.",
       "missing": "Introuvable",
       "missingHint": "Ce fichier n’existe plus.",

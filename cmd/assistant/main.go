@@ -839,6 +839,7 @@ func filesDeps(settings func() ports.Settings, dirs appdirs.Dirs, documents port
 		Protected:  dirs.Protected(),
 		Downloaded: files.DownloadDetector(downloads...),
 		Extractor:  documents,
+		Writers:    []string{artifact.CreateName, artifact.UpdateName},
 	}
 }
 

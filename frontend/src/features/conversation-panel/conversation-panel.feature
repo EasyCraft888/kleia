@@ -33,7 +33,7 @@ Feature: Conversation panel
 
   Scenario: a conversation without files says so
     When I open the conversation panel on the tab "Files"
-    Then the panel shows "The assistant has not created or moved any file in this conversation."
+    Then the panel shows "The assistant has not created, changed or moved any file in this conversation."
     And the panel shows "No file is attached to this conversation."
 
   Scenario: choose the search scope, then go back to the default

@@ -2444,7 +2444,7 @@
     "files": {
       "written": "Files written",
       "attachments": "Attachments",
-      "noWritten": "The assistant has not created or moved any file in this conversation.",
+      "noWritten": "The assistant has not created, changed or moved any file in this conversation.",
       "noAttachments": "No file is attached to this conversation.",
       "missing": "Missing",
       "missingHint": "This file no longer exists.",

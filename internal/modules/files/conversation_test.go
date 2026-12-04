@@ -86,6 +86,35 @@ func TestConversationFiles(t *testing.T) {
 	}
 }
 
+// The file of a writer (an artifact) is listed once, from the result's
+// "path"; a tool that is no writer is not.
+func TestConversationFilesOfWriters(t *testing.T) {
+	fixture := newFixture(t)
+	deck := fixture.write(t, "deck.pptx", "deck")
+	quoted, _ := json.Marshal(deck)
+	card := `{"id":"card","path":` + string(quoted) + `,"name":"deck.pptx"}`
+	start := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	conversation := ports.Conversation{Messages: []ports.Message{
+		callMsg("create", "artifact.create", `{"from":"run:x/deck.pptx","name":"deck.pptx"}`),
+		resultMsg("create", start, false, card),
+		callMsg("update", "artifact.update", `{"artifact":"card","from":"run:y/deck.pptx"}`),
+		resultMsg("update", start.Add(time.Minute), false, card),
+		callMsg("other", "notes.create", `{"path":"note.md"}`),
+		resultMsg("other", start.Add(2*time.Minute), false, `{"path":"/note.md"}`),
+	}}
+	fixture.deps.Writers = []string{"artifact.create", "artifact.update"}
+	got := fixture.deps.ConversationFiles(conversation).Files
+	want := []ConversationFile{{Path: deck, Exists: true, At: start.Add(time.Minute)}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+
+	fixture.deps.Writers = nil
+	if got := fixture.deps.ConversationFiles(conversation).Files; len(got) != 0 {
+		t.Fatalf("without writers: %+v", got)
+	}
+}
+
 func TestConversationFilesEmpty(t *testing.T) {
 	got := Deps{}.ConversationFiles(ports.Conversation{Messages: []ports.Message{
 		callMsg("t1", CreateName, `not json`),

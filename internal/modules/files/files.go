@@ -62,6 +62,11 @@ type Deps struct {
 	// Staged are the files code runs produced: files.create writes one
 	// given by its handle (from). Nil: no handle is known.
 	Staged ports.StagedFiles
+	// Writers are the other tools whose successful result data names the
+	// file they wrote in "path" (artifact.create, artifact.update): the
+	// Files tab lists their files too. Set by the composition root, since
+	// the artifact module imports this one.
+	Writers []string
 }
 
 // Handlers returns the module's tools.

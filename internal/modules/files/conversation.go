@@ -3,6 +3,7 @@ package files
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/easycraft/kleia/internal/fsguard"
@@ -10,7 +11,8 @@ import (
 )
 
 // ConversationFile is a path a conversation wrote: the file a successful
-// files.create created, or the destination of a successful files.move.
+// files.create created, the destination of a successful files.move, or the
+// file of one of the Deps.Writers (an artifact).
 type ConversationFile struct {
 	Path string
 	// Exists: the path is still there and readable through the folder rules
@@ -48,7 +50,8 @@ type written struct {
 }
 
 // ConversationFiles derives from the stored messages of a conversation the
-// paths its successful files.create and files.move calls wrote and the files
+// paths its successful files.create, files.move and Deps.Writers calls wrote
+// and the files
 // attached to its user messages; nothing else is stored. Each path is
 // checked, read-only, through the guard built from the current settings.
 //
@@ -56,7 +59,7 @@ type written struct {
 // the list is what the conversation wrote, the existence check tells the
 // rest.
 func (d Deps) ConversationFiles(c ports.Conversation) ConversationFiles {
-	paths := writtenPaths(c.Messages)
+	paths := writtenPaths(c.Messages, d.Writers)
 	out := ConversationFiles{Files: []ConversationFile{}, Attachments: attachments(c.Messages)}
 	g, err := d.Guard()
 	if err != nil {
@@ -74,10 +77,10 @@ func (d Deps) ConversationFiles(c ports.Conversation) ConversationFiles {
 	return out
 }
 
-// writtenPaths are the paths written by the successful files.create and
-// files.move calls, oldest first. A result is paired with the latest
+// writtenPaths are the paths written by the successful files.create,
+// files.move and writers calls, oldest first. A result is paired with the latest
 // preceding call of its id (an id can come back in a later turn).
-func writtenPaths(msgs []ports.Message) []written {
+func writtenPaths(msgs []ports.Message, writers []string) []written {
 	var out []written
 	calls := map[string]ports.ToolCallPart{}
 	for _, m := range msgs {
@@ -94,7 +97,7 @@ func writtenPaths(msgs []ports.Message) []written {
 				if p.IsError {
 					continue // failed, refused, not executed
 				}
-				if path := writtenPath(call, p); path != "" {
+				if path := writtenPath(call, p, writers); path != "" {
 					out = append(out, written{path: path, at: m.At})
 				}
 			}
@@ -107,7 +110,7 @@ func writtenPaths(msgs []ports.Message) []written {
 // the resolved path the tool actually wrote, so an approval the user edited
 // (ADR 0023) is followed; a result saved without data falls back to the
 // arguments the model asked for, which may be relative and miss such an edit.
-func writtenPath(call ports.ToolCallPart, res ports.ToolResultPart) string {
+func writtenPath(call ports.ToolCallPart, res ports.ToolResultPart, writers []string) string {
 	var v struct {
 		Path string `json:"path"` // files.create: CreateResult, or its arguments
 		To   string `json:"to"`   // files.move: MoveResult, or its arguments
@@ -119,10 +122,10 @@ func writtenPath(call ports.ToolCallPart, res ports.ToolResultPart) string {
 	if json.Unmarshal(src, &v) != nil {
 		return ""
 	}
-	switch call.Name {
-	case CreateName:
+	switch {
+	case call.Name == CreateName, slices.Contains(writers, call.Name):
 		return v.Path
-	case MoveName:
+	case call.Name == MoveName:
 		return v.To
 	}
 	return ""
