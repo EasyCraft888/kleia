@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/cucumber/godog"
@@ -53,18 +54,23 @@ func (w *delegationWorld) askThenCancel(ctx context.Context, text, name string, 
 	w.requested = true
 	defer w.bg.answerDialog()()
 	cancelled := make(chan error, 1)
+	var cancelling atomic.Bool // the user clicked Cancel: the request may end before the click returns
 	go func() {
 		if err := until(ctx, cond); err != nil {
 			cancelled <- fmt.Errorf("the sub-agent %q never reached the moment of the cancel: %w", name, err)
 			return
 		}
+		cancelling.Store(true)
 		cancelled <- w.cancel(name)
 	}()
 	var cancelErr error
 	select {
 	case cancelErr = <-cancelled:
 	case w.outcome = <-done:
-		return fmt.Errorf("the request ended before the user cancelled %q: %s", name, outcomeText(w.outcome))
+		if !cancelling.Load() {
+			return fmt.Errorf("the request ended before the user cancelled %q: %s", name, outcomeText(w.outcome))
+		}
+		return <-cancelled
 	}
 	if cancelErr != nil {
 		w.manager.Cancel(delegationConversation)
