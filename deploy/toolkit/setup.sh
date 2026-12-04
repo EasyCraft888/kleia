@@ -3,7 +3,9 @@
 # GPU (ADR 0093, 0094): Docker, the NVIDIA driver and Container Toolkit
 # when the VM uses its GPU, then compose.yaml + compose.vm.yaml
 # (+ compose.gpu.yaml, + compose.vector.yaml) in /opt/kleia-toolkit,
-# served by Caddy over https:// on the domain.
+# served by Caddy over https:// on the domain. Behind a NAT that maps other
+# public ports to 80 and 443, Caddy gets its certificate through the DNS
+# provider's API instead (compose.dns.yaml, ADR 0095).
 #
 # Run as root on Ubuntu 22.04 or 24.04, from a checkout of the repository:
 #
@@ -30,6 +32,23 @@ readonly default_transcription_model="deepdml/faster-whisper-large-v3-turbo-ct2"
 # Where the script checks that the gateway answers (a test may point it
 # elsewhere when the script runs in a container).
 readonly health_url="${KLEIA_TOOLKIT_HEALTH_URL:-http://127.0.0.1:8765/}"
+# Where the script reaches Caddy to check the domain's certificate, by the
+# domain's name (the same: a test may point it elsewhere).
+readonly caddy_address="${KLEIA_TOOLKIT_CADDY_ADDRESS:-127.0.0.1:443}"
+# How long the first certificate may take (Let's Encrypt answers in a few
+# seconds; a failed challenge in about 30).
+readonly certificate_timeout=180
+# Through DNS, Caddy waits for the TXT record to propagate first.
+readonly dns_certificate_timeout=420
+
+# The Caddy module of the DNS providers whose module is not
+# github.com/caddy-dns/<provider>, or is pinned here (ADR 0095). Any other
+# provider takes github.com/caddy-dns/<provider> at its latest version,
+# unless --dns-module names one.
+declare -A dns_modules=(
+	[cloudflare]="github.com/caddy-dns/cloudflare@v0.2.4"
+	[hostinger]="github.com/sbrunk/caddy-dns-hostinger@v0.1.3"
+)
 
 script_path="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 repository_root="$(cd "$(dirname "$script_path")/../.." && pwd)"
@@ -47,6 +66,21 @@ terminal) or takes its default. The value kept is saved into .env.
 
   --domain NAME             the toolkit's domain, an A record to this VM
                             (KLEIA_TOOLKIT_DOMAIN, required)
+  --public-port N           the public port Kleia connects to, when the cloud
+                            maps another port than 443 to the VM's 443
+                            (KLEIA_TOOLKIT_PUBLIC_PORT, default 443); other
+                            than 443, a DNS provider is required
+  --dns-provider NAME       get the certificate through this DNS provider's
+                            API (DNS-01), not over ports 80 and 443: e.g.
+                            hostinger, cloudflare, or any caddy-dns module
+                            that takes a single API token
+                            (KLEIA_TOOLKIT_DNS_PROVIDER, default none)
+  --dns-token TOKEN         the DNS provider's API token, with the right to
+                            edit the domain's zone (KLEIA_TOOLKIT_DNS_TOKEN)
+  --dns-module MODULE       the provider's Caddy module, path@version
+                            (KLEIA_TOOLKIT_DNS_MODULE, default: pinned for
+                            hostinger and cloudflare, else
+                            github.com/caddy-dns/NAME)
   --image IMAGE             the gateway image (KLEIA_TOOLKIT_GATEWAY_IMAGE,
                             default easycraft/kleia-gateway:latest)
   --docling-replicas N      docling-serve containers (KLEIA_TOOLKIT_DOCLING_REPLICAS,
@@ -67,7 +101,8 @@ terminal) or takes its default. The value kept is saved into .env.
                             (KLEIA_TOOLKIT_LOGS_TOKEN)
   --logs-site SITE          datadog: the site (KLEIA_TOOLKIT_LOGS_SITE,
                             default datadoghq.com)
-  --update                  pull newer images (the gateway's :latest included)
+  --update                  pull newer images (the gateway's :latest included),
+                            and rebuild Caddy with its DNS module
   --non-interactive         never ask: defaults, or fail on a required setting
   -h, --help                this help
 EOF
@@ -347,11 +382,61 @@ configure_logs() {
 	esac
 }
 
+# How Caddy gets the certificate (ADR 0095): over ports 80 and 443 with no
+# DNS provider, else through the provider's API. Asked only when the public
+# port is not 443, where ports 80 and 443 cannot reach the VM.
+resolve_dns() {
+	local port=${settings[KLEIA_TOOLKIT_PUBLIC_PORT]} provider
+	[ "$port" -le 65535 ] || fail "KLEIA_TOOLKIT_PUBLIC_PORT must be a port, 1 to 65535 (got '$port')"
+	if [ "$port" != 443 ]; then
+		ask KLEIA_TOOLKIT_DNS_PROVIDER "DNS provider of the domain (Let's Encrypt cannot reach this VM on port 443: Caddy proves the domain through the provider's API; e.g. hostinger, cloudflare)" "" required '^[a-z0-9_]+$'
+	else
+		provider="$(defined_value KLEIA_TOOLKIT_DNS_PROVIDER)" || provider=""
+		[ -z "$provider" ] || [[ "$provider" =~ ^[a-z0-9_]+$ ]] ||
+			fail "KLEIA_TOOLKIT_DNS_PROVIDER: invalid value '$provider'"
+		settings[KLEIA_TOOLKIT_DNS_PROVIDER]=$provider
+		env_set KLEIA_TOOLKIT_DNS_PROVIDER "$provider"
+	fi
+	provider=${settings[KLEIA_TOOLKIT_DNS_PROVIDER]}
+	# Another provider: the former one's module and token do not carry over.
+	if [ "$provider" != "$(env_get KLEIA_TOOLKIT_DNS_SAVED_PROVIDER)" ]; then
+		env_unset KLEIA_TOOLKIT_DNS_MODULE
+		env_unset KLEIA_TOOLKIT_DNS_TOKEN
+	fi
+	if [ -z "$provider" ]; then
+		env_unset KLEIA_TOOLKIT_DNS_SAVED_PROVIDER
+		return 0
+	fi
+	env_set KLEIA_TOOLKIT_DNS_SAVED_PROVIDER "$provider"
+	local module
+	module="$(defined_value KLEIA_TOOLKIT_DNS_MODULE)" || module=${dns_modules[$provider]:-github.com/caddy-dns/$provider}
+	[[ "$module" =~ ^[A-Za-z0-9._~/-]+(@[A-Za-z0-9._+-]+)?$ ]] || fail "KLEIA_TOOLKIT_DNS_MODULE: invalid value '$module'"
+	settings[KLEIA_TOOLKIT_DNS_MODULE]=$module
+	env_set KLEIA_TOOLKIT_DNS_MODULE "$module"
+	ask KLEIA_TOOLKIT_DNS_TOKEN "$provider API token (allowed to edit the domain's DNS zone)" "" secret-required
+}
+
+certificate_method() {
+	if [ -n "${settings[KLEIA_TOOLKIT_DNS_PROVIDER]}" ]; then
+		printf "Let's Encrypt, DNS-01 through %s (%s)" "${settings[KLEIA_TOOLKIT_DNS_PROVIDER]}" "${settings[KLEIA_TOOLKIT_DNS_MODULE]}"
+	else
+		printf "Let's Encrypt, over ports 80 and 443"
+	fi
+}
+
+# The address Kleia connects to.
+public_address() {
+	local port=${settings[KLEIA_TOOLKIT_PUBLIC_PORT]}
+	printf 'https://%s%s' "${settings[KLEIA_TOOLKIT_DOMAIN]}" "$([ "$port" = 443 ] || printf ':%s' "$port")"
+}
+
 # Each question is explained in docs/user/toolkit.md (On a VM of your own)
 # and its French translation: update them with the questions.
 resolve_settings() {
 	mkdir -p "$install_dir"
 	ask KLEIA_TOOLKIT_DOMAIN "Toolkit domain (an A record to this VM)" "" required '^[A-Za-z0-9.-]+$'
+	ask KLEIA_TOOLKIT_PUBLIC_PORT "Public port Kleia connects to (443, unless the cloud maps another public port to the VM's 443)" 443 required '^[1-9][0-9]{0,4}$'
+	resolve_dns
 	ask KLEIA_TOOLKIT_GATEWAY_IMAGE "Gateway image" "$default_image" required
 	ask KLEIA_TOOLKIT_DOCLING_REPLICAS "Docling replicas (each one converts a document at a time)" 1 required '^[1-9][0-9]*$'
 	ask KLEIA_TOOLKIT_TRANSCRIPTION_MODEL "Transcription model" "$default_transcription_model" required
@@ -370,6 +455,8 @@ resolve_settings() {
 
 Settings (saved in $env_file):
   domain              ${settings[KLEIA_TOOLKIT_DOMAIN]}
+  public port         ${settings[KLEIA_TOOLKIT_PUBLIC_PORT]}
+  certificate         $(certificate_method)
   gateway image       ${settings[KLEIA_TOOLKIT_GATEWAY_IMAGE]}
   docling replicas    ${settings[KLEIA_TOOLKIT_DOCLING_REPLICAS]}
   transcription model ${settings[KLEIA_TOOLKIT_TRANSCRIPTION_MODEL]}
@@ -573,7 +660,7 @@ EOF
 
 install_stack() {
 	local file
-	for file in compose.yaml compose.vm.yaml compose.gpu.yaml compose.vector.yaml toolkit/fetch-model.sh; do
+	for file in compose.yaml compose.vm.yaml compose.gpu.yaml compose.vector.yaml compose.dns.yaml toolkit/fetch-model.sh; do
 		install_if_changed "$repository_root/$file" "$install_dir/$file" 644
 	done
 
@@ -599,6 +686,19 @@ install_stack() {
 	else
 		rm -rf "$install_dir/vector"
 		env_unset KLEIA_TOOLKIT_LOGS_REVISION
+	fi
+	local provider=${settings[KLEIA_TOOLKIT_DNS_PROVIDER]}
+	if [ -n "$provider" ]; then
+		compose_files="$compose_files:compose.dns.yaml"
+		install_if_changed "$repository_root/deploy/toolkit/caddy/Dockerfile" "$install_dir/caddy/Dockerfile" 644
+		env_set KLEIA_TOOLKIT_CADDY_ACME_DNS "acme_dns $provider {env.KLEIA_TOOLKIT_DNS_TOKEN}"
+		# The image's tag: a changed module or Dockerfile builds a new one,
+		# and only then.
+		env_set KLEIA_TOOLKIT_CADDY_REVISION "$({ cat "$install_dir/caddy/Dockerfile" && printf '%s' "${settings[KLEIA_TOOLKIT_DNS_MODULE]}"; } | sha256sum | cut -c1-16)"
+	else
+		rm -rf "$install_dir/caddy"
+		env_unset KLEIA_TOOLKIT_CADDY_ACME_DNS
+		env_unset KLEIA_TOOLKIT_CADDY_REVISION
 	fi
 	env_set COMPOSE_FILE "$compose_files"
 }
@@ -650,6 +750,12 @@ start_stack() {
 	local pull=missing
 	[ "$update" = true ] && pull=always
 	recreate_network_if_mtu_changed
+	if [ "$update" = true ] && [ -n "${settings[KLEIA_TOOLKIT_DNS_PROVIDER]}" ]; then
+		# Built on the VM, so never pulled: --update rebuilds it on the
+		# newest image of its Caddy version.
+		log "Rebuilding Caddy with ${settings[KLEIA_TOOLKIT_DNS_MODULE]}"
+		(cd "$install_dir" && docker compose build --pull caddy)
+	fi
 	log "Starting the toolkit (images pulled: $pull; the first start downloads the images and the models;" \
 		"follow it: cd $install_dir && docker compose logs -f embedding-model speaches)"
 	(cd "$install_dir" && docker compose up -d --pull "$pull" --remove-orphans)
@@ -660,6 +766,66 @@ start_stack() {
 			return 0
 		fi
 		[ "$attempt" -lt 60 ] || fail "the gateway does not answer on $health_url (cd $install_dir && docker compose logs gateway)"
+		sleep 5
+	done
+}
+
+# certificate_valid: Caddy presents, for the domain, a certificate the
+# system trusts (Let's Encrypt's staging certificates, Caddy's fallback
+# after a failure, are not).
+certificate_valid() {
+	local domain=${settings[KLEIA_TOOLKIT_DOMAIN]}
+	[ "$(curl -s -o /dev/null -m 10 -w '%{http_code}' --http2 \
+		--connect-to "$domain:443:$caddy_address" "https://$domain/" || true)" != 000 ]
+}
+
+# last_certificate_error [SINCE]: the detail of Caddy's last failure to get
+# the domain's certificate (since SINCE, an RFC 3339 time, if given).
+last_certificate_error() {
+	(cd "$install_dir" && docker compose logs --no-log-prefix ${1:+--since "$1"} caddy 2>/dev/null) |
+		grep -F '"could not get certificate from issuer"' | grep -F "\"${settings[KLEIA_TOOLKIT_DOMAIN]}\"" |
+		tail -n 1 | sed -n 's/.*"error":"\(.*\)".*/\1/p'
+}
+
+# The toolkit is up only once https:// answers on the domain: Caddy gets
+# its certificate from Let's Encrypt, which reaches this VM on the
+# domain's ports 80 and 443. Without them, the gateway runs but Kleia
+# cannot connect, and Caddy only says so in its logs.
+check_certificate() {
+	local domain=${settings[KLEIA_TOOLKIT_DOMAIN]} since=$1 deadline error
+	local provider=${settings[KLEIA_TOOLKIT_DNS_PROVIDER]} timeout=$certificate_timeout
+	[ -z "$provider" ] || timeout=$dns_certificate_timeout
+	deadline=$((SECONDS + timeout))
+	log "Waiting for the certificate of $domain ($(certificate_method))"
+	until certificate_valid; do
+		error="$(last_certificate_error "$since")"
+		if [ -n "$error" ] || [ "$SECONDS" -ge "$deadline" ]; then
+			[ -n "$error" ] || error="$(last_certificate_error)"
+			local resolved
+			resolved="$(getent ahostsv4 "$domain" 2>/dev/null | awk '{ print $1; exit }' || true)"
+			local advice
+			if [ -n "$provider" ]; then
+				advice="Caddy writes a TXT record _acme-challenge.$domain through $provider's API.
+Check the API token (allowed to edit the zone of $domain) and that
+$provider holds that zone (its NS records)."
+			else
+				advice="Let's Encrypt must reach this VM on $domain, ports 80 and 443 themselves.
+Check that the A record points to the VM's public address, and that the
+cloud forwards ports 80 and 443 to the VM: its firewall or security group,
+or, behind NAT, a mapping of public ports 80 and 443. If the cloud maps
+other public ports, pass --public-port and --dns-provider."
+			fi
+			cat >&2 <<EOF
+
+The toolkit runs, but $(public_address) does not answer: Caddy has no
+certificate for $domain.
+  Caddy says  ${error:-nothing yet (cd $install_dir && docker compose logs caddy)}
+  $domain resolves to ${resolved:-nothing}
+$advice
+Caddy tries again by itself; run this script again to check.
+EOF
+			exit 1
+		fi
 		sleep 5
 	done
 }
@@ -676,7 +842,10 @@ main() {
 	clear_resume
 	install_stack
 	configure_firewall
+	local started
+	started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	start_stack
+	check_certificate "$started"
 
 	local logs="Logs stay on this VM (docker compose logs)."
 	[ "${settings[KLEIA_TOOLKIT_LOGS]}" = none ] || logs="Logs forwarded to ${settings[KLEIA_TOOLKIT_LOGS]} by Vector."
@@ -687,7 +856,7 @@ $logs
 Run docker compose from $install_dir (ps, logs, restart): the stack and its
 .env live there, not in the repository's checkout.
 In Kleia, Settings › Kleia toolkit:
-  address  https://${settings[KLEIA_TOOLKIT_DOMAIN]}
+  address  $(public_address)
   API key  $(env_get KLEIA_TOOLKIT_API_KEY)
 Keep the key private; it stays in $env_file.
 EOF
@@ -696,6 +865,10 @@ EOF
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--domain) options[KLEIA_TOOLKIT_DOMAIN]="${2:?--domain needs a value}" && shift ;;
+	--public-port) options[KLEIA_TOOLKIT_PUBLIC_PORT]="${2:?--public-port needs a value}" && shift ;;
+	--dns-provider) options[KLEIA_TOOLKIT_DNS_PROVIDER]="${2?--dns-provider needs a value}" && shift ;;
+	--dns-token) options[KLEIA_TOOLKIT_DNS_TOKEN]="${2:?--dns-token needs a value}" && shift ;;
+	--dns-module) options[KLEIA_TOOLKIT_DNS_MODULE]="${2:?--dns-module needs a value}" && shift ;;
 	--image) options[KLEIA_TOOLKIT_GATEWAY_IMAGE]="${2:?--image needs a value}" && shift ;;
 	--docling-replicas) options[KLEIA_TOOLKIT_DOCLING_REPLICAS]="${2:?--docling-replicas needs a value}" && shift ;;
 	--transcription-model) options[KLEIA_TOOLKIT_TRANSCRIPTION_MODEL]="${2:?--transcription-model needs a value}" && shift ;;

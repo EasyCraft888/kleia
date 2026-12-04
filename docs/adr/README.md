@@ -88,5 +88,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0092](0092-calls-the-user-approved-beforehand.md) | Calls the user approved beforehand in Kleia's own window: no second prompt at "confirm" | Accepted |
 | [0093](0093-toolkit-on-a-standalone-vm.md) | The toolkit on a standalone VM: Compose and Caddy, no orchestrator | Accepted |
 | [0094](0094-toolkit-vm-idempotent-setup-and-vector-logs.md) | The toolkit VM: an idempotent setup that asks, and logs forwarded by Vector | Accepted |
+| [0095](0095-toolkit-vm-behind-nat.md) | The toolkit VM behind a NAT: a public port and the DNS-01 challenge | Accepted |
 
 To add a decision, copy an existing record with the next number.

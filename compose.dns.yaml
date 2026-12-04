@@ -1,0 +1,25 @@
+# The toolkit VM's certificate through the DNS-01 challenge (ADR 0095):
+# the delta over compose.vm.yaml when Let's Encrypt cannot reach the VM on
+# ports 80 and 443 themselves, as behind a NAT that maps other public
+# ports to them. Caddy, built on the VM with the DNS provider's module
+# (deploy/toolkit/caddy), proves the domain with a TXT record it writes
+# through the provider's API. deploy/toolkit/setup.sh adds this file to
+# COMPOSE_FILE when a DNS provider is set (--dns-provider).
+#
+# Set in .env by the script:
+#   KLEIA_TOOLKIT_DNS_MODULE       the provider's Go module and version
+#   KLEIA_TOOLKIT_DNS_TOKEN        the provider's API token
+#   KLEIA_TOOLKIT_CADDY_ACME_DNS   compose.vm.yaml's global option:
+#                                  acme_dns <provider> {env.KLEIA_TOOLKIT_DNS_TOKEN}
+#   KLEIA_TOOLKIT_CADDY_REVISION   the image's tag, the digest of the module
+#                                  and the Dockerfile: built once, again
+#                                  when one changes
+services:
+  caddy:
+    image: "kleia-toolkit-caddy:${KLEIA_TOOLKIT_CADDY_REVISION:?set by deploy/toolkit/setup.sh}"
+    build:
+      context: caddy
+      args:
+        CADDY_DNS_MODULE: "${KLEIA_TOOLKIT_DNS_MODULE:?set KLEIA_TOOLKIT_DNS_MODULE in .env}"
+    environment:
+      KLEIA_TOOLKIT_DNS_TOKEN: "${KLEIA_TOOLKIT_DNS_TOKEN:?set KLEIA_TOOLKIT_DNS_TOKEN in .env}"

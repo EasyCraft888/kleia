@@ -188,7 +188,9 @@ exigée.
 1. Chez votre fournisseur DNS, ajoutez un **enregistrement A** du domaine
    vers l'adresse IP de la VM, et ouvrez les ports 80 et 443 dans le
    pare-feu de l'hébergeur. Let's Encrypt a besoin des deux avant le
-   premier démarrage.
+   premier démarrage : il joint la VM sur les ports 80 et 443 eux-mêmes.
+   Si l'hébergeur place la VM derrière un NAT et lui attribue d'autres
+   ports publics (comme `:20001`), voir [Derrière un NAT](#derriere-un-nat).
 2. Sur la VM, récupérez le dépôt et lancez le script en root :
 
    ```sh
@@ -209,6 +211,9 @@ exigée.
 
    - **Toolkit domain** : le domaine de l'enregistrement A de l'étape 1.
      Il n'a pas de valeur par défaut.
+   - **Public port** : gardez 443, sauf si l'hébergeur attribue un autre
+     port public au port 443 de la VM (voir
+     [Derrière un NAT](#derriere-un-nat)).
    - **Gateway image** : le serveur de la boîte à outils, tel que le
      publie le projet Kleia sur Docker Hub (voir
      [Sur un serveur](#sur-un-serveur-dokploy)). Gardez la valeur par
@@ -241,9 +246,13 @@ exigée.
    20 minutes. Pour le suivre, lancez `cd /opt/kleia-toolkit && sudo
    docker compose logs -f embedding-model speaches` dans un autre
    terminal.
-3. Le script affiche pour finir l'adresse et la clé d'API, qui restent
-   dans `/opt/kleia-toolkit/.env`. Dans Kleia, ouvrez **Réglages › Boîte
-   à outils Kleia** et saisissez-les comme pour un serveur.
+3. Le script attend que le domaine réponde en `https://` avec un
+   certificat valide, puis affiche pour finir l'adresse et la clé d'API,
+   qui restent dans `/opt/kleia-toolkit/.env`. Dans Kleia, ouvrez
+   **Réglages › Boîte à outils Kleia** et saisissez-les comme pour un
+   serveur. Si Let's Encrypt ne peut pas joindre la VM, le script s'arrête
+   avec l'erreur de Caddy et l'adresse vers laquelle pointe le domaine :
+   corrigez l'enregistrement A ou les ports, puis relancez-le.
 
 **Relancer le script ne change rien** tant que les réglages restent les
 mêmes : aucun conteneur ne redémarre, aucun fichier ni règle de pare-feu
@@ -290,6 +299,45 @@ runcmd:
   - git clone https://github.com/EasyCraft888/kleia.git /opt/kleia-src
   - /opt/kleia-src/deploy/toolkit/setup.sh --non-interactive --domain toolkit.example.com
 ```
+
+### Derrière un NAT
+
+Certains hébergeurs louent des instances GPU derrière un NAT : vous
+exposez un port de l'instance, et l'hébergeur lui attribue un port public
+de son choix. Sur une instance GPU Hostinger, par exemple, vous ajoutez le
+port 443 de la VM dans **Exposed services**, et il devient
+`https://117.55.199.83:20001`. Let's Encrypt ne se connecte qu'aux ports
+80 et 443 eux-mêmes : il ne peut donc pas vérifier le domaine de cette
+façon.
+
+Caddy obtient alors le certificat par votre fournisseur DNS : il prouve le
+domaine avec un enregistrement TXT qu'il écrit par l'API du fournisseur.
+Aucun port n'a besoin d'atteindre la VM pour cela.
+
+1. Exposez le port 443 de la VM chez votre hébergeur et notez le port
+   public attribué. Faites pointer l'enregistrement A du domaine vers
+   l'adresse IP publique de l'instance, comme pour toute VM.
+2. Chez votre fournisseur DNS, créez un jeton d'API qui peut modifier la
+   zone DNS du domaine. Chez Hostinger : hPanel, **Profil › API**.
+3. Lancez le script avec le port public et le fournisseur :
+
+   ```sh
+   sudo deploy/toolkit/setup.sh --public-port 20001 --dns-provider hostinger
+   ```
+
+   Il demande le jeton, qui reste dans `/opt/kleia-toolkit/.env`. La
+   première exécution construit Caddy avec le module du fournisseur, ce
+   qui prend quelques minutes. Le script attend ensuite le certificat et
+   affiche l'adresse avec son port, par exemple
+   `https://toolkit.example.com:20001`. Saisissez-la telle quelle dans
+   Kleia.
+
+Le script connaît `hostinger` et `cloudflare`. Un autre fournisseur
+fonctionne si Caddy a un module pour lui sous `github.com/caddy-dns/` qui
+se contente d'un seul jeton d'API. `--dns-module` désigne un autre module,
+`chemin@version`. Si l'hébergeur attribue un autre port public à
+l'instance après un redémarrage, relancez le script avec le nouveau port
+et changez l'adresse dans Kleia.
 
 ### Envoyer les logs
 

@@ -31,6 +31,8 @@
 #
 # Only Caddy publishes ports (80 for the certificate and the redirect, 443
 # for gRPC); the gateway stays on 127.0.0.1:8765 as in compose.yaml.
+# Behind a NAT that maps other public ports to 80 and 443, compose.dns.yaml
+# gets the certificate through DNS instead (ADR 0095).
 services:
   gateway:
     # The image the gateway-image workflow publishes once CI is green on
@@ -61,6 +63,7 @@ services:
   # caddy-data) and gRPC to the gateway over h2c; on the stack's network
   # only, the docling balancer on :5001 (plain HTTP, never published).
   caddy:
+    # deploy/toolkit/caddy/Dockerfile builds on the same version: change both.
     image: caddy:2.11.9-alpine
     restart: unless-stopped
     ports:
@@ -73,9 +76,15 @@ services:
       - caddy-data:/data
       - caddy-config:/config
 
+# The global options hold the DNS-01 challenge when compose.dns.yaml is in
+# (ADR 0095), and nothing otherwise.
 configs:
   caddyfile:
     content: |
+      {
+      	${KLEIA_TOOLKIT_CADDY_ACME_DNS:-}
+      }
+
       ${KLEIA_TOOLKIT_DOMAIN:?set KLEIA_TOOLKIT_DOMAIN in .env} {
       	reverse_proxy h2c://gateway:8765
       }

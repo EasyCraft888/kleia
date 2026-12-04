@@ -117,7 +117,10 @@ key is required.
 
 1. At your DNS provider, add an **A record** from the domain to the VM's
    IP address, and open ports 80 and 443 in the cloud's firewall. Let's
-   Encrypt needs both before the first start.
+   Encrypt needs both before the first start: it reaches the VM on ports
+   80 and 443 themselves. If the cloud puts the VM behind a NAT and maps
+   other public ports to them (such as `:20001`), see
+   [Behind a NAT](#behind-a-nat).
 2. On the VM, get the repository and run the script as root:
 
    ```sh
@@ -137,6 +140,8 @@ key is required.
 
    - **Toolkit domain**: the domain of the A record from step 1. It has
      no default.
+   - **Public port**: keep 443, unless the cloud maps another public port
+     to the VM's 443 (see [Behind a NAT](#behind-a-nat)).
    - **Gateway image**: the toolkit's server, as Kleia's project
      publishes it on Docker Hub once its tests pass on `main`. Keep the
      default unless you publish your own image.
@@ -167,9 +172,12 @@ key is required.
    The first start downloads the images and the models: count 10 to 20
    minutes. To follow it, run `cd /opt/kleia-toolkit && sudo docker
    compose logs -f embedding-model speaches` in another terminal.
-3. The script ends by printing the address and the API key, which stay in
-   `/opt/kleia-toolkit/.env`. In Kleia, open **Settings › Kleia toolkit**
-   and type them as on a server.
+3. The script waits until the domain answers over `https://` with a valid
+   certificate, then ends by printing the address and the API key, which
+   stay in `/opt/kleia-toolkit/.env`. In Kleia, open **Settings › Kleia
+   toolkit** and type them as on a server. If Let's Encrypt cannot reach
+   the VM, the script stops with Caddy's error and the address the domain
+   points to: fix the A record or the ports, then run it again.
 
 **Running the script again changes nothing** as long as the settings stay
 the same: no container restarts, and no file or firewall rule is
@@ -212,6 +220,43 @@ runcmd:
   - git clone https://github.com/EasyCraft888/kleia.git /opt/kleia-src
   - /opt/kleia-src/deploy/toolkit/setup.sh --non-interactive --domain toolkit.example.com
 ```
+
+### Behind a NAT
+
+Some clouds rent GPU instances behind a NAT: you expose a port of the
+instance, and the cloud gives it a public port of its choosing. On a
+Hostinger GPU instance, for example, you add the VM's port 443 under
+**Exposed services**, and it becomes `https://117.55.199.83:20001`. Let's
+Encrypt connects only to ports 80 and 443 themselves, so it cannot check
+the domain this way.
+
+Caddy then gets the certificate through your DNS provider instead: it
+proves the domain with a TXT record it writes through the provider's API.
+No port needs to reach the VM for that.
+
+1. Expose the VM's port 443 at your cloud and note the public port it
+   gets. Point the domain's A record to the instance's public IP address,
+   as on any VM.
+2. At your DNS provider, create an API token that can edit the domain's
+   DNS zone. On Hostinger: hPanel, **Profile › API**.
+3. Run the script with the public port and the provider:
+
+   ```sh
+   sudo deploy/toolkit/setup.sh --public-port 20001 --dns-provider hostinger
+   ```
+
+   It asks for the token, which stays in `/opt/kleia-toolkit/.env`. The
+   first run builds Caddy with the provider's module, which takes a few
+   minutes. It then waits for the certificate and prints the address with
+   its port, for example `https://toolkit.example.com:20001`. Type it in
+   Kleia as it is.
+
+`hostinger` and `cloudflare` are known to the script. Another provider
+works if Caddy has a module for it under `github.com/caddy-dns/` that
+takes a single API token. `--dns-module` names another module,
+`path@version`. If the cloud gives the instance another public port after
+a restart, run the script again with the new port and change the address
+in Kleia.
 
 ### Forward the logs
 
