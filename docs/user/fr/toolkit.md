@@ -254,11 +254,14 @@ mettre à jour la boîte à outils, voir [plus bas](#mettre-a-jour-la-boite-a-ou
 `setup.sh --help` liste les options ; chacune a aussi sa variable
 d'environnement.
 
-Le script donne au réseau des conteneurs le MTU de la VM (1500 au plus).
-Si le premier démarrage reste bloqué sur les modèles, relevez le MTU de
-l'interface de la VM avec `ip link` et passez-le avec `--mtu`. Si les
-conteneurs tournent, le script demande avant de les redémarrer sur le
-nouveau réseau.
+À chaque exécution, le script mesure le MTU réseau de la VM, 1500 au
+plus, et le donne au réseau des conteneurs (il affiche `Network MTU`).
+Certains hébergeurs transportent moins que ce qu'annonce l'interface de
+la VM, et avec un MTU trop grand les téléchargements restent bloqués. Si
+le premier démarrage reste bloqué sur les modèles, passez une valeur plus
+petite, par exemple `--mtu 1400` ; `--mtu auto` revient à la mesure. Si
+la valeur change et que les conteneurs tournent, le script demande avant
+de les redémarrer sur le nouveau réseau.
 
 Pour créer la VM avec la boîte à outils déjà installée, donnez à
 l'hébergeur ces données utilisateur cloud-init. Sans terminal, le script

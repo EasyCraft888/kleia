@@ -36,14 +36,26 @@ it governs.
   `/etc/docker/daemon.json`.
 - **Firewall.** ufw is enabled only if it is not already active.
 - **Concurrency.** A lock (`flock`) keeps two runs from overlapping.
-- **Network MTU.** The stack's network takes the MTU of the interface
-  that reaches the internet, at most 1500 (`KLEIA_TOOLKIT_MTU`, `--mtu`
-  to force one). It is detected once and saved like any setting. A VM
-  below 1500 (an overlay, a tunnel) silently drops a 1500 bridge's full
-  packets, and the models' downloads hang. Docker never changes a
-  network's MTU in place, so a network with another MTU is removed with
-  `docker compose down` (volumes kept). If containers are running, the
-  script asks first, and without a terminal it stops instead.
+- **Network MTU.** On a VM below 1500 (an overlay such as Calico's IPIP,
+  a tunnel), a 1500 container network silently loses its full-size
+  packets, and the models' downloads hang.
+  - **Detected on every run.** The script takes the smallest of three
+    values: the MTU of the interface that reaches the internet, the path
+    MTU measured from it (unfragmented pings, halving between 1280 and
+    the interface's), and 1500. The interface alone is not trusted: an
+    overlay can report more than its path carries. The value and how it
+    was found are logged. Without ICMP, the interface's MTU stands.
+  - **Forced when needed.** `KLEIA_TOOLKIT_MTU` (`--mtu`) is the
+    choice, saved like any setting: `auto` by default, or a number.
+    `KLEIA_TOOLKIT_NETWORK_MTU`, written into `.env` on every run, is
+    the value the network gets.
+  - **Recreated by the script, never by compose.** Docker never changes a
+    network's MTU in place. Left to it, compose recreates the network
+    under running containers, which then lose their names in its DNS. So
+    a network with another MTU, or with none set, is removed with
+    `docker compose down` (volumes kept) before `up`. If containers are
+    running, the script asks first, and without a terminal it stops
+    instead.
 
 **Every setting is asked once.** Each setting is resolved in this order:
 1. its option;

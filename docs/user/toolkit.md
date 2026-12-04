@@ -179,11 +179,13 @@ To change a setting, pass its option (for example
 toolkit, see [below](#update-the-toolkit). `setup.sh --help` lists the
 options; each one also has an environment variable.
 
-The script gives the containers' network the VM's MTU (at most 1500).
-If the first start still stays stuck on the models, check the MTU of the
-VM's interface with `ip link`, and pass it with `--mtu`. When the
-containers are running, the script asks before restarting them on the
-new network.
+On every run, the script measures the network MTU of the VM, at most
+1500, and gives it to the containers' network (it prints `Network MTU`).
+Some clouds carry less than the VM's interface reports, and with too
+large an MTU the downloads hang. If the first start still stays stuck on
+the models, pass a smaller value, for example `--mtu 1400`; `--mtu auto`
+goes back to the measure. When the value changes and the containers are
+running, the script asks before restarting them on the new network.
 
 To create the VM with the toolkit already set up, give the cloud this
 cloud-init user data. Without a terminal the script asks nothing: pass the

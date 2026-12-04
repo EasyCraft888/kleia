@@ -52,8 +52,8 @@ terminal) or takes its default. The value kept is saved into .env.
   --docling-replicas N      docling-serve containers (KLEIA_TOOLKIT_DOCLING_REPLICAS,
                             default 1)
   --transcription-model M   the faster-whisper model (KLEIA_TOOLKIT_TRANSCRIPTION_MODEL)
-  --mtu N                   the containers' network MTU (KLEIA_TOOLKIT_MTU,
-                            default the VM's, at most 1500)
+  --mtu N|auto              the containers' network MTU (KLEIA_TOOLKIT_MTU,
+                            default auto: detected on every run, at most 1500)
   --gpu | --no-gpu          use the NVIDIA GPU or not (KLEIA_TOOLKIT_GPU=on|off,
                             default on when the VM has one)
   --firewall | --no-firewall
@@ -226,25 +226,74 @@ ask_switch() {
 
 nvidia_present() { grep -qs '^0x10de$' /sys/bus/pci/devices/*/vendor; }
 
-# The containers' network MTU: set, else the MTU of the interface that
-# reaches the internet, at most 1500 (beyond the VM, the path is 1500 at
-# best). A bridge above the VM's MTU drops the large packets silently, and
-# the models' downloads hang. Never asked; saved like any setting.
-resolve_mtu() {
-	local value device
-	if ! value="$(defined_value KLEIA_TOOLKIT_MTU)"; then
-		device="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1)"
-		value="$(cat "/sys/class/net/$device/mtu" 2>/dev/null || true)"
-		if ! [[ "$value" =~ ^[0-9]+$ ]]; then
-			log "Network MTU not detected (no IPv4 route to the internet): 1500"
-			value=1500
-		fi
-		[ "$value" -le 1500 ] || value=1500
+# --- Network MTU --------------------------------------------------------------
+
+# A container network above the path's MTU loses its full-size packets
+# silently (an overlay such as Calico's IPIP, a tunnel, a cloud's VXLAN):
+# small requests pass, large downloads hang.
+readonly mtu_probe_target=1.1.1.1
+
+# mtu_fits SIZE: an unfragmented SIZE-byte IP packet reaches the probe
+# target and back (one reply out of two is enough).
+mtu_fits() {
+	ping -c 2 -i 0.2 -W 2 -M "do" -s "$(($1 - 28))" "$mtu_probe_target" >/dev/null 2>&1
+}
+
+# probe_path_mtu UPPER: the largest MTU from 1280 to UPPER that gets
+# through, by halving; nothing when ICMP does not come back at all.
+probe_path_mtu() {
+	local upper=$1 low=1280 high middle
+	command -v ping >/dev/null 2>&1 || return 0
+	mtu_fits "$low" || return 0
+	if mtu_fits "$upper"; then
+		printf '%s' "$upper"
+		return 0
 	fi
-	[[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1280 ] && [ "$value" -le 9000 ] ||
-		fail "KLEIA_TOOLKIT_MTU must be a number from 1280 to 9000 (got '$value')"
-	settings[KLEIA_TOOLKIT_MTU]=$value
-	env_set KLEIA_TOOLKIT_MTU "$value"
+	high=$upper
+	while [ $((high - low)) -gt 1 ]; do
+		middle=$(((low + high) / 2))
+		if mtu_fits "$middle"; then low=$middle; else high=$middle; fi
+	done
+	printf '%s' "$low"
+}
+
+# detect_mtu: prints "MTU HOW", MTU being the smallest of the interface
+# that reaches the internet, the path measured from it, and 1500 (beyond
+# the VM, the internet is 1500 at best).
+detect_mtu() {
+	local device interface_mtu path_mtu
+	device="$(ip -4 route get "$mtu_probe_target" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1 || true)"
+	interface_mtu="$(cat "/sys/class/net/${device:-none}/mtu" 2>/dev/null || true)"
+	if ! [[ "$interface_mtu" =~ ^[0-9]+$ ]]; then
+		printf '1500 no IPv4 route to the internet, Docker'"'"'s default'
+		return 0
+	fi
+	local value=$interface_mtu
+	[ "$value" -le 1500 ] || value=1500
+	path_mtu="$(probe_path_mtu "$value")"
+	[ -z "$path_mtu" ] || [ "$path_mtu" -ge "$value" ] || value=$path_mtu
+	printf '%s %s %s, path %s' "$value" "$device" "$interface_mtu" "${path_mtu:-not measured (no ICMP)}"
+}
+
+# The containers' network MTU. KLEIA_TOOLKIT_MTU is the choice, saved like
+# any setting: auto (the default) detects it on every run, a number forces
+# it. KLEIA_TOOLKIT_NETWORK_MTU, in .env, is the value the network gets
+# (compose.vm.yaml). Never asked.
+resolve_mtu() {
+	local choice value how
+	choice="$(defined_value KLEIA_TOOLKIT_MTU)" || choice=auto
+	if [ "$choice" = auto ]; then
+		read -r value how <<<"$(detect_mtu)"
+		log "Network MTU $value ($how)"
+	else
+		[[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1280 ] && [ "$choice" -le 9000 ] ||
+			fail "KLEIA_TOOLKIT_MTU must be auto or a number from 1280 to 9000 (got '$choice')"
+		value=$choice
+	fi
+	settings[KLEIA_TOOLKIT_MTU]=$choice
+	settings[KLEIA_TOOLKIT_NETWORK_MTU]=$value
+	env_set KLEIA_TOOLKIT_MTU "$choice"
+	env_set KLEIA_TOOLKIT_NETWORK_MTU "$value"
 }
 
 # The log destination (ADR 0094). Undecided without a terminal, nothing is
@@ -326,7 +375,7 @@ Settings (saved in $env_file):
   transcription model ${settings[KLEIA_TOOLKIT_TRANSCRIPTION_MODEL]}
   GPU                 ${settings[KLEIA_TOOLKIT_GPU]}
   firewall (ufw)      ${settings[KLEIA_TOOLKIT_FIREWALL]}
-  network MTU         ${settings[KLEIA_TOOLKIT_MTU]}
+  network MTU         ${settings[KLEIA_TOOLKIT_NETWORK_MTU]} (${settings[KLEIA_TOOLKIT_MTU]})
   logs                ${settings[KLEIA_TOOLKIT_LOGS]}
 
 EOF
@@ -439,7 +488,8 @@ install_nvidia() {
 	# configuration changed.
 	local before
 	before="$(cat /etc/docker/daemon.json 2>/dev/null || true)"
-	nvidia-ctk runtime configure --runtime=docker >/dev/null
+	nvidia-ctk runtime configure --runtime=docker >/dev/null 2>&1 ||
+		fail "nvidia-ctk runtime configure --runtime=docker failed"
 	if [ "$before" != "$(cat /etc/docker/daemon.json 2>/dev/null || true)" ]; then
 		log "Docker: NVIDIA runtime configured, restarting Docker"
 		systemctl restart docker
@@ -571,24 +621,26 @@ configure_firewall() {
 	fi
 }
 
-# Docker never changes a network's MTU in place: a network created with
-# another one is removed with the stack (docker compose down keeps the
-# volumes, the models with them). Running containers are stopped only on a
-# yes in a terminal.
+# Docker never changes a network's MTU in place, and compose, left to it,
+# recreates the network under running containers, which then lose their
+# names in its DNS. A network with another MTU, or none set (created
+# before the option), is removed here with the whole stack (docker compose
+# down keeps the volumes, the models with them). Running containers are
+# stopped only on a yes in a terminal.
 recreate_network_if_mtu_changed() {
-	local network="${COMPOSE_PROJECT_NAME:-kleia-toolkit}_default" current wanted=${settings[KLEIA_TOOLKIT_MTU]}
+	local network="${COMPOSE_PROJECT_NAME:-kleia-toolkit}_default" current wanted=${settings[KLEIA_TOOLKIT_NETWORK_MTU]}
 	current="$(docker network inspect -f '{{index .Options "com.docker.network.driver.mtu"}}' "$network" 2>/dev/null)" || return 0
-	# A network created without the option has Docker's default.
-	[ "${current:-1500}" != "$wanted" ] || return 0
-	local running
+	[ "$current" != "$wanted" ] || return 0
+	local running shown=${current:-unset}
 	running="$(cd "$install_dir" && docker compose ps -q --status running)"
 	if [ -n "$running" ]; then
-		local refused="the containers' network MTU is ${current:-1500}, not $wanted, and the toolkit is running: nothing changed. Run the script again in a terminal and accept the restart, or pass --mtu ${current:-1500} to keep the current network"
+		local refused="the containers' network MTU is $shown, not $wanted, and the toolkit is running: nothing changed. Run the script again in a terminal and accept the restart"
+		[ -z "$current" ] || refused="$refused, or pass --mtu $current to keep the current network"
 		interactive || fail "$refused"
-		yes_no "The containers' network MTU changes from ${current:-1500} to $wanted: stop and restart the toolkit now?" off ||
+		yes_no "The containers' network MTU changes from $shown to $wanted: stop and restart the toolkit now?" off ||
 			fail "$refused"
 	fi
-	log "Network MTU ${current:-1500} -> $wanted: recreating the stack's network (volumes kept)"
+	log "Network MTU $shown -> $wanted: recreating the stack's network (volumes kept)"
 	(cd "$install_dir" && docker compose down)
 }
 

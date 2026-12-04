@@ -23,9 +23,11 @@
 #                                 overrides it). Replicas share the GPU:
 #                                 each one loads its own models into VRAM.
 #   KLEIA_TOOLKIT_TRANSCRIPTION_MODEL  as in compose.yaml
-#   KLEIA_TOOLKIT_MTU             the containers' network MTU (1500 by
-#                                 default): the VM's when it is lower, or
-#                                 large downloads stall (setup.sh detects it)
+#   KLEIA_TOOLKIT_NETWORK_MTU     the containers' network MTU (1500 by
+#                                 default): the path's when it is lower, or
+#                                 large downloads stall. setup.sh writes it
+#                                 on every run, detected unless
+#                                 KLEIA_TOOLKIT_MTU (--mtu) forces one
 #
 # Only Caddy publishes ports (80 for the certificate and the redirect, 443
 # for gRPC); the gateway stays on 127.0.0.1:8765 as in compose.yaml.
@@ -97,4 +99,4 @@ volumes:
 networks:
   default:
     driver_opts:
-      com.docker.network.driver.mtu: "${KLEIA_TOOLKIT_MTU:-1500}"
+      com.docker.network.driver.mtu: "${KLEIA_TOOLKIT_NETWORK_MTU:-1500}"
