@@ -84,5 +84,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0088](0088-artifacts.md) | Artifacts: files the assistant makes, a viewer for web pages | Accepted |
 | [0089](0089-failed-turns-and-resume.md) | Failed turns: a marker in the history, resumed where the turn stopped | Accepted |
 | [0090](0090-edit-and-resend.md) | Edit and resend: the history is cut at the edited message | Accepted |
+| [0091](0091-forking-a-conversation.md) | Forking a conversation: a copy up to an answer, settings and contamination kept | Accepted |
 
 To add a decision, copy an existing record with the next number.

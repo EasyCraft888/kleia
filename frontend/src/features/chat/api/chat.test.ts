@@ -4,6 +4,7 @@ import {
   attachDropped,
   attachmentLimits,
   attachmentUrl,
+  forkConversation,
   modelReads,
   onDropped,
   onPicking,
@@ -23,6 +24,11 @@ const service = vi.hoisted(() => ({
   RemoveAttachment: vi.fn(() => Promise.resolve()),
   Send: vi.fn(() => Promise.resolve()),
 }))
+const conversations = vi.hoisted(() => ({
+  Fork: vi.fn((_id: string, _index: number, title: string) =>
+    Promise.resolve({ id: 'c2', title, pinned: false, tainted: false, updatedAt: '2026-12-03T09:00:00Z' }),
+  ),
+}))
 const models = vi.hoisted(() => ({
   Selection: vi.fn((): Promise<unknown> => Promise.resolve(null)),
 }))
@@ -30,6 +36,7 @@ const events = vi.hoisted(() => ({ listeners: new Map<string, (event: { data: un
 
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/chatservice', () => service)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice', () => models)
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice', () => conversations)
 vi.mock('@wailsio/runtime', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   Events: {
@@ -134,5 +141,12 @@ describe('chat api: the composer (E17-4)', () => {
       capabilities: { reads: null },
     })
     expect(await selectedModel('c1')).toEqual({ key: 'anthropic/claude-sonnet-4-5', reads: [] })
+  })
+})
+
+describe('chat api: forking (ADR 0091)', () => {
+  it('forks from the stored position of the answer and returns the copy', async () => {
+    await expect(forkConversation('c1', 3, 'Trip (fork)')).resolves.toBe('c2')
+    expect(conversations.Fork).toHaveBeenCalledWith('c1', 3, 'Trip (fork)')
   })
 })

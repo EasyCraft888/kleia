@@ -121,3 +121,14 @@ Feature: Permissions of a conversation
     Then the call ends with "forbidden" with the code "command.conversation_settings_unavailable"
     And the tool "notes.create" is not run
     And the journal records the call with the decision "forbidden" and the outcome "not run"
+
+  @F1-7
+  Scenario: approvals given for the session are not carried into a fork
+    Given a rule "calendar.*" at level "confirm"
+    And a side-effect tool "calendar.add"
+    And a conversation "a" with a copy of the user's rules
+    And the user approves for the session
+    And the model of "a" has called the tool "calendar.add"
+    And conversation "b" is a fork of "a"
+    When the model of "b" calls the tool "calendar.add"
+    Then 2 validations have been requested

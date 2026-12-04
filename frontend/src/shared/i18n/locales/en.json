@@ -506,6 +506,10 @@
       "cancel": "Cancel",
       "toolsNotUndone": "Actions the assistant took after this message are not undone: files written or emails sent stay as they are."
     },
+    "fork": {
+      "action": "Fork from here",
+      "title": "{{title}} (fork)"
+    },
     "thread": "Conversation",
     "generating": "The assistant is writing",
     "working": {

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toAppError, type AppError } from '@/shared/errors'
+import { toast } from 'sonner'
+import { toAppError, useErrorMessage, type AppError } from '@/shared/errors'
 import {
   cancelChat,
   cancelSubAgent,
   editMessage,
+  forkConversation,
   onAgentEvent,
   onConversationSaved,
   openChat,
@@ -33,6 +35,13 @@ export interface Chat {
    * the turns after it are replaced by the new answer.
    */
   edit: (position: number, text: string) => void
+  /**
+   * Copies the conversation up to the answer whose turn opens at `index` in
+   * the stored history, under `title`, then opens the copy (ADR 0091); a
+   * refusal shows a notice, and the conversation stays as it is. A call
+   * while a fork is under way is ignored.
+   */
+  fork: (index: number, title: string) => void
   /** Cancels the sub-agent of a delegate call, alone (E37-4). */
   cancelSubAgent: (callId: string) => void
 }
@@ -48,6 +57,7 @@ export function useChat(
   create: () => Promise<string>,
   onCreated: (id: string) => void,
 ): Chat {
+  const message = useErrorMessage()
   const [thread, setThread] = useState<Thread>(EMPTY)
   const [failure, setFailure] = useState<unknown>(undefined)
   // Conversation created here by the first message.
@@ -56,6 +66,8 @@ export function useChat(
   const [scope, setScope] = useState(0)
   const current = conversationId ?? created
   const currentRef = useRef(current)
+  // A fork under way: a second click makes no second copy (ADR 0091).
+  const forking = useRef(false)
 
   // Another conversation opened: start from an empty thread (derived state).
   if (conversationId !== shown) {
@@ -94,7 +106,8 @@ export function useChat(
   }, [conversationId, created])
 
   // Once a request is saved, reload the conversation: the cost of each
-  // answer is computed at save time (E7-14).
+  // answer is computed at save time (E7-14). While a request runs, only the
+  // title is taken: renamed meanwhile, it names a fork (ADR 0091).
   useEffect(
     () =>
       onConversationSaved(() => {
@@ -104,10 +117,15 @@ export function useChat(
         }
         openChat(id)
           .then((state) => {
-            if (currentRef.current === id && !state.running) {
-              const reloaded = fromState(state)
-              setThread((previous) => (previous.running ? previous : { ...reloaded, ...keepError(previous, reloaded) }))
+            if (currentRef.current !== id) {
+              return
             }
+            const reloaded = fromState(state)
+            setThread((previous) =>
+              previous.running || state.running
+                ? { ...previous, title: state.title }
+                : { ...reloaded, ...keepError(previous, reloaded) },
+            )
           })
           .catch(() => undefined)
       }),
@@ -203,6 +221,23 @@ export function useChat(
     [current, thread, refused],
   )
 
+  const fork = useCallback(
+    (index: number, title: string) => {
+      if (current === undefined || forking.current) {
+        return
+      }
+      forking.current = true
+      forkConversation(current, index, title)
+        .then(onCreated, (error: unknown) => {
+          toast.error(message(error))
+        })
+        .finally(() => {
+          forking.current = false
+        })
+    },
+    [current, onCreated, message],
+  )
+
   const cancelOne = useCallback(
     (callId: string) => {
       if (current !== undefined) {
@@ -221,6 +256,7 @@ export function useChat(
     cancel,
     resume,
     edit,
+    fork,
     cancelSubAgent: cancelOne,
     scope,
   }

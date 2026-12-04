@@ -181,3 +181,59 @@ func Rewind(conversation *ports.Conversation, index int) ([]ports.Part, bool) {
 	}
 	return kept, true
 }
+
+// ForkEnd returns the index of the last message of the turn a fork starts
+// from (ADR 0091): index must be where an assistant turn opens (the first
+// assistant message after a user message), and the turn must end on a final
+// answer, an assistant message with text, no tool call and no failure. It
+// returns false for anything else: an index out of range, a message the
+// user wrote, a turn that stopped on a tool call or on a failure.
+func ForkEnd(messages []ports.Message, index int) (int, bool) {
+	if index < 0 || index >= len(messages) {
+		return 0, false
+	}
+	if messages[index].Role != ports.RoleAssistant || (index > 0 && messages[index-1].Role != ports.RoleUser) {
+		return 0, false
+	}
+	end := index
+	for end+1 < len(messages) && messages[end+1].Role != ports.RoleUser {
+		end++
+	}
+	last := messages[end]
+	if last.Role != ports.RoleAssistant || slices.ContainsFunc(last.Parts, isToolCall) {
+		return 0, false
+	}
+	if _, failed := FailureOf(last); failed || strings.TrimSpace(Text(last)) == "" {
+		return 0, false
+	}
+	return end, true
+}
+
+func isToolCall(part ports.Part) bool {
+	_, call := part.(ports.ToolCallPart)
+	return call
+}
+
+// Fork returns a copy of the source up to the end of the turn at index
+// (ADR 0091), under a new id and title, created now: it keeps the provider,
+// the model, the incognito flag and the contamination, whatever the fork
+// point; the summary only when it covers no message past the fork point.
+// The copy's history never shares its backing array with the source's, but
+// the clone is shallow: the messages' parts are shared with the source and
+// must never be edited in place. False when index names no turn ending on a final answer (ForkEnd).
+func Fork(source ports.Conversation, index int, id ports.ConversationID, title string, now time.Time) (ports.Conversation, bool) {
+	end, ok := ForkEnd(source.Messages, index)
+	if !ok {
+		return ports.Conversation{}, false
+	}
+	copied := ports.Conversation{
+		ID: id, Title: title, Messages: slices.Clone(source.Messages[:end+1]),
+		Contaminated: source.Contaminated, Incognito: source.Incognito,
+		Provider: source.Provider, Model: source.Model, CreatedAt: now, UpdatedAt: now,
+	}
+	if source.Summary != nil && source.Summary.Covers <= end+1 {
+		summary := *source.Summary
+		copied.Summary = &summary
+	}
+	return copied, true
+}

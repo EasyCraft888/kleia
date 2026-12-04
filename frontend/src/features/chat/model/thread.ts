@@ -106,6 +106,8 @@ export interface Turn {
   failure?: ThreadError
   /** Position, in the stored history, of the message that opened the turn (ADR 0090); absent for a live turn. */
   index?: number
+  /** A final answer of the model, which a fork can start from (ADR 0091); set by the backend. */
+  forkable?: boolean
 }
 
 export interface ThreadError {
@@ -115,6 +117,8 @@ export interface ThreadError {
 
 export interface Thread {
   turns: Turn[]
+  /** Title of the opened conversation, as saved; absent before it is opened. */
+  title?: string
   running: boolean
   tainted: boolean
   /** Currency of the costs (the budget's). */
@@ -146,6 +150,7 @@ export function toolStatus(outcome: string | undefined): ToolStatus {
 /** Thread of an opened conversation. */
 export function fromState(state: ChatState): Thread {
   return {
+    title: state.title,
     running: state.running,
     tainted: state.tainted,
     currency: state.currency,
@@ -183,6 +188,9 @@ export function fromState(state: ChatState): Thread {
         turn.failure = { code: m.failure.code, params: params(m.failure.params) }
       }
       turn.index = m.index
+      if (m.forkable === true) {
+        turn.forkable = true
+      }
       return turn
     }),
   }

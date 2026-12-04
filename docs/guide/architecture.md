@@ -111,6 +111,28 @@ stored history is never left cut without its replacement. Nothing outside the
 history is undone: the journal, artifacts, scratchpad and usage ledger keep
 what the cut turns did, and a contaminated conversation stays so.
 
+Forking ([ADR 0091](../adr/0091-forking-a-conversation.md)) copies a
+conversation up to an answer of the model: `ConversationService.Fork(id,
+index, title)` → `History.Fork` → `conversation.Fork`. The interface names the
+answer by the stored position of its turn (`ChatMessage.Index`) and offers
+the action where `ChatMessage.Forkable` says so; `conversation.ForkEnd`
+accepts only an assistant turn ending on a final answer (text, no tool call,
+no failure marker), anything else is `command.invalid_arguments`. The copy,
+titled by the interface from a locale string, is saved in the store of its
+source (an incognito conversation held in memory forks in memory), then the
+source's own settings are copied into the same owner's settings store; if
+that fails, the copy is deleted. It keeps the provider, the model, the
+incognito flag and the contamination, whatever the fork point; the summary
+only when it covers no message past the fork point. Nothing else is copied:
+not the scratchpad, the staged code-run files, the usage ledger nor the
+journal; "for this session" approvals stay with the source's id in the
+security core. Attachments and artifacts are shared by reference: the copied
+messages keep the blob ids, counted by the existing references, and the
+tool results keep the artifact's path and id, whose record stays with the
+conversation that wrote it. `artifact.update` does not check which
+conversation owns a record, so changing a shared page from the copy changes
+it in the original too (after the usual approval).
+
 The policy is read per conversation (E26-3,
 [ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md)).
 In step 3 of `Execute`, the `Command` looks up the conversation's own rules
@@ -2631,6 +2653,7 @@ from `Deps.Defaults` (in `cmd/assistant`, a clone of
 `config.Current().Permissions`, without the built-in defaults nor the
 contamination settings) into the owner's store, also when an empty current
 conversation is reused; a conversation without its copy is undone.
+`History.Fork` copies a conversation's settings into its copy's owner store.
 `History.Settings()` routes by owner: a discarded conversation is
 `ErrConversationNotFound`, and one without settings (created before E26)
 reads the user's current defaults with `found` false. They also hold the

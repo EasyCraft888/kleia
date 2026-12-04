@@ -2,7 +2,9 @@ package wails_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
@@ -92,5 +94,57 @@ func TestDeleteGoesThroughTheRemover(t *testing.T) {
 	})
 	if err := service.Delete(ctx, "c1"); err != nil || len(removed) != 1 || removed[0] != "c1" {
 		t.Fatalf("delete: %v, %v", removed, err)
+	}
+}
+
+// Fork goes through the forker with the trimmed title, tells the interface
+// the list changed and returns the copy.
+func TestForkGoesThroughTheForker(t *testing.T) {
+	ctx := context.Background()
+	service, events := newConversations(t)
+	type request struct {
+		source ports.ConversationID
+		index  int
+		title  string
+	}
+	var asked []request
+	wails.WithForker(service, func(_ context.Context, source ports.ConversationID, index int, title string) (ports.ConversationSummary, error) {
+		asked = append(asked, request{source, index, title})
+		return ports.ConversationSummary{ID: "c2", Title: title, Contaminated: true, UpdatedAt: time.Now()}, nil
+	})
+	copied, err := service.Fork(ctx, "c1", 3, "  Trip (fork) ")
+	if err != nil || copied.ID != "c2" || copied.Title != "Trip (fork)" || !copied.Tainted || copied.UpdatedAt == "" {
+		t.Fatalf("fork: %+v, %v", copied, err)
+	}
+	if len(asked) != 1 || asked[0] != (request{"c1", 3, "Trip (fork)"}) {
+		t.Fatalf("asked %+v", asked)
+	}
+	if len(*events) != 1 || (*events)[0] != wails.ConversationsChangedEvent {
+		t.Errorf("events %v", *events)
+	}
+}
+
+// A refused fork returns its code, with the id of an unknown conversation,
+// and tells the interface nothing; without a forker, it is internal.
+func TestForkRefusals(t *testing.T) {
+	ctx := context.Background()
+	service, events := newConversations(t)
+	if _, err := service.Fork(ctx, "c1", 1, "x"); !hasCode(err, errcode.Internal) {
+		t.Fatalf("no forker: %v", err)
+	}
+	refusal := error(errcode.New(errcode.CommandInvalidArguments))
+	wails.WithForker(service, func(context.Context, ports.ConversationID, int, string) (ports.ConversationSummary, error) {
+		return ports.ConversationSummary{}, refusal
+	})
+	if _, err := service.Fork(ctx, "c1", 0, "x"); !hasCode(err, errcode.CommandInvalidArguments) {
+		t.Fatalf("refused: %v", err)
+	}
+	refusal = fmt.Errorf("history: %w", ports.ErrConversationNotFound)
+	_, err := service.Fork(ctx, "nope", 1, "x")
+	if coded, ok := errcode.As(err); !ok || coded.Code != errcode.ConversationNotFound || coded.Params["id"] != "nope" {
+		t.Fatalf("unknown: %v", err)
+	}
+	if len(*events) != 0 {
+		t.Errorf("events %v", *events)
 	}
 }

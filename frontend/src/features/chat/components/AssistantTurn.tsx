@@ -1,4 +1,4 @@
-import { Check, Copy, RotateCcw, Type } from 'lucide-react'
+import { Check, Copy, GitFork, RotateCcw, Type } from 'lucide-react'
 import { memo, useRef, type ReactNode } from 'react'
 import { ErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
@@ -25,6 +25,12 @@ export interface AssistantTurnProps {
   showDetails: boolean
   /** Resumes the turn, when it failed and is the last one (ADR 0089); absent: nothing to resume. */
   onResume?: (() => void) | undefined
+  /**
+   * Copies the conversation up to the answer whose turn opens at `index` in
+   * the stored history (ADR 0091). Offered only on a saved final answer
+   * (`turn.forkable`), never while it is written.
+   */
+  onFork?: ((index: number) => void) | undefined
 }
 
 /**
@@ -55,8 +61,19 @@ function TurnFailure({ failure, onResume }: { failure: ThreadError; onResume: ((
   )
 }
 
-/** Copy of a finished answer, as Markdown or as the text it reads as. */
-function AnswerActions({ text, rendered }: { text: string; rendered: () => HTMLElement | null }) {
+/**
+ * Copy of a finished answer, as Markdown or as the text it reads as, and
+ * the fork from it when offered.
+ */
+function AnswerActions({
+  text,
+  rendered,
+  onFork,
+}: {
+  text: string
+  rendered: () => HTMLElement | null
+  onFork: (() => void) | undefined
+}) {
   const { t } = useTranslation()
   const markdown = useCopy()
   const plain = useCopy()
@@ -83,6 +100,11 @@ function AnswerActions({ text, rendered }: { text: string; rendered: () => HTMLE
       >
         {plain.copied ? <Check aria-hidden className="size-3.5" /> : <Type aria-hidden className="size-3.5" />}
       </IconButton>
+      {onFork !== undefined && (
+        <IconButton aria-label={t('chat.fork.action')} onClick={onFork}>
+          <GitFork aria-hidden className="size-3.5" />
+        </IconButton>
+      )}
     </div>
   )
 }
@@ -109,6 +131,7 @@ export const AssistantTurn = memo(function AssistantTurn({
   renderAnswer,
   showDetails,
   onResume,
+  onFork,
 }: AssistantTurnProps) {
   const { t } = useTranslation()
   const body = useRef<HTMLDivElement>(null)
@@ -122,6 +145,7 @@ export const AssistantTurn = memo(function AssistantTurn({
     return null
   }
   const working = streaming && (turn.text === '' || turn.toolCalls.some(isWorking))
+  const forkIndex = turn.index
   return (
     <div className="group/turn flex max-w-[640px] flex-col gap-2">
       <div className="text-[12px] font-medium text-primary">{t('chat.assistant')}</div>
@@ -144,7 +168,19 @@ export const AssistantTurn = memo(function AssistantTurn({
         <div key={id}>{answer}</div>
       ))}
       {working && <WorkingIndicator />}
-      {!streaming && turn.text !== '' && <AnswerActions text={turn.text} rendered={() => body.current} />}
+      {!streaming && turn.text !== '' && (
+        <AnswerActions
+          text={turn.text}
+          rendered={() => body.current}
+          onFork={
+            onFork !== undefined && turn.forkable === true && forkIndex !== undefined
+              ? () => {
+                  onFork(forkIndex)
+                }
+              : undefined
+          }
+        />
+      )}
       {showDetails && !streaming && turn.usage !== undefined && turn.usage.length > 0 && (
         <UsageLine usage={turn.usage} toolCalls={turn.toolCalls} currency={currency} />
       )}

@@ -241,6 +241,40 @@ func initConversationPermissionsGiven(sc *godog.ScenarioContext, with convPermsS
 	step(sc, `^the model of "([^"]+)" has called the tool "([^"]+)"$`, func(ctx context.Context, name, tool string) error {
 		return with(func(w *convPermsWorld) error { return w.call(ctx, name, tool) })
 	})
+	step(sc, `^conversation "([^"]+)" is a fork of "([^"]+)"$`, func(ctx context.Context, name, source string) error {
+		return with(func(w *convPermsWorld) error { return w.forkOf(ctx, name, source) })
+	})
+}
+
+// forkOf answers the source's message and forks the source from that
+// answer, as "Fork from here" does (F1-7): the copy is a new conversation.
+func (w *convPermsWorld) forkOf(ctx context.Context, name, source string) error {
+	if _, exists := w.ids[name]; exists {
+		return fmt.Errorf("conversation %q declared twice", name)
+	}
+	sourceID, err := w.id(source)
+	if err != nil {
+		return err
+	}
+	original, err := w.hist.Load(ctx, sourceID)
+	if err != nil {
+		return err
+	}
+	original.Messages = append(original.Messages, ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "Done."}}})
+	if err := w.hist.Save(ctx, original); err != nil {
+		return err
+	}
+	turns := wails.Transcript(original.Messages)
+	answer := turns[len(turns)-1]
+	if !answer.Forkable {
+		return fmt.Errorf("the answer of %q offers no fork", source)
+	}
+	copied, err := w.hist.Fork(ctx, sourceID, answer.Index, name)
+	if err != nil {
+		return fmt.Errorf("forking %q: %w", source, err)
+	}
+	w.ids[name] = copied.ID
+	return nil
 }
 
 func initConversationPermissionsWhen(sc *godog.ScenarioContext, with convPermsStep) {

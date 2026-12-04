@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
@@ -65,6 +66,9 @@ type ChatMessage struct {
 	// Index is the position, in the stored history, of the message that
 	// opened the turn: what Edit names a user's message by (ADR 0090).
 	Index int `json:"index"`
+	// Forkable: the turn is a final answer of the model, which "Fork from
+	// here" copies the conversation up to (ADR 0091).
+	Forkable bool `json:"forkable,omitempty"`
 }
 
 // ChatState is a conversation opened in the interface.
@@ -313,6 +317,9 @@ func Transcript(messages []ports.Message) []ChatMessage {
 				}
 			}
 		}
+	}
+	for i := range out {
+		_, out[i].Forkable = conversation.ForkEnd(messages, out[i].Index)
 	}
 	return out
 }

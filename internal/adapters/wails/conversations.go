@@ -36,6 +36,15 @@ type ConversationService struct {
 	// remove deletes a conversation with everything it owns (nil: the
 	// store's Delete alone).
 	remove func(context.Context, ports.ConversationID) error
+	// fork copies a conversation up to an answer (nil: no fork).
+	fork func(context.Context, ports.ConversationID, int, string) (ports.ConversationSummary, error)
+}
+
+// WithForker makes Fork go through fork (History.Fork, ADR 0091). It is a
+// function, not a method, so that Wails does not bind it.
+func WithForker(service *ConversationService, fork func(context.Context, ports.ConversationID, int, string) (ports.ConversationSummary, error)) *ConversationService {
+	service.fork = fork
+	return service
 }
 
 // WithRemover makes Delete go through remove: stopping the running request,
@@ -153,6 +162,23 @@ func (service *ConversationService) Delete(ctx context.Context, id string) error
 	}
 	service.notify(ConversationsChangedEvent)
 	return nil
+}
+
+// Fork copies the conversation up to the end of the answer whose turn opens
+// at index (ChatMessage.Index), under title, and returns the copy, which
+// the interface opens at once (ADR 0091). A turn that is no final answer
+// is command.invalid_arguments.
+func (service *ConversationService) Fork(ctx context.Context, id string, index int, title string) (ConversationSummary, error) {
+	if service.fork == nil {
+		return ConversationSummary{}, fail(errcode.New(errcode.Internal))
+	}
+	title = strings.TrimSpace(title)
+	copied, err := service.fork(ctx, ports.ConversationID(id), index, title)
+	if err != nil {
+		return ConversationSummary{}, fail(withID(err, id))
+	}
+	service.notify(ConversationsChangedEvent)
+	return summaries([]ports.ConversationSummary{copied})[0], nil
 }
 
 // withID attaches the conversation id to a not-found error.

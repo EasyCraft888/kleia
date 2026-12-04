@@ -16,6 +16,7 @@ const api = vi.hoisted(() => {
     sendMessage: vi.fn(() => Promise.resolve()),
     cancelChat: vi.fn(() => Promise.resolve(true)),
     cancelSubAgent: vi.fn(() => Promise.resolve(true)),
+    forkConversation: vi.fn<(id: string, index: number, title: string) => Promise<string>>(),
     onAgentEvent: vi.fn((listener: (event: AgentEvent) => void) => {
       listeners.event = listener as (event: object) => void
       return () => undefined
@@ -128,4 +129,58 @@ it('a refused resume restores the failed turn, even when the reload fails (F1-1)
   })
   expect(result.current.thread.running).toBe(false)
   expect(result.current.thread.turns.at(-1)?.failure?.code).toBe('model.failed')
+})
+
+it('makes one copy when fork is clicked twice before the first ends (F1-7)', async () => {
+  let finish: (id: string) => void = () => undefined
+  api.forkConversation.mockReset()
+  api.forkConversation.mockReturnValue(
+    new Promise<string>((resolve) => {
+      finish = resolve
+    }),
+  )
+  const opened: string[] = []
+  const { result } = renderHook(() =>
+    useChat(
+      'c1',
+      () => Promise.resolve('c1'),
+      (id) => {
+        opened.push(id)
+      },
+    ),
+  )
+  act(() => {
+    result.current.fork(1, 'My week (fork)')
+    result.current.fork(1, 'My week (fork)')
+  })
+  expect(api.forkConversation).toHaveBeenCalledTimes(1)
+  await act(async () => {
+    finish('c2')
+    await Promise.resolve()
+  })
+  expect(opened).toEqual(['c2'])
+  // Once the first fork ended, another one is made.
+  api.forkConversation.mockResolvedValue('c3')
+  act(() => {
+    result.current.fork(1, 'My week (fork)')
+  })
+  expect(api.forkConversation).toHaveBeenCalledTimes(2)
+})
+
+it('takes the new title of a conversation renamed while it runs (F1-7)', async () => {
+  const { result } = setup()
+  await waitFor(() => {
+    expect(result.current.thread.title).toBe('My week')
+  })
+  act(() => {
+    api.listeners.event({ conversation: 'c1', kind: 'text', text: 'Let me' })
+  })
+  api.openChat.mockResolvedValue({ ...failed(), title: 'Holidays', running: true })
+  act(() => {
+    api.listeners.saved()
+  })
+  await waitFor(() => {
+    expect(result.current.thread.title).toBe('Holidays')
+  })
+  expect(result.current.thread.running).toBe(true)
 })

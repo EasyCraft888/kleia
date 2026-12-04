@@ -92,6 +92,24 @@ describe('thread', () => {
     expect(t.turns[1]?.toolCalls[0]).toMatchObject({ status: 'success', result: '4', data: { tasks: 4 } })
   })
 
+  it('loads the title and the answers a fork can start from (ADR 0091)', () => {
+    const t = fromState({
+      id: 'c',
+      title: 'Trip',
+      tainted: false,
+      running: false,
+      currency: 'EUR',
+      messages: [
+        { index: 0, role: 'user', text: 'Plan a trip' },
+        { index: 1, role: 'assistant', text: 'Lisbon.', forkable: true },
+        { index: 2, role: 'user', text: 'Book it' },
+        { index: 3, role: 'assistant', text: 'Let me look.' },
+      ],
+    })
+    expect(t.title).toBe('Trip')
+    expect(t.turns.map((turn) => turn.forkable)).toEqual([undefined, true, undefined, undefined])
+  })
+
   it('loads the failure of a turn, and resumes the last one (ADR 0089)', () => {
     // The code arrives as the bindings' Code: any string of the catalogue.
     const failed: object = { failure: { code: 'agent.turn_limit', params: { max: '20' } } }

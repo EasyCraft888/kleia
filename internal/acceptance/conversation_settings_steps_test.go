@@ -29,6 +29,11 @@ type convSettingsWorld struct {
 	hist     *history.History
 	settings ports.Settings
 	conv     ports.ConversationID
+	// fork is what the fork scenarios add (F1-7).
+	fork forkState
+	// settingsErr, once set, fails every save of the conversations'
+	// settings (F1-7).
+	settingsErr error
 }
 
 func newConvSettingsWorld() (*convSettingsWorld, error) {
@@ -36,7 +41,7 @@ func newConvSettingsWorld() (*convSettingsWorld, error) {
 	if err != nil {
 		return nil, err
 	}
-	w := &convSettingsWorld{dir: dir}
+	w := &convSettingsWorld{dir: dir, fork: forkState{ids: map[string]ports.ConversationID{}, attachments: map[string]string{}}}
 	w.settings.Incognito = ports.IncognitoSettings{History: true}
 	return w, w.start()
 }
@@ -54,7 +59,8 @@ func (w *convSettingsWorld) start() error {
 		Defaults: func() ports.ConversationSettings {
 			return ports.ConversationSettings{Permissions: slices.Clone(w.settings.Permissions)}
 		},
-		PersistedSettings: db, MemorySettings: w.mem,
+		PersistedSettings: unsavableSettings{ConversationSettingsStore: db, err: &w.settingsErr},
+		MemorySettings:    unsavableSettings{ConversationSettingsStore: w.mem, err: &w.settingsErr},
 	})
 	return err
 }
@@ -100,6 +106,7 @@ func initConversationSettings(sc *godog.ScenarioContext) {
 	}
 	initConversationSettingsGiven(sc, with)
 	initConversationSettingsThen(sc, with)
+	initFork(sc, with)
 }
 
 type convSettingsStep = func(func(*convSettingsWorld) error) error

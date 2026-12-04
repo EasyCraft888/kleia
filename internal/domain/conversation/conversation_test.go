@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/easycraft/kleia/internal/domain/conversation"
 	"github.com/easycraft/kleia/internal/ports"
@@ -197,6 +198,127 @@ func TestRewindRefusesAnotherMessage(t *testing.T) {
 		}
 		if len(history.Messages) != len(messages) || history.Summary == nil {
 			t.Fatalf("position %d: the history changed: %+v", index, history)
+		}
+	}
+}
+
+// forkHistory is a history of four turns: a final answer, an answer that
+// called a tool and then answered, an answer that stopped on a tool call,
+// and a failed one.
+func forkHistory() []ports.Message {
+	answer := func(text string, parts ...ports.Part) ports.Message {
+		if text != "" {
+			parts = append([]ports.Part{ports.TextPart{Text: text}}, parts...)
+		}
+		return ports.Message{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: parts}
+	}
+	call := ports.ToolCallPart{ID: "call", Name: "calendar.list"}
+	result := conversation.ToolMessage([]ports.ToolResultPart{{CallID: "call", Content: "3 events"}})
+	return []ports.Message{
+		conversation.UserMessage("Plan a trip"),       // 0
+		answer("Lisbon."),                             // 1: final answer
+		conversation.UserMessage("Check my calendar"), // 2
+		answer("", call),                              // 3: opens a turn that answers at 5
+		result,                                        // 4
+		answer("Free on Monday."),                     // 5
+		conversation.UserMessage("Book it"),           // 6
+		answer("Let me look.", call),                  // 7: stops on a tool call
+		result,                                        // 8
+		conversation.UserMessage("And then"),          // 9
+		answer("   "),                                 // 10: no text
+		conversation.UserMessage("Again"),             // 11
+		conversation.FailureMessage(ports.TurnFailurePart{Code: "provider.unavailable"}), // 12
+	}
+}
+
+// Only a turn opening on an assistant message and ending on a final answer
+// can be forked from; the end is the turn's last message.
+func TestForkEnd(t *testing.T) {
+	messages := forkHistory()
+	cases := []struct {
+		name  string
+		index int
+		end   int
+		ok    bool
+	}{
+		{"a final answer", 1, 1, true},
+		{"an answer after a tool call, from the turn's start", 3, 5, true},
+		{"inside a turn, not its start", 5, 0, false},
+		{"a tool result", 4, 0, false},
+		{"a message of the user", 0, 0, false},
+		{"another message of the user", 6, 0, false},
+		{"a turn ending on a tool call", 7, 0, false},
+		{"an answer without text", 10, 0, false},
+		{"a failed turn", 12, 0, false},
+		{"before the history", -1, 0, false},
+		{"past the history", len(messages), 0, false},
+	}
+	for _, testCase := range cases {
+		end, ok := conversation.ForkEnd(messages, testCase.index)
+		if ok != testCase.ok || end != testCase.end {
+			t.Errorf("%s: ForkEnd(%d) = %d, %v, expected %d, %v", testCase.name, testCase.index, end, ok, testCase.end, testCase.ok)
+		}
+	}
+	if _, ok := conversation.ForkEnd(nil, 0); ok {
+		t.Error("an empty history has no answer to fork from")
+	}
+}
+
+// The copy holds the messages up to the end of the turn, under its own id
+// and title, keeps the model, the incognito flag and the contamination,
+// and never shares its history with the source.
+func TestForkCopiesUpToTheAnswer(t *testing.T) {
+	created := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	now := created.Add(time.Hour)
+	source := ports.Conversation{
+		ID: "c1", Title: "Trip", Messages: forkHistory(), Contaminated: true, Incognito: true,
+		Provider: "anthropic", Model: "claude", CreatedAt: created, UpdatedAt: created,
+	}
+	copied, ok := conversation.Fork(source, 3, "c2", "Trip (fork)", now)
+	if !ok {
+		t.Fatal("the fork was refused")
+	}
+	want := ports.Conversation{
+		ID: "c2", Title: "Trip (fork)", Messages: source.Messages[:6], Contaminated: true, Incognito: true,
+		Provider: "anthropic", Model: "claude", CreatedAt: now, UpdatedAt: now,
+	}
+	if !reflect.DeepEqual(copied, want) {
+		t.Fatalf("copy = %+v\nexpected %+v", copied, want)
+	}
+	copied.Messages[0] = conversation.UserMessage("changed")
+	_ = append(copied.Messages, conversation.UserMessage("next"))
+	if conversation.Text(source.Messages[0]) != "Plan a trip" || conversation.Text(source.Messages[6]) != "Book it" {
+		t.Fatal("the copy shares its history with the source")
+	}
+	if _, ok := conversation.Fork(source, 0, "c3", "x", now); ok {
+		t.Fatal("a message of the user cannot be forked from")
+	}
+}
+
+// A contaminated source gives a contaminated copy even when the fork point
+// is before the external content.
+func TestForkKeepsTheContamination(t *testing.T) {
+	source := ports.Conversation{Messages: forkHistory(), Contaminated: true}
+	copied, ok := conversation.Fork(source, 1, "c2", "x", time.Time{})
+	if !ok || !copied.Contaminated {
+		t.Fatalf("copy contaminated = %v, ok = %v", copied.Contaminated, ok)
+	}
+}
+
+// The summary is kept when it covers no message past the fork point, as a
+// copy of its own; dropped otherwise.
+func TestForkSummaryBoundary(t *testing.T) {
+	for _, testCase := range []struct {
+		covers int
+		kept   bool
+	}{{2, true}, {6, true}, {7, false}} {
+		source := ports.Conversation{Messages: forkHistory(), Summary: &ports.Summary{Text: "s", Covers: testCase.covers}}
+		copied, _ := conversation.Fork(source, 3, "c2", "x", time.Time{})
+		if (copied.Summary != nil) != testCase.kept {
+			t.Errorf("covers %d: summary kept = %v, expected %v", testCase.covers, copied.Summary != nil, testCase.kept)
+		}
+		if copied.Summary != nil && copied.Summary == source.Summary {
+			t.Errorf("covers %d: the copy shares the source's summary", testCase.covers)
 		}
 	}
 }

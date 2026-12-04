@@ -1,5 +1,6 @@
 import { Browser, Events } from '@wailsio/runtime'
 import * as ChatService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/chatservice'
+import * as ConversationService from '@/bindings/github.com/easycraft/kleia/internal/adapters/wails/conversationservice'
 import type {
   AgentEvent,
   AttachmentInfo,
@@ -301,6 +302,14 @@ export async function resumeChat(id: string): Promise<void> {
  */
 export async function editMessage(id: string, index: number, text: string): Promise<void> {
   await ChatService.Edit(id, index, text)
+}
+
+/**
+ * Copies the conversation up to the end of the answer at `index` in the
+ * stored history, under `title` (ADR 0091), and returns the id of the copy.
+ */
+export async function forkConversation(id: string, index: number, title: string): Promise<string> {
+  return (await ConversationService.Fork(id, index, title)).id
 }
 
 /** Cancels the sub-agent a delegate call started, alone (E37-4); false once it ended. */

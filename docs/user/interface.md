@@ -36,6 +36,9 @@ conversation is highlighted.
   messages and its attachments for good. If a reply is still being written
   in it, it is stopped first. Deleting the open conversation takes you back
   to an empty chat.
+- **Fork from here**, under an answer of the assistant: makes a copy of the
+  conversation to try another direction (see
+  [Forking a conversation](#forking-a-conversation)).
 - A shield icon next to a title means the conversation contains external
   content (see [External content](external-content.md)).
 
@@ -360,6 +363,31 @@ brought it is removed.
 
 **Edit** is not offered while the assistant works: stop it first, or wait for
 its answer.
+
+### Forking a conversation
+
+To try another direction without losing the conversation as it is, click
+**Fork from here** (the branch icon) under an answer of the assistant. It is
+offered on a finished answer only: not on your messages, not on an answer
+that failed or stopped on a tool, and not while that answer is being
+written.
+
+Kleia makes a copy of the conversation up to that answer, titled after the
+original, "Trip (fork)" for "Trip", and opens it at once. The copy holds the
+messages up to there and keeps the model, the conversation's permission
+rules, its instructions, its search scope and its incognito state: continue
+it as you would the original, which stays as it was.
+
+- The **External content** banner is shown in the copy whenever the original
+  has it, even when you fork from before the content that brought it.
+- Approvals you gave "for this session" are asked again in the copy.
+- The scratchpad of the copy starts empty.
+- The files the assistant wrote and your attachments are shared with the
+  original, not duplicated: deleting the original keeps them for the copy.
+  Changing a shared page in one conversation changes it in the other.
+- A copy of an incognito conversation is incognito too, and is kept or
+  discarded like its original: with the **History** switch on, it disappears
+  when you turn incognito off.
 
 ## Notifications
 

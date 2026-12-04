@@ -506,6 +506,10 @@
       "cancel": "Annuler",
       "toolsNotUndone": "Les actions faites par l'assistant après ce message ne sont pas annulées : les fichiers écrits ou les e-mails envoyés restent tels quels."
     },
+    "fork": {
+      "action": "Dupliquer à partir d'ici",
+      "title": "{{title}} (copie)"
+    },
     "thread": "Conversation",
     "generating": "L'assistant écrit",
     "working": {

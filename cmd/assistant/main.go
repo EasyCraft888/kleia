@@ -595,7 +595,8 @@ func run() error {
 	rulesOfPages.updateWith(func(change func(*ports.Settings) error) error { return wails.UpdateSettings(settingsService, change) })
 	desktop.Bind(wails.Services{
 		Preferences: preferences,
-		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
+		// "Fork from here" copies a conversation up to an answer (ADR 0091).
+		Conversations: wails.WithForker(wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
 			func(ctx context.Context, id ports.ConversationID) error {
 				// A running request would save the conversation again.
 				if err := sessions.Stop(ctx, id); err != nil {
@@ -607,7 +608,7 @@ func run() error {
 				// The files its code runs produced go with it.
 				staged.DropConversation(id)
 				return nil
-			}),
+			}), convs.Fork),
 		Chat: wails.NewChatService(sessions, convs, attachments, dirs.Protected(), config.Current,
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
 			wails.WithBlobs(blobs), wails.WithTextExtractor(documents), wails.WithArtifactOrigins(origins),

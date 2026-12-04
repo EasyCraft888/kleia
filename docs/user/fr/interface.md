@@ -37,6 +37,9 @@ conversation ouverte est mise en évidence.
   définitivement la conversation, ses messages et ses pièces jointes. Si une
   réponse est encore en cours d'écriture, elle est d'abord arrêtée. Supprimer
   la conversation ouverte vous ramène à une discussion vide.
+- **Dupliquer à partir d'ici**, sous une réponse de l'assistante : fait une
+  copie de la conversation pour essayer une autre direction (voir
+  [Dupliquer une conversation](#dupliquer-une-conversation)).
 - Une icône de bouclier à côté d'un titre signifie que la conversation contient
   du contenu externe (voir [Contenu externe](external-content.md)).
 
@@ -397,6 +400,33 @@ même quand le contenu qui l'a apporté est retiré.
 
 **Modifier** n'est pas proposé pendant que l'assistante travaille :
 arrêtez-la d'abord, ou attendez sa réponse.
+
+### Dupliquer une conversation
+
+Pour essayer une autre direction sans perdre la conversation telle qu'elle
+est, cliquez sur **Dupliquer à partir d'ici** (l'icône de branche) sous une
+réponse de l'assistante. Il n'est proposé que sur une réponse terminée : pas
+sur vos messages, ni sur une réponse qui a échoué ou s'est arrêtée sur un
+outil, ni pendant que cette réponse s'écrit.
+
+Kleia fait une copie de la conversation jusqu'à cette réponse, titrée d'après
+l'originale, « Voyage (copie) » pour « Voyage », et l'ouvre aussitôt. La copie
+contient les messages jusque-là et garde le modèle, les règles de permission
+de la conversation, ses instructions, son périmètre de recherche et son état
+incognito : continuez-la comme l'originale, qui reste telle quelle.
+
+- Le bandeau **Contenu externe** s'affiche dans la copie dès que l'originale
+  l'a, même si vous dupliquez d'avant le contenu qui l'a apporté.
+- Les autorisations données « pour cette session » sont redemandées dans la
+  copie.
+- Le brouillon de travail de la copie commence vide.
+- Les fichiers écrits par l'assistante et vos pièces jointes sont partagés
+  avec l'originale, pas dupliqués : supprimer l'originale les garde pour la
+  copie. Modifier une page partagée dans une conversation la modifie dans
+  l'autre.
+- La copie d'une conversation incognito est incognito elle aussi, et elle est
+  gardée ou effacée comme son originale : avec l'interrupteur **Historique**
+  activé, elle disparaît quand vous désactivez l'incognito.
 
 ## Notifications
 

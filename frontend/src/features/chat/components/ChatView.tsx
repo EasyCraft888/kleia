@@ -52,7 +52,7 @@ export function ChatView({
 }: ChatViewProps) {
   const { t } = useTranslation()
   const message = useErrorMessage()
-  const { thread, failure, send, cancel, resume, edit, cancelSubAgent, scope } = useChat(
+  const { thread, failure, send, cancel, resume, edit, fork, cancelSubAgent, scope } = useChat(
     conversationId,
     createConversation,
     onConversationCreated,
@@ -79,6 +79,16 @@ export function ChatView({
     [resultViews, cancelSubAgent],
   )
   const renderAnswer = useCallback((call: ToolCall) => answerView(resultViews, call), [resultViews])
+
+  // Stable too; the turn offers it only on a saved final answer (ADR 0091),
+  // even while another turn runs.
+  const title = thread.title === undefined || thread.title === '' ? t('conversations.untitled') : thread.title
+  const forkFrom = useCallback(
+    (index: number) => {
+      fork(index, t('chat.fork.title', { title }))
+    },
+    [fork, t, title],
+  )
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
@@ -141,6 +151,7 @@ export function ChatView({
                   renderAnswer={renderAnswer}
                   showDetails={showDetails}
                   onResume={turn === last && !thread.running ? resume : undefined}
+                  onFork={forkFrom}
                 />
               ),
             )}

@@ -118,6 +118,27 @@ func TestTranscriptCarriesTheStoredPosition(t *testing.T) {
 	}
 }
 
+// A turn is forkable when it is an answer ending on a final text: the model
+// calls and tool results folded into it count, a user message, a turn
+// stopped on a tool call or a failed one do not (ADR 0091).
+func TestTranscriptMarksTheForkableAnswers(t *testing.T) {
+	question := ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: "List my files"}}}
+	call := ports.Message{Role: ports.RoleAssistant, Parts: []ports.Part{ports.ToolCallPart{ID: "1", Name: "files.list", Args: json.RawMessage(`{}`)}}}
+	result := ports.Message{Role: ports.RoleTool, Parts: []ports.Part{ports.ToolResultPart{CallID: "1", Content: "a.md"}}}
+	answer := ports.Message{Role: ports.RoleAssistant, Parts: []ports.Part{ports.TextPart{Text: "One file."}}}
+	marker := ports.Message{Role: ports.RoleAssistant, Parts: []ports.Part{ports.TurnFailurePart{Code: "provider.unavailable"}}}
+	got := wails.Transcript([]ports.Message{question, call, result, answer, question, call, result, question, marker})
+	want := []bool{false, true, false, false, false, false}
+	if len(got) != len(want) {
+		t.Fatalf("%d turns, want %d", len(got), len(want))
+	}
+	for i, forkable := range want {
+		if got[i].Forkable != forkable {
+			t.Errorf("turn %d (%s %q): forkable %v, want %v", i, got[i].Role, got[i].Text, got[i].Forkable, forkable)
+		}
+	}
+}
+
 // Edit refuses, with their codes, a position that names no message the user
 // wrote and an unknown conversation; nothing is saved.
 func TestEditRefusals(t *testing.T) {
