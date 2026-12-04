@@ -129,8 +129,9 @@ type Deps struct {
 	// their instructions are added to the system prompt at each message,
 	// after the global prompt.
 	Settings ports.ConversationSettingsStore
-	// Changed is called once a conversation and its usage have been saved
-	// (list and costs refresh).
+	// Changed is called once a request ended: the conversation and its usage
+	// saved, or a refused resume or edit left as stored (list and costs
+	// refresh).
 	Changed func(ports.ConversationID)
 	Now     func() time.Time
 }
@@ -273,6 +274,54 @@ func (m *Manager) Resume(ctx context.Context, id ports.ConversationID) (<-chan e
 	return m.launch(id, slot, &history, llm, model, message{resume: true}), nil
 }
 
+// Edit sends again, with a new text, the message the user wrote at index in
+// the history (ADR 0090): the history is cut before it in memory
+// (conversation.Rewind) and the message runs again with the new text and its
+// attachments as stored, checked again like a new message's. It returns at
+// once, as Start does. A position that names no message the user wrote, or a
+// blank text with no attachment, is errcode.CommandInvalidArguments; a
+// conversation already running errcode.AgentBusy. A kept document the
+// current model cannot read with no choice made (over its text budget, or a
+// PDF without a text layer) is refused at once, as Start refuses it; one
+// already settled with a stored choice is not. A refused request leaves the
+// conversation as stored: the cut is saved only with the new turn.
+func (m *Manager) Edit(ctx context.Context, id ports.ConversationID, index int, text string) (<-chan error, error) {
+	slot, err := m.reserve(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	history, err := m.d.Store.Load(ctx, id)
+	if err != nil {
+		m.free(id, slot)
+		return nil, fmt.Errorf("session: %w", err)
+	}
+	kept, ok := conversation.Rewind(&history, index)
+	if !ok || (strings.TrimSpace(text) == "" && len(kept) == 0) {
+		m.free(id, slot)
+		return nil, fmt.Errorf("session: %w", errcode.New(errcode.CommandInvalidArguments))
+	}
+	model, llm, err := m.llm(&history)
+	if err == nil {
+		err = m.settleText(ctx, llm, attachmentsOf(kept))
+	}
+	if err != nil {
+		m.free(id, slot)
+		return nil, err
+	}
+	return m.launch(id, slot, &history, llm, model, message{edit: true, text: text, kept: kept}), nil
+}
+
+// attachmentsOf returns the attachments among the parts, in order.
+func attachmentsOf(parts []ports.Part) []ports.AttachmentPart {
+	attachments := make([]ports.AttachmentPart, 0, len(parts))
+	for _, part := range parts {
+		if attachment, ok := part.(ports.AttachmentPart); ok {
+			attachments = append(attachments, attachment)
+		}
+	}
+	return attachments
+}
+
 // open loads a conversation and the model it runs on.
 func (m *Manager) open(ctx context.Context, id ports.ConversationID) (ports.Conversation, ports.LLM, Model, error) {
 	history, err := m.d.Store.Load(ctx, id)
@@ -368,9 +417,12 @@ func (m *Manager) model(conv *ports.Conversation) (Model, error) {
 
 // message is what the user sends: the text, a skill invoked from the
 // composer, and the registered attachments with their refs; or, with resume,
-// nothing new: the failed turn goes on (ADR 0089).
+// nothing new: the failed turn goes on (ADR 0089); or, with edit, a message
+// sent again with a new text and the attachments it kept (ADR 0090).
 type message struct {
 	resume      bool
+	edit        bool
+	kept        []ports.Part
 	text        string
 	skill       string
 	refs        []ports.AttachmentRef
@@ -397,10 +449,11 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 		m.release(ctx, ids, false)
 		return fmt.Errorf("session: %w", err)
 	}
-	parts := make([]ports.Part, len(msg.attachments))
+	parts := make([]ports.Part, len(msg.attachments), len(msg.attachments)+len(msg.kept))
 	for i, p := range msg.attachments {
 		parts[i] = p
 	}
+	parts = append(parts, msg.kept...)
 	m.markExternal(conv, msg.refs)
 	var preload []ports.ToolCall
 	if msg.skill != "" {
@@ -433,6 +486,12 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	}
 	// The agent added the user's message unless it refused it.
 	added := len(conv.Messages) > first
+	if msg.edit && !added {
+		// An edited message refused: nothing is saved, or the cut history
+		// would be stored without its new message (ADR 0090).
+		m.d.Changed(conv.ID)
+		return fmt.Errorf("session: %w", sendErr)
+	}
 	calls := m.price(conv, first, model)
 	// A turn that failed leaves its marker, in the same save (ADR 0089); a
 	// message refused before it was added leaves none.

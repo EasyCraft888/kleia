@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   apply,
   delegateModel,
+  edited,
   EMPTY,
   fromState,
+  keepError,
   progress,
   reopenedDelegate,
   resumed,
@@ -76,8 +78,9 @@ describe('thread', () => {
       running: false,
       currency: 'EUR',
       messages: [
-        { role: 'user', text: 'hi', at: '2026-11-21T09:18:00Z' },
+        { index: 0, role: 'user', text: 'hi', at: '2026-11-21T09:18:00Z' },
         {
+          index: 1,
           role: 'assistant',
           text: 'ok',
           toolCalls: [{ id: '1', name: 'tasks.list', status: 'success', result: '4', data: { tasks: 4 } }],
@@ -99,8 +102,8 @@ describe('thread', () => {
       running: false,
       currency: 'EUR',
       messages: [
-        { role: 'user', text: 'hi' },
-        { role: 'assistant', text: '', ...failed },
+        { index: 0, role: 'user', text: 'hi' },
+        { index: 1, role: 'assistant', text: '', ...failed },
       ],
     })
     expect(t.turns[1]?.failure).toEqual({ code: 'agent.turn_limit', params: { max: '20' } })
@@ -111,6 +114,60 @@ describe('thread', () => {
     expect(again.turns[0]).toBe(t.turns[0])
     // Nothing failed last: only the run starts.
     expect(resumed(EMPTY)).toMatchObject({ turns: [], running: true })
+  })
+
+  it('carries the stored position of each turn, and cuts the thread at an edited one (ADR 0090)', () => {
+    const attachment = { id: 'a', name: 'notes.md', mediaType: 'text/markdown', size: 3, kind: 'text', available: true }
+    const t = fromState({
+      id: 'c',
+      title: 'x',
+      tainted: false,
+      running: false,
+      currency: 'EUR',
+      messages: [
+        { role: 'user', text: 'List my files', index: 0 },
+        { role: 'assistant', text: 'Two.', index: 1 },
+        { role: 'user', text: 'Read this', index: 4, attachments: [attachment] },
+        { role: 'assistant', text: 'Done.', index: 5 },
+      ],
+    })
+    expect(t.turns.map((turn) => turn.index)).toEqual([0, 1, 4, 5])
+    const at = new Date('2026-12-03T10:00:00Z')
+    const again = edited(
+      { ...t, error: { code: 'model.failed', params: {} }, notice: { code: 'n', params: {} } },
+      2,
+      'Read it',
+      at,
+    )
+    expect(again.running).toBe(true)
+    expect(again.error).toBeUndefined()
+    expect(again.notice).toBeUndefined()
+    expect(again.turns).toHaveLength(4)
+    expect(again.turns.slice(0, 2)).toEqual(t.turns.slice(0, 2))
+    expect(again.turns[2]).toMatchObject({ role: 'user', text: 'Read it', at, index: 4 })
+    expect(again.turns[2]?.attachments).toEqual(t.turns[2]?.attachments)
+    expect(again.turns[3]).toEqual({ role: 'assistant', text: '', toolCalls: [] })
+    // No such turn: nothing changes.
+    expect(edited(t, 9, 'x', at)).toBe(t)
+  })
+
+  it('keeps the live error over a reload unless the last turn saved the same one', () => {
+    const failed = (code: string, params: Record<string, string> = {}) => ({
+      ...EMPTY,
+      turns: [
+        { role: 'user' as const, text: 'hi', toolCalls: [] },
+        { role: 'assistant' as const, text: '', toolCalls: [], failure: { code, params } },
+      ],
+    })
+    const live = { ...EMPTY, error: { code: 'model.failed', params: { status: '529' } } }
+    // Saved on the last turn: shown there, not twice.
+    expect(keepError(live, failed('model.failed', { status: '529' }))).toEqual({})
+    // An edit refused on a conversation whose last turn failed otherwise stays.
+    expect(keepError(live, failed('model.timeout'))).toEqual({ error: live.error })
+    expect(keepError(live, failed('model.failed', { status: '500' }))).toEqual({ error: live.error })
+    expect(keepError(live, EMPTY)).toEqual({ error: live.error })
+    const notice = { code: 'attachment.images_omitted', params: {} }
+    expect(keepError({ ...EMPTY, notice }, EMPTY)).toEqual({ notice })
   })
 
   it('keeps the structured data of a finished call', () => {
@@ -135,9 +192,9 @@ describe('thread', () => {
       running: false,
       currency: 'EUR',
       messages: [
-        { role: 'user', text: '', attachments: [pdf, png] },
-        { role: 'assistant', text: 'Read.' },
-        { role: 'user', text: 'and?', attachments: null },
+        { index: 0, role: 'user', text: '', attachments: [pdf, png] },
+        { index: 1, role: 'assistant', text: 'Read.' },
+        { index: 2, role: 'user', text: 'and?', attachments: null },
       ],
     })
     expect(t.turns[0]?.attachments).toEqual([pdf, png])
@@ -169,6 +226,7 @@ describe('thread', () => {
       currency: 'EUR',
       messages: [
         {
+          index: 0,
           role: 'user',
           text: '',
           attachments: [{ id: 'x', name: 'x.3d', mediaType: 'model/3d', size: 1, kind: 'model', available: true }],
@@ -187,6 +245,7 @@ describe('thread', () => {
       currency: 'EUR',
       messages: [
         {
+          index: 0,
           role: 'user',
           text: '',
           attachments: [
@@ -373,6 +432,7 @@ describe('toAttachment', () => {
         currency: 'EUR',
         messages: [
           {
+            index: 0,
             role: 'assistant',
             text: '',
             toolCalls: [
@@ -508,6 +568,7 @@ describe('toAttachment', () => {
         currency: 'EUR',
         messages: [
           {
+            index: 0,
             role: 'assistant',
             text: '',
             toolCalls: [

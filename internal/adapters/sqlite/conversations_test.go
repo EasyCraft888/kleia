@@ -311,3 +311,49 @@ func TestFailureMarkerIsReplacedByTheNextSave(t *testing.T) {
 		t.Fatalf("saved %+v", got.Messages)
 	}
 }
+
+// An edited message (ADR 0090) saves a history cut before it and extended
+// with the new turn: the later rows go, and search no longer finds the text
+// of the cut messages.
+func TestSaveOfACutAndExtendedHistory(t *testing.T) {
+	store, _ := openTest(t)
+	ctx := context.Background()
+	when := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	message := func(role ports.Role, origin ports.Origin, text string) ports.Message {
+		return ports.Message{Role: role, Origin: origin, Parts: []ports.Part{ports.TextPart{Text: text}}}
+	}
+	conversation := ports.Conversation{ID: "edited", Title: "Week", CreatedAt: when, UpdatedAt: when, Messages: []ports.Message{
+		message(ports.RoleUser, ports.OriginUser, "Summarise my week"),
+		message(ports.RoleAssistant, ports.OriginModel, "Your week is busy."),
+		message(ports.RoleUser, ports.OriginUser, "How many flamingos?"),
+		message(ports.RoleAssistant, ports.OriginModel, "Seven flamingos."),
+		message(ports.RoleUser, ports.OriginUser, "And penguins?"),
+		message(ports.RoleAssistant, ports.OriginModel, "Two penguins."),
+	}}
+	if err := store.Save(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := store.Search(ctx, "penguins"); err != nil || len(found) != 1 {
+		t.Fatalf("search before the edit: %v, %v", found, err)
+	}
+	conversation.Messages = append(conversation.Messages[:2:2],
+		message(ports.RoleUser, ports.OriginUser, "How many meetings?"),
+		message(ports.RoleAssistant, ports.OriginModel, "Three meetings."),
+	)
+	if err := store.Save(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Load(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSame(t, got, conversation)
+	for _, cut := range []string{"penguins", "flamingos"} {
+		if found, err := store.Search(ctx, cut); err != nil || len(found) != 0 {
+			t.Errorf("search %q after the edit: %v, %v", cut, found, err)
+		}
+	}
+	if found, err := store.Search(ctx, "meetings"); err != nil || len(found) != 1 {
+		t.Errorf("search of the new turn: %v, %v", found, err)
+	}
+}

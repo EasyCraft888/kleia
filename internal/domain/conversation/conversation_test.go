@@ -2,6 +2,8 @@ package conversation_test
 
 import (
 	"encoding/json"
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/domain/conversation"
@@ -129,6 +131,72 @@ func TestResumable(t *testing.T) {
 	for _, test := range cases {
 		if got := conversation.Resumable(ports.Conversation{Messages: test.messages}); got != test.want {
 			t.Errorf("%s: Resumable = %v", test.name, got)
+		}
+	}
+}
+
+// Rewind cuts the history before a message the user wrote and returns the
+// parts of that message other than its text.
+func TestRewindCutsBeforeTheUserMessage(t *testing.T) {
+	attachment := ports.AttachmentPart{ID: "blob", Name: "notes.md", Kind: ports.AttachmentText}
+	history := &ports.Conversation{Messages: []ports.Message{
+		conversation.UserMessage("first"),
+		{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "answer"}}},
+		conversation.UserMessage("second", attachment),
+		{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "later"}}},
+	}}
+	kept, ok := conversation.Rewind(history, 2)
+	if !ok {
+		t.Fatal("the user's message was refused")
+	}
+	if len(kept) != 1 || !reflect.DeepEqual(kept[0], attachment) {
+		t.Fatalf("kept parts %+v, expected the attachment only", kept)
+	}
+	if len(history.Messages) != 2 || conversation.Text(history.Messages[1]) != "answer" {
+		t.Fatalf("history %+v, expected the two first messages", history.Messages)
+	}
+	// Clipped: an appended message does not overwrite a cut one.
+	if cap(history.Messages) != 2 {
+		t.Fatalf("capacity %d, expected the cut history clipped", cap(history.Messages))
+	}
+}
+
+// A summary covering only messages before the cut is kept; one covering the
+// edited message or a later one is dropped.
+func TestRewindDropsASummaryPastTheCut(t *testing.T) {
+	for _, test := range []struct {
+		covers int
+		kept   bool
+	}{{covers: 2, kept: true}, {covers: 3, kept: false}, {covers: 1, kept: true}} {
+		history := &ports.Conversation{Summary: &ports.Summary{Text: "summary", Covers: test.covers}}
+		for range 4 {
+			history.Messages = append(history.Messages, conversation.UserMessage("message"))
+		}
+		if _, ok := conversation.Rewind(history, 2); !ok {
+			t.Fatal("the user's message was refused")
+		}
+		if (history.Summary != nil) != test.kept {
+			t.Fatalf("summary covering %d: %+v, kept expected %v", test.covers, history.Summary, test.kept)
+		}
+	}
+}
+
+// Rewind refuses a position that names no message the user wrote, and leaves
+// the history untouched.
+func TestRewindRefusesAnotherMessage(t *testing.T) {
+	messages := []ports.Message{
+		conversation.UserMessage("question"),
+		{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "answer"}}},
+		conversation.ToolMessage([]ports.ToolResultPart{{CallID: "c1", Content: "result"}}),
+		{Role: ports.RoleUser, Origin: ports.OriginExternal, Parts: []ports.Part{ports.TextPart{Text: "external"}}},
+	}
+	for _, index := range []int{-1, 1, 2, 3, 4} {
+		history := &ports.Conversation{Messages: slices.Clone(messages), Summary: &ports.Summary{Covers: 1}}
+		if kept, ok := conversation.Rewind(history, index); ok || kept != nil {
+			t.Fatalf("position %d accepted, kept %+v", index, kept)
+		}
+		if len(history.Messages) != len(messages) || history.Summary == nil {
+			t.Fatalf("position %d: the history changed: %+v", index, history)
 		}
 	}
 }

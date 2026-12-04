@@ -295,6 +295,14 @@ export async function resumeChat(id: string): Promise<void> {
   await ChatService.Resume(id)
 }
 
+/**
+ * Sends again, with a new text, the user's message at `index` in the stored
+ * history (ADR 0090): everything after it is replaced by the new answer.
+ */
+export async function editMessage(id: string, index: number, text: string): Promise<void> {
+  await ChatService.Edit(id, index, text)
+}
+
 /** Cancels the sub-agent a delegate call started, alone (E37-4); false once it ended. */
 export async function cancelSubAgent(conversation: string, callId: string): Promise<boolean> {
   return ChatService.CancelSubAgent(conversation, callId)

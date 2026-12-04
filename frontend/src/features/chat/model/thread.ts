@@ -104,6 +104,8 @@ export interface Turn {
   attachments?: Attachment[]
   /** The error an assistant turn ended on, as saved (ADR 0089); absent for a turn that did not fail. */
   failure?: ThreadError
+  /** Position, in the stored history, of the message that opened the turn (ADR 0090); absent for a live turn. */
+  index?: number
 }
 
 export interface ThreadError {
@@ -180,6 +182,7 @@ export function fromState(state: ChatState): Thread {
       if (m.failure != null) {
         turn.failure = { code: m.failure.code, params: params(m.failure.params) }
       }
+      turn.index = m.index
       return turn
     }),
   }
@@ -378,6 +381,46 @@ export function sent(thread: Thread, text: string, at: Date, attachments: Attach
     ...rest,
     turns: [...thread.turns, user, { role: 'assistant', text: '', toolCalls: [] }],
   }
+}
+
+/**
+ * Sends the user's turn at `position` again with a new text (ADR 0090): the
+ * turns after it are removed, its attachments stay, and an empty assistant
+ * turn waits for the answer.
+ */
+export function edited(thread: Thread, position: number, text: string, at: Date): Thread {
+  const turn = thread.turns[position]
+  if (turn === undefined) {
+    return thread
+  }
+  const rest: Omit<Thread, 'error'> = { ...withoutError(thread), running: true }
+  delete rest.notice
+  return {
+    ...rest,
+    turns: [...thread.turns.slice(0, position), { ...turn, text, at }, { role: 'assistant', text: '', toolCalls: [] }],
+  }
+}
+
+/**
+ * The error and notice of the live thread kept over a reloaded one (a
+ * request saved): the failure saved on the last turn is shown there, not
+ * twice. Another error stays: a message refused before it was added, or an
+ * edit refused on a conversation whose last turn failed with another error.
+ */
+export function keepError(thread: Thread, reloaded: Thread): Pick<Thread, 'error' | 'notice'> {
+  const saved = thread.error !== undefined && sameError(reloaded.turns.at(-1)?.failure, thread.error)
+  return {
+    ...(thread.error === undefined || saved ? {} : { error: thread.error }),
+    ...(thread.notice === undefined ? {} : { notice: thread.notice }),
+  }
+}
+
+function sameError(saved: ThreadError | undefined, live: ThreadError): boolean {
+  if (saved?.code !== live.code) {
+    return false
+  }
+  const keys = Object.keys(live.params)
+  return keys.length === Object.keys(saved.params).length && keys.every((key) => saved.params[key] === live.params[key])
 }
 
 function withLastAssistant(thread: Thread, update: (turn: Turn) => Turn): Thread {

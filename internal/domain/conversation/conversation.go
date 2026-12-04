@@ -152,3 +152,32 @@ func Resumable(conversation ports.Conversation) bool {
 	role := messages[len(messages)-1].Role
 	return role == ports.RoleUser || role == ports.RoleTool
 }
+
+// Rewind cuts the history before the message at index, a message the user
+// wrote, to send it again edited (ADR 0090): the messages from index on are
+// removed, and a summary covering one of them is dropped (the next turn
+// summarises again when needed). It returns the parts of that message other
+// than its text, its attachments, to send with the new text; false, with
+// the history untouched, when index names no message the user wrote.
+func Rewind(conversation *ports.Conversation, index int) ([]ports.Part, bool) {
+	if index < 0 || index >= len(conversation.Messages) {
+		return nil, false
+	}
+	message := conversation.Messages[index]
+	if message.Role != ports.RoleUser || message.Origin != ports.OriginUser {
+		return nil, false
+	}
+	kept := make([]ports.Part, 0, len(message.Parts))
+	for _, part := range message.Parts {
+		if _, text := part.(ports.TextPart); !text {
+			kept = append(kept, part)
+		}
+	}
+	// Clipped: the messages appended next never overwrite the cut ones
+	// another copy of the history may still read.
+	conversation.Messages = slices.Clip(conversation.Messages[:index])
+	if conversation.Summary != nil && conversation.Summary.Covers > index {
+		conversation.Summary = nil
+	}
+	return kept, true
+}

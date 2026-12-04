@@ -3,6 +3,7 @@ import { toAppError, type AppError } from '@/shared/errors'
 import {
   cancelChat,
   cancelSubAgent,
+  editMessage,
   onAgentEvent,
   onConversationSaved,
   openChat,
@@ -10,7 +11,7 @@ import {
   sendMessage,
 } from '../api/chat'
 import { toRef } from './attachments'
-import { apply, EMPTY, fromState, resumed, sent, type Attachment, type Thread, type ThreadError } from './thread'
+import { apply, edited, EMPTY, fromState, keepError, resumed, sent, type Attachment, type Thread } from './thread'
 
 export interface Chat {
   thread: Thread
@@ -27,6 +28,11 @@ export interface Chat {
   cancel: () => void
   /** Resumes the failed last turn (ADR 0089): Retry, or Continue after the turn limit. */
   resume: () => void
+  /**
+   * Sends the user's turn at `position` again with a new text (ADR 0090):
+   * the turns after it are replaced by the new answer.
+   */
+  edit: (position: number, text: string) => void
   /** Cancels the sub-agent of a delegate call, alone (E37-4). */
   cancelSubAgent: (callId: string) => void
 }
@@ -37,24 +43,6 @@ export interface Chat {
  * message when none is open; `onCreated` lets the parent open it, and the
  * thread being streamed is kept.
  */
-function keepError(thread: Thread, reloaded: Thread): Pick<Thread, 'error' | 'notice'> {
-  // The failure saved on the last turn is shown there: not twice. Another
-  // error (a message refused before it was added) stays.
-  const saved = thread.error !== undefined && sameError(reloaded.turns.at(-1)?.failure, thread.error)
-  return {
-    ...(thread.error === undefined || saved ? {} : { error: thread.error }),
-    ...(thread.notice === undefined ? {} : { notice: thread.notice }),
-  }
-}
-
-function sameError(saved: ThreadError | undefined, live: ThreadError): boolean {
-  if (saved?.code !== live.code) {
-    return false
-  }
-  const keys = Object.keys(live.params)
-  return keys.length === Object.keys(saved.params).length && keys.every((key) => saved.params[key] === live.params[key])
-}
-
 export function useChat(
   conversationId: string | undefined,
   create: () => Promise<string>,
@@ -171,6 +159,20 @@ export function useChat(
     }
   }, [current])
 
+  // A request refused at once: its error is shown, then the conversation as
+  // saved; the thread before it stays if the reload fails too.
+  const refused = useCallback((id: string, before: Thread, error: unknown) => {
+    setFailure(error)
+    setThread(before)
+    openChat(id)
+      .then((state) => {
+        if (currentRef.current === id) {
+          setThread(fromState(state))
+        }
+      })
+      .catch(() => undefined)
+  }, [])
+
   const resume = useCallback(() => {
     if (current === undefined) {
       return
@@ -181,18 +183,25 @@ export function useChat(
     setFailure(undefined)
     setThread(resumed(before))
     resumeChat(current).catch((error: unknown) => {
-      setFailure(error)
-      setThread(before)
-      // Refused: the conversation as saved, its failed turn included.
-      openChat(current)
-        .then((state) => {
-          if (currentRef.current === current) {
-            setThread(fromState(state))
-          }
-        })
-        .catch(() => undefined)
+      refused(current, before, error)
     })
-  }, [current, thread])
+  }, [current, thread, refused])
+
+  const edit = useCallback(
+    (position: number, text: string) => {
+      const index = thread.turns[position]?.index
+      if (current === undefined || index === undefined) {
+        return
+      }
+      const before = thread
+      setFailure(undefined)
+      setThread(edited(before, position, text, new Date()))
+      editMessage(current, index, text).catch((error: unknown) => {
+        refused(current, before, error)
+      })
+    },
+    [current, thread, refused],
+  )
 
   const cancelOne = useCallback(
     (callId: string) => {
@@ -211,6 +220,7 @@ export function useChat(
     send,
     cancel,
     resume,
+    edit,
     cancelSubAgent: cancelOne,
     scope,
   }

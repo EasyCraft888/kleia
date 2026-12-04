@@ -62,6 +62,9 @@ type ChatMessage struct {
 	// Failure is the error an assistant turn ended on (ADR 0089): its code,
 	// never human text; nil for a turn that did not fail.
 	Failure *ErrorPayload `json:"failure,omitempty"`
+	// Index is the position, in the stored history, of the message that
+	// opened the turn: what Edit names a user's message by (ADR 0090).
+	Index int `json:"index"`
 }
 
 // ChatState is a conversation opened in the interface.
@@ -224,6 +227,20 @@ func (service *ChatService) Resume(ctx context.Context, id string) error {
 	return nil
 }
 
+// Edit sends again the user's message at index, the position Open gives it
+// (ChatMessage.Index), with a new text (ADR 0090): everything after it is
+// removed and the answer streams again through agent:event; its attachments
+// stay. Tools that ran after it are not undone. A position that names no
+// message the user wrote, or a blank text with no attachment, is
+// command.invalid_arguments; a conversation already running agent.busy. It
+// returns as soon as the request has started.
+func (service *ChatService) Edit(ctx context.Context, id string, index int, text string) error {
+	if _, err := service.sessions.Edit(ctx, ports.ConversationID(id), index, text); err != nil {
+		return fail(withID(err, id))
+	}
+	return nil
+}
+
 // Cancel stops the running request of the conversation, immediately.
 func (service *ChatService) Cancel(id string) bool {
 	return service.sessions.Cancel(ports.ConversationID(id))
@@ -244,7 +261,7 @@ func (service *ChatService) CancelSubAgent(conversation, callID string) bool {
 func Transcript(messages []ports.Message) []ChatMessage {
 	out := make([]ChatMessage, 0, len(messages))
 	calls := map[string]*ChatToolCall{}
-	for _, stored := range messages {
+	for index, stored := range messages {
 		switch stored.Role {
 		case ports.RoleAssistant:
 			// The model calls of one answer form one turn.
@@ -254,7 +271,7 @@ func Transcript(messages []ports.Message) []ChatMessage {
 			}
 			fallthrough
 		case ports.RoleUser:
-			message := ChatMessage{Role: string(stored.Role)}
+			message := ChatMessage{Role: string(stored.Role), Index: index}
 			if !stored.At.IsZero() {
 				message.At = stored.At.Format(time.RFC3339)
 			}

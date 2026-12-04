@@ -52,7 +52,7 @@ export function ChatView({
 }: ChatViewProps) {
   const { t } = useTranslation()
   const message = useErrorMessage()
-  const { thread, failure, send, cancel, resume, cancelSubAgent, scope } = useChat(
+  const { thread, failure, send, cancel, resume, edit, cancelSubAgent, scope } = useChat(
     conversationId,
     createConversation,
     onConversationCreated,
@@ -116,7 +116,21 @@ export function ChatView({
             {thread.turns.length === 0 && <p className="text-muted-foreground">{t('shell.emptyConversation')}</p>}
             {thread.turns.map((turn, i) =>
               turn.role === 'user' ? (
-                <UserTurn key={i} turn={turn} conversationId={conversationId ?? ''} />
+                <UserTurn
+                  key={i}
+                  turn={turn}
+                  conversationId={conversationId ?? ''}
+                  // Not while a request runs, nor on a turn not saved yet (ADR 0090).
+                  onEdit={
+                    thread.running || turn.index === undefined
+                      ? undefined
+                      : (text) => {
+                          edit(i, text)
+                        }
+                  }
+                  toolsAfter={thread.turns.slice(i + 1).some((later) => later.toolCalls.length > 0)}
+                  noModel={configured === false}
+                />
               ) : (
                 <AssistantTurn
                   key={i}

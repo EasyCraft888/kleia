@@ -168,6 +168,7 @@ export default withMermaid(
               { text: '0087 – Code execution', link: '/adr/0087-code-execution' },
               { text: '0088 – Artifacts', link: '/adr/0088-artifacts' },
               { text: '0089 – Failed turns and resume', link: '/adr/0089-failed-turns-and-resume' },
+              { text: '0090 – Edit and resend', link: '/adr/0090-edit-and-resend' },
             ],
           },
         ],

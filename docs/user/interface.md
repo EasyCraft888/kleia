@@ -337,6 +337,30 @@ steps already done stay. Kleia never retries by itself. An older failed
 answer, followed by another message, stays shown with its error, with
 nothing to resume.
 
+### Editing a message
+
+To correct a message you sent, click **Edit** (the pencil) under it. The
+message turns into an editor holding its text: change it, then press
+**Enter** or click **Send**. **Shift+Enter** starts a new line; **Escape** or
+**Cancel** leaves the editor and keeps the message as it was.
+
+Sending the edit removes everything that followed the message, replaces its
+text and the assistant answers again, from that point: the model reads the
+conversation up to the edited message, never what was removed. Only the text
+changes: the message's attachments stay as they were. A skill you chose with
+`/` for the message is not used again: choose it in a new message if you need
+it. You can edit any of your messages, an older one or one whose answer
+failed.
+
+Actions the assistant already took are not undone: a file written, an email
+sent or a tool that ran stays as it is. When tool calls follow the message,
+the editor says so. The **Costs** screen keeps the cost of the answers you
+replaced, and an **External content** banner stays, even when the content that
+brought it is removed.
+
+**Edit** is not offered while the assistant works: stop it first, or wait for
+its answer.
+
 ## Notifications
 
 The bell at the top of the sidebar shows how many actions wait for your

@@ -1,11 +1,15 @@
 package wails_test
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/easycraft/kleia/internal/adapters/sqlite"
 	"github.com/easycraft/kleia/internal/adapters/wails"
+	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -92,5 +96,66 @@ func TestTranscriptCarriesTheFailure(t *testing.T) {
 	}
 	if got[1].Text != "" || got[3].Text != "Looking." {
 		t.Errorf("texts %q, %q", got[1].Text, got[3].Text)
+	}
+}
+
+// Each turn carries the stored position of the message that opened it: the
+// model calls and tool results folded into an answer leave gaps (ADR 0090).
+func TestTranscriptCarriesTheStoredPosition(t *testing.T) {
+	question := ports.Message{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: "List my files"}}}
+	call := ports.Message{Role: ports.RoleAssistant, Parts: []ports.Part{ports.ToolCallPart{ID: "1", Name: "files.list", Args: json.RawMessage(`{}`)}}}
+	result := ports.Message{Role: ports.RoleTool, Parts: []ports.Part{ports.ToolResultPart{CallID: "1", Content: "a.md"}}}
+	answer := ports.Message{Role: ports.RoleAssistant, Parts: []ports.Part{ports.TextPart{Text: "One file."}}}
+	got := wails.Transcript([]ports.Message{question, call, result, answer, question, answer})
+	want := []int{0, 1, 4, 5}
+	if len(got) != len(want) {
+		t.Fatalf("%d turns, want %d", len(got), len(want))
+	}
+	for i, index := range want {
+		if got[i].Index != index {
+			t.Errorf("turn %d: index %d, want %d", i, got[i].Index, index)
+		}
+	}
+}
+
+// Edit refuses, with their codes, a position that names no message the user
+// wrote and an unknown conversation; nothing is saved.
+func TestEditRefusals(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	stored := ports.Conversation{ID: "c", Messages: []ports.Message{
+		{Role: ports.RoleUser, Origin: ports.OriginUser, Parts: []ports.Part{ports.TextPart{Text: "Hello"}}},
+		{Role: ports.RoleAssistant, Origin: ports.OriginModel, Parts: []ports.Part{ports.TextPart{Text: "Hello."}}},
+	}}
+	if err := store.Save(ctx, stored); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := session.New(session.Deps{Store: store, Models: staticModels{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := wails.NewChatService(sessions, store, nil, nil, nil)
+	for _, test := range []struct {
+		id    string
+		index int
+		text  string
+		code  errcode.Code
+	}{
+		{id: "c", index: 1, text: "Goodbye.", code: errcode.CommandInvalidArguments},
+		{id: "c", index: 0, text: " ", code: errcode.CommandInvalidArguments},
+		{id: "missing", index: 0, text: "Hi", code: errcode.ConversationNotFound},
+	} {
+		err := service.Edit(ctx, test.id, test.index, test.text)
+		if coded := wails.Classify(err); coded == nil || coded.Code != test.code {
+			t.Errorf("Edit(%s, %d, %q) = %v, want %s", test.id, test.index, test.text, err, test.code)
+		}
+	}
+	opened, err := service.Open(ctx, "c")
+	if err != nil || len(opened.Messages) != 2 || opened.Messages[1].Text != "Hello." || opened.Running {
+		t.Errorf("reopened %+v, %v", opened, err)
 	}
 }

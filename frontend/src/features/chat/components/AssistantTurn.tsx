@@ -7,6 +7,7 @@ import { Markdown, plainText, useCopy } from '@/shared/ui/markdown'
 import { openExternal } from '../api/chat'
 import { resumeAction } from '../model/resume'
 import type { ThreadError, ToolCall, Turn } from '../model/thread'
+import { IconButton } from './IconButton'
 import { UsageLine } from './UsageLine'
 import { WorkingIndicator } from './WorkingIndicator'
 
@@ -59,27 +60,21 @@ function AnswerActions({ text, rendered }: { text: string; rendered: () => HTMLE
   const { t } = useTranslation()
   const markdown = useCopy()
   const plain = useCopy()
-  const button =
-    'inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
   return (
     <div
       role="toolbar"
       aria-label={t('markdown.message.actions')}
       className="-ml-1.5 flex gap-0.5 opacity-0 transition-opacity group-hover/turn:opacity-100 focus-within:opacity-100"
     >
-      <button
-        type="button"
-        className={button}
+      <IconButton
         aria-label={markdown.copied ? t('markdown.copied') : t('markdown.message.copy')}
         onClick={() => {
           markdown.copy(text)
         }}
       >
         {markdown.copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
-      </button>
-      <button
-        type="button"
-        className={button}
+      </IconButton>
+      <IconButton
         aria-label={plain.copied ? t('markdown.copied') : t('markdown.message.copyText')}
         onClick={() => {
           const element = rendered()
@@ -87,7 +82,7 @@ function AnswerActions({ text, rendered }: { text: string; rendered: () => HTMLE
         }}
       >
         {plain.copied ? <Check aria-hidden className="size-3.5" /> : <Type aria-hidden className="size-3.5" />}
-      </button>
+      </IconButton>
     </div>
   )
 }

@@ -499,6 +499,13 @@
     "stopped": "Stopped.",
     "retry": "Retry",
     "continue": "Continue",
+    "edit": {
+      "action": "Edit",
+      "label": "Edit your message",
+      "send": "Send",
+      "cancel": "Cancel",
+      "toolsNotUndone": "Actions the assistant took after this message are not undone: files written or emails sent stay as they are."
+    },
     "thread": "Conversation",
     "generating": "The assistant is writing",
     "working": {

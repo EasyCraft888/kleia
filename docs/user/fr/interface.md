@@ -373,6 +373,31 @@ déjà faites restent. Kleia ne réessaie jamais d'elle-même. Une réponse
 échouée plus ancienne, suivie d'un autre message, reste affichée avec son
 erreur, sans rien à reprendre.
 
+### Modifier un message
+
+Pour corriger un message envoyé, cliquez sur **Modifier** (le crayon) sous
+celui-ci. Le message devient un éditeur qui contient son texte : changez-le,
+puis appuyez sur **Entrée** ou cliquez sur **Envoyer**. **Maj+Entrée** passe à
+la ligne ; **Échap** ou **Annuler** ferme l'éditeur et garde le message tel
+qu'il était.
+
+L'envoi de la modification retire tout ce qui suivait le message, remplace son
+texte et l'assistante répond à nouveau, à partir de ce point : le modèle lit la
+conversation jusqu'au message modifié, jamais ce qui a été retiré. Seul le
+texte change : les pièces jointes du message restent telles quelles. Un skill
+choisi avec `/` pour le message n'est pas réutilisé : choisissez-le dans un
+nouveau message si vous en avez besoin. Vous pouvez modifier n'importe lequel
+de vos messages, un plus ancien ou celui dont la réponse a échoué.
+
+Les actions déjà faites par l'assistante ne sont pas annulées : un fichier
+écrit, un email envoyé ou un outil qui a tourné restent tels quels. Quand des
+appels d'outils suivent le message, l'éditeur le signale. L'écran **Coûts**
+garde le coût des réponses remplacées, et un bandeau **Contenu externe** reste,
+même quand le contenu qui l'a apporté est retiré.
+
+**Modifier** n'est pas proposé pendant que l'assistante travaille :
+arrêtez-la d'abord, ou attendez sa réponse.
+
 ## Notifications
 
 La cloche en haut de la barre latérale indique combien d'actions attendent votre

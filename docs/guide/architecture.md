@@ -96,6 +96,21 @@ A request (a message or a resume) takes the conversation's slot before it
 loads the conversation: a second one is `agent.busy`, so a stale copy never
 overwrites a save.
 
+Edit and resend ([ADR 0090](../adr/0090-edit-and-resend.md)) restarts a
+conversation from a message the user wrote: `ChatService.Edit(id, index,
+text)` → `session.Manager.Edit` → `conversation.Rewind` → `agent.SendParts`.
+The interface names the message by its stored position (`ChatMessage.Index`,
+set by `Transcript` on every turn); a position that is not a message the user
+wrote is `command.invalid_arguments`. Like Resume, Edit takes the slot first,
+then loads the conversation. `conversation.Rewind` cuts the history before the
+message in memory and returns its attachments, sent again with the new text and
+checked again like a new message's; a summary covering a cut message is
+dropped. The run's single save writes the cut and the new turn, with a failure
+marker if it fails; an edited message the agent refuses saves nothing, so the
+stored history is never left cut without its replacement. Nothing outside the
+history is undone: the journal, artifacts, scratchpad and usage ledger keep
+what the cut turns did, and a contaminated conversation stays so.
+
 The policy is read per conversation (E26-3,
 [ADR 0069](../adr/0069-conversation-settings-and-policy-resolution.md)).
 In step 3 of `Execute`, the `Command` looks up the conversation's own rules
