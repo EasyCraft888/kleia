@@ -28,6 +28,10 @@
 #                                 large downloads stall. setup.sh writes it
 #                                 on every run, detected unless
 #                                 KLEIA_TOOLKIT_MTU (--mtu) forces one
+#   KLEIA_TOOLKIT_CADDYFILE_REVISION  the digest of this file and the
+#                                 domain, written by setup.sh: a changed
+#                                 Caddyfile recreates Caddy (its certificate
+#                                 stays in caddy-data)
 #
 # Only Caddy publishes ports (80 for the certificate and the redirect, 443
 # for gRPC); the gateway stays on 127.0.0.1:8765 as in compose.yaml.
@@ -72,6 +76,11 @@ services:
     configs:
       - source: caddyfile
         target: /etc/caddy/Caddyfile
+    environment:
+      # Compose recreates a container when its service changes, not when
+      # the content of a config it mounts does: setup.sh puts the
+      # Caddyfile's digest here, so a changed Caddyfile recreates Caddy.
+      KLEIA_TOOLKIT_CADDYFILE_REVISION: "${KLEIA_TOOLKIT_CADDYFILE_REVISION:-}"
     volumes:
       - caddy-data:/data
       - caddy-config:/config

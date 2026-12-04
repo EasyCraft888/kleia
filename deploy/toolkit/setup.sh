@@ -664,6 +664,12 @@ install_stack() {
 		install_if_changed "$repository_root/$file" "$install_dir/$file" 644
 	done
 
+	# The Caddyfile is a config inlined in compose.vm.yaml, and compose
+	# recreates Caddy for a changed service, never for a changed config
+	# content: the digest of the file and of the domain is in Caddy's
+	# environment, so a new Caddyfile recreates it, and only then.
+	env_set KLEIA_TOOLKIT_CADDYFILE_REVISION "$({ cat "$install_dir/compose.vm.yaml" && printf '%s' "${settings[KLEIA_TOOLKIT_DOMAIN]}"; } | sha256sum | cut -c1-16)"
+
 	local key
 	for key in KLEIA_TOOLKIT_API_KEY KLEIA_TOOLKIT_REDIS_PASSWORD; do
 		[ -n "$(env_get "$key")" ] || env_set "$key" "$(openssl rand -hex 32)"
