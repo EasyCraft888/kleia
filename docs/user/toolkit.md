@@ -173,11 +173,14 @@ key is required.
    minutes. To follow it, run `cd /opt/kleia-toolkit && sudo docker
    compose logs -f embedding-model speaches` in another terminal.
 3. The script waits until the domain answers over `https://` with a valid
-   certificate, then ends by printing the address and the API key, which
+   certificate and every service answers at its `/health` (see
+   [Check that it answers](#check-that-it-answers)), then ends by
+   printing the address and the API key, which
    stay in `/opt/kleia-toolkit/.env`. In Kleia, open **Settings › Kleia
    toolkit** and type them as on a server. If Let's Encrypt cannot reach
    the VM, the script stops with Caddy's error and the address the domain
-   points to: fix the A record or the ports, then run it again.
+   points to: fix the A record or the ports, then run it again. If a
+   service still does not answer after 5 minutes, it stops and names it.
 
 **Running the script again changes nothing** as long as the settings stay
 the same: no container restarts, and no file or firewall rule is

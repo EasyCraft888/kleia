@@ -40,6 +40,9 @@ readonly caddy_address="${KLEIA_TOOLKIT_CADDY_ADDRESS:-127.0.0.1:443}"
 readonly certificate_timeout=180
 # Through DNS, Caddy waits for the TXT record to propagate first.
 readonly dns_certificate_timeout=420
+# How long every upstream may take to answer /health once the stack is up
+# (docling and speaches load their models at start).
+readonly upstreams_timeout=300
 
 # The Caddy module of the DNS providers whose module is not
 # github.com/caddy-dns/<provider>, or is pinned here (ADR 0095). Any other
@@ -785,6 +788,43 @@ certificate_valid() {
 		--connect-to "$domain:443:$caddy_address" "https://$domain/" || true)" != 000 ]
 }
 
+# check_health: the toolkit's /health through Caddy, by the domain's name,
+# as Kleia reaches it (ADR 0097): Caddy's routing, the gateway and every
+# upstream at once. 200 is up; 503 (an upstream still loading its model)
+# and 502 (the gateway restarting) are waited for; any other answer is
+# not the gateway's route, so Caddy runs a stale Caddyfile.
+check_health() {
+	local domain=${settings[KLEIA_TOOLKIT_DOMAIN]} deadline=$((SECONDS + upstreams_timeout)) answer code body
+	log "Checking $(public_address)/health"
+	while :; do
+		answer="$(curl -s -m 10 -w '\n%{http_code}' --connect-to "$domain:443:$caddy_address" "https://$domain/health" || true)"
+		code="${answer##*$'\n'}"
+		body="${answer%$'\n'*}"
+		case "$code" in
+		200)
+			printf '%s\n' "$body"
+			return 0
+			;;
+		000 | 502 | 503) ;;
+		*)
+			fail "$(public_address)/health answers $code, not the gateway's health route: Caddy may run a stale Caddyfile (cd $install_dir && docker compose up -d --force-recreate caddy)"
+			;;
+		esac
+		if [ "$SECONDS" -ge "$deadline" ]; then
+			cat >&2 <<EOF
+
+The toolkit runs, but not every service behind it answers after
+$((upstreams_timeout / 60)) minutes:
+  /health says  ${body:-nothing (HTTP $code)}
+Look at the one marked down: cd $install_dir && docker compose logs <name>
+Run this script again to check.
+EOF
+			exit 1
+		fi
+		sleep 5
+	done
+}
+
 # last_certificate_error [SINCE]: the detail of Caddy's last failure to get
 # the domain's certificate (since SINCE, an RFC 3339 time, if given).
 last_certificate_error() {
@@ -852,6 +892,7 @@ main() {
 	started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	start_stack
 	check_certificate "$started"
+	check_health
 
 	local logs="Logs stay on this VM (docker compose logs)."
 	[ "${settings[KLEIA_TOOLKIT_LOGS]}" = none ] || logs="Logs forwarded to ${settings[KLEIA_TOOLKIT_LOGS]} by Vector."
