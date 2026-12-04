@@ -1,0 +1,34 @@
+# Optional on a VM of its own (ADR 0094): Vector forwards the logs of every
+# container of the stack (but its own) to one destination: an HTTP
+# endpoint, Grafana Loki or Datadog. Only the delta from compose.yaml and
+# compose.vm.yaml:
+#
+#   docker compose -f compose.yaml -f compose.vm.yaml [-f compose.gpu.yaml] \
+#     -f compose.vector.yaml up -d
+#
+# deploy/toolkit/setup.sh asks for the destination, writes ./vector (the
+# source, from deploy/toolkit/vector/source.yaml, and the destination's
+# sink) and adds this file to COMPOSE_FILE in .env.
+#
+# The destination's settings and secrets are written into ./vector by the
+# script, readable by root only, like .env (Vector no longer reads
+# environment variables in its files). KLEIA_TOOLKIT_LOGS_REVISION, in
+# .env, is their digest: a changed file recreates Vector, which reads its
+# files at start.
+#
+# Vector reads the containers' logs from Docker's socket, read-only (still
+# root-equivalent: the image is pinned, and nothing is published).
+services:
+  vector:
+    image: timberio/vector:0.63.0-alpine
+    restart: unless-stopped
+    command: ["--config-dir", "/etc/vector"]
+    environment:
+      KLEIA_TOOLKIT_LOGS_REVISION: "${KLEIA_TOOLKIT_LOGS_REVISION:-}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./vector:/etc/vector:ro
+      - vector-data:/var/lib/vector
+
+volumes:
+  vector-data:

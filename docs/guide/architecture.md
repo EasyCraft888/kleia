@@ -2634,7 +2634,11 @@ flowchart LR
   replicas (`KLEIA_TOOLKIT_DOCLING_REPLICAS`) behind Caddy's
   `least_conn` balancer on `caddy:5001`, never published;
   `deploy/toolkit/setup.sh` installs Docker and the NVIDIA stack, writes
-  `.env` (generated secrets, `COMPOSE_FILE`) and starts it.
+  `.env` (generated secrets, `COMPOSE_FILE`) and starts it. The script is
+  idempotent and asks once for each setting it does not know (ADR 0094);
+  `compose.vector.yaml` optionally adds Vector, which forwards every
+  container's logs (Docker's socket, read-only) to an HTTP endpoint, Loki
+  or Datadog.
   The acceptance scenarios of `features/toolkit/stack.feature` (`@network`,
   out of CI) run against either.
 

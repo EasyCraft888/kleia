@@ -104,115 +104,118 @@ through the gateway, as the **Kleia toolkit** store (see
 [The semantic index](#the-semantic-index)). The toolkit runs no web search
 engine.
 
-## On a server (Dokploy)
-
-On a server, the toolkit runs behind Dokploy's Traefik, which serves it
-over `https://` on your domain, and requires an API key. The semantic
-index is always on. Its two compose files are `compose.yaml`, the same as
-on this computer, and `compose.dokploy.yaml`, which only adds the domain,
-the key and the proxy's network, and runs the published gateway image
-instead of building it.
-
-1. In Dokploy, create a **Compose** service from Git: the Kleia
-   repository, its branch, and the compose path `./compose.yaml`. Then
-   make Dokploy deploy the two files together: in the service's
-   **Advanced** tab, set the command to
-
-   ```sh
-   compose -p <the service's app name> -f ./compose.yaml -f ./compose.dokploy.yaml up -d --pull always --remove-orphans
-   ```
-
-   On a server with an NVIDIA GPU, add `-f ./compose.gpu.yaml` after
-   `compose.dokploy.yaml`: document conversion, transcription and
-   embeddings then run on the GPU. The server needs the NVIDIA driver and
-   the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
-   set up for Docker; `docker run --rm --gpus all ubuntu nvidia-smi` must
-   show the GPU.
-
-2. In the **Environment** tab, set four variables:
-
-   ```sh
-   KLEIA_TOOLKIT_GATEWAY_IMAGE=easycraft/kleia-toolkit-gateway:latest
-   KLEIA_TOOLKIT_DOMAIN=toolkit.example.com
-   KLEIA_TOOLKIT_API_KEY=<the output of: openssl rand -hex 32>
-   KLEIA_TOOLKIT_REDIS_PASSWORD=<the output of: openssl rand -hex 32>
-   ```
-
-   The key needs at least 32 characters: the gateway refuses to start
-   with a shorter one. None of the four has a default: a deployment
-   without them stops and names the missing one. The image is the one
-   Kleia's project publishes on Docker Hub once its tests pass on `main`;
-   `:latest` follows it, a `:sha-…` tag pins one version.
-3. Add **no domain** in Dokploy's **Domains** tab: `compose.dokploy.yaml`
-   already tells Traefik where the toolkit is, and serves it over HTTP/2,
-   which gRPC needs.
-4. At your DNS provider, add an **A record** from the domain to the
-   server's IP address, then **Deploy**. The first deployment downloads
-   the gateway's image, the other images and the models; Traefik gets the
-   domain's certificate from Let's Encrypt.
-5. In Kleia, open **Settings › Kleia toolkit**: type the address
-   `https://toolkit.example.com` and the key in **API key**, then **Save**
-   (see [Configuration](configuration.md#kleia-toolkit)). The section says
-   "The toolkit answers." once everything works.
-6. After you update Kleia, redeploy the toolkit too (see
-   [below](#update-the-toolkit)): a new version of Kleia may need a newer
-   gateway.
-
-The key protects everything but the gateway's health check and its
-version, which anyone reaching the domain can read. Give the key only to
-people you would share your content with.
-
-## On a VM of your own
+## On a GPU VM of your own
 
 Without Dokploy, one script sets up the toolkit on any Ubuntu 22.04 or
 24.04 VM, from any cloud, with or without an NVIDIA GPU. It installs
-Docker and, when the VM has an NVIDIA GPU, the NVIDIA driver and Container
-Toolkit; it then starts `compose.yaml` with `compose.vm.yaml` (and
-`compose.gpu.yaml` on a GPU) in `/opt/kleia-toolkit`. A Caddy server in
-the stack gets the domain's certificate from Let's Encrypt and serves the
-toolkit over `https://`. The semantic index is always on, and an API key
-is required.
+Docker and, when the VM uses its NVIDIA GPU, the NVIDIA driver and
+Container Toolkit; it then starts `compose.yaml` with `compose.vm.yaml`
+(and `compose.gpu.yaml` on a GPU) in `/opt/kleia-toolkit`. A Caddy server
+in the stack gets the domain's certificate from Let's Encrypt and serves
+the toolkit over `https://`. The semantic index is always on, and an API
+key is required.
 
 1. At your DNS provider, add an **A record** from the domain to the VM's
    IP address, and open ports 80 and 443 in the cloud's firewall. Let's
    Encrypt needs both before the first start.
-2. On the VM, as root, from a copy of the Kleia repository:
+2. On the VM, get the repository and run the script as root:
 
    ```sh
-   deploy/toolkit/setup.sh --domain toolkit.example.com \
-     --image <the published gateway image>:latest
+   sudo apt-get update
+   sudo apt-get install -y git
+   git clone https://github.com/EasyCraft888/kleia.git
+   cd kleia
+   sudo deploy/toolkit/setup.sh
    ```
 
-   The image is the one Kleia's project publishes on Docker Hub (see
-   [On a server](#on-a-server-dokploy)). If the NVIDIA driver needs a
-   restart, the script restarts the VM and finishes by itself
-   (`journalctl -u kleia-toolkit-setup` follows it). The first start
-   downloads the images and the models: count 10 to 20 minutes.
+   While the repository is private, `git clone` asks for a GitHub user
+   name and, in place of the password, a personal access token that can
+   read the repository.
+
+   Then answer the script's questions. It asks only for the settings it
+   does not know yet, each with a default in brackets (Enter keeps it):
+
+   - **Toolkit domain**: the domain of the A record from step 1. It has
+     no default.
+   - **Gateway image**: the toolkit's server, as Kleia's project
+     publishes it on Docker Hub once its tests pass on `main`. Keep the
+     default unless you publish your own image.
+   - **Docling replicas**: how many documents the toolkit converts at
+     once. Conversion is the slowest step under load: with more
+     containers, the toolkit sends each document to the least busy one.
+     On a GPU, each container loads its own models into the GPU's
+     memory: check with `nvidia-smi` that there is room before adding
+     one.
+   - **Transcription model**: the faster-whisper model that transcribes
+     audio (see [Transcription model](#transcription-model)).
+   - **Use the NVIDIA GPU?**: asked only when the VM has an NVIDIA GPU.
+     Yes installs the driver and the Container Toolkit and runs
+     conversion, transcription and embeddings on the GPU; no keeps them
+     on the processor.
+   - **Let the script manage the firewall?**: yes turns on ufw with only
+     SSH, 80 and 443 open. Answer no if you manage the VM's firewall
+     yourself.
+   - **Forward the toolkit's logs elsewhere with Vector?**: no keeps the
+     logs on the VM. Yes asks for the destination and its details (see
+     [Forward the logs](#forward-the-logs)).
+
+   It saves every answer in `/opt/kleia-toolkit/.env` and never asks it
+   again.
+
+   If the NVIDIA driver needs a restart, the script restarts the VM and
+   finishes by itself (`journalctl -u kleia-toolkit-setup` follows it).
+   The first start downloads the images and the models: count 10 to 20
+   minutes.
 3. The script ends by printing the address and the API key, which stay in
    `/opt/kleia-toolkit/.env`. In Kleia, open **Settings › Kleia toolkit**
    and type them as on a server.
 
+**Running the script again changes nothing** as long as the settings stay
+the same: no container restarts, and no file or firewall rule is
+rewritten. It is safe to run at any time, even after an interrupted run.
+To change a setting, pass its option (for example
+`--docling-replicas 2`): only what it governs changes. To update the
+toolkit, see [below](#update-the-toolkit). `setup.sh --help` lists the
+options; each one also has an environment variable.
+
 To create the VM with the toolkit already set up, give the cloud this
-cloud-init user data:
+cloud-init user data. Without a terminal the script asks nothing: pass the
+domain, and the other settings take their defaults.
 
 ```yaml
 #cloud-config
+packages: [git]
 runcmd:
-  - git clone <the Kleia repository> /opt/kleia-src
-  - /opt/kleia-src/deploy/toolkit/setup.sh --domain toolkit.example.com --image <the published gateway image>:latest
+  - git clone https://github.com/EasyCraft888/kleia.git /opt/kleia-src
+  - /opt/kleia-src/deploy/toolkit/setup.sh --non-interactive --domain toolkit.example.com
 ```
 
-Document conversion is the slowest step under load. To convert several
-documents at once, run more docling containers:
-`--docling-replicas 2` (or more); the toolkit then sends that many
-documents at once, each to the least busy container. On a GPU, each
-container loads its own models into the GPU's memory: check with
-`nvidia-smi` that there is room before adding one.
+### Forward the logs
 
-Other options: `--transcription-model` (see
-[Transcription model](#transcription-model)), `--no-gpu` to stay on the
-processor, `--no-firewall` to leave the VM's firewall (ufw) alone.
-`setup.sh --help` lists them.
+The script can add a [Vector](https://vector.dev) container that sends the
+logs of every container of the toolkit to one destination. Answer yes to
+"Forward the toolkit's logs elsewhere with Vector?", then pick the
+destination and give its details:
+
+| Destination | Asked for |
+|---|---|
+| HTTP | the URL the logs are posted to (one JSON object per line), and a bearer token if it needs one: Better Stack, Axiom, your own endpoint… |
+| Grafana Loki | the Loki URL, then a user and a password if it needs them. On Grafana Cloud: the Loki URL, the numeric user ID, and an access token |
+| Datadog | the API key and the site (`datadoghq.com`, `datadoghq.eu`…) |
+
+Each line carries the service (`gateway`, `docling`, `caddy`…), the
+container and the toolkit's domain as `host`. The token or key stays in
+`/opt/kleia-toolkit/.env` and `/opt/kleia-toolkit/vector/`, readable by
+root only.
+
+Without a terminal, give the destination as options, for example
+`--logs loki --logs-url https://… --logs-user 123456 --logs-token …`. To
+switch to another destination, run the script with `--logs` and the new
+one; to stop forwarding, run it with `--logs none`.
+
+The logs of document conversion and transcription can hold the names of
+the files your users send: forward them only to a service you would trust
+with those names.
 
 ## Transcription model
 
@@ -318,11 +321,12 @@ With a `:sha-…` tag, change `KLEIA_TOOLKIT_GATEWAY_IMAGE` to the newer tag
 first.
 
 On a VM of your own, once the image is published, run the script again
-from the updated repository; it keeps the domain, the image and the keys:
+from the updated repository with `--update`, which pulls the newer images;
+it keeps every setting and the keys:
 
 ```sh
 git pull
-deploy/toolkit/setup.sh
+sudo deploy/toolkit/setup.sh --update
 ```
 
 The models stay downloaded. Then open **Settings › Kleia toolkit**: it says

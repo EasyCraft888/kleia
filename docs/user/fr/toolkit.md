@@ -177,9 +177,9 @@ des personnes avec qui vous partageriez votre contenu.
 
 Sans Dokploy, un script installe la boîte à outils sur n'importe quelle VM
 Ubuntu 22.04 ou 24.04, chez n'importe quel hébergeur, avec ou sans GPU
-NVIDIA. Il installe Docker et, si la VM a un GPU NVIDIA, le pilote NVIDIA
-et le NVIDIA Container Toolkit ; il lance ensuite `compose.yaml` avec
-`compose.vm.yaml` (et `compose.gpu.yaml` sur un GPU) dans
+NVIDIA. Il installe Docker et, si la VM utilise son GPU NVIDIA, le pilote
+NVIDIA et le NVIDIA Container Toolkit ; il lance ensuite `compose.yaml`
+avec `compose.vm.yaml` (et `compose.gpu.yaml` sur un GPU) dans
 `/opt/kleia-toolkit`. Un serveur Caddy dans la pile obtient le certificat
 du domaine auprès de Let's Encrypt et sert la boîte à outils en
 `https://`. L'index sémantique y est toujours actif, et une clé d'API est
@@ -189,43 +189,108 @@ exigée.
    vers l'adresse IP de la VM, et ouvrez les ports 80 et 443 dans le
    pare-feu de l'hébergeur. Let's Encrypt a besoin des deux avant le
    premier démarrage.
-2. Sur la VM, en root, depuis une copie du dépôt Kleia :
+2. Sur la VM, récupérez le dépôt et lancez le script en root :
 
    ```sh
-   deploy/toolkit/setup.sh --domain toolkit.example.com \
-     --image <l'image publiée de la passerelle>:latest
+   sudo apt-get update
+   sudo apt-get install -y git
+   git clone https://github.com/EasyCraft888/kleia.git
+   cd kleia
+   sudo deploy/toolkit/setup.sh
    ```
 
-   L'image est celle que le projet Kleia publie sur Docker Hub (voir
-   [Sur un serveur](#sur-un-serveur-dokploy)). Si le pilote NVIDIA demande
-   un redémarrage, le script redémarre la VM et termine tout seul
-   (`journalctl -u kleia-toolkit-setup` le suit). Le premier démarrage
-   télécharge les images et les modèles : comptez 10 à 20 minutes.
+   Tant que le dépôt est privé, `git clone` demande un nom d'utilisateur
+   GitHub et, à la place du mot de passe, un jeton d'accès personnel qui
+   peut lire le dépôt.
+
+   Répondez ensuite aux questions du script. Il ne demande que les
+   réglages qu'il ne connaît pas encore, chacun avec une valeur par
+   défaut entre crochets (Entrée la garde) :
+
+   - **Toolkit domain** : le domaine de l'enregistrement A de l'étape 1.
+     Il n'a pas de valeur par défaut.
+   - **Gateway image** : le serveur de la boîte à outils, tel que le
+     publie le projet Kleia sur Docker Hub (voir
+     [Sur un serveur](#sur-un-serveur-dokploy)). Gardez la valeur par
+     défaut, sauf si vous publiez votre propre image.
+   - **Docling replicas** : combien de documents la boîte à outils
+     convertit à la fois. La conversion est l'étape la plus lente sous la
+     charge : avec plus de conteneurs, la boîte à outils envoie chaque
+     document au moins occupé. Sur un GPU, chaque conteneur charge ses
+     propres modèles dans la mémoire du GPU : vérifiez avec `nvidia-smi`
+     qu'il reste de la place avant d'en ajouter un.
+   - **Transcription model** : le modèle faster-whisper qui transcrit
+     l'audio (voir [Modèle de transcription](#modele-de-transcription)).
+   - **Use the NVIDIA GPU?** : posée seulement si la VM a un GPU NVIDIA.
+     Oui installe le pilote et le Container Toolkit, et fait tourner la
+     conversion, la transcription et les embeddings sur le GPU ; non les
+     garde sur le processeur.
+   - **Let the script manage the firewall?** : oui active ufw avec
+     seulement SSH, 80 et 443 ouverts. Répondez non si vous gérez
+     vous-même le pare-feu de la VM.
+   - **Forward the toolkit's logs elsewhere with Vector?** : non garde les
+     logs sur la VM. Oui demande la destination et ses informations (voir
+     [Envoyer les logs](#envoyer-les-logs)).
+
+   Il enregistre chaque réponse dans `/opt/kleia-toolkit/.env` et ne la
+   redemande plus.
+
+   Si le pilote NVIDIA demande un redémarrage, le script redémarre la VM
+   et termine tout seul (`journalctl -u kleia-toolkit-setup` le suit). Le
+   premier démarrage télécharge les images et les modèles : comptez 10 à
+   20 minutes.
 3. Le script affiche pour finir l'adresse et la clé d'API, qui restent
    dans `/opt/kleia-toolkit/.env`. Dans Kleia, ouvrez **Réglages › Boîte
    à outils Kleia** et saisissez-les comme pour un serveur.
 
+**Relancer le script ne change rien** tant que les réglages restent les
+mêmes : aucun conteneur ne redémarre, aucun fichier ni règle de pare-feu
+n'est réécrit. On peut le relancer à tout moment, même après une
+exécution interrompue. Pour changer un réglage, passez son option (par
+exemple `--docling-replicas 2`) : seul ce qu'il gouverne change. Pour
+mettre à jour la boîte à outils, voir [plus bas](#mettre-a-jour-la-boite-a-outils).
+`setup.sh --help` liste les options ; chacune a aussi sa variable
+d'environnement.
+
 Pour créer la VM avec la boîte à outils déjà installée, donnez à
-l'hébergeur ces données utilisateur cloud-init :
+l'hébergeur ces données utilisateur cloud-init. Sans terminal, le script
+ne pose aucune question : passez le domaine, les autres réglages prennent
+leur valeur par défaut.
 
 ```yaml
 #cloud-config
+packages: [git]
 runcmd:
-  - git clone <le dépôt Kleia> /opt/kleia-src
-  - /opt/kleia-src/deploy/toolkit/setup.sh --domain toolkit.example.com --image <l'image publiée de la passerelle>:latest
+  - git clone https://github.com/EasyCraft888/kleia.git /opt/kleia-src
+  - /opt/kleia-src/deploy/toolkit/setup.sh --non-interactive --domain toolkit.example.com
 ```
 
-La conversion de documents est l'étape la plus lente sous la charge. Pour
-convertir plusieurs documents à la fois, lancez plus de conteneurs
-docling : `--docling-replicas 2` (ou plus) ; la boîte à outils envoie alors
-autant de documents à la fois, chacun au conteneur le moins occupé. Sur un
-GPU, chaque conteneur charge ses propres modèles dans la mémoire du GPU :
-vérifiez avec `nvidia-smi` qu'il reste de la place avant d'en ajouter un.
+### Envoyer les logs
 
-Autres options : `--transcription-model` (voir
-[Modèle de transcription](#modele-de-transcription)), `--no-gpu` pour
-rester sur le processeur, `--no-firewall` pour laisser le pare-feu de la
-VM (ufw) tel quel. `setup.sh --help` les liste.
+Le script peut ajouter un conteneur [Vector](https://vector.dev) qui envoie
+les logs de tous les conteneurs de la boîte à outils vers une destination.
+Répondez oui à « Forward the toolkit's logs elsewhere with Vector? »,
+choisissez la destination et donnez ses informations :
+
+| Destination | Demandé |
+|---|---|
+| HTTP | l'URL où les logs sont envoyés (un objet JSON par ligne), et un jeton bearer s'il en faut un : Better Stack, Axiom, votre propre point d'entrée… |
+| Grafana Loki | l'URL de Loki, puis un utilisateur et un mot de passe s'il en faut. Sur Grafana Cloud : l'URL de Loki, l'identifiant numérique de l'utilisateur et un jeton d'accès |
+| Datadog | la clé d'API et le site (`datadoghq.com`, `datadoghq.eu`…) |
+
+Chaque ligne porte le service (`gateway`, `docling`, `caddy`…), le
+conteneur et le domaine de la boîte à outils dans `host`. Le jeton ou la
+clé reste dans `/opt/kleia-toolkit/.env` et `/opt/kleia-toolkit/vector/`,
+lisibles par root seulement.
+
+Sans terminal, donnez la destination en options, par exemple
+`--logs loki --logs-url https://… --logs-user 123456 --logs-token …`. Pour
+passer à une autre destination, lancez le script avec `--logs` et la
+nouvelle ; pour arrêter l'envoi, lancez-le avec `--logs none`.
+
+Les logs de la conversion de documents et de la transcription peuvent
+contenir les noms des fichiers qu'envoient vos utilisateurs : ne les
+envoyez qu'à un service à qui vous confieriez ces noms.
 
 ## Modèle de transcription
 
@@ -342,11 +407,12 @@ l'image existe et garderait l'ancienne passerelle. Avec une étiquette `:sha-…
 `KLEIA_TOOLKIT_GATEWAY_IMAGE` par la plus récente.
 
 Sur une VM à vous, une fois l'image publiée, relancez le script depuis le
-dépôt mis à jour ; il garde le domaine, l'image et les clés :
+dépôt mis à jour avec `--update`, qui télécharge les images plus récentes ;
+il garde tous les réglages et les clés :
 
 ```sh
 git pull
-deploy/toolkit/setup.sh
+sudo deploy/toolkit/setup.sh --update
 ```
 
 Les modèles restent téléchargés. Ouvrez ensuite **Réglages › Boîte à outils

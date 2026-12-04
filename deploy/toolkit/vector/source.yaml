@@ -1,0 +1,31 @@
+# Vector's source and enrichment for the Kleia toolkit (ADR 0094). setup.sh
+# writes it to /opt/kleia-toolkit/vector, next to the destination's sink,
+# with @PROJECT@ (the compose project) and @DOMAIN@ (the toolkit's domain)
+# replaced: Vector no longer reads environment variables in its files.
+data_dir: /var/lib/vector
+
+sources:
+  # Every container of the compose project but Vector's own.
+  docker:
+    type: docker_logs
+    include_labels:
+      - "com.docker.compose.project=@PROJECT@"
+    exclude_containers:
+      - "@PROJECT@-vector"
+
+transforms:
+  # service (the compose service), container and host (the toolkit's
+  # domain) on every line; a JSON message is decoded under .log. The
+  # containers' labels are dropped: compose's own are only noise.
+  kleia:
+    type: remap
+    inputs: [docker]
+    source: |
+      .service = .label."com.docker.compose.service"
+      .container = .container_name
+      .host = "@DOMAIN@"
+      del(.label)
+      parsed, err = parse_json(.message)
+      if err == null && is_object(parsed) {
+        .log = parsed
+      }

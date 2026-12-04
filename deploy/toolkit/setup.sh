@@ -1,24 +1,35 @@
 #!/usr/bin/env bash
 # Sets up the Kleia toolkit on a VM of its own, with or without an NVIDIA
-# GPU (ADR 0093): Docker, the NVIDIA driver and Container Toolkit when the
-# VM has a GPU, then compose.yaml + compose.vm.yaml (+ compose.gpu.yaml)
-# in /opt/kleia-toolkit, served by Caddy over https:// on the domain.
+# GPU (ADR 0093, 0094): Docker, the NVIDIA driver and Container Toolkit
+# when the VM uses its GPU, then compose.yaml + compose.vm.yaml
+# (+ compose.gpu.yaml, + compose.vector.yaml) in /opt/kleia-toolkit,
+# served by Caddy over https:// on the domain.
 #
-# Run as root on Ubuntu 22.04 or 24.04, from a checkout of the repository
-# (or from cloud-init, see docs/user/toolkit.md):
+# Run as root on Ubuntu 22.04 or 24.04, from a checkout of the repository:
 #
-#   sudo deploy/toolkit/setup.sh --domain toolkit.example.com \
-#     --image <the Docker Hub repository of the gateway-image workflow>:latest
+#   sudo deploy/toolkit/setup.sh
 #
-# Idempotent: run it again (after a git pull) to update the toolkit or to
-# change an option; the keys in .env are kept. If the NVIDIA driver needs a
-# reboot, the script reboots and finishes by itself.
+# Every setting comes from its option, else the environment, else
+# /opt/kleia-toolkit/.env, else a question (in a terminal) or its default;
+# the value kept is saved into .env, so the next run asks nothing.
+#
+# Idempotent: a run with the same settings changes nothing (no container
+# recreated or restarted, no file rewritten, Docker and ufw untouched),
+# whenever it runs, even after an interrupted run. A changed setting
+# changes only what it governs. --update pulls newer images. If the NVIDIA
+# driver needs a reboot, the script reboots and finishes by itself.
 set -euo pipefail
 
 readonly install_dir="${KLEIA_TOOLKIT_DIR:-/opt/kleia-toolkit}"
 readonly env_file="$install_dir/.env"
+readonly lock_file="/run/lock/kleia-toolkit-setup.lock"
 readonly resume_unit="kleia-toolkit-setup.service"
 readonly minimum_driver=550
+readonly default_image="easycraft/kleia-gateway:latest"
+readonly default_transcription_model="deepdml/faster-whisper-large-v3-turbo-ct2"
+# Where the script checks that the gateway answers (a test may point it
+# elsewhere when the script runs in a container).
+readonly health_url="${KLEIA_TOOLKIT_HEALTH_URL:-http://127.0.0.1:8765/}"
 
 script_path="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 repository_root="$(cd "$(dirname "$script_path")/../.." && pwd)"
@@ -30,19 +41,33 @@ usage() {
 	cat <<'EOF'
 Usage: setup.sh [options]
 
-  --domain NAME            the toolkit's domain, an A record to this VM
-                           (required the first time; KLEIA_TOOLKIT_DOMAIN)
-  --image IMAGE            the published gateway image, e.g. <repository>:latest
-                           (required the first time; KLEIA_TOOLKIT_GATEWAY_IMAGE)
-  --docling-replicas N     docling-serve containers (KLEIA_TOOLKIT_DOCLING_REPLICAS,
-                           default 1)
-  --transcription-model M  the faster-whisper model (KLEIA_TOOLKIT_TRANSCRIPTION_MODEL)
-  --no-gpu                 run on the CPU even if the VM has an NVIDIA GPU
-  --no-firewall            leave ufw alone
-  -h, --help               this help
+Each setting not given is read from the environment, then from
+/opt/kleia-toolkit/.env; failing that the script asks for it (in a
+terminal) or takes its default. The value kept is saved into .env.
 
-Values not given are read from the environment, then from
-/opt/kleia-toolkit/.env, so a second run needs no option.
+  --domain NAME             the toolkit's domain, an A record to this VM
+                            (KLEIA_TOOLKIT_DOMAIN, required)
+  --image IMAGE             the gateway image (KLEIA_TOOLKIT_GATEWAY_IMAGE,
+                            default easycraft/kleia-gateway:latest)
+  --docling-replicas N      docling-serve containers (KLEIA_TOOLKIT_DOCLING_REPLICAS,
+                            default 1)
+  --transcription-model M   the faster-whisper model (KLEIA_TOOLKIT_TRANSCRIPTION_MODEL)
+  --gpu | --no-gpu          use the NVIDIA GPU or not (KLEIA_TOOLKIT_GPU=on|off,
+                            default on when the VM has one)
+  --firewall | --no-firewall
+                            let the script manage ufw or not
+                            (KLEIA_TOOLKIT_FIREWALL=on|off, default on)
+  --logs TYPE               forward the logs with Vector: none, http, loki or
+                            datadog (KLEIA_TOOLKIT_LOGS, default none)
+  --logs-url URL            http and loki: the endpoint (KLEIA_TOOLKIT_LOGS_URL)
+  --logs-user USER          loki: the basic-auth user (KLEIA_TOOLKIT_LOGS_USER)
+  --logs-token TOKEN        http: bearer token; loki: password; datadog: API key
+                            (KLEIA_TOOLKIT_LOGS_TOKEN)
+  --logs-site SITE          datadog: the site (KLEIA_TOOLKIT_LOGS_SITE,
+                            default datadoghq.com)
+  --update                  pull newer images (the gateway's :latest included)
+  --non-interactive         never ask: defaults, or fail on a required setting
+  -h, --help                this help
 EOF
 }
 
@@ -52,44 +77,237 @@ fail() {
 	exit 1
 }
 
+# --- Files written only when their content changes --------------------------
+
+pending_temporary=""
+trap 'rm -f "$pending_temporary"' EXIT
+
+# write_if_changed DESTINATION MODE: writes stdin to DESTINATION, atomically,
+# only if it differs.
+write_if_changed() {
+	local destination=$1 mode=$2
+	mkdir -p "$(dirname "$destination")"
+	pending_temporary="$(mktemp "$destination.XXXXXX")"
+	cat >"$pending_temporary"
+	chmod "$mode" "$pending_temporary"
+	if cmp -s "$pending_temporary" "$destination"; then
+		rm -f "$pending_temporary"
+	else
+		mv "$pending_temporary" "$destination"
+	fi
+	pending_temporary=""
+}
+
+# install_if_changed SOURCE DESTINATION MODE
+install_if_changed() {
+	write_if_changed "$2" "$3" <"$1"
+}
+
+# --- .env --------------------------------------------------------------------
+
 # env_get KEY: the value of KEY in .env, empty if absent.
 env_get() {
 	[ -f "$env_file" ] || return 0
 	sed -n "s/^$1=//p" "$env_file" | tail -n 1
 }
 
-# env_set KEY VALUE: replaces or appends KEY in .env.
+# env_set KEY VALUE: KEY's line in .env, in place; no write if it holds VALUE.
 env_set() {
-	local temporary
-	temporary="$(mktemp "$install_dir/.env.XXXXXX")"
-	if [ -f "$env_file" ]; then
-		grep -v "^$1=" "$env_file" >"$temporary" || true
-	fi
-	printf '%s=%s\n' "$1" "$2" >>"$temporary"
-	chmod 600 "$temporary"
-	mv "$temporary" "$env_file"
+	local key=$1 value=$2
+	[[ "$value" != *$'\n'* ]] || fail "$key cannot hold a newline"
+	{
+		if [ -f "$env_file" ]; then
+			KEY="$key" LINE="$key=$value" awk '
+				index($0, ENVIRON["KEY"] "=") == 1 { if (!done) print ENVIRON["LINE"]; done = 1; next }
+				{ print }
+				END { if (!done) print ENVIRON["LINE"] }' "$env_file"
+		else
+			printf '%s=%s\n' "$key" "$value"
+		fi
+	} | write_if_changed "$env_file" 600
 }
 
-domain="${KLEIA_TOOLKIT_DOMAIN:-}"
-image="${KLEIA_TOOLKIT_GATEWAY_IMAGE:-}"
-docling_replicas="${KLEIA_TOOLKIT_DOCLING_REPLICAS:-}"
-transcription_model="${KLEIA_TOOLKIT_TRANSCRIPTION_MODEL:-}"
-use_gpu=auto
-use_firewall=true
+env_unset() {
+	[ -f "$env_file" ] || return 0
+	{ grep -v "^$1=" "$env_file" || true; } | write_if_changed "$env_file" 600
+}
 
-while [ $# -gt 0 ]; do
-	case "$1" in
-	--domain) domain="${2:?--domain needs a value}" && shift ;;
-	--image) image="${2:?--image needs a value}" && shift ;;
-	--docling-replicas) docling_replicas="${2:?--docling-replicas needs a value}" && shift ;;
-	--transcription-model) transcription_model="${2:?--transcription-model needs a value}" && shift ;;
-	--no-gpu) use_gpu=false ;;
-	--no-firewall) use_firewall=false ;;
-	-h | --help) usage && exit 0 ;;
-	*) usage >&2 && fail "unknown option: $1" ;;
+# --- Settings: option, environment, .env, question or default ----------------
+
+declare -A options=()
+declare -A settings=()
+update=false
+non_interactive=false
+
+# defined_value KEY: prints KEY's value from the options, the environment or
+# .env, and fails if none defines it (an empty value is defined).
+defined_value() {
+	local key=$1
+	if [ -n "${options[$key]+set}" ]; then
+		printf '%s' "${options[$key]}"
+	elif [ -n "${!key+set}" ]; then
+		printf '%s' "${!key}"
+	elif [ -f "$env_file" ] && grep -q "^$key=" "$env_file"; then
+		env_get "$key"
+	else
+		return 1
+	fi
+}
+
+interactive() { [ "$non_interactive" = false ] && [ -t 0 ]; }
+
+# ask KEY QUESTION DEFAULT [MODE [PATTERN]]: settles KEY and saves it.
+# MODE: plain, required, secret or secret-required. PATTERN: an extended
+# regular expression the value must match.
+ask() {
+	local key=$1 question=$2 default=$3 mode=${4:-plain} pattern=${5:-}
+	local value
+	if value="$(defined_value "$key")"; then
+		:
+	elif interactive; then
+		while :; do
+			if [[ "$mode" == secret* ]]; then
+				read -rsp "$question${default:+ [$default]}: " value
+				printf '\n' >&2
+			else
+				read -rp "$question${default:+ [$default]}: " value
+			fi
+			value="${value:-$default}"
+			if [ -z "$value" ] && [[ "$mode" == *required ]]; then
+				printf 'A value is required.\n' >&2
+			elif [ -n "$pattern" ] && [ -n "$value" ] && ! [[ "$value" =~ $pattern ]]; then
+				printf 'Not a valid value.\n' >&2
+			else
+				break
+			fi
+		done
+	else
+		value="$default"
+	fi
+	if [ -z "$value" ] && [[ "$mode" == *required ]]; then
+		fail "$key is required: pass its option, export it, or run in a terminal to be asked"
+	fi
+	if [ -n "$pattern" ] && [ -n "$value" ] && ! [[ "$value" =~ $pattern ]]; then
+		fail "$key: invalid value '$value'"
+	fi
+	settings[$key]=$value
+	env_set "$key" "$value"
+}
+
+# yes_no QUESTION DEFAULT(on|off): asks, and succeeds on yes.
+yes_no() {
+	local question=$1 default=$2 answer hint="[y/N]"
+	[ "$default" = on ] && hint="[Y/n]"
+	while :; do
+		read -rp "$question $hint " answer
+		case "${answer:-$default}" in
+		y | Y | yes | on) return 0 ;;
+		n | N | no | off) return 1 ;;
+		esac
+	done
+}
+
+# ask_switch KEY QUESTION DEFAULT(on|off) [--no-question]: an on|off setting.
+ask_switch() {
+	local key=$1 question=$2 default=$3 value
+	if value="$(defined_value "$key")"; then
+		:
+	elif interactive && [ "${4:-}" != --no-question ]; then
+		if yes_no "$question" "$default"; then value=on; else value=off; fi
+	else
+		value=$default
+	fi
+	[[ "$value" =~ ^(on|off)$ ]] || fail "$key must be on or off (got '$value')"
+	settings[$key]=$value
+	env_set "$key" "$value"
+}
+
+nvidia_present() { grep -qs '^0x10de$' /sys/bus/pci/devices/*/vendor; }
+
+# The log destination (ADR 0094). Undecided without a terminal, nothing is
+# saved: the next run in a terminal offers it.
+configure_logs() {
+	local choice
+	if choice="$(defined_value KLEIA_TOOLKIT_LOGS)"; then
+		:
+	elif interactive; then
+		choice=none
+		if yes_no "Forward the toolkit's logs elsewhere with Vector?" off; then
+			local answer
+			while :; do
+				read -rp "Destination: 1) HTTP  2) Grafana Loki  3) Datadog [1]: " answer
+				case "${answer:-1}" in
+				1 | http) choice=http && break ;;
+				2 | loki) choice=loki && break ;;
+				3 | datadog) choice=datadog && break ;;
+				esac
+			done
+		fi
+	else
+		settings[KLEIA_TOOLKIT_LOGS]=none
+		return 0
+	fi
+	[[ "$choice" =~ ^(none|http|loki|datadog)$ ]] || fail "KLEIA_TOOLKIT_LOGS must be none, http, loki or datadog (got '$choice')"
+	settings[KLEIA_TOOLKIT_LOGS]=$choice
+	# Another destination: the saved fields of the former one do not carry
+	# over (a Loki password is no Datadog key).
+	if [ "$choice" != "$(env_get KLEIA_TOOLKIT_LOGS)" ]; then
+		local field
+		for field in URL USER TOKEN SITE; do
+			env_unset "KLEIA_TOOLKIT_LOGS_$field"
+		done
+	fi
+	env_set KLEIA_TOOLKIT_LOGS "$choice"
+	case "$choice" in
+	http)
+		ask KLEIA_TOOLKIT_LOGS_URL "HTTP endpoint the logs are POSTed to (https://…)" "" required '^https?://'
+		ask KLEIA_TOOLKIT_LOGS_TOKEN "Bearer token (empty: none)" "" secret
+		;;
+	loki)
+		ask KLEIA_TOOLKIT_LOGS_URL "Loki URL (e.g. https://logs-prod-012.grafana.net)" "" required '^https?://'
+		ask KLEIA_TOOLKIT_LOGS_USER "Loki user (Grafana Cloud: the numeric user ID; empty: no auth)" ""
+		ask KLEIA_TOOLKIT_LOGS_TOKEN "Loki password or token (empty: none)" "" secret
+		;;
+	datadog)
+		ask KLEIA_TOOLKIT_LOGS_TOKEN "Datadog API key" "" secret-required
+		ask KLEIA_TOOLKIT_LOGS_SITE "Datadog site" datadoghq.com
+		;;
 	esac
-	shift
-done
+}
+
+# Each question is explained in docs/user/toolkit.md (On a VM of your own)
+# and its French translation: update them with the questions.
+resolve_settings() {
+	mkdir -p "$install_dir"
+	ask KLEIA_TOOLKIT_DOMAIN "Toolkit domain (an A record to this VM)" "" required '^[A-Za-z0-9.-]+$'
+	ask KLEIA_TOOLKIT_GATEWAY_IMAGE "Gateway image" "$default_image" required
+	ask KLEIA_TOOLKIT_DOCLING_REPLICAS "Docling replicas (each one converts a document at a time)" 1 required '^[1-9][0-9]*$'
+	ask KLEIA_TOOLKIT_TRANSCRIPTION_MODEL "Transcription model" "$default_transcription_model" required
+	if nvidia_present; then
+		ask_switch KLEIA_TOOLKIT_GPU "Use the NVIDIA GPU?" on
+	else
+		# No GPU to ask about: off unless set (install_nvidia then says
+		# there is none).
+		ask_switch KLEIA_TOOLKIT_GPU "" off --no-question
+	fi
+	ask_switch KLEIA_TOOLKIT_FIREWALL "Let the script manage the firewall (ufw: SSH, 80 and 443 open)?" on
+	configure_logs
+
+	cat <<EOF
+
+Settings (saved in $env_file):
+  domain              ${settings[KLEIA_TOOLKIT_DOMAIN]}
+  gateway image       ${settings[KLEIA_TOOLKIT_GATEWAY_IMAGE]}
+  docling replicas    ${settings[KLEIA_TOOLKIT_DOCLING_REPLICAS]}
+  transcription model ${settings[KLEIA_TOOLKIT_TRANSCRIPTION_MODEL]}
+  GPU                 ${settings[KLEIA_TOOLKIT_GPU]}
+  firewall (ufw)      ${settings[KLEIA_TOOLKIT_FIREWALL]}
+  logs                ${settings[KLEIA_TOOLKIT_LOGS]}
+
+EOF
+}
+
+# --- Host --------------------------------------------------------------------
 
 check_host() {
 	[ "$(id -u)" -eq 0 ] || fail "run as root (sudo $0)"
@@ -100,73 +318,56 @@ check_host() {
 		fail "run the script from a checkout of the Kleia repository"
 }
 
-resolve_options() {
-	mkdir -p "$install_dir"
-	domain="${domain:-$(env_get KLEIA_TOOLKIT_DOMAIN)}"
-	image="${image:-$(env_get KLEIA_TOOLKIT_GATEWAY_IMAGE)}"
-	docling_replicas="${docling_replicas:-$(env_get KLEIA_TOOLKIT_DOCLING_REPLICAS)}"
-	docling_replicas="${docling_replicas:-1}"
-	transcription_model="${transcription_model:-$(env_get KLEIA_TOOLKIT_TRANSCRIPTION_MODEL)}"
-	[ -n "$domain" ] || fail "--domain is required the first time"
-	[ -n "$image" ] || fail "--image is required the first time (the gateway image the gateway-image workflow publishes)"
-	[[ "$docling_replicas" =~ ^[1-9][0-9]*$ ]] || fail "--docling-replicas must be a positive number"
-	# Saved before a possible reboot: the resumed run reads them back.
-	env_set KLEIA_TOOLKIT_DOMAIN "$domain"
-	env_set KLEIA_TOOLKIT_GATEWAY_IMAGE "$image"
-	env_set KLEIA_TOOLKIT_DOCLING_REPLICAS "$docling_replicas"
-	if [ -n "$transcription_model" ]; then
-		env_set KLEIA_TOOLKIT_TRANSCRIPTION_MODEL "$transcription_model"
-	fi
+# One run at a time: a second one (another shell, or the unit that resumes
+# after the driver's reboot) stops here.
+take_lock() {
+	mkdir -p "$(dirname "$lock_file")"
+	exec 9>"$lock_file"
+	flock -n 9 || fail "another setup.sh is running (lock $lock_file)"
 }
 
-install_base_packages() {
-	log "Base packages"
+# install_missing_packages PACKAGE…: installs only those absent, never
+# upgrading one already there.
+install_missing_packages() {
+	local missing=() package
+	for package in "$@"; do
+		dpkg -s "$package" >/dev/null 2>&1 || missing+=("$package")
+	done
+	[ ${#missing[@]} -gt 0 ] || return 0
+	log "Packages: ${missing[*]}"
 	apt-get update -q
-	apt-get install -y -q ca-certificates curl gnupg openssl pciutils ufw
-}
-
-# An NVIDIA GPU on the PCI bus (vendor 10de), unless --no-gpu.
-detect_gpu() {
-	[ "$use_gpu" = auto ] || return 0
-	if grep -q ' 10de:' <<<"$(lspci -n)"; then
-		use_gpu=true
-	else
-		use_gpu=false
-	fi
+	apt-get install -y -q "${missing[@]}"
 }
 
 install_docker() {
 	if docker compose version >/dev/null 2>&1; then
-		log "Docker is already installed"
-		return
+		return 0
 	fi
 	log "Docker Engine and the Compose plugin"
 	install -m 0755 -d /etc/apt/keyrings
-	curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-	chmod a+r /etc/apt/keyrings/docker.asc
+	curl -fsSL https://download.docker.com/linux/ubuntu/gpg | write_if_changed /etc/apt/keyrings/docker.asc 644
 	# shellcheck source=/dev/null
 	. /etc/os-release
 	printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
-		"$(dpkg --print-architecture)" "$VERSION_CODENAME" >/etc/apt/sources.list.d/docker.list
+		"$(dpkg --print-architecture)" "$VERSION_CODENAME" | write_if_changed /etc/apt/sources.list.d/docker.list 644
 	apt-get update -q
 	apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 	systemctl enable --now docker
 }
 
-# Reboots, and runs this script again once the VM is back.
+# Reboots, and runs this script again once the VM is back: every setting is
+# in .env by now, so the resumed run asks nothing.
 reboot_and_resume() {
-	local flags=""
-	[ "$use_firewall" = false ] && flags="--no-firewall"
-	cat >"/etc/systemd/system/$resume_unit" <<EOF
+	write_if_changed "/etc/systemd/system/$resume_unit" 644 <<EOF
 [Unit]
 Description=Finish the Kleia toolkit setup after the NVIDIA driver's reboot
-After=network-online.target
+After=network-online.target docker.service
 Wants=network-online.target
 
 [Service]
 Type=oneshot
 Environment=KLEIA_TOOLKIT_DIR=$install_dir
-ExecStart=$script_path $flags
+ExecStart=$script_path --non-interactive
 
 [Install]
 WantedBy=multi-user.target
@@ -179,17 +380,17 @@ EOF
 }
 
 clear_resume() {
-	if [ -f "/etc/systemd/system/$resume_unit" ]; then
-		systemctl disable "$resume_unit" >/dev/null 2>&1 || true
-		rm -f "/etc/systemd/system/$resume_unit"
-		systemctl daemon-reload
-	fi
+	[ -f "/etc/systemd/system/$resume_unit" ] || return 0
+	systemctl disable "$resume_unit" >/dev/null 2>&1 || true
+	rm -f "/etc/systemd/system/$resume_unit"
+	systemctl daemon-reload
 }
 
 install_nvidia() {
+	nvidia_present || fail "KLEIA_TOOLKIT_GPU is on but this VM has no NVIDIA GPU (--no-gpu)"
 	if ! nvidia-smi >/dev/null 2>&1; then
 		log "NVIDIA driver"
-		apt-get install -y -q ubuntu-drivers-common
+		install_missing_packages ubuntu-drivers-common
 		ubuntu-drivers install --gpgpu
 		modprobe nvidia 2>/dev/null || true
 		nvidia-smi >/dev/null 2>&1 || reboot_and_resume
@@ -198,73 +399,178 @@ install_nvidia() {
 	driver="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -n 1)"
 	[ "${driver%%.*}" -ge "$minimum_driver" ] ||
 		fail "NVIDIA driver $driver is older than $minimum_driver (the CUDA images need 12.8): install a newer one, e.g. apt-get install nvidia-driver-570-server"
-	log "NVIDIA driver $driver"
 
 	if ! command -v nvidia-ctk >/dev/null 2>&1; then
 		log "NVIDIA Container Toolkit"
-		curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey |
-			gpg --dearmor --yes -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+		curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | gpg --dearmor |
+			write_if_changed /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg 644
 		curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list |
-			sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
-				>/etc/apt/sources.list.d/nvidia-container-toolkit.list
+			sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' |
+			write_if_changed /etc/apt/sources.list.d/nvidia-container-toolkit.list 644
 		apt-get update -q
 		apt-get install -y -q nvidia-container-toolkit
 	fi
+	# Docker restarts (and every container with it) only if its
+	# configuration changed.
+	local before
+	before="$(cat /etc/docker/daemon.json 2>/dev/null || true)"
 	nvidia-ctk runtime configure --runtime=docker >/dev/null
-	systemctl restart docker
-	docker run --rm --gpus all ubuntu:24.04 nvidia-smi -L ||
+	if [ "$before" != "$(cat /etc/docker/daemon.json 2>/dev/null || true)" ]; then
+		log "Docker: NVIDIA runtime configured, restarting Docker"
+		systemctl restart docker
+	fi
+	docker run --rm --gpus all ubuntu:24.04 nvidia-smi -L >/dev/null ||
 		fail "Docker does not see the GPU (docker run --rm --gpus all ubuntu nvidia-smi)"
 }
 
+# --- The stack ---------------------------------------------------------------
+
+# yaml_string VALUE: VALUE as a double-quoted YAML string.
+yaml_string() {
+	local value=${1//\\/\\\\}
+	printf '"%s"' "${value//\"/\\\"}"
+}
+
+# The sink of the log destination, its values written in (Vector no longer
+# reads environment variables in its files): the file is root's only.
+render_sink() {
+	local url token user site
+	url="$(yaml_string "${settings[KLEIA_TOOLKIT_LOGS_URL]:-}")"
+	token="$(yaml_string "${settings[KLEIA_TOOLKIT_LOGS_TOKEN]:-}")"
+	user="$(yaml_string "${settings[KLEIA_TOOLKIT_LOGS_USER]:-}")"
+	site="$(yaml_string "${settings[KLEIA_TOOLKIT_LOGS_SITE]:-}")"
+	case "${settings[KLEIA_TOOLKIT_LOGS]}" in
+	http)
+		cat <<EOF
+sinks:
+  forward:
+    type: http
+    inputs: [kleia]
+    uri: $url
+    method: post
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+EOF
+		if [ -n "${settings[KLEIA_TOOLKIT_LOGS_TOKEN]}" ]; then
+			cat <<EOF
+    auth:
+      strategy: bearer
+      token: $token
+EOF
+		fi
+		;;
+	loki)
+		cat <<EOF
+sinks:
+  forward:
+    type: loki
+    inputs: [kleia]
+    endpoint: $url
+    encoding:
+      codec: json
+    labels:
+      service: "{{ service }}"
+      host: "{{ host }}"
+EOF
+		if [ -n "${settings[KLEIA_TOOLKIT_LOGS_USER]}" ]; then
+			cat <<EOF
+    auth:
+      strategy: basic
+      user: $user
+      password: $token
+EOF
+		fi
+		;;
+	datadog)
+		cat <<EOF
+sinks:
+  forward:
+    type: datadog_logs
+    inputs: [kleia]
+    default_api_key: $token
+    site: $site
+EOF
+		;;
+	esac
+}
+
 install_stack() {
-	log "Compose files in $install_dir"
 	local file
-	for file in compose.yaml compose.vm.yaml compose.gpu.yaml toolkit/fetch-model.sh; do
-		install -D -m 0644 "$repository_root/$file" "$install_dir/$file"
+	for file in compose.yaml compose.vm.yaml compose.gpu.yaml compose.vector.yaml toolkit/fetch-model.sh; do
+		install_if_changed "$repository_root/$file" "$install_dir/$file" 644
 	done
 
 	local key
 	for key in KLEIA_TOOLKIT_API_KEY KLEIA_TOOLKIT_REDIS_PASSWORD; do
 		[ -n "$(env_get "$key")" ] || env_set "$key" "$(openssl rand -hex 32)"
 	done
-	if [ "$use_gpu" = true ]; then
-		env_set COMPOSE_FILE "compose.yaml:compose.vm.yaml:compose.gpu.yaml"
+
+	local compose_files="compose.yaml:compose.vm.yaml"
+	[ "${settings[KLEIA_TOOLKIT_GPU]}" = on ] && compose_files="$compose_files:compose.gpu.yaml"
+	if [ "${settings[KLEIA_TOOLKIT_LOGS]}" != none ]; then
+		compose_files="$compose_files:compose.vector.yaml"
+		# The compose project: compose.yaml's name, unless overridden.
+		local project="${COMPOSE_PROJECT_NAME:-kleia-toolkit}"
+		sed -e "s/@PROJECT@/$project/g" -e "s/@DOMAIN@/${settings[KLEIA_TOOLKIT_DOMAIN]}/g" \
+			"$repository_root/deploy/toolkit/vector/source.yaml" |
+			write_if_changed "$install_dir/vector/source.yaml" 600
+		render_sink | write_if_changed "$install_dir/vector/sink.yaml" 600
+		chmod 700 "$install_dir/vector"
+		# Vector reads its files at start: their digest is in its
+		# environment, so a changed file recreates it, and only then.
+		env_set KLEIA_TOOLKIT_LOGS_REVISION "$(cat "$install_dir"/vector/*.yaml | sha256sum | cut -c1-16)"
 	else
-		env_set COMPOSE_FILE "compose.yaml:compose.vm.yaml"
+		rm -rf "$install_dir/vector"
+		env_unset KLEIA_TOOLKIT_LOGS_REVISION
 	fi
+	env_set COMPOSE_FILE "$compose_files"
 }
 
 configure_firewall() {
-	[ "$use_firewall" = true ] || return 0
-	log "Firewall: SSH, HTTP and HTTPS only"
-	ufw allow OpenSSH >/dev/null
+	[ "${settings[KLEIA_TOOLKIT_FIREWALL]}" = on ] || return 0
+	install_missing_packages ufw
+	# sshd's own ports (it may not listen on 22): enabling ufw without them
+	# would cut the session. ufw skips a rule it already has.
+	local ssh_ports port
+	ssh_ports="$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' || true)"
+	for port in ${ssh_ports:-22}; do
+		ufw allow "$port/tcp" >/dev/null
+	done
 	ufw allow 80/tcp >/dev/null
 	ufw allow 443/tcp >/dev/null
-	ufw --force enable >/dev/null
+	if ! grep -q '^Status: active' <<<"$(ufw status)"; then
+		log "Firewall (ufw): SSH, 80 and 443 open"
+		ufw --force enable >/dev/null
+	fi
 }
 
+# docker compose recreates only the services whose configuration changed;
+# the one-shot model downloads run again and find their model in place.
 start_stack() {
-	log "Starting the toolkit (the first start downloads the images and the models)"
-	cd "$install_dir"
-	docker compose up -d --pull always --remove-orphans
+	local pull=missing
+	[ "$update" = true ] && pull=always
+	log "Starting the toolkit (images pulled: $pull; the first start downloads the images and the models)"
+	(cd "$install_dir" && docker compose up -d --pull "$pull" --remove-orphans)
 	local attempt
 	for attempt in $(seq 1 60); do
 		# Any HTTP/2 answer: the gRPC server listens.
-		if [ "$(curl -s -o /dev/null -w '%{http_code}' --http2-prior-knowledge http://127.0.0.1:8765/ || true)" != 000 ]; then
+		if [ "$(curl -s -o /dev/null -w '%{http_code}' --http2-prior-knowledge "$health_url" || true)" != 000 ]; then
 			return 0
 		fi
-		[ "$attempt" -eq 60 ] && fail "the gateway does not answer on 127.0.0.1:8765 (docker compose -f $install_dir/compose.yaml logs gateway)"
+		[ "$attempt" -lt 60 ] || fail "the gateway does not answer on $health_url (cd $install_dir && docker compose logs gateway)"
 		sleep 5
 	done
 }
 
 main() {
 	check_host
-	resolve_options
-	install_base_packages
-	detect_gpu
+	take_lock
+	resolve_settings
+	install_missing_packages ca-certificates curl gnupg openssl
 	install_docker
-	if [ "$use_gpu" = true ]; then
+	if [ "${settings[KLEIA_TOOLKIT_GPU]}" = on ]; then
 		install_nvidia
 	fi
 	clear_resume
@@ -272,17 +578,40 @@ main() {
 	configure_firewall
 	start_stack
 
-	local mode=CPU
-	[ "$use_gpu" = true ] && mode=GPU
+	local logs="Logs stay on this VM (docker compose logs)."
+	[ "${settings[KLEIA_TOOLKIT_LOGS]}" = none ] || logs="Logs forwarded to ${settings[KLEIA_TOOLKIT_LOGS]} by Vector."
 	cat <<EOF
 
-The Kleia toolkit is up ($mode, $docling_replicas docling replica(s)).
+The Kleia toolkit is up (GPU ${settings[KLEIA_TOOLKIT_GPU]}, ${settings[KLEIA_TOOLKIT_DOCLING_REPLICAS]} docling replica(s)).
+$logs
 In Kleia, Settings › Kleia toolkit:
-  address  https://$domain
+  address  https://${settings[KLEIA_TOOLKIT_DOMAIN]}
   API key  $(env_get KLEIA_TOOLKIT_API_KEY)
 Keep the key private; it stays in $env_file.
-Logs: cd $install_dir && docker compose logs -f
 EOF
 }
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--domain) options[KLEIA_TOOLKIT_DOMAIN]="${2:?--domain needs a value}" && shift ;;
+	--image) options[KLEIA_TOOLKIT_GATEWAY_IMAGE]="${2:?--image needs a value}" && shift ;;
+	--docling-replicas) options[KLEIA_TOOLKIT_DOCLING_REPLICAS]="${2:?--docling-replicas needs a value}" && shift ;;
+	--transcription-model) options[KLEIA_TOOLKIT_TRANSCRIPTION_MODEL]="${2:?--transcription-model needs a value}" && shift ;;
+	--gpu) options[KLEIA_TOOLKIT_GPU]=on ;;
+	--no-gpu) options[KLEIA_TOOLKIT_GPU]=off ;;
+	--firewall) options[KLEIA_TOOLKIT_FIREWALL]=on ;;
+	--no-firewall) options[KLEIA_TOOLKIT_FIREWALL]=off ;;
+	--logs) options[KLEIA_TOOLKIT_LOGS]="${2:?--logs needs a value}" && shift ;;
+	--logs-url) options[KLEIA_TOOLKIT_LOGS_URL]="${2:?--logs-url needs a value}" && shift ;;
+	--logs-user) options[KLEIA_TOOLKIT_LOGS_USER]="${2?--logs-user needs a value}" && shift ;;
+	--logs-token) options[KLEIA_TOOLKIT_LOGS_TOKEN]="${2?--logs-token needs a value}" && shift ;;
+	--logs-site) options[KLEIA_TOOLKIT_LOGS_SITE]="${2:?--logs-site needs a value}" && shift ;;
+	--update) update=true ;;
+	--non-interactive) non_interactive=true ;;
+	-h | --help) usage && exit 0 ;;
+	*) usage >&2 && fail "unknown option: $1" ;;
+	esac
+	shift
+done
 
 main
