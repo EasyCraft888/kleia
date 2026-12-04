@@ -109,7 +109,8 @@ describe('interpreter', () => {
 })
 
 // The workbook the tool descriptions teach (F7-7): several sheets, typed
-// cells, formulas the application computes on open, number formats.
+// cells, formulas the application computes on open, number formats, column
+// widths that fit the dates.
 const buildBudget = String.raw`
 import datetime, openpyxl
 from openpyxl.styles import Font
@@ -126,6 +127,8 @@ for row in range(2, 5):
     budget.cell(row, 2).number_format = "#,##0.00"
 for row in range(2, 4):
     budget.cell(row, 3).number_format = "yyyy-mm-dd"
+for column, width in {"A": 12, "B": 12, "C": 12}.items():
+    budget.column_dimensions[column].width = width
 budget.freeze_panes = "A2"
 income = book.create_sheet("Income")
 income.append(["Source", "Amount"])
@@ -148,6 +151,7 @@ print(json.dumps({
               for sheet in book for row in sheet.iter_rows() for cell in row if cell.value is not None},
     "frozen": book["Budget"].freeze_panes,
     "bold": book["Budget"]["A1"].font.b,
+    "widths": {column: book["Budget"].column_dimensions[column].width for column in "ABC"},
 }))
 `
 
@@ -172,6 +176,7 @@ interface Workbook {
   cells: Record<string, [string, unknown, string]>
   frozen: string
   bold: boolean
+  widths: Record<string, number>
 }
 
 async function reload(data: Uint8Array): Promise<Workbook> {
@@ -215,6 +220,8 @@ describe('a spreadsheet', () => {
     })
     expect(workbook.frozen).toBe('A2')
     expect(workbook.bold).toBe(true)
+    // Wide enough for a yyyy-mm-dd date: at the default width it shows as ###.
+    expect(workbook.widths).toEqual({ A: 12, B: 12, C: 12 })
   })
 
   it('is changed from its file and keeps what it held', async () => {
@@ -236,5 +243,7 @@ describe('a spreadsheet', () => {
     })
     expect(workbook.frozen).toBe('A2')
     expect(workbook.bold).toBe(true)
+    // Wide enough for a yyyy-mm-dd date: at the default width it shows as ###.
+    expect(workbook.widths).toEqual({ A: 12, B: 12, C: 12 })
   })
 })

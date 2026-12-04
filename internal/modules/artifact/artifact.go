@@ -147,7 +147,8 @@ var (
 // createSpreadsheetGuide teaches the spreadsheet flow (F7-7, ADR 0088 "The
 // Office kinds").
 const createSpreadsheetGuide = "A spreadsheet: build it in code.run with openpyxl " +
-	"(several sheets, numbers and dates as typed cells, formulas as formulas, number formats), " +
+	"(several sheets, numbers and dates as typed cells, formulas as formulas, number formats, " +
+	"column widths set to fit their content, since a date or number wider than its column shows as ### in Excel and LibreOffice), " +
 	"save it to /out and name it in outputs, then give its handle as from. " +
 	"Kleia shows no preview of it: the user opens it in their spreadsheet application, which computes the formulas on open. "
 

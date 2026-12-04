@@ -247,7 +247,7 @@ func TestCreateTeachesTheBrokeredRequest(t *testing.T) {
 func TestTheDescriptionsTeachTheSpreadsheetFlow(t *testing.T) {
 	handlers := artifact.Handlers(artifact.Deps{})
 	for index, parts := range [][]string{
-		{"openpyxl", "formulas as formulas", "no preview"},
+		{"openpyxl", "formulas as formulas", "column widths", "no preview"},
 		{"openpyxl", "/in/<name>", "charts, images and pivot tables"},
 	} {
 		spec := handlers[index].Spec()
