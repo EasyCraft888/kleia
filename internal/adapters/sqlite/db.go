@@ -17,6 +17,11 @@ import (
 // the application: its migrations are unknown, it is left unmodified.
 var ErrTooRecent = errors.New("sqlite: database created by a newer version of the application")
 
+// ErrSchemaDiverged reports a database migrated by another branch of the
+// application: an applied migration carries another name than this
+// version's. Nothing is changed; the user restores a backup or repairs it.
+var ErrSchemaDiverged = errors.New("sqlite: database migrated by another branch of the application")
+
 // migration moves the schema to the next version. A published migration
 // is never modified: a schema change adds a new one.
 type migration struct {
@@ -67,6 +72,9 @@ func migrate(ctx context.Context, database *sql.DB, migrations []migration) erro
 	if current > len(migrations) {
 		return fmt.Errorf("%w (schema %d, known up to %d)", ErrTooRecent, current, len(migrations))
 	}
+	if err := checkApplied(ctx, database, migrations); err != nil {
+		return err
+	}
 	for i := current; i < len(migrations); i++ {
 		migration := migrations[i]
 		if err := apply(ctx, database, i+1, migration); err != nil {
@@ -91,6 +99,36 @@ func apply(ctx context.Context, database *sql.DB, version int, migration migrati
 	}
 	if err := transaction.Commit(); err != nil {
 		return fmt.Errorf("validation: %w", err)
+	}
+	return nil
+}
+
+// checkApplied refuses a database whose applied migrations do not carry
+// the names of this version's.
+func checkApplied(ctx context.Context, database *sql.DB, migrations []migration) error {
+	rows, err := database.QueryContext(ctx, `SELECT version, name FROM schema_migrations ORDER BY version`)
+	if err != nil {
+		return fmt.Errorf("sqlite: applied migrations: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			version int
+			name    string
+		)
+		if err := rows.Scan(&version, &name); err != nil {
+			return fmt.Errorf("sqlite: applied migrations: %w", err)
+		}
+		if version < 1 || version > len(migrations) {
+			continue
+		}
+		if expected := migrations[version-1].name; name != expected {
+			return fmt.Errorf("sqlite: migration %d is %q in this database, %q in this version: %w",
+				version, name, expected, ErrSchemaDiverged)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("sqlite: applied migrations: %w", err)
 	}
 	return nil
 }
