@@ -76,16 +76,15 @@ services:
       - caddy-data:/data
       - caddy-config:/config
 
-# The global options hold the DNS-01 challenge when compose.dns.yaml is in
-# (ADR 0095), and nothing otherwise.
+# {$KLEIA_TOOLKIT_CADDY_TLS} is Caddy's own substitution, from its
+# environment, before it parses the file: the DNS-01 challenge's tls block
+# when compose.dns.yaml is in (ADR 0095), and nothing otherwise. $$ keeps it
+# from compose.
 configs:
   caddyfile:
     content: |
-      {
-      	${KLEIA_TOOLKIT_CADDY_ACME_DNS:-}
-      }
-
       ${KLEIA_TOOLKIT_DOMAIN:?set KLEIA_TOOLKIT_DOMAIN in .env} {
+      	{$$KLEIA_TOOLKIT_CADDY_TLS}
       	reverse_proxy h2c://gateway:8765
       }
 

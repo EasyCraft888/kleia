@@ -37,7 +37,11 @@ resolves to, and what to check, and exits with an error.
   Caddy still listens on 443.
 - **The DNS-01 challenge.** `KLEIA_TOOLKIT_DNS_PROVIDER` (`--dns-provider`)
   makes Caddy prove the domain with a TXT record it writes through the DNS
-  provider's API (`acme_dns` in the Caddyfile's global options). No
+  provider's API: a `tls` block in the domain's site, with `dns` and
+  `dns_ttl 1m`. Hostinger refuses a record that lives under 60 seconds,
+  and Caddy's default TTL is below that. `compose.dns.yaml` gives the
+  block to Caddy in its environment, and the Caddyfile takes it with
+  `{$KLEIA_TOOLKIT_CADDY_TLS}`: nothing without a provider. No
   inbound port is needed. A public port other than 443 requires a
   provider; with 443 it is optional.
 - **Caddy built on the VM.** The official image has no DNS provider. With
@@ -69,9 +73,9 @@ resolves to, and what to check, and exits with an error.
 - **The public port belongs to the cloud.** If the cloud gives the
   instance another port after a restart, the address in Kleia must
   change. The script cannot detect it.
-- **A one-time restart of Caddy.** The Caddyfile now always starts with a
-  global options block, empty without a provider. The first run after
-  this change recreates Caddy once on every VM.
+- **A one-time restart of Caddy.** The domain's site block now always
+  holds `{$KLEIA_TOOLKIT_CADDY_TLS}`, empty without a provider. The first
+  run after this change recreates Caddy once on every VM.
 - **Rejected: a tunnel (Cloudflare Tunnel or the like).** It ties the
   domain's DNS to the tunnel's vendor. It also adds a proxy in the gRPC
   path, which ADR 0084 keeps to Caddy alone.

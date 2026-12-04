@@ -691,15 +691,15 @@ install_stack() {
 	if [ -n "$provider" ]; then
 		compose_files="$compose_files:compose.dns.yaml"
 		install_if_changed "$repository_root/deploy/toolkit/caddy/Dockerfile" "$install_dir/caddy/Dockerfile" 644
-		env_set KLEIA_TOOLKIT_CADDY_ACME_DNS "acme_dns $provider {env.KLEIA_TOOLKIT_DNS_TOKEN}"
 		# The image's tag: a changed module or Dockerfile builds a new one,
 		# and only then.
 		env_set KLEIA_TOOLKIT_CADDY_REVISION "$({ cat "$install_dir/caddy/Dockerfile" && printf '%s' "${settings[KLEIA_TOOLKIT_DNS_MODULE]}"; } | sha256sum | cut -c1-16)"
 	else
 		rm -rf "$install_dir/caddy"
-		env_unset KLEIA_TOOLKIT_CADDY_ACME_DNS
 		env_unset KLEIA_TOOLKIT_CADDY_REVISION
 	fi
+	# Before the tls block (compose.dns.yaml), a global acme_dns option.
+	env_unset KLEIA_TOOLKIT_CADDY_ACME_DNS
 	env_set COMPOSE_FILE "$compose_files"
 }
 
@@ -784,7 +784,7 @@ certificate_valid() {
 last_certificate_error() {
 	(cd "$install_dir" && docker compose logs --no-log-prefix ${1:+--since "$1"} caddy 2>/dev/null) |
 		grep -F '"could not get certificate from issuer"' | grep -F "\"${settings[KLEIA_TOOLKIT_DOMAIN]}\"" |
-		tail -n 1 | sed -n 's/.*"error":"\(.*\)".*/\1/p'
+		tail -n 1 | sed -n 's/.*"error":"\(.*\)".*/\1/p' || true
 }
 
 # The toolkit is up only once https:// answers on the domain: Caddy gets

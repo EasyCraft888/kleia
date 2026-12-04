@@ -9,8 +9,7 @@
 # Set in .env by the script:
 #   KLEIA_TOOLKIT_DNS_MODULE       the provider's Go module and version
 #   KLEIA_TOOLKIT_DNS_TOKEN        the provider's API token
-#   KLEIA_TOOLKIT_CADDY_ACME_DNS   compose.vm.yaml's global option:
-#                                  acme_dns <provider> {env.KLEIA_TOOLKIT_DNS_TOKEN}
+#   KLEIA_TOOLKIT_DNS_PROVIDER     the provider's name in Caddy (hostinger, cloudflare)
 #   KLEIA_TOOLKIT_CADDY_REVISION   the image's tag, the digest of the module
 #                                  and the Dockerfile: built once, again
 #                                  when one changes
@@ -23,3 +22,11 @@ services:
         CADDY_DNS_MODULE: "${KLEIA_TOOLKIT_DNS_MODULE:?set KLEIA_TOOLKIT_DNS_MODULE in .env}"
     environment:
       KLEIA_TOOLKIT_DNS_TOKEN: "${KLEIA_TOOLKIT_DNS_TOKEN:?set KLEIA_TOOLKIT_DNS_TOKEN in .env}"
+      # The site's tls block, which compose.vm.yaml's Caddyfile takes from
+      # {$KLEIA_TOOLKIT_CADDY_TLS}. The TXT record lives 1 minute: Hostinger
+      # refuses less (DNS:4005), and Caddy's default is below that.
+      KLEIA_TOOLKIT_CADDY_TLS: |
+        tls {
+        	dns ${KLEIA_TOOLKIT_DNS_PROVIDER:?set KLEIA_TOOLKIT_DNS_PROVIDER in .env} {env.KLEIA_TOOLKIT_DNS_TOKEN}
+        	dns_ttl 1m
+        }
