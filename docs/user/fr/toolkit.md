@@ -238,7 +238,9 @@ exigée.
    Si le pilote NVIDIA demande un redémarrage, le script redémarre la VM
    et termine tout seul (`journalctl -u kleia-toolkit-setup` le suit). Le
    premier démarrage télécharge les images et les modèles : comptez 10 à
-   20 minutes.
+   20 minutes. Pour le suivre, lancez `cd /opt/kleia-toolkit && sudo
+   docker compose logs -f embedding-model speaches` dans un autre
+   terminal.
 3. Le script affiche pour finir l'adresse et la clé d'API, qui restent
    dans `/opt/kleia-toolkit/.env`. Dans Kleia, ouvrez **Réglages › Boîte
    à outils Kleia** et saisissez-les comme pour un serveur.
@@ -251,6 +253,12 @@ exemple `--docling-replicas 2`) : seul ce qu'il gouverne change. Pour
 mettre à jour la boîte à outils, voir [plus bas](#mettre-a-jour-la-boite-a-outils).
 `setup.sh --help` liste les options ; chacune a aussi sa variable
 d'environnement.
+
+Le script donne au réseau des conteneurs le MTU de la VM (1500 au plus).
+Si le premier démarrage reste bloqué sur les modèles, relevez le MTU de
+l'interface de la VM avec `ip link` et passez-le avec `--mtu`. Si les
+conteneurs tournent, le script demande avant de les redémarrer sur le
+nouveau réseau.
 
 Pour créer la VM avec la boîte à outils déjà installée, donnez à
 l'hébergeur ces données utilisateur cloud-init. Sans terminal, le script

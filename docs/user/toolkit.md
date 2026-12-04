@@ -165,7 +165,8 @@ key is required.
    If the NVIDIA driver needs a restart, the script restarts the VM and
    finishes by itself (`journalctl -u kleia-toolkit-setup` follows it).
    The first start downloads the images and the models: count 10 to 20
-   minutes.
+   minutes. To follow it, run `cd /opt/kleia-toolkit && sudo docker
+   compose logs -f embedding-model speaches` in another terminal.
 3. The script ends by printing the address and the API key, which stay in
    `/opt/kleia-toolkit/.env`. In Kleia, open **Settings › Kleia toolkit**
    and type them as on a server.
@@ -177,6 +178,12 @@ To change a setting, pass its option (for example
 `--docling-replicas 2`): only what it governs changes. To update the
 toolkit, see [below](#update-the-toolkit). `setup.sh --help` lists the
 options; each one also has an environment variable.
+
+The script gives the containers' network the VM's MTU (at most 1500).
+If the first start still stays stuck on the models, check the MTU of the
+VM's interface with `ip link`, and pass it with `--mtu`. When the
+containers are running, the script asks before restarting them on the
+new network.
 
 To create the VM with the toolkit already set up, give the cloud this
 cloud-init user data. Without a terminal the script asks nothing: pass the

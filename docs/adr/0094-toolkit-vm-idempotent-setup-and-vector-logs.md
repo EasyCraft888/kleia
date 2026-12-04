@@ -36,6 +36,14 @@ it governs.
   `/etc/docker/daemon.json`.
 - **Firewall.** ufw is enabled only if it is not already active.
 - **Concurrency.** A lock (`flock`) keeps two runs from overlapping.
+- **Network MTU.** The stack's network takes the MTU of the interface
+  that reaches the internet, at most 1500 (`KLEIA_TOOLKIT_MTU`, `--mtu`
+  to force one). It is detected once and saved like any setting. A VM
+  below 1500 (an overlay, a tunnel) silently drops a 1500 bridge's full
+  packets, and the models' downloads hang. Docker never changes a
+  network's MTU in place, so a network with another MTU is removed with
+  `docker compose down` (volumes kept). If containers are running, the
+  script asks first, and without a terminal it stops instead.
 
 **Every setting is asked once.** Each setting is resolved in this order:
 1. its option;
@@ -84,6 +92,11 @@ pinned).
 - **What leaves the VM.** The forwarded logs are those of the whole
   stack. Docling's and speaches' may hold the names of users' files, and
   the user guide says so.
+- **An MTU change restarts the stack once.** It is the only setting that
+  stops every container, and only after a yes.
+- **Downloads fail instead of hanging.** The embedding model's curl
+  aborts below 1 KB/s for 2 minutes and retries. speaches answers only
+  once its download is done, so `speaches-model` has a 2-hour bound.
 - **Exited one-shot containers run again.** On every run, compose starts
   `speaches-model` and `embedding-model` again (same containers). Both
   find their model in place and exit; this is not a change of state.

@@ -52,6 +52,8 @@ terminal) or takes its default. The value kept is saved into .env.
   --docling-replicas N      docling-serve containers (KLEIA_TOOLKIT_DOCLING_REPLICAS,
                             default 1)
   --transcription-model M   the faster-whisper model (KLEIA_TOOLKIT_TRANSCRIPTION_MODEL)
+  --mtu N                   the containers' network MTU (KLEIA_TOOLKIT_MTU,
+                            default the VM's, at most 1500)
   --gpu | --no-gpu          use the NVIDIA GPU or not (KLEIA_TOOLKIT_GPU=on|off,
                             default on when the VM has one)
   --firewall | --no-firewall
@@ -224,6 +226,27 @@ ask_switch() {
 
 nvidia_present() { grep -qs '^0x10de$' /sys/bus/pci/devices/*/vendor; }
 
+# The containers' network MTU: set, else the MTU of the interface that
+# reaches the internet, at most 1500 (beyond the VM, the path is 1500 at
+# best). A bridge above the VM's MTU drops the large packets silently, and
+# the models' downloads hang. Never asked; saved like any setting.
+resolve_mtu() {
+	local value device
+	if ! value="$(defined_value KLEIA_TOOLKIT_MTU)"; then
+		device="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1)"
+		value="$(cat "/sys/class/net/$device/mtu" 2>/dev/null || true)"
+		if ! [[ "$value" =~ ^[0-9]+$ ]]; then
+			log "Network MTU not detected (no IPv4 route to the internet): 1500"
+			value=1500
+		fi
+		[ "$value" -le 1500 ] || value=1500
+	fi
+	[[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1280 ] && [ "$value" -le 9000 ] ||
+		fail "KLEIA_TOOLKIT_MTU must be a number from 1280 to 9000 (got '$value')"
+	settings[KLEIA_TOOLKIT_MTU]=$value
+	env_set KLEIA_TOOLKIT_MTU "$value"
+}
+
 # The log destination (ADR 0094). Undecided without a terminal, nothing is
 # saved: the next run in a terminal offers it.
 configure_logs() {
@@ -291,6 +314,7 @@ resolve_settings() {
 		ask_switch KLEIA_TOOLKIT_GPU "" off --no-question
 	fi
 	ask_switch KLEIA_TOOLKIT_FIREWALL "Let the script manage the firewall (ufw: SSH, 80 and 443 open)?" on
+	resolve_mtu
 	configure_logs
 
 	cat <<EOF
@@ -302,6 +326,7 @@ Settings (saved in $env_file):
   transcription model ${settings[KLEIA_TOOLKIT_TRANSCRIPTION_MODEL]}
   GPU                 ${settings[KLEIA_TOOLKIT_GPU]}
   firewall (ufw)      ${settings[KLEIA_TOOLKIT_FIREWALL]}
+  network MTU         ${settings[KLEIA_TOOLKIT_MTU]}
   logs                ${settings[KLEIA_TOOLKIT_LOGS]}
 
 EOF
@@ -546,12 +571,35 @@ configure_firewall() {
 	fi
 }
 
+# Docker never changes a network's MTU in place: a network created with
+# another one is removed with the stack (docker compose down keeps the
+# volumes, the models with them). Running containers are stopped only on a
+# yes in a terminal.
+recreate_network_if_mtu_changed() {
+	local network="${COMPOSE_PROJECT_NAME:-kleia-toolkit}_default" current wanted=${settings[KLEIA_TOOLKIT_MTU]}
+	current="$(docker network inspect -f '{{index .Options "com.docker.network.driver.mtu"}}' "$network" 2>/dev/null)" || return 0
+	# A network created without the option has Docker's default.
+	[ "${current:-1500}" != "$wanted" ] || return 0
+	local running
+	running="$(cd "$install_dir" && docker compose ps -q --status running)"
+	if [ -n "$running" ]; then
+		local refused="the containers' network MTU is ${current:-1500}, not $wanted, and the toolkit is running: nothing changed. Run the script again in a terminal and accept the restart, or pass --mtu ${current:-1500} to keep the current network"
+		interactive || fail "$refused"
+		yes_no "The containers' network MTU changes from ${current:-1500} to $wanted: stop and restart the toolkit now?" off ||
+			fail "$refused"
+	fi
+	log "Network MTU ${current:-1500} -> $wanted: recreating the stack's network (volumes kept)"
+	(cd "$install_dir" && docker compose down)
+}
+
 # docker compose recreates only the services whose configuration changed;
 # the one-shot model downloads run again and find their model in place.
 start_stack() {
 	local pull=missing
 	[ "$update" = true ] && pull=always
-	log "Starting the toolkit (images pulled: $pull; the first start downloads the images and the models)"
+	recreate_network_if_mtu_changed
+	log "Starting the toolkit (images pulled: $pull; the first start downloads the images and the models;" \
+		"follow it: cd $install_dir && docker compose logs -f embedding-model speaches)"
 	(cd "$install_dir" && docker compose up -d --pull "$pull" --remove-orphans)
 	local attempt
 	for attempt in $(seq 1 60); do
@@ -597,6 +645,7 @@ while [ $# -gt 0 ]; do
 	--image) options[KLEIA_TOOLKIT_GATEWAY_IMAGE]="${2:?--image needs a value}" && shift ;;
 	--docling-replicas) options[KLEIA_TOOLKIT_DOCLING_REPLICAS]="${2:?--docling-replicas needs a value}" && shift ;;
 	--transcription-model) options[KLEIA_TOOLKIT_TRANSCRIPTION_MODEL]="${2:?--transcription-model needs a value}" && shift ;;
+	--mtu) options[KLEIA_TOOLKIT_MTU]="${2:?--mtu needs a value}" && shift ;;
 	--gpu) options[KLEIA_TOOLKIT_GPU]=on ;;
 	--no-gpu) options[KLEIA_TOOLKIT_GPU]=off ;;
 	--firewall) options[KLEIA_TOOLKIT_FIREWALL]=on ;;

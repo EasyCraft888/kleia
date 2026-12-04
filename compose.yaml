@@ -177,13 +177,15 @@ services:
 
   # One-shot: asks speaches to download the gateway's transcription model
   # (KLEIA_TOOLKIT_TRANSCRIPTION_MODEL) into its volume (200 downloaded,
-  # 201 already there); the gateway starts after it.
+  # 201 already there); the gateway starts after it. speaches answers only
+  # once the download is done, so the bound is a wall clock (2 hours, about
+  # 230 KB/s for the default model), never a speed.
   speaches-model:
     image: curlimages/curl:8.23.0
     depends_on:
       speaches:
         condition: service_healthy
-    command: ["-fsS", "--retry", "3", "-X", "POST", "http://speaches:8000/v1/models/${KLEIA_TOOLKIT_TRANSCRIPTION_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}"]
+    command: ["-fsS", "--retry", "3", "--connect-timeout", "30", "--max-time", "7200", "-X", "POST", "http://speaches:8000/v1/models/${KLEIA_TOOLKIT_TRANSCRIPTION_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}"]
 
   # One-shot: downloads the pinned granite GGUF into its volume and checks
   # its SHA-256 (the model Kleia embedded before E38-17).
