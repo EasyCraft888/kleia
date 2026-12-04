@@ -684,6 +684,8 @@ main() {
 
 The Kleia toolkit is up (GPU ${settings[KLEIA_TOOLKIT_GPU]}, ${settings[KLEIA_TOOLKIT_DOCLING_REPLICAS]} docling replica(s)).
 $logs
+Run docker compose from $install_dir (ps, logs, restart): the stack and its
+.env live there, not in the repository's checkout.
 In Kleia, Settings › Kleia toolkit:
   address  https://${settings[KLEIA_TOOLKIT_DOMAIN]}
   API key  $(env_get KLEIA_TOOLKIT_API_KEY)

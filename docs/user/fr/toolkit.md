@@ -263,6 +263,21 @@ petite, par exemple `--mtu 1400` ; `--mtu auto` revient à la mesure. Si
 la valeur change et que les conteneurs tournent, le script demande avant
 de les redémarrer sur le nouveau réseau.
 
+**Gérez la boîte à outils depuis `/opt/kleia-toolkit`.** Le script se lance
+depuis la copie du dépôt, mais la boîte à outils qu'il démarre vit dans
+`/opt/kleia-toolkit`, avec son `.env`. Lancez toutes les commandes
+`docker compose` depuis ce dossier, par exemple :
+
+```sh
+cd /opt/kleia-toolkit
+sudo docker compose ps
+sudo docker compose logs -f gateway
+```
+
+Depuis la copie du dépôt, `docker compose` ne trouve pas de `.env` et
+s'arrête sur `required variable KLEIA_TOOLKIT_REDIS_PASSWORD is missing a
+value`.
+
 Pour créer la VM avec la boîte à outils déjà installée, donnez à
 l'hébergeur ces données utilisateur cloud-init. Sans terminal, le script
 ne pose aucune question : passez le domaine, les autres réglages prennent

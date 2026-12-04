@@ -187,6 +187,20 @@ the models, pass a smaller value, for example `--mtu 1400`; `--mtu auto`
 goes back to the measure. When the value changes and the containers are
 running, the script asks before restarting them on the new network.
 
+**Manage the toolkit from `/opt/kleia-toolkit`.** The script runs from the
+repository's checkout, but the toolkit it starts lives in
+`/opt/kleia-toolkit`, with its `.env`. Run every `docker compose` command
+there, for example:
+
+```sh
+cd /opt/kleia-toolkit
+sudo docker compose ps
+sudo docker compose logs -f gateway
+```
+
+From the checkout, `docker compose` finds no `.env` and stops on
+`required variable KLEIA_TOOLKIT_REDIS_PASSWORD is missing a value`.
+
 To create the VM with the toolkit already set up, give the cloud this
 cloud-init user data. Without a terminal the script asks nothing: pass the
 domain, and the other settings take their defaults.
