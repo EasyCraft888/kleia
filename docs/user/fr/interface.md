@@ -55,6 +55,9 @@ conversation ouverte est mise en évidence.
 - Une icône de bouclier à côté d'un titre signifie que la conversation contient
   du contenu externe (voir [Contenu externe](external-content.md)).
 
+Si la création, l'épinglage, le renommage ou la suppression d'une conversation
+échoue, un message en bas à droite en donne la raison.
+
 ## Écrire à l'assistante
 
 Écrivez dans le champ en bas de la conversation et appuyez sur Entrée
@@ -304,6 +307,10 @@ déjà faites sont conservées, pas une réponse coupée en pleine phrase (voir
 [Quand une réponse échoue](#quand-une-reponse-echoue)). Tant qu'elle n'a pas
 commencé à écrire, la réponse affiche une étoile qui pulse et un mot qui
 change toutes les quelques secondes (« Réflexion… », « Analyse… », « Cogitation… »).
+
+Pendant que la réponse s'écrit, le fil la suit tant que vous restez en bas.
+Remontez pour lire et il reste où vous êtes, avec un bouton **Nouveaux
+messages** qui vous ramène en bas.
 
 Vous pouvez dicter au lieu de taper : cliquez sur le bouton microphone
 (**Dicter**) sous le champ, à côté du trombone. La zone de saisie affiche

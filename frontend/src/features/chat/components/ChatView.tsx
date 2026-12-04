@@ -1,9 +1,11 @@
-import { Upload } from 'lucide-react'
-import { useCallback, useEffect, useRef } from 'react'
+import { ArrowDown, Upload } from 'lucide-react'
+import { useCallback, useEffect } from 'react'
 import { CodeLinkButtons, ErrorMessage, useErrorMessage } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
+import { Button } from '@/shared/ui/button'
 import { useChat } from '../model/useChat'
 import { useFileDrag } from '../model/useFileDrag'
+import { useFollowBottom } from '../model/useFollowBottom'
 import { useModelSelection } from '../model/useModelReads'
 import { answerView, resultView, type ResultViews } from '../model/resultViews'
 import { activity } from '../model/activity'
@@ -53,7 +55,7 @@ export function ChatView({
 }: ChatViewProps) {
   const { t } = useTranslation()
   const message = useErrorMessage()
-  const { thread, failure, send, cancel, resume, edit, fork, cancelSubAgent, scope } = useChat(
+  const { thread, failure, send, cancel, resume, edit, fork, cancelSubAgent, scope, submissions } = useChat(
     conversationId,
     createConversation,
     onConversationCreated,
@@ -61,7 +63,6 @@ export function ChatView({
   const questions = useQuestions(conversationId)
   const { reads, model, configured } = useModelSelection(conversationId)
   const dragging = useFileDrag()
-  const end = useRef<HTMLDivElement>(null)
   const last = thread.turns.at(-1)
   // Stable, so the memoised earlier turns do not render again on each chunk.
   const renderToolCall = useCallback(
@@ -91,9 +92,13 @@ export function ChatView({
     [fork, t, title],
   )
 
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' })
-  }, [thread, questions])
+  // Follows the bottom while the user reads it; a new request (sent, edited
+  // or resumed) or another conversation follows again (F1-10).
+  const { scrollerRef, onScroll, showJump, jump } = useFollowBottom(
+    `${conversationId ?? ''}:${String(submissions)}`,
+    [thread, questions],
+    thread.running,
+  )
 
   useEffect(() => {
     if (!thread.running) {
@@ -126,7 +131,14 @@ export function ChatView({
     <div className="flex h-full min-h-0 flex-col">
       {thread.tainted && <TaintBanner onShowSources={onShowSources} />}
       <div className="relative min-h-0 flex-1">
-        <section aria-label={t('chat.thread')} className="h-full overflow-y-auto px-7 py-6">
+        <section
+          ref={scrollerRef}
+          onScroll={onScroll}
+          aria-label={t('chat.thread')}
+          // Focusable from code: "New messages" leaves the focus here.
+          tabIndex={-1}
+          className="h-full overflow-y-auto px-7 py-6 outline-none"
+        >
           <div className="flex flex-col gap-[22px]">
             {thread.turns.length === 0 && <p className="text-muted-foreground">{t('shell.emptyConversation')}</p>}
             {thread.turns.map((turn, i) =>
@@ -177,9 +189,19 @@ export function ChatView({
                   <ErrorMessage error={thread.error} />
                 </p>
               ))}
-            <div ref={end} />
           </div>
         </section>
+        {showJump && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-md"
+            onClick={jump}
+          >
+            <ArrowDown />
+            {t('chat.newMessages')}
+          </Button>
+        )}
         {dragging && (
           // Decoration only: the chips announce the files once dropped.
           <div

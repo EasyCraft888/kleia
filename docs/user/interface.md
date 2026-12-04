@@ -53,6 +53,9 @@ conversation is highlighted.
 - A shield icon next to a title means the conversation contains external
   content (see [External content](external-content.md)).
 
+If creating, pinning, renaming or deleting a conversation fails, a message in
+the bottom-right corner says why.
+
 ## Writing to the assistant
 
 Write in the field at the bottom of the conversation and press Enter
@@ -272,6 +275,10 @@ Esc to stop at once. The steps already done are kept: an answer cut off
 mid-sentence is not (see [When an answer fails](#when-an-answer-fails)).
 Until it starts writing, the answer shows a pulsing star and a word that
 changes every few seconds ("Thinking…", "Analysing…", "Pondering…").
+
+While the answer is being written, the thread follows it as long as you stay
+at the bottom. Scroll up to read and it stays where you are, with a **New
+messages** button that takes you back down.
 
 You can dictate instead of typing: click the microphone button
 (**Dictate**) under the field, next to the paperclip. The composer shows

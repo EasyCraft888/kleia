@@ -1,5 +1,5 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { expect, vi } from 'vitest'
 import { renderInLocale } from '@/shared/i18n/testing'
@@ -47,6 +47,49 @@ vi.mock('@wailsio/runtime', async (importOriginal) => ({
 
 const feature = await loadFeature('./chat.feature')
 
+/** The thread, the region that scrolls (F1-10). */
+const thread = () => screen.getByRole('region', { name: 'Conversation' })
+
+/**
+ * jsdom does no layout: the scroll geometry of the thread is faked. Its
+ * scrollTop is clamped as a browser does, and `grow` makes the content
+ * taller, as a streamed chunk would.
+ */
+function layout(section: HTMLElement, geometry: { scrollHeight: number; clientHeight: number }) {
+  const page = { ...geometry, scrollTop: 0 }
+  const bottom = () => Math.max(0, page.scrollHeight - page.clientHeight)
+  Object.defineProperty(section, 'scrollHeight', { configurable: true, get: () => page.scrollHeight })
+  Object.defineProperty(section, 'clientHeight', { configurable: true, get: () => page.clientHeight })
+  Object.defineProperty(section, 'scrollTop', {
+    configurable: true,
+    get: () => page.scrollTop,
+    set: (value: number) => {
+      page.scrollTop = Math.min(Math.max(0, value), bottom())
+    },
+  })
+  return {
+    bottom,
+    get scrollTop() {
+      return page.scrollTop
+    },
+    /** The user scrolls the thread to this position. */
+    scrollTo(position: number) {
+      section.scrollTop = position
+      fireEvent.scroll(section)
+    },
+    grow(pixels: number) {
+      page.scrollHeight += pixels
+    },
+  }
+}
+
+// The window shows 400 px of a 2000 px thread; a streamed chunk adds 200 px.
+const WINDOW = 400
+const THREAD = 2000
+const CHUNK = 200
+// Where the user stopped to read, well above the bottom.
+const READING = 500
+
 const view = (
   <ChatView
     conversationId="c1"
@@ -59,6 +102,7 @@ const view = (
 describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   let user: UserEvent
   BeforeEachScenario(() => {
+    page = undefined
     backend.listeners.clear()
     backend.service.Send.mockClear()
     backend.cancelled.length = 0
@@ -77,10 +121,32 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       expect(backend.service.Send).toHaveBeenCalledWith('c1', text, '', [])
     })
   }
+  // The faked geometry of the thread, once a scenario sets it (F1-10).
+  let page: ReturnType<typeof layout> | undefined
   const stream = (text: string) => {
     act(() => {
+      page?.grow(CHUNK)
       backend.emit({ kind: 'text', text })
     })
+  }
+  const tallThread = () => {
+    page = layout(thread(), { scrollHeight: THREAD, clientHeight: WINDOW })
+    return page
+  }
+  const scrolledUp = () => {
+    tallThread().scrollTo(READING)
+  }
+  const geometry = () => {
+    if (page === undefined) {
+      throw new Error('the scenario set no geometry for the thread')
+    }
+    return page
+  }
+  const showsBottom = () => {
+    expect(geometry().scrollTop).toBe(geometry().bottom())
+  }
+  const noButton = (_ctx: unknown, name: string) => {
+    expect(screen.queryByRole('button', { name })).toBeNull()
   }
   const cancelled = () => {
     expect(backend.cancelled).toEqual(['c1'])
@@ -177,5 +243,61 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       expect(screen.getByPlaceholderText(placeholder)).toBeVisible()
       expect(screen.getByText(hint)).toBeVisible()
     })
+  })
+  Scenario('the thread follows the answer while I read its bottom', ({ Given, And, When, Then }) => {
+    Given('an open conversation', openConversation)
+    And('I sent {string}', (_ctx, text: string) => send(text))
+    And('the thread is taller than the window and I am at its bottom', () => {
+      const tall = tallThread()
+      tall.scrollTo(tall.bottom())
+    })
+    When('the assistant streams {string}', (_ctx, text: string) => {
+      stream(text)
+    })
+    Then('the thread shows its bottom', showsBottom)
+    And('no {string} button is shown', noButton)
+  })
+
+  Scenario('scrolling up stops following and offers the new messages', ({ Given, And, When, Then }) => {
+    Given('an open conversation', openConversation)
+    And('I sent {string}', (_ctx, text: string) => send(text))
+    And('the thread is taller than the window and I scrolled up to read', scrolledUp)
+    When('the assistant streams {string}', (_ctx, text: string) => {
+      stream(text)
+    })
+    Then('the thread stays where I was reading', () => {
+      expect(geometry().scrollTop).toBe(READING)
+    })
+    And('a {string} button is shown', (_ctx, name: string) => {
+      expect(screen.getByRole('button', { name })).toBeVisible()
+    })
+  })
+
+  Scenario('the New messages button takes me back to the bottom', ({ Given, And, When, Then }) => {
+    Given('an open conversation', openConversation)
+    And('I sent {string}', (_ctx, text: string) => send(text))
+    And('the thread is taller than the window and I scrolled up to read', scrolledUp)
+    And('the assistant streamed {string}', (_ctx, text: string) => {
+      stream(text)
+    })
+    When('I click {string}', async (_ctx, name: string) => {
+      await user.click(screen.getByRole('button', { name }))
+    })
+    Then('the thread shows its bottom', showsBottom)
+    And('no {string} button is shown', noButton)
+  })
+
+  Scenario('sending a message follows the thread again', ({ Given, And, When, Then }) => {
+    Given('an open conversation', openConversation)
+    And('I sent {string}', (_ctx, text: string) => send(text))
+    And('the assistant finished its answer {string}', (_ctx, text: string) => {
+      stream(text)
+      act(() => {
+        backend.emit({ kind: 'finished', usage: { inputTokens: 1, outputTokens: 1 } })
+      })
+    })
+    And('the thread is taller than the window and I scrolled up to read', scrolledUp)
+    When('I send {string}', (_ctx, text: string) => send(text))
+    Then('the thread shows its bottom', showsBottom)
   })
 })

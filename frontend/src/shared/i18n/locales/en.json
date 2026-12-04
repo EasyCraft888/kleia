@@ -520,6 +520,7 @@
       "title": "{{title}} (fork)"
     },
     "thread": "Conversation",
+    "newMessages": "New messages",
     "generating": "The assistant is writing",
     "working": {
       "label": "The assistant is working",

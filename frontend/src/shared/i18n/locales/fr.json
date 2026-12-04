@@ -520,6 +520,7 @@
       "title": "{{title}} (copie)"
     },
     "thread": "Conversation",
+    "newMessages": "Nouveaux messages",
     "generating": "L'assistant écrit",
     "working": {
       "label": "L'assistant travaille",

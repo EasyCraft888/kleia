@@ -1,6 +1,7 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { expect, vi } from 'vitest'
 import { ConversationList } from '@/features/conversations'
 import { isLocale } from '@/shared/i18n'
@@ -19,6 +20,17 @@ const backend = vi.hoisted(() => {
   const listeners = new Set<() => void>()
   let rows: Row[] = []
   let next = 0
+  // The next call of this method fails with this error code (F1-10), as a
+  // Wails binding does: a RuntimeError whose cause is the payload.
+  let failing: { method: string; code: string } | undefined
+  const fails = (method: string) => {
+    if (failing?.method !== method) {
+      return undefined
+    }
+    const { code } = failing
+    failing = undefined
+    return Promise.reject(new Error(code, { cause: { code, params: {} } }))
+  }
   const changed = () => {
     listeners.forEach((l) => {
       l()
@@ -31,7 +43,11 @@ const backend = vi.hoisted(() => {
     reset() {
       rows = []
       next = 0
+      failing = undefined
       listeners.clear()
+    },
+    failNext(method: string, code: string) {
+      failing = { method, code }
     },
     add(title: string, tainted = false) {
       next++
@@ -47,6 +63,10 @@ const backend = vi.hoisted(() => {
       List: () => Promise.resolve(sorted()),
       Search: (q: string) => Promise.resolve(sorted().filter((r) => r.title.toLowerCase().includes(q.toLowerCase()))),
       Create: () => {
+        const failure = fails('Create')
+        if (failure !== undefined) {
+          return failure
+        }
         next++
         const row = {
           id: `c${String(next)}`,
@@ -60,16 +80,28 @@ const backend = vi.hoisted(() => {
         return Promise.resolve(row)
       },
       SetPinned: (id: string, pinned: boolean) => {
+        const failure = fails('SetPinned')
+        if (failure !== undefined) {
+          return failure
+        }
         rows = rows.map((r) => (r.id === id ? { ...r, pinned } : r))
         changed()
         return Promise.resolve()
       },
       Rename: (id: string, title: string) => {
+        const failure = fails('Rename')
+        if (failure !== undefined) {
+          return failure
+        }
         rows = rows.map((r) => (r.id === id ? { ...r, title } : r))
         changed()
         return Promise.resolve()
       },
       Delete: (id: string) => {
+        const failure = fails('Delete')
+        if (failure !== undefined) {
+          return failure
+        }
         rows = rows.filter((r) => r.id !== id)
         changed()
         return Promise.resolve()
@@ -131,6 +163,8 @@ async function isActive(title: string) {
 describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => {
   let user: UserEvent
   BeforeEachScenario(() => {
+    // sonner keeps its toasts in a module-global store.
+    toast.dismiss()
     backend.reset()
     user = userEvent.setup()
   })
@@ -306,6 +340,49 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
     })
     Then('its date reads "<label>"', () => {
       expect(screen.getByRole('button', { name: /^Budget/ })).toHaveTextContent(String(variables['label']))
+    })
+  })
+  ScenarioOutline('a conversation action that fails says why', ({ Given, And, When, Then }, variables) => {
+    // The binding behind each action of the list.
+    const methods: Record<string, string> = {
+      creating: 'Create',
+      pinning: 'SetPinned',
+      renaming: 'Rename',
+      deleting: 'Delete',
+    }
+    Given('the conversations {string} and {string}', twoConversations)
+    And('<operation> a conversation fails with the error code "<code>"', () => {
+      const operation = String(variables['operation'])
+      const method = methods[operation]
+      if (method === undefined) {
+        throw new Error(`unknown operation ${operation}`)
+      }
+      backend.failNext(method, String(variables['code']))
+    })
+    When('I <action>', async () => {
+      const action = String(variables['action'])
+      const title = /"([^"]+)"/.exec(action)?.[1] ?? ''
+      if (action === 'start a new conversation') {
+        await user.click(screen.getByRole('button', { name: 'New conversation' }))
+      } else if (action.startsWith('pin ')) {
+        await openActions(title)
+        await user.click(await screen.findByRole('menuitem', { name: 'Pin' }))
+      } else if (action.startsWith('rename ')) {
+        const renamed = /to "([^"]+)"$/.exec(action)?.[1] ?? ''
+        await openActions(title)
+        await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+        const input = await screen.findByRole('textbox', { name: 'Conversation title' })
+        await user.clear(input)
+        await user.type(input, `${renamed}{Enter}`, { skipClick: true })
+      } else if (action.startsWith('delete ')) {
+        const dialog = await askToDelete(title)
+        await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+      } else {
+        throw new Error(`unknown action ${action}`)
+      }
+    })
+    Then('the notice "<notice>" is shown', async () => {
+      expect(await screen.findByText(String(variables['notice']))).toBeVisible()
     })
   })
 })

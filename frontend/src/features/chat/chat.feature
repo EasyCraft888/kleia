@@ -43,3 +43,43 @@ Feature: Chat
   Scenario: the composer is translated
     Given an open conversation in "fr"
     Then the composer shows "Écrire à l'assistant…" and "@ module · / commande"
+
+  # F1-10: the thread follows a streaming answer only while I read its
+  # bottom. The window shows 400 px of a 2000 px thread, and each chunk the
+  # assistant streams makes it 200 px taller.
+  @F1-10
+  Scenario: the thread follows the answer while I read its bottom
+    Given an open conversation
+    And I sent "Prepare Friday's committee"
+    And the thread is taller than the window and I am at its bottom
+    When the assistant streams "Four tasks"
+    Then the thread shows its bottom
+    And no "New messages" button is shown
+
+  @F1-10
+  Scenario: scrolling up stops following and offers the new messages
+    Given an open conversation
+    And I sent "Prepare Friday's committee"
+    And the thread is taller than the window and I scrolled up to read
+    When the assistant streams "Four tasks"
+    Then the thread stays where I was reading
+    And a "New messages" button is shown
+
+  @F1-10
+  Scenario: the New messages button takes me back to the bottom
+    Given an open conversation
+    And I sent "Prepare Friday's committee"
+    And the thread is taller than the window and I scrolled up to read
+    And the assistant streamed "Four tasks"
+    When I click "New messages"
+    Then the thread shows its bottom
+    And no "New messages" button is shown
+
+  @F1-10
+  Scenario: sending a message follows the thread again
+    Given an open conversation
+    And I sent "Prepare Friday's committee"
+    And the assistant finished its answer "Four tasks remain."
+    And the thread is taller than the window and I scrolled up to read
+    When I send "Which one is urgent?"
+    Then the thread shows its bottom

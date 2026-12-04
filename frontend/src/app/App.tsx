@@ -119,6 +119,7 @@ export function App() {
   const [noteRequest, setNoteRequest] = useState<NoteRequest | undefined>(undefined)
   const report = (error: unknown) => {
     logger.error('conversations:', error)
+    toast.error(errorText(error))
   }
 
   const openNotification = useCallback(

@@ -27,6 +27,8 @@ export interface Chat {
   send: (text: string, attachments?: Attachment[], skill?: string) => Promise<boolean>
   /** Changes when the user opens another conversation, not when the first message creates one. */
   scope: number
+  /** Counts the requests the user made (send, edit, resume): the thread follows each one (F1-10). */
+  submissions: number
   cancel: () => void
   /** Resumes the failed last turn (ADR 0089): Retry, or Continue after the turn limit. */
   resume: () => void
@@ -64,6 +66,7 @@ export function useChat(
   const [created, setCreated] = useState<string | undefined>(undefined)
   const [shown, setShown] = useState<string | undefined>(conversationId)
   const [scope, setScope] = useState(0)
+  const [submissions, setSubmissions] = useState(0)
   const current = conversationId ?? created
   const currentRef = useRef(current)
   // A fork under way: a second click makes no second copy (ADR 0091).
@@ -145,6 +148,7 @@ export function useChat(
   const send = useCallback(
     (text: string, attachments: Attachment[] = [], skill = '') => {
       setFailure(undefined)
+      setSubmissions((count) => count + 1)
       setThread((previous) => sent(previous, text, new Date(), attachments))
       const target =
         current === undefined
@@ -199,6 +203,7 @@ export function useChat(
     // error and its Retry, even when the reload fails too.
     const before = thread
     setFailure(undefined)
+    setSubmissions((count) => count + 1)
     setThread(resumed(before))
     resumeChat(current).catch((error: unknown) => {
       refused(current, before, error)
@@ -213,6 +218,7 @@ export function useChat(
       }
       const before = thread
       setFailure(undefined)
+      setSubmissions((count) => count + 1)
       setThread(edited(before, position, text, new Date()))
       editMessage(current, index, text).catch((error: unknown) => {
         refused(current, before, error)
@@ -259,5 +265,6 @@ export function useChat(
     fork,
     cancelSubAgent: cancelOne,
     scope,
+    submissions,
   }
 }

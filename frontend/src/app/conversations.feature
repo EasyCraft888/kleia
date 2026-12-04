@@ -67,3 +67,19 @@ Feature: Conversation list
       | yesterday       | fr     | hier      |
       | last Monday     | en     | Mon       |
       | last Monday     | fr     | lun.      |
+
+  # F1-10: a failed action on a conversation says why, from its error code,
+  # in a notice instead of only in the logs.
+  @F1-10
+  Scenario Outline: a conversation action that fails says why
+    Given the conversations "Budget Q1" and "Lyon trip"
+    And <operation> a conversation fails with the error code "<code>"
+    When I <action>
+    Then the notice "<notice>" is shown
+
+    Examples:
+      | operation | code                   | action                               | notice                                              |
+      | creating  | internal               | start a new conversation             | Something went wrong. The details are in the logs. |
+      | pinning   | conversation.not_found | pin "Lyon trip"                      | This conversation no longer exists.                 |
+      | renaming  | conversation.not_found | rename "Lyon trip" to "Trip to Lyon" | This conversation no longer exists.                 |
+      | deleting  | conversation.not_found | delete "Lyon trip" and confirm       | This conversation no longer exists.                 |
