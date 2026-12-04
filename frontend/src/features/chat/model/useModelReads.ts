@@ -1,15 +1,23 @@
 import { useEffect, useState } from 'react'
 import { onConversationSaved, selectedModel } from '../api/chat'
 
-/** The selected model, as the composer needs it; both undefined while unknown. */
+/** The selected model, as the composer needs it; all undefined while unknown. */
 export interface ModelSelection {
   /** Kinds the model reads natively. */
   reads: readonly string[] | undefined
   /** Its identity, "provider/model" (E17-15). */
   model: string | undefined
+  /**
+   * Whether a model is configured (F1-5): false only when the backend says
+   * there is none, which disables Send; undefined while loading or after a
+   * failed read, which never does.
+   */
+  configured: boolean | undefined
 }
 
-const UNKNOWN: ModelSelection = { reads: undefined, model: undefined }
+const UNKNOWN: ModelSelection = { reads: undefined, model: undefined, configured: undefined }
+
+const NONE: ModelSelection = { reads: undefined, model: undefined, configured: false }
 
 /**
  * The selected model of the conversation: the kinds it reads natively and
@@ -22,9 +30,9 @@ export function useModelSelection(conversationId: string | undefined): ModelSele
     let active = true
     const load = () => {
       selectedModel(conversationId)
-        .then((m) => {
+        .then((selected) => {
           if (active) {
-            setSelection(m === undefined ? UNKNOWN : { reads: m.reads, model: m.key })
+            setSelection(selected === null ? NONE : { reads: selected.reads, model: selected.key, configured: true })
           }
         })
         .catch(() => {
@@ -42,12 +50,4 @@ export function useModelSelection(conversationId: string | undefined): ModelSele
     }
   }, [conversationId])
   return selection
-}
-
-/**
- * Kinds the selected model of the conversation reads natively, refreshed
- * when the conversation or its model changes; undefined while unknown.
- */
-export function useModelReads(conversationId: string | undefined): readonly string[] | undefined {
-  return useModelSelection(conversationId).reads
 }

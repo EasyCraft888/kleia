@@ -36,3 +36,13 @@ Feature: Error messages from backend codes
     Given the backend rejects a call with the code "settings.toolkit_outdated"
     When the error is shown in "en"
     Then the message offers no link
+
+  @F1-5
+  Scenario: with no model configured, the message links to the provider settings
+    Given the backend rejects a call with the code "model.not_configured"
+    And the app can open the settings and the user guide
+    And the error is shown in "en"
+    When the user follows "Open Settings › Providers and models"
+    Then the message is "No model is configured. Add a provider in the settings."
+    And the settings open at "providers"
+    And the message offers no link to the user guide

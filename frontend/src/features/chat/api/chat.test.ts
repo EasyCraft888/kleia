@@ -9,6 +9,7 @@ import {
   onPicking,
   pickFiles,
   removeAttachment,
+  selectedModel,
   sendMessage,
 } from './chat'
 
@@ -123,5 +124,15 @@ describe('chat api: the composer (E17-4)', () => {
     expect(await modelReads('c1')).toEqual([])
     models.Selection.mockResolvedValueOnce({ capabilities: { reads: ['image'] } })
     expect(await modelReads('c1')).toEqual(['image'])
+  })
+
+  it('gives the selected model, or null when none is configured', async () => {
+    expect(await selectedModel('c1')).toBeNull()
+    models.Selection.mockResolvedValueOnce({
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-5',
+      capabilities: { reads: null },
+    })
+    expect(await selectedModel('c1')).toEqual({ key: 'anthropic/claude-sonnet-4-5', reads: [] })
   })
 })

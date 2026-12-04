@@ -58,7 +58,7 @@ export function ChatView({
     onConversationCreated,
   )
   const questions = useQuestions(conversationId)
-  const { reads, model } = useModelSelection(conversationId)
+  const { reads, model, configured } = useModelSelection(conversationId)
   const dragging = useFileDrag()
   const end = useRef<HTMLDivElement>(null)
   const last = thread.turns.at(-1)
@@ -175,6 +175,7 @@ export function ChatView({
           conversationId={conversationId}
           refusal={failure}
           skills={skills ?? []}
+          noModel={configured === false}
           onSend={send}
           onStop={cancel}
         />

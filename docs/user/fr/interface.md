@@ -409,6 +409,11 @@ conversation contient des images et que vous passez à un modèle qui ne lit pas
 les images, un avis dans le fil vous indique une fois que ce modèle ne reçoit
 que les noms de fichier des images précédentes.
 
+Sans modèle configuré, l'en-tête affiche **Aucun modèle**, **Envoyer** reste
+désactivé et la zone de saisie propose **Ouvrir Réglages › Fournisseurs et
+modèles**. Un fournisseur dont le test de connexion a échoué vous laisse
+envoyer : la conversation affiche alors l'erreur renvoyée par le fournisseur.
+
 À droite, la consommation de la conversation : tokens et coût, dans la devise
 de votre budget (le dollar américain par défaut). Un modèle local ne coûte
 rien ; un modèle que Kleia ne sait pas tarifer (voir

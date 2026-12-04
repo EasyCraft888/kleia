@@ -38,6 +38,8 @@ export interface ComposerProps {
   refusal?: AppError | undefined
   /** The enabled skills, offered when the message starts with "/" (E18-8). */
   skills?: readonly SkillOption[]
+  /** No model is configured (F1-5): Send is disabled. */
+  noModel?: boolean
   /**
    * Resolves to whether the message went; the attachments are kept when it
    * did not. skill is the skill chosen for this message, if any.
@@ -48,6 +50,9 @@ export interface ComposerProps {
 
 /** A "/" at the start, then the beginning of a name: the skill menu. */
 const SLASH = /^\/([a-z0-9-]*)$/
+
+/** Why Send is disabled without a model; its message links to the provider settings (F1-5). */
+const NO_MODEL: AppError = { code: 'model.not_configured', params: {} }
 
 /**
  * Composer: attachments (E17-4), pasted ones included (E17-6), textarea,
@@ -65,6 +70,7 @@ export function Composer({
   conversationId,
   refusal,
   skills = [],
+  noModel = false,
   onSend,
   onStop,
 }: ComposerProps) {
@@ -148,6 +154,7 @@ export function Composer({
     dictation.state.step === 'recording' ||
     dictation.state.step === 'transcribing'
   const blockedHint = useId()
+  const noModelHint = useId()
   const chips = withRefusal(readNatively(held, modelReads), refusal)
   const files = attached(chips)
   const isBlocked = blocked(chips, modelReads)
@@ -159,7 +166,7 @@ export function Composer({
   const showEstimate = estimate !== undefined && !running
 
   const submit = () => {
-    if (running || empty || isBlocked) {
+    if (running || empty || isBlocked || noModel) {
       return
     }
     const message = text.trim()
@@ -262,6 +269,11 @@ export function Composer({
           <ErrorMessage error={failure} />
         </p>
       )}
+      {noModel && (
+        <p id={noModelHint} className="px-3 pt-2 text-[12px] text-primary">
+          <ErrorMessage error={NO_MODEL} />
+        </p>
+      )}
       <WindowWarning shown={estimate?.exceedsWindow === true && !running} />
       {skill !== undefined && (
         <div className="flex px-3 pt-2">
@@ -355,8 +367,8 @@ export function Composer({
               size="sm"
               variant="primary"
               className={showEstimate ? '' : 'ml-auto'}
-              disabled={empty || isBlocked}
-              aria-describedby={isFlagged || isUndecided ? blockedHint : undefined}
+              disabled={empty || isBlocked || noModel}
+              aria-describedby={noModel ? noModelHint : isFlagged || isUndecided ? blockedHint : undefined}
               onClick={submit}
             >
               {t('chat.send')}

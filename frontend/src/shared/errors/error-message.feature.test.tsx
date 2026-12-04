@@ -105,6 +105,40 @@ describeFeature(feature, ({ ScenarioOutline, Scenario, BeforeEachScenario, After
     },
   )
 
+  Scenario('with no model configured, the message links to the provider settings', ({ Given, And, When, Then }) => {
+    const opened: string[] = []
+    let links: ErrorLinks | undefined
+    Given('the backend rejects a call with the code {string}', (_ctx, code: string) => {
+      error = rejection(code)
+    })
+    And('the app can open the settings and the user guide', () => {
+      links = {
+        openSettings: (section) => {
+          opened.push(`settings:${section}`)
+        },
+        openGuide: (target) => {
+          opened.push(`guide:${target}`)
+        },
+      }
+    })
+    And('the error is shown in {string}', (_ctx, locale: string) => {
+      show(error, locale, links)
+    })
+    When('the user follows {string}', async (_ctx, name: string) => {
+      await userEvent.click(screen.getByRole('button', { name }))
+    })
+    Then('the message is {string}', (_ctx, message: string) => {
+      expect(screen.getByRole('alert')).toHaveTextContent(message)
+    })
+    And('the settings open at {string}', (_ctx, section: string) => {
+      expect(opened).toEqual([`settings:${section}`])
+    })
+    And('the message offers no link to the user guide', () => {
+      // The settings link is the only one.
+      expect(screen.getAllByRole('button')).toHaveLength(1)
+    })
+  })
+
   Scenario("without the app's links, the message stands alone", ({ Given, When, Then }) => {
     Given('the backend rejects a call with the code {string}', (_ctx, code: string) => {
       error = rejection(code, { id: 'kleia_toolkit', required: '2', found: '1' })

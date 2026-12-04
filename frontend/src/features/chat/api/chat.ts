@@ -214,11 +214,12 @@ export interface SelectedModel {
 
 /**
  * The selected model of a conversation, as `modelReads`, with its identity:
- * the composer estimates the message again when it changes (E17-15).
+ * the composer estimates the message again when it changes (E17-15);
+ * `null` when no model is configured, which disables Send (F1-5).
  */
-export async function selectedModel(conversationId: string | undefined): Promise<SelectedModel | undefined> {
+export async function selectedModel(conversationId: string | undefined): Promise<SelectedModel | null> {
   const model = await ModelService.Selection(conversationId ?? '')
-  return model === null ? undefined : { key: `${model.provider}/${model.model}`, reads: model.capabilities.reads ?? [] }
+  return model === null ? null : { key: `${model.provider}/${model.model}`, reads: model.capabilities.reads ?? [] }
 }
 
 /**

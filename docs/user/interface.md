@@ -371,6 +371,11 @@ conversation starts with the default model of the
 switch to a model that can't read images, a notice in the thread tells you
 once that this model gets only the file names of the earlier images.
 
+With no model configured, the header reads **No model**, **Send** stays
+disabled and the composer offers **Open Settings › Providers and models**.
+A provider whose connection test failed still lets you send: the
+conversation then shows the error the provider returned.
+
 On the right, the conversation's usage: tokens and cost, in the currency of
 your budget (US dollars by default). A local model costs nothing; a model
 Kleia cannot price (see [Model prices](configuration.md#model-prices)) shows

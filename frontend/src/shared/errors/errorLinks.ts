@@ -35,7 +35,8 @@ const PROVIDER_SETTINGS: CodeLinks = {
 /**
  * The codes whose message offers links. An outdated toolkit (E45-6, E45-7)
  * points to its settings section and to the guide's update instructions; a
- * refused key or an unknown model (F1-2) to the providers' settings.
+ * refused key or an unknown model (F1-2), and no model configured (F1-5), to
+ * the providers' settings.
  */
 export const CODE_LINKS: Readonly<Record<string, CodeLinks>> = {
   'settings.toolkit_outdated': {
@@ -44,4 +45,5 @@ export const CODE_LINKS: Readonly<Record<string, CodeLinks>> = {
   },
   'model.unauthorized': PROVIDER_SETTINGS,
   'model.not_found': PROVIDER_SETTINGS,
+  'model.not_configured': PROVIDER_SETTINGS,
 }
