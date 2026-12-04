@@ -261,9 +261,15 @@ func TestTargetsAreTheFolderWritten(t *testing.T) {
 	if !ok || len(targeter.TargetKinds()) != 1 || targeter.TargetKinds()[0] != command.TargetFolders {
 		t.Fatal("artifact.create is not bounded by folders")
 	}
+	// Marshalled, not concatenated: a Windows path's backslashes are not
+	// valid JSON escapes.
+	withFolder, err := json.Marshal(map[string]string{"name": "a.html", "content": "", "folder": world.allowed})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for args, want := range map[string]string{
-		`{"name":"a.html","content":""}`:                                  world.folder,
-		`{"name":"a.html","content":"","folder":"` + world.allowed + `"}`: world.allowed,
+		`{"name":"a.html","content":""}`: world.folder,
+		string(withFolder):               world.allowed,
 	} {
 		targets, err := targeter.Targets(context.Background(), json.RawMessage(args))
 		if err != nil || len(targets.Folders) != 1 || targets.Folders[0] != want {

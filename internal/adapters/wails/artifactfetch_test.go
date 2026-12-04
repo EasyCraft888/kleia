@@ -460,7 +460,7 @@ func TestDontAskAgainNeverLoosensARule(t *testing.T) {
 	// An automatic rule gets the domain, its Outside kept.
 	fixture := newFetchFixture(t, false)
 	fixture.store.settings.Permissions = []ports.PermissionRule{{Pattern: "artifact.fetch", Level: ports.LevelAuto,
-		Constraints: &ports.Constraints{Domains: []string{"a.com"}, Folders: []string{"/x"}, Outside: ports.LevelForbidden}}}
+		Constraints: &ports.Constraints{Domains: []string{"a.com"}, Folders: []string{fixture.allowed}, Outside: ports.LevelForbidden}}}
 	session := fixture.open(t)
 	if err := fixture.service.ApproveDomain(ctx, session.ID, "a.com", wails.ApprovalAlways); err != nil {
 		t.Fatal(err)
