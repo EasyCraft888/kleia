@@ -387,11 +387,11 @@ func allowDomain(rules []ports.PermissionRule, domain string) ([]ports.Permissio
 		}
 		created := ports.PermissionRule{Pattern: artifacttool.FetchName, Level: ports.LevelAuto, Constraints: &ports.Constraints{Outside: ports.LevelConfirm}}
 		pattern := user.Level(artifacttool.FetchName).Pattern
-		if at := slices.IndexFunc(rules, func(rule ports.PermissionRule) bool { return rule.Pattern == pattern }); pattern != "" {
-			if at < 0 {
+		if index := slices.IndexFunc(rules, func(rule ports.PermissionRule) bool { return rule.Pattern == pattern }); pattern != "" {
+			if index < 0 {
 				return nil, refused
 			}
-			wildcard := rules[at]
+			wildcard := rules[index]
 			if wildcard.Level != ports.LevelAuto {
 				return nil, refused
 			}
