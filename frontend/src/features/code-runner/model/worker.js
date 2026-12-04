@@ -7,10 +7,15 @@ const BASE = 'https://pyodide.invalid/'
 let files = {}
 let interpreter = null
 let api = null
+let settled = false
+
+// Pyodide fetches with a string, a URL (WebKit fetches its .wasm so) or a
+// Request: all three name the file.
+const addressOf = (input) => (input instanceof Request ? input.url : String(input))
 
 const realFetch = self.fetch.bind(self)
 self.fetch = async (input, init) => {
-  const url = typeof input === 'string' ? input : input.url
+  const url = addressOf(input)
   if (!url.startsWith(BASE)) {
     return realFetch(input, init)
   }
@@ -24,6 +29,20 @@ self.fetch = async (input, init) => {
 
 const moduleFrom = (source) => import(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })))
 const moduleOf = (name) => moduleFrom(new TextDecoder().decode(files[name]))
+
+// Reports a failed boot once. Emscripten can fail where no promise of
+// loadPyodide rejects (an unhandled rejection), which would otherwise leave
+// the engine waiting out its boot timeout.
+function unavailable(error) {
+  if (settled) {
+    return
+  }
+  settled = true
+  self.postMessage({ type: 'unavailable', error: String(error && error.stack ? error.stack : error) })
+}
+
+self.addEventListener('unhandledrejection', (event) => unavailable(event.reason))
+self.addEventListener('error', (event) => unavailable(event.error || event.message))
 
 async function boot(message) {
   files = message.files
@@ -44,6 +63,10 @@ async function boot(message) {
     wheels: message.wheels.map((name) => files['wheels/' + name]),
   })
   files = {}
+  if (settled) {
+    return
+  }
+  settled = true
   self.postMessage({ type: 'ready' })
 }
 
@@ -67,9 +90,7 @@ async function run(message) {
 self.onmessage = (event) => {
   const message = event.data
   if (message.type === 'boot') {
-    boot(message).catch((error) => {
-      self.postMessage({ type: 'unavailable', error: String(error && error.stack ? error.stack : error) })
-    })
+    boot(message).catch(unavailable)
   } else if (message.type === 'run') {
     run(message).catch((error) => {
       self.postMessage({ type: 'result', result: { outcome: 'error', value: '', error: String(error) } })
