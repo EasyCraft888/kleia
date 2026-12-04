@@ -45,8 +45,9 @@ Sur cet ordinateur ou sur un serveur :
 
 Sur un serveur, en plus :
 
-- [Dokploy](https://dokploy.com) installé, avec son Traefik qui répond sur
-  les ports 80 et 443 ;
+- avec Dokploy : [Dokploy](https://dokploy.com) installé, avec son
+  Traefik qui répond sur les ports 80 et 443 ; sur une VM à vous : Ubuntu
+  22.04 ou 24.04, avec les ports 80 et 443 ouverts sur Internet ;
 - un nom de domaine dont vous pouvez modifier le DNS ;
 - un serveur de **4 vCPU et 8 Go de mémoire**, sans GPU. Sans GPU, tout
   tourne sur le processeur : une page de PDF prend quelques secondes, et un
@@ -172,6 +173,60 @@ La clé protège tout sauf le contrôle de santé de la passerelle et sa
 version, que quiconque joint le domaine peut lire. Ne confiez la clé qu'à
 des personnes avec qui vous partageriez votre contenu.
 
+## Sur une VM à vous
+
+Sans Dokploy, un script installe la boîte à outils sur n'importe quelle VM
+Ubuntu 22.04 ou 24.04, chez n'importe quel hébergeur, avec ou sans GPU
+NVIDIA. Il installe Docker et, si la VM a un GPU NVIDIA, le pilote NVIDIA
+et le NVIDIA Container Toolkit ; il lance ensuite `compose.yaml` avec
+`compose.vm.yaml` (et `compose.gpu.yaml` sur un GPU) dans
+`/opt/kleia-toolkit`. Un serveur Caddy dans la pile obtient le certificat
+du domaine auprès de Let's Encrypt et sert la boîte à outils en
+`https://`. L'index sémantique y est toujours actif, et une clé d'API est
+exigée.
+
+1. Chez votre fournisseur DNS, ajoutez un **enregistrement A** du domaine
+   vers l'adresse IP de la VM, et ouvrez les ports 80 et 443 dans le
+   pare-feu de l'hébergeur. Let's Encrypt a besoin des deux avant le
+   premier démarrage.
+2. Sur la VM, en root, depuis une copie du dépôt Kleia :
+
+   ```sh
+   deploy/toolkit/setup.sh --domain toolkit.example.com \
+     --image <l'image publiée de la passerelle>:latest
+   ```
+
+   L'image est celle que le projet Kleia publie sur Docker Hub (voir
+   [Sur un serveur](#sur-un-serveur-dokploy)). Si le pilote NVIDIA demande
+   un redémarrage, le script redémarre la VM et termine tout seul
+   (`journalctl -u kleia-toolkit-setup` le suit). Le premier démarrage
+   télécharge les images et les modèles : comptez 10 à 20 minutes.
+3. Le script affiche pour finir l'adresse et la clé d'API, qui restent
+   dans `/opt/kleia-toolkit/.env`. Dans Kleia, ouvrez **Réglages › Boîte
+   à outils Kleia** et saisissez-les comme pour un serveur.
+
+Pour créer la VM avec la boîte à outils déjà installée, donnez à
+l'hébergeur ces données utilisateur cloud-init :
+
+```yaml
+#cloud-config
+runcmd:
+  - git clone <le dépôt Kleia> /opt/kleia-src
+  - /opt/kleia-src/deploy/toolkit/setup.sh --domain toolkit.example.com --image <l'image publiée de la passerelle>:latest
+```
+
+La conversion de documents est l'étape la plus lente sous la charge. Pour
+convertir plusieurs documents à la fois, lancez plus de conteneurs
+docling : `--docling-replicas 2` (ou plus) ; la boîte à outils envoie alors
+autant de documents à la fois, chacun au conteneur le moins occupé. Sur un
+GPU, chaque conteneur charge ses propres modèles dans la mémoire du GPU :
+vérifiez avec `nvidia-smi` qu'il reste de la place avant d'en ajouter un.
+
+Autres options : `--transcription-model` (voir
+[Modèle de transcription](#modele-de-transcription)), `--no-gpu` pour
+rester sur le processeur, `--no-firewall` pour laisser le pare-feu de la
+VM (ufw) tel quel. `setup.sh --help` les liste.
+
 ## Modèle de transcription
 
 La boîte à outils transcrit avec `deepdml/faster-whisper-large-v3-turbo-ct2` (Whisper
@@ -285,6 +340,14 @@ télécharge à nouveau l'image de la passerelle. Laissez désactivé le
 déploiement automatique de Dokploy à chaque push : il déploierait avant que
 l'image existe et garderait l'ancienne passerelle. Avec une étiquette `:sha-…`, remplacez d'abord
 `KLEIA_TOOLKIT_GATEWAY_IMAGE` par la plus récente.
+
+Sur une VM à vous, une fois l'image publiée, relancez le script depuis le
+dépôt mis à jour ; il garde le domaine, l'image et les clés :
+
+```sh
+git pull
+deploy/toolkit/setup.sh
+```
 
 Les modèles restent téléchargés. Ouvrez ensuite **Réglages › Boîte à outils
 Kleia** : elle indique « La boîte à outils répond. » une fois la nouvelle

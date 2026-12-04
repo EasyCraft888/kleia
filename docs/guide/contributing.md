@@ -31,9 +31,9 @@ receiver is a word (`func (queue *queue) pop()`,
 gets a longer name (`toolkitGateway := gateway.New(…)`), not a letter.
 
 The `varnamelen` linter (`.golangci.yml`) enforces this rule on the toolkit
-gateway (`internal/gateway`, `cmd/toolkit-gateway`). The rest of the code
-base will be renamed and brought under the linter later. Until then, new
-code everywhere follows the rule.
+gateway (`internal/gateway`, `cmd/toolkit-gateway`) and the adapters
+(`internal/adapters`). The rest of the code base will be renamed and brought
+under the linter later. Until then, new code everywhere follows the rule.
 
 ## Adding a label
 

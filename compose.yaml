@@ -24,6 +24,8 @@
 # On a server (Dokploy): this file plus compose.dokploy.yaml, the Traefik
 # delta (docs/user/toolkit.md, "On a server"), and compose.gpu.yaml on a
 # server with an NVIDIA GPU (the CUDA builds of the versions pinned here).
+# On a VM of its own: compose.vm.yaml instead of the Dokploy delta (Caddy
+# in front, docling replicas), set up by deploy/toolkit/setup.sh.
 #
 # No secret has a default: KLEIA_TOOLKIT_REDIS_PASSWORD is required (`task
 # toolkit:up` writes a random one into .env once); KLEIA_TOOLKIT_API_KEY is

@@ -2628,7 +2628,13 @@ flowchart LR
   default (`${VAR:?}`): `task toolkit:up` writes
   `KLEIA_TOOLKIT_REDIS_PASSWORD` into `.env` once; on a server the
   operator sets it, the key, the domain and the image in Dokploy's
-  Environment tab.
+  Environment tab. On a VM of its own (ADR 0093), `compose.vm.yaml`
+  replaces the Dokploy delta: the same gateway delta, a Caddy service that
+  ends TLS (Let's Encrypt) and forwards gRPC over h2c, and docling's
+  replicas (`KLEIA_TOOLKIT_DOCLING_REPLICAS`) behind Caddy's
+  `least_conn` balancer on `caddy:5001`, never published;
+  `deploy/toolkit/setup.sh` installs Docker and the NVIDIA stack, writes
+  `.env` (generated secrets, `COMPOSE_FILE`) and starts it.
   The acceptance scenarios of `features/toolkit/stack.feature` (`@network`,
   out of CI) run against either.
 
@@ -2637,6 +2643,8 @@ flowchart LR
   kleia["Kleia (desktop)"] -- "gRPC h2c, 127.0.0.1:8765" --> gateway
   kleia -. "gRPC over TLS, https://domain + key" .-> traefik["Traefik (Dokploy)"]
   traefik -. "h2c :8765, dokploy-network" .-> gateway
+  kleia -. "gRPC over TLS, VM (ADR 0093)" .-> caddy["Caddy (compose.vm.yaml)"]
+  caddy -. "h2c :8765" .-> gateway
   subgraph stack["compose network (nothing published but the gateway)"]
     gateway["gateway"] --> embeddings["llama-server"]
     gateway --> docling["docling-serve"]

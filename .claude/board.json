@@ -37,7 +37,7 @@
     "_comment": "Prefixes of the labels that carry state, created by `board.sh bootstrap`. 'epicPattern' recognises a bare epic label (E7) when no 'epic:' label is set. 'awaitingHuman' is read by the queue computation (awaiting-human verdict): set by a 'framing-pending' comment, removed by a 'human' comment. 'marker' prefixes the HTML comment that carries the dependencies in the issue body.",
     "status": "status:",
     "epic": "epic:",
-    "epicPattern": "^E[0-9]+T?$",
+    "epicPattern": "^[EF][0-9]+T?$",
     "size": "size:",
     "priority": "priority:",
     "awaitingHuman": "awaiting-human",

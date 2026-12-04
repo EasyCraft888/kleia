@@ -86,5 +86,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0090](0090-edit-and-resend.md) | Edit and resend: the history is cut at the edited message | Accepted |
 | [0091](0091-forking-a-conversation.md) | Forking a conversation: a copy up to an answer, settings and contamination kept | Accepted |
 | [0092](0092-calls-the-user-approved-beforehand.md) | Calls the user approved beforehand in Kleia's own window: no second prompt at "confirm" | Accepted |
+| [0093](0093-toolkit-on-a-standalone-vm.md) | The toolkit on a standalone VM: Compose and Caddy, no orchestrator | Accepted |
 
 To add a decision, copy an existing record with the next number.

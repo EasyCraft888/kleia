@@ -77,8 +77,9 @@ pnpm --dir frontend test   # frontend tests only
   receivers (`func (queue *queue)`). Allowed: `ctx`, `err`, `ok`, `id`,
   `mu`, `wg`, `t *testing.T`, `i` as a loop index. Rules in
   [contributing](docs/guide/contributing.md#naming).
-- The `varnamelen` linter enforces it on `internal/gateway` and
-  `cmd/toolkit-gateway`. New code everywhere follows the rule.
+- The `varnamelen` linter enforces it on `internal/gateway`,
+  `cmd/toolkit-gateway` and `internal/adapters`. New code everywhere follows
+  the rule.
 
 ## Tests
 

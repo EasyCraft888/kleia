@@ -1,0 +1,88 @@
+# The Kleia toolkit on a VM of its own, with no Dokploy (ADR 0093): only
+# the delta from compose.yaml, which keeps every service and pin. Caddy,
+# in the stack, gets the domain's certificate from Let's Encrypt and
+# forwards gRPC to the gateway in clear HTTP/2 (h2c). Deployed together,
+# with compose.gpu.yaml on a VM with an NVIDIA GPU:
+#
+#   docker compose -f compose.yaml -f compose.vm.yaml [-f compose.gpu.yaml] \
+#     up -d --pull always
+#
+# deploy/toolkit/setup.sh installs Docker (and the NVIDIA stack), writes
+# .env with COMPOSE_FILE set to these files, and runs that command.
+#
+# Set in .env (the script writes them; never defaulted):
+#   KLEIA_TOOLKIT_GATEWAY_IMAGE   the published gateway image (E45-8), e.g.
+#                                 easycraft/kleia-toolkit-gateway:latest
+#   KLEIA_TOOLKIT_DOMAIN          the toolkit's domain, an A record to the VM
+#   KLEIA_TOOLKIT_API_KEY         `openssl rand -hex 32` (32 characters or more)
+#   KLEIA_TOOLKIT_REDIS_PASSWORD  `openssl rand -hex 32`
+# Optional:
+#   KLEIA_TOOLKIT_DOCLING_REPLICAS  docling-serve containers (1 by default);
+#                                 the gateway converts as many documents at
+#                                 once (KLEIA_TOOLKIT_DOCLING_WORKERS
+#                                 overrides it). Replicas share the GPU:
+#                                 each one loads its own models into VRAM.
+#   KLEIA_TOOLKIT_TRANSCRIPTION_MODEL  as in compose.yaml
+#
+# Only Caddy publishes ports (80 for the certificate and the redirect, 443
+# for gRPC); the gateway stays on 127.0.0.1:8765 as in compose.yaml.
+services:
+  gateway:
+    # The image the gateway-image workflow publishes once CI is green on
+    # main (E45-8): the VM pulls it and never builds.
+    image: "${KLEIA_TOOLKIT_GATEWAY_IMAGE:?set KLEIA_TOOLKIT_GATEWAY_IMAGE (e.g. easycraft/kleia-toolkit-gateway:latest) in .env}"
+    build: !reset null
+    pull_policy: always
+    environment:
+      # A public address: the key is required.
+      KLEIA_TOOLKIT_API_KEY: "${KLEIA_TOOLKIT_API_KEY:?set KLEIA_TOOLKIT_API_KEY (openssl rand -hex 32) in .env}"
+      # The semantic index is always on on a server.
+      KLEIA_TOOLKIT_QDRANT_URL: "http://qdrant:6334"
+      # docling through Caddy, which spreads the conversions over the
+      # replicas by in-flight requests (the gateway's HTTP client reuses
+      # its connections, so Docker's DNS alone would not).
+      KLEIA_TOOLKIT_DOCLING_URL: "http://caddy:5001"
+      KLEIA_TOOLKIT_DOCLING_WORKERS: "${KLEIA_TOOLKIT_DOCLING_WORKERS:-${KLEIA_TOOLKIT_DOCLING_REPLICAS:-1}}"
+
+  docling:
+    deploy:
+      replicas: ${KLEIA_TOOLKIT_DOCLING_REPLICAS:-1}
+
+  # Always on, whatever the profiles.
+  qdrant:
+    profiles: !reset []
+
+  # The TLS front: the domain's certificate (Let's Encrypt, kept in
+  # caddy-data) and gRPC to the gateway over h2c; on the stack's network
+  # only, the docling balancer on :5001 (plain HTTP, never published).
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+configs:
+  caddyfile:
+    content: |
+      ${KLEIA_TOOLKIT_DOMAIN:?set KLEIA_TOOLKIT_DOMAIN in .env} {
+      	reverse_proxy h2c://gateway:8765
+      }
+
+      http://:5001 {
+      	reverse_proxy {
+      		dynamic a docling 5001
+      		lb_policy least_conn
+      		lb_try_duration 10s
+      	}
+      }
+
+volumes:
+  caddy-data:
+  caddy-config:
