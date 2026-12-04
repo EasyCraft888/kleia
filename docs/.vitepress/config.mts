@@ -175,6 +175,7 @@ export default withMermaid(
               { text: '0094 – Idempotent VM setup and Vector logs', link: '/adr/0094-toolkit-vm-idempotent-setup-and-vector-logs' },
               { text: '0095 – The toolkit VM behind a NAT', link: '/adr/0095-toolkit-vm-behind-nat' },
               { text: '0097 – The gateway\'s one HTTP route: GET /health', link: '/adr/0097-toolkit-gateway-health-route' },
+              { text: '0098 – A light model for micro-features', link: '/adr/0098-light-model' },
             ],
           },
         ],

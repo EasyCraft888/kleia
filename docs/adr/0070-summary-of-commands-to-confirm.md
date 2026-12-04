@@ -1,6 +1,7 @@
 # 0070 – Summary of the commands to confirm
 
-- Status: accepted
+- Status: accepted; superseded in part by [0098](0098-light-model.md)
+  (the model that writes the summary, and its switch)
 - Date: 2026-11-27
 
 ## Context

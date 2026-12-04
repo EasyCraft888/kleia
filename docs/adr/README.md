@@ -71,7 +71,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0067](0067-epub-through-the-toolkit.md) | EPUB through the toolkit | Accepted (amends 0065, 0066 in part; superseded in part by 0084) |
 | [0068](0068-email-indexing.md) | Email indexing | Accepted (amends 0064, 0066 in part) |
 | [0069](0069-conversation-settings-and-policy-resolution.md) | Conversation settings and policy resolution | Accepted (amends 0005 in part; superseded in part by 0086) |
-| [0070](0070-summary-of-commands-to-confirm.md) | Summary of the commands to confirm | Accepted |
+| [0070](0070-summary-of-commands-to-confirm.md) | Summary of the commands to confirm | Accepted (superseded in part by 0098) |
 | [0079](0079-permission-constraints-and-requests.md) | Permission constraints, permission requests and the contaminated-conversation permission | Accepted (amends 0005, 0048, 0069 in part; amended in part by 0085; superseded in part by 0086) |
 | [0080](0080-calendar.md) | Calendar | Accepted |
 | [0081](0081-contacts.md) | Contacts | Accepted (amends 0048, 0064 in part) |
@@ -90,5 +90,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0094](0094-toolkit-vm-idempotent-setup-and-vector-logs.md) | The toolkit VM: an idempotent setup that asks, and logs forwarded by Vector | Accepted |
 | [0095](0095-toolkit-vm-behind-nat.md) | The toolkit VM behind a NAT: a public port and the DNS-01 challenge | Accepted |
 | [0097](0097-toolkit-gateway-health-route.md) | One HTTP route on the toolkit gateway: GET /health, on its own port | Accepted |
+| [0098](0098-light-model.md) | A light model for the core micro-features: a capability, one switch per feature | Accepted (supersedes 0070 in part) |
 
 To add a decision, copy an existing record with the next number.
