@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/netguard"
 	"github.com/easycraft/kleia/internal/ports"
@@ -115,7 +116,8 @@ func (fetch *Fetch) TargetKinds() []command.TargetKind {
 	return []command.TargetKind{command.TargetDomains}
 }
 
-// Targets implements command.Targeter: the host of the address, lowercase.
+// Targets implements command.Targeter: the host of the address, lowercase,
+// in punycode for an internationalised name (ParseFetchURL).
 // An address that is not one artifact.fetch reads is refused here, before
 // any level is final.
 func (fetch *Fetch) Targets(_ context.Context, args json.RawMessage) (ports.Targets, error) {
@@ -174,13 +176,25 @@ func (fetch *Fetch) Run(ctx context.Context, args json.RawMessage) (command.Outp
 }
 
 // ParseFetchURL is the address of a page's request: http or https, with a
-// host and no credentials, its fragment dropped;
-// artifact.fetch_invalid_url otherwise, artifact.fetch_blocked for a
-// literal local host.
+// host and no credentials, its fragment dropped, its host in ASCII
+// (policy.ASCIIHost: an internationalised name in punycode, as the rules
+// hold it); artifact.fetch_invalid_url otherwise, a host the conversion
+// refuses included, artifact.fetch_blocked for a literal local host,
+// checked on the converted host.
 func ParseFetchURL(raw string) (*url.URL, error) {
 	address, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return nil, fetchFailure(errcode.ArtifactFetchInvalidURL, err)
+	}
+	if host := address.Hostname(); host != "" && !strings.HasPrefix(address.Host, "[") {
+		ascii, err := policy.ASCIIHost(host)
+		if err != nil {
+			return nil, fetchFailure(errcode.ArtifactFetchInvalidURL, err)
+		}
+		if port := address.Port(); port != "" {
+			ascii += ":" + port
+		}
+		address.Host = ascii
 	}
 	if err := netguard.CheckURL(address); err != nil {
 		if errors.Is(err, netguard.ErrBlocked) {

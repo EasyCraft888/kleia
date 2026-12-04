@@ -16,6 +16,8 @@ import {
 export interface HostQuestion {
   host: string
   domain: string
+  /** "Don't ask again" is offered for domain: the host has a registrable domain, and no rule forbids loosening. */
+  always: boolean
   /** The page's file name. */
   page: string
   origin: PageOrigin
@@ -91,7 +93,7 @@ export function usePageRequests(path: string, revision: number, open: boolean) {
     }
   }, [path, revision, open, settle, loadDomains])
 
-  const ask = useCallback((host: string, domain: string, current: PageSession) => {
+  const ask = useCallback((host: string, domain: string, always: boolean, current: PageSession) => {
     return new Promise<boolean>((resolve) => {
       const pending = waiting.current.get(domain)
       if (pending !== undefined) {
@@ -101,7 +103,7 @@ export function usePageRequests(path: string, revision: number, open: boolean) {
       waiting.current.set(domain, [resolve])
       setQuestions((asked) => [
         ...asked,
-        { host, domain, page: current.name, origin: current.origin, session: current.id },
+        { host, domain, always, page: current.name, origin: current.origin, session: current.id },
       ])
     })
   }, [])
@@ -114,7 +116,7 @@ export function usePageRequests(path: string, revision: number, open: boolean) {
         return reply(result)
       }
       const domain = result.domain ?? result.ask
-      if (refused.current.has(domain) || !(await ask(result.ask, domain, current))) {
+      if (refused.current.has(domain) || !(await ask(result.ask, domain, result.always === true, current))) {
         return REFUSED
       }
       const again = await fetchForPage(current.id, url)

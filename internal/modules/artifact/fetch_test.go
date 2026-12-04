@@ -72,7 +72,7 @@ func TestFetchSendsAGetWithAcceptAndUserAgentOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if last.Method != http.MethodGet || last.Body != nil || last.URL.String() != "https://Data.Example.com/prices.json" {
+	if last.Method != http.MethodGet || last.Body != nil || last.URL.String() != "https://data.example.com/prices.json" {
 		t.Errorf("request %s %s", last.Method, last.URL)
 	}
 	for name := range last.Header {
@@ -276,5 +276,37 @@ func TestAFetchIsBoundedByTheHostItReads(t *testing.T) {
 	}
 	if _, err := fetch.Targets(context.Background(), json.RawMessage(`[]`)); err == nil {
 		t.Error("invalid arguments have targets")
+	}
+}
+
+func TestAnInternationalisedHostIsInPunycode(t *testing.T) {
+	fetch, ok := artifact.NewFetch(artifact.FetchDeps{}).(command.Targeter)
+	if !ok {
+		t.Fatal("artifact.fetch declares no targets")
+	}
+	cases := map[string]string{
+		"https://evil.\u516c\u53f8.cn/a.json":                          "evil.xn--55qx5d.cn",
+		"https://\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45.com:8443/": "example.com",
+	}
+	for address, want := range cases {
+		args, err := json.Marshal(map[string]string{"url": address})
+		if err != nil {
+			t.Fatal(err)
+		}
+		targets, err := fetch.Targets(context.Background(), args)
+		if err != nil || len(targets.Domains) != 1 || targets.Domains[0] != want {
+			t.Errorf("%s: targets %+v, %v; want %s", address, targets, err, want)
+		}
+	}
+	parsed, err := artifact.ParseFetchURL("https://\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45.com:8443/a")
+	if err != nil || parsed.Host != "example.com:8443" {
+		t.Errorf("parsed %v, %v", parsed, err)
+	}
+	// A fullwidth local name is the local name, and blocked as such.
+	if _, err := artifact.ParseFetchURL("http://\uff4c\uff4f\uff43\uff41\uff4c\uff48\uff4f\uff53\uff54/"); fetchCode(err) != errcode.ArtifactFetchBlocked {
+		t.Errorf("fullwidth localhost: %v", err)
+	}
+	if _, err := artifact.ParseFetchURL("https://a\u200db.com/"); fetchCode(err) != errcode.ArtifactFetchInvalidURL {
+		t.Errorf("a host the conversion refuses: %v", err)
 	}
 }

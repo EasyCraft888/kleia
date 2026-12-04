@@ -46,6 +46,7 @@ describe('the brokered requests of a page', () => {
       ok: false,
       error: 'artifact.fetch_refused',
       ask: 'a.example',
+      always: false,
     })
     service.Fetch.mockResolvedValueOnce({
       ok: false,
@@ -58,6 +59,23 @@ describe('the brokered requests of a page', () => {
       error: 'artifact.fetch_refused',
       ask: 'data.a.example',
       domain: 'a.example',
+      always: false,
+    })
+    service.Fetch.mockResolvedValueOnce({
+      ok: false,
+      error: 'artifact.fetch_refused',
+      ask: 'data.a.example',
+      domain: 'a.example',
+      always: true,
+    })
+    expect(await fetchForPage('s1', 'https://data.a.example/')).toMatchObject({ domain: 'a.example', always: true })
+    // "Don't ask again" is never offered without a domain to name.
+    service.Fetch.mockResolvedValueOnce({ ok: false, error: 'artifact.fetch_refused', ask: 'github.io', always: true })
+    expect(await fetchForPage('s1', 'https://github.io/')).toEqual({
+      ok: false,
+      error: 'artifact.fetch_refused',
+      ask: 'github.io',
+      always: false,
     })
     service.Fetch.mockResolvedValueOnce({ ok: false })
     expect(await fetchForPage('s1', 'https://a.example/')).toEqual({ ok: false, error: 'artifact.fetch_unavailable' })

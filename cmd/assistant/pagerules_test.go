@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -14,16 +15,37 @@ import (
 
 func TestPageRulesWaitForTheSettings(t *testing.T) {
 	rules := &pageRules{config: yamlconfig.New(filepath.Join(t.TempDir(), "config.yaml"))}
-	if err := rules.Save(ports.Settings{}); err == nil {
+	french := func(settings *ports.Settings) error { settings.Language = "fr"; return nil }
+	if err := rules.Update(french); err == nil {
 		t.Fatal("saved before the settings exist")
 	}
 	var saved []ports.Settings
-	rules.saveWith(func(settings ports.Settings) error { saved = append(saved, settings); return nil })
-	if err := rules.Save(ports.Settings{Language: "fr"}); err != nil || len(saved) != 1 {
+	rules.updateWith(func(change func(*ports.Settings) error) error {
+		settings := ports.Settings{}
+		if err := change(&settings); err != nil {
+			return err
+		}
+		saved = append(saved, settings)
+		return nil
+	})
+	if err := rules.Update(french); err != nil || len(saved) != 1 || saved[0].Language != "fr" {
 		t.Fatalf("%v %+v", err, saved)
 	}
 	if rules.Current().Language != "" {
 		t.Errorf("current %+v", rules.Current())
+	}
+}
+
+func TestPagesDecideOnTheCoresPolicy(t *testing.T) {
+	fetch := &pageFetch{}
+	if _, err := fetch.Policy(context.Background(), "c1"); err == nil {
+		t.Error("a policy before the core")
+	}
+	env := commandtest.NewEnv(t, command.Deps{})
+	fetch.core = env.Core
+	got, err := fetch.Policy(context.Background(), "")
+	if err != nil || got != env.Core.Policy() {
+		t.Errorf("policy %v, %v", got, err)
 	}
 }
 

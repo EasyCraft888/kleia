@@ -114,7 +114,7 @@ func TestConversationScopeOnlyWhenOffered(t *testing.T) {
 		go func() {
 			decision, _ := service.Approve(context.Background(), ports.ApprovalRequest{ID: ports.ApprovalID(id), Scopes: scopes, View: ports.ViewPermission,
 				Permission: &ports.PermissionAsk{Tool: "files.write", Level: ports.LevelAuto, Reason: "to save the report",
-					Constraints: &ports.Constraints{Folders: []string{"/home/me/Projects"}}, AboveCeiling: len(scopes) == 1}})
+					Constraints: &ports.Constraints{Folders: []string{"/home/me/Projects"}, Domains: []string{"example.com"}}, AboveCeiling: len(scopes) == 1}})
 			got <- decision
 		}()
 		return got
@@ -122,7 +122,8 @@ func TestConversationScopeOnlyWhenOffered(t *testing.T) {
 	offered := ask("a", ports.ScopeOnce, ports.ScopeConversation)
 	pending := waitPending(t, service, 1)
 	if permission := pending[0].Permission; permission == nil || permission.Tool != "files.write" || permission.Level != "auto" || permission.Reason != "to save the report" ||
-		permission.Constraints == nil || permission.Constraints.Folders[0] != "/home/me/Projects" || permission.AboveCeiling {
+		permission.Constraints == nil || permission.Constraints.Folders[0] != "/home/me/Projects" || permission.AboveCeiling ||
+		len(permission.Constraints.Domains) != 1 || permission.Constraints.Domains[0] != "example.com" {
 		t.Fatalf("permission %+v", pending[0].Permission)
 	}
 	_ = service.Respond("a", wails.ApprovalResponse{Verdict: "approved", Scope: "conversation"})

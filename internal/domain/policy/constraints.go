@@ -181,7 +181,7 @@ func toRecipients(address string, recipients []string) bool {
 
 // NormalizeConstraints returns a copy of rules whose constraints are in the
 // form they are saved in (ADR 0079): a folder "~" or "~/…" expanded against
-// home and cleaned, entries trimmed, domains lowercased, an unset Outside
+// home and cleaned, entries trimmed, domains lowercased and in punycode, an unset Outside
 // made confirm. Rules
 // without constraints are unchanged; nothing is validated (New does).
 func NormalizeConstraints(rules []ports.PermissionRule, home string) []ports.PermissionRule {
@@ -202,6 +202,9 @@ func NormalizeConstraints(rules []ports.PermissionRule, home string) []ports.Per
 		}
 		for j, domain := range c.Domains {
 			c.Domains[j] = strings.ToLower(strings.TrimSpace(domain))
+			if ascii, err := ASCIIHost(domain); err == nil {
+				c.Domains[j] = ascii // New refuses one the conversion refuses
+			}
 		}
 		if c.Outside == "" {
 			c.Outside = ports.LevelConfirm

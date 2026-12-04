@@ -84,22 +84,42 @@ func initApprovedDomains(sc *godog.ScenarioContext, current func() *artifactWorl
 	})
 
 	// Settings › Permissions.
-	savePermission := func(pattern, domains string, forbiddenOutside bool) error {
+	savePermission := func(pattern string, level ports.PermissionLevel, domains string, forbiddenOutside bool) error {
 		world := brokered()
 		settings := wails.NewSettingsService(world.settings(current()), nil, nil, nil)
 		constraints := &wails.ConstraintsView{Domains: entries(domains)}
 		if forbiddenOutside {
 			constraints.Outside = string(ports.LevelForbidden)
 		}
-		return settings.SavePermissions([]wails.PermissionView{{Pattern: pattern, Level: string(ports.LevelAuto), Constraints: constraints}})
+		return settings.SavePermissions([]wails.PermissionView{{Pattern: pattern, Level: string(level), Constraints: constraints}})
 	}
 	step(sc, `^the user saves in Settings › Permissions a rule allowing "([^"]+)" within the domains "([^"]+)"$`, func(pattern, domains string) {
-		brokered().saveErr = savePermission(pattern, domains, false)
+		brokered().saveErr = savePermission(pattern, ports.LevelAuto, domains, false)
 	})
 	step(sc, `^the user allowed in Settings › Permissions "([^"]+)" within the domains "([^"]+)"(, forbidden outside)?$`,
 		func(pattern, domains, outside string) error {
-			return savePermission(pattern, domains, outside != "")
+			return savePermission(pattern, ports.LevelAuto, domains, outside != "")
 		})
+	step(sc, `^the user's rule for "([^"]+)" confirms within the domains "([^"]+)", forbidden outside$`, func(pattern, domains string) error {
+		return savePermission(pattern, ports.LevelConfirm, domains, true)
+	})
+	step(sc, `^the user's permissions still confirm "([^"]+)" within the domains "([^"]+)", forbidden outside$`,
+		func(ctx context.Context, pattern, domains string) error {
+			rules, err := brokered().settings(current()).saved(ctx)
+			if err != nil {
+				return err
+			}
+			want := ports.PermissionRule{Pattern: pattern, Level: ports.LevelConfirm,
+				Constraints: &ports.Constraints{Domains: entries(domains), Outside: ports.LevelForbidden}}
+			if len(rules) != 1 || rules[0].Pattern != want.Pattern || rules[0].Level != want.Level || rules[0].Constraints == nil ||
+				!slices.Equal(rules[0].Constraints.Domains, want.Constraints.Domains) || rules[0].Constraints.Outside != want.Constraints.Outside {
+				return fmt.Errorf("the user's permissions are %+v, want only %+v", rules, want)
+			}
+			return nil
+		})
+	step(sc, `^the conversation "([^"]+)" has its own rule confirming "([^"]+)"$`, func(id, pattern string) {
+		current().permissions.Set(ports.ConversationID(id), ports.PermissionRule{Pattern: pattern, Level: ports.LevelConfirm})
+	})
 	step(sc, `^the save is refused with "([^"]+)" for the domain "([^"]+)"$`, func(code, domain string) error {
 		return domainErrorCode(brokered().saveErr, code, "domain", domain)
 	})
@@ -143,6 +163,21 @@ func initApprovedDomains(sc *godog.ScenarioContext, current func() *artifactWorl
 			}
 			return nil
 		})
+	step(sc, `^the viewer is not offered "don't ask again"$`, func() error {
+		if result := brokered().result; result.Always {
+			return fmt.Errorf("the viewer is offered \"don't ask again\": %+v", result)
+		}
+		return nil
+	})
+	step(sc, `^the viewer is offered no domain to allow for good$`, func() error {
+		if result := brokered().result; result.Always || result.Domain != "" {
+			return fmt.Errorf("the viewer is offered a domain: %+v", result)
+		}
+		return nil
+	})
+	step(sc, `^reading "([^"]+)" is refused with "([^"]+)"$`, func(ctx context.Context, address, code string) error {
+		return fetchRefused(brokered().read(ctx, address), code, "")
+	})
 	step(sc, `^reading "([^"]+)" needs no question$`, func(ctx context.Context, address string) error {
 		if err := fetchSucceeded(brokered().read(ctx, address)); err != nil {
 			return err

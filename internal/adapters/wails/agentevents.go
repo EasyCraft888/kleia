@@ -135,11 +135,13 @@ type PermissionAskEvent struct {
 	AboveCeiling bool `json:"aboveCeiling,omitempty"`
 }
 
-// ConstraintsEvent are the bounds of a permission (ADR 0079).
+// ConstraintsEvent are the bounds of a permission (ADR 0079), every kind
+// included.
 type ConstraintsEvent struct {
 	Folders    []string `json:"folders,omitempty"`
 	Accounts   []string `json:"accounts,omitempty"`
 	Recipients []string `json:"recipients,omitempty"`
+	Domains    []string `json:"domains,omitempty"`
 }
 
 func permissionAskEvent(ask *ports.PermissionAsk) *PermissionAskEvent {
@@ -148,7 +150,9 @@ func permissionAskEvent(ask *ports.PermissionAsk) *PermissionAskEvent {
 	}
 	out := &PermissionAskEvent{Tool: ask.Tool, Level: string(ask.Level), Reason: ask.Reason, AboveCeiling: ask.AboveCeiling}
 	if constraints := ask.Constraints; constraints != nil {
-		out.Constraints = &ConstraintsEvent{Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients}
+		out.Constraints = &ConstraintsEvent{
+			Folders: constraints.Folders, Accounts: constraints.Accounts, Recipients: constraints.Recipients, Domains: constraints.Domains,
+		}
 	}
 	return out
 }

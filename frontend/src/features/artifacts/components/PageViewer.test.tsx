@@ -19,7 +19,7 @@ const backend = vi.hoisted(() => ({
       return Promise.resolve(
         backend.allowed.has(domain)
           ? { ok: true, status: 200, contentType: 'image/png', body: 'iVBO', encoding: 'base64' }
-          : { ok: false, error: 'artifact.fetch_refused', ask: host, domain },
+          : { ok: false, error: 'artifact.fetch_refused', ask: host, domain, always: backend.origin === 'clean' },
       )
     }),
     approvePageDomain: vi.fn((_session: string, host: string, scope: 'once' | 'always') => {

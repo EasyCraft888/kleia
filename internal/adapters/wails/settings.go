@@ -441,17 +441,24 @@ func (service *SettingsService) providerView(ctx context.Context, provider ports
 	return view
 }
 
-// SaveSettings saves settings changed outside the settings window (the
-// viewer's "don't ask again", F7-12) under the settings' own lock, and
-// applies them at once; refused while a change of the file made outside
-// Kleia waits. A function, not a method: Wails would bind a method.
-func SaveSettings(service *SettingsService, settings ports.Settings) error {
+// UpdateSettings changes the settings outside the settings window (the
+// viewer's "don't ask again", F7-12): read, changed by change, saved and
+// applied under the lock of every save, so a change made at the same time
+// is never lost. A change that fails saves nothing, and its error is
+// returned as it is. Refused while a change
+// of the file made outside Kleia waits. A function, not a method: Wails
+// would bind a method.
+func UpdateSettings(service *SettingsService, change func(*ports.Settings) error) error {
 	service.mu.Lock()
 	defer service.mu.Unlock()
-	if change, ok := service.store.(pendingChange); ok {
-		if _, pending := change.Pending(); pending {
+	if pending, ok := service.store.(pendingChange); ok {
+		if _, waiting := pending.Pending(); waiting {
 			return fail(errcode.New(errcode.SettingsChangePending))
 		}
+	}
+	settings := service.store.Current()
+	if err := change(&settings); err != nil {
+		return err
 	}
 	return service.saveLocked(settings)
 }

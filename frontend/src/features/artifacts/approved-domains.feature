@@ -4,7 +4,9 @@ Feature: The viewer asks about a domain the way Claude Code does
   The first time a page reads from a domain, the viewer asks the user,
   naming the page and the host. A page of clean origin is offered "Allow
   this time", "Allow <domain>, don’t ask again" and "Refuse"; a page of any
-  other origin only "Allow this time" and "Refuse". "Don’t ask again" saves
+  other origin only "Allow this time" and "Refuse", and so is a host with
+  no registrable domain (a public suffix such as github.io), or a page
+  under a rule that confirms, which Kleia never loosens. "Don’t ask again" saves
   a permission rule for the domain. Above the page, "This page can read
   from" lists the domains its rules allow and this opening's approvals, each
   with its revoke (ADR 0088).
@@ -21,6 +23,18 @@ Feature: The viewer asks about a domain the way Claude Code does
     When the page asks for "https://data.example.com/prices.json" as the request "q1"
     Then the viewer asks whether "feed.html" may read from "data.example.com"
     And the viewer says the page comes from a conversation that read external content
+    And the viewer offers "Allow this time" and "Refuse" only
+
+  Scenario: a host that is a public suffix is not offered "don’t ask again"
+    Given the user is viewing the page "report.html", made in a clean conversation
+    When the page asks for "https://github.io/prices.json" as the request "q1"
+    Then the viewer asks whether "report.html" may read from "github.io"
+    And the viewer offers "Allow this time" and "Refuse" only
+
+  Scenario: under a rule that confirms, a clean page is not offered "don’t ask again"
+    Given the user is viewing the page "report.html", made in a clean conversation, under a rule that confirms
+    When the page asks for "https://data.example.com/prices.json" as the request "q1"
+    Then the viewer asks whether "report.html" may read from "data.example.com"
     And the viewer offers "Allow this time" and "Refuse" only
 
   Scenario: "don’t ask again" saves the rule and the request goes on

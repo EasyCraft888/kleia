@@ -452,22 +452,46 @@ func TestSaveDefaultGrant(t *testing.T) {
 	}
 }
 
-// Settings saved from outside the settings window (the viewer's "don't
-// ask again", F7-12) are applied at once, and refused while an external
-// change waits for approval.
-func TestSaveSettings(t *testing.T) {
+// Settings changed from outside the settings window (the viewer's "don't
+// ask again", F7-12) are read, changed and saved under the lock of every
+// save, so a change concurrent with another save is never lost; applied
+// at once, and refused while an external change waits for approval.
+func TestUpdateSettings(t *testing.T) {
 	store := &pendingStore{}
-	var applied []ports.Settings
-	service := wails.NewSettingsService(store, memorySecrets{}, func(settings ports.Settings) { applied = append(applied, settings) }, nil)
-	rule := ports.PermissionRule{Pattern: "artifact.fetch", Level: ports.LevelAuto, Constraints: &ports.Constraints{Domains: []string{"example.com"}}}
-	if err := wails.SaveSettings(service, ports.Settings{Permissions: []ports.PermissionRule{rule}}); err != nil {
-		t.Fatal(err)
+	var mu sync.Mutex
+	var last ports.Settings
+	service := wails.NewSettingsService(store, memorySecrets{}, func(settings ports.Settings) { mu.Lock(); last = settings; mu.Unlock() }, nil)
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			err := wails.UpdateSettings(service, func(settings *ports.Settings) error {
+				settings.Permissions = append(settings.Permissions, ports.PermissionRule{Pattern: fmt.Sprintf("notes.t%d", i), Level: ports.LevelAuto})
+				return nil
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			if err := wails.SaveDefaultGrant(service, ports.Grant{Tool: fmt.Sprintf("notes.t%d", i)}); err != nil {
+				t.Error(err)
+			}
+		}()
 	}
-	if len(store.settings.Permissions) != 1 || len(applied) != 1 {
-		t.Fatalf("saved %+v, applied %d", store.settings.Permissions, len(applied))
+	wg.Wait()
+	if rules, grants := len(store.settings.Permissions), len(store.settings.ContaminatedGrants); rules != 20 || grants != 20 || len(last.Permissions) != 20 {
+		t.Fatalf("%d rules and %d grants saved, %d rules applied", rules, grants, len(last.Permissions))
+	}
+	failed := errors.New("refused")
+	if err := wails.UpdateSettings(service, func(settings *ports.Settings) error { settings.Permissions = nil; return failed }); !errors.Is(err, failed) || len(store.settings.Permissions) != 20 {
+		t.Fatalf("a refused change: %v", err)
 	}
 	store.pending = true
-	if err := wails.SaveSettings(service, ports.Settings{}); code(err) != errcode.SettingsChangePending || len(store.settings.Permissions) != 1 {
+	err := wails.UpdateSettings(service, func(settings *ports.Settings) error { settings.Permissions = nil; return nil })
+	if code(err) != errcode.SettingsChangePending || len(store.settings.Permissions) != 20 {
 		t.Fatalf("pending: %v", err)
 	}
 }

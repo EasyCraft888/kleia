@@ -4,14 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/domain/artifact"
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
+	artifacttool "github.com/easycraft/kleia/internal/modules/artifact"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -37,20 +41,36 @@ func (records *pageRecords) ArtifactByPath(_ context.Context, path string) (port
 	return records.record, nil
 }
 
-// ruleStore is a SettingsStore in memory; failing, it saves nothing.
+// ruleStore is a SettingsStore and a SettingsUpdater in memory; failing,
+// it saves nothing.
 type ruleStore struct {
+	mu       sync.Mutex
 	settings ports.Settings
 	failing  bool
 }
 
-func (store *ruleStore) Current() ports.Settings { return store.settings.Clone() }
+func (store *ruleStore) Current() ports.Settings {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return store.settings.Clone()
+}
 
 func (store *ruleStore) Save(settings ports.Settings) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
 	if store.failing {
 		return errors.New("disk full")
 	}
 	store.settings = settings.Clone()
 	return nil
+}
+
+func (store *ruleStore) Update(change func(*ports.Settings) error) error {
+	settings := store.Current()
+	if err := change(&settings); err != nil {
+		return err
+	}
+	return store.Save(settings)
 }
 
 // pageFetcher answers every request with result, and keeps the calls.
@@ -71,6 +91,24 @@ type fetchFixture struct {
 	store   *ruleStore
 	fetcher *pageFetcher
 	page    string
+	// conversations are the conversations' own rules, as the core reads
+	// them (ports.ConversationPermissions).
+	conversations map[ports.ConversationID][]ports.PermissionRule
+}
+
+// policyFor is the policy of a conversation as command.Core.PolicyFor
+// builds it: the user's rules with artifact.fetch's built-in one, within
+// the conversation's own rules.
+func (fixture *fetchFixture) policyFor(_ context.Context, conversation ports.ConversationID) (*policy.Policy, error) {
+	ceiling, err := policy.WithDefaults(fixture.store.Current().Permissions, artifacttool.Defaults()...)
+	if err != nil {
+		return nil, err
+	}
+	own, ok := fixture.conversations[conversation]
+	if !ok {
+		return ceiling, nil
+	}
+	return ceiling.Within(own)
 }
 
 // newFetchFixture is the viewer's service with page.html recorded as Kleia
@@ -92,6 +130,7 @@ func newFetchFixture(t *testing.T, contaminated bool) *fetchFixture {
 	fixture.service = wails.NewArtifactService(wails.ArtifactDeps{
 		Settings:      fixture.store.Current,
 		SettingsStore: fixture.store,
+		Policy:        fixture.policyFor,
 		Protected:     base.app.Protected(),
 		Records:       fixture.records,
 		Fetch:         fixture.fetcher,
@@ -387,5 +426,203 @@ func TestAnOpeningMakesFiftyRequestsAndTheOldestOpeningsGo(t *testing.T) {
 	}
 	if err := fixture.service.ApproveDomain(ctx, first.ID, "data.example.com", wails.ApprovalOnce); err == nil {
 		t.Error("the oldest opening is still kept")
+	}
+}
+
+// "Don't ask again" only adds a domain to an automatic rule: a rule that
+// confirms, the tool's own or a catch-all, is never loosened, and the
+// viewer is told it is not offered.
+func TestDontAskAgainNeverLoosensARule(t *testing.T) {
+	ctx := context.Background()
+	strict := ports.PermissionRule{Pattern: "artifact.fetch", Level: ports.LevelConfirm,
+		Constraints: &ports.Constraints{Domains: []string{"a.com"}, Outside: ports.LevelForbidden}}
+	cases := map[string][]ports.PermissionRule{
+		"a rule at confirm, forbidden outside": {strict},
+		"a catch-all at confirm":               {{Pattern: "*", Level: ports.LevelConfirm}},
+		"artifact.* at confirm":                {{Pattern: "artifact.*", Level: ports.LevelConfirm}},
+	}
+	for name, rules := range cases {
+		fixture := newFetchFixture(t, false)
+		fixture.store.settings.Permissions = ports.ClonePermissions(rules)
+		session := fixture.open(t)
+		got := fixture.service.Fetch(ctx, session.ID, "https://data.a.com/")
+		if got.Error != string(errcode.ArtifactFetchRefused) || got.Ask != "data.a.com" || got.Domain != "a.com" || got.Always {
+			t.Errorf("%s: %+v", name, got)
+		}
+		err := fixture.service.ApproveDomain(ctx, session.ID, "data.a.com", wails.ApprovalAlways)
+		if coded, ok := errcode.As(err); !ok || coded.Code != errcode.ArtifactFetchRefused {
+			t.Errorf("%s: approved for good: %v", name, err)
+		}
+		if saved := fixture.store.Current().Permissions; !slices.EqualFunc(saved, rules, samePermission) {
+			t.Errorf("%s: the rules became %+v", name, saved)
+		}
+	}
+	// An automatic rule gets the domain, its Outside kept.
+	fixture := newFetchFixture(t, false)
+	fixture.store.settings.Permissions = []ports.PermissionRule{{Pattern: "artifact.fetch", Level: ports.LevelAuto,
+		Constraints: &ports.Constraints{Domains: []string{"a.com"}, Folders: []string{"/x"}, Outside: ports.LevelForbidden}}}
+	session := fixture.open(t)
+	if err := fixture.service.ApproveDomain(ctx, session.ID, "a.com", wails.ApprovalAlways); err != nil {
+		t.Fatal(err)
+	}
+	if rule, _ := fixture.fetchRule(); rule.Constraints.Outside != ports.LevelForbidden || !slices.Equal(rule.Constraints.Domains, []string{"a.com"}) {
+		t.Errorf("an automatic rule: %+v", rule.Constraints)
+	}
+	// Under an automatic catch-all, a rule of its own, bounded as the
+	// catch-all is, then by the domain.
+	wildcard := newFetchFixture(t, false)
+	wildcard.store.settings.Permissions = []ports.PermissionRule{{Pattern: "artifact.*", Level: ports.LevelAuto,
+		Constraints: &ports.Constraints{Domains: []string{"a.com"}, Outside: ports.LevelForbidden}}}
+	opened := wildcard.open(t)
+	if got := wildcard.service.Fetch(ctx, opened.ID, "https://b.com/"); got.Error != string(errcode.ArtifactFetchForbidden) {
+		t.Errorf("outside the catch-all: %+v", got)
+	}
+	if err := wildcard.service.ApproveDomain(ctx, opened.ID, "b.com", wails.ApprovalAlways); code(err) != errcode.ArtifactFetchForbidden {
+		t.Errorf("outside the catch-all, approved: %v", err)
+	}
+	everything := newFetchFixture(t, false)
+	everything.store.settings.Permissions = []ports.PermissionRule{{Pattern: "*", Level: ports.LevelAuto}}
+	opened = everything.open(t)
+	if got := everything.service.Fetch(ctx, opened.ID, "https://b.com/"); !got.Always {
+		t.Errorf("under an automatic catch-all: %+v", got)
+	}
+	if err := everything.service.ApproveDomain(ctx, opened.ID, "b.com", wails.ApprovalAlways); err != nil {
+		t.Fatal(err)
+	}
+	if rule, _ := everything.fetchRule(); rule.Level != ports.LevelAuto || rule.Constraints.Outside != ports.LevelConfirm ||
+		!slices.Equal(rule.Constraints.Domains, []string{"b.com"}) || len(everything.store.Current().Permissions) != 2 {
+		t.Errorf("under an automatic catch-all: %+v", everything.store.Current().Permissions)
+	}
+}
+
+func samePermission(left, right ports.PermissionRule) bool {
+	if left.Pattern != right.Pattern || left.Level != right.Level || (left.Constraints == nil) != (right.Constraints == nil) {
+		return false
+	}
+	return left.Constraints == nil || slices.Equal(left.Constraints.Domains, right.Constraints.Domains) && left.Constraints.Outside == right.Constraints.Outside
+}
+
+// The viewer decides on the rules the core resolves the call under: the
+// user's within the page's conversation's.
+func TestThePageReadsByItsConversationsRules(t *testing.T) {
+	ctx := context.Background()
+	allowed := []ports.PermissionRule{{Pattern: "artifact.fetch", Level: ports.LevelAuto,
+		Constraints: &ports.Constraints{Domains: []string{"example.com"}, Outside: ports.LevelConfirm}}}
+	confirming := newFetchFixture(t, false)
+	confirming.store.settings.Permissions = allowed
+	confirming.conversations = map[ports.ConversationID][]ports.PermissionRule{"c1": {{Pattern: "artifact.fetch", Level: ports.LevelConfirm}}}
+	session := confirming.open(t)
+	if got := confirming.service.Fetch(ctx, session.ID, "https://data.example.com/"); got.Ask != "data.example.com" || got.Always {
+		t.Errorf("a conversation at confirm: %+v", got)
+	}
+	if domains, err := confirming.service.Domains(ctx, session.ID); err != nil || len(domains) != 0 {
+		t.Errorf("a conversation at confirm: %+v, %v", domains, err)
+	}
+	if err := confirming.service.ApproveDomain(ctx, session.ID, "data.example.com", wails.ApprovalAlways); code(err) != errcode.ArtifactFetchRefused {
+		t.Errorf("a conversation at confirm, approved for good: %v", err)
+	}
+	forbidding := newFetchFixture(t, false)
+	forbidding.store.settings.Permissions = allowed
+	forbidding.conversations = map[ports.ConversationID][]ports.PermissionRule{"c1": {{Pattern: "artifact.fetch", Level: ports.LevelForbidden}}}
+	session = forbidding.open(t)
+	if got := forbidding.service.Fetch(ctx, session.ID, "https://data.example.com/"); got.Error != string(errcode.ArtifactFetchForbidden) {
+		t.Errorf("a conversation that forbids: %+v", got)
+	}
+	failing := newFetchFixture(t, false)
+	failing.service = wails.NewArtifactService(wails.ArtifactDeps{
+		Settings: failing.store.Current, SettingsStore: failing.store, Protected: failing.app.Protected(), Records: failing.records, Fetch: failing.fetcher,
+		Policy: func(context.Context, ports.ConversationID) (*policy.Policy, error) {
+			return nil, errors.New("disk error")
+		},
+	})
+	session = failing.open(t)
+	if got := failing.service.Fetch(ctx, session.ID, "https://data.example.com/"); got.Error != string(errcode.ArtifactFetchUnavailable) {
+		t.Errorf("unreadable rules: %+v", got)
+	}
+	if err := failing.service.ApproveDomain(ctx, session.ID, "data.example.com", wails.ApprovalAlways); err == nil {
+		t.Error("unreadable rules, approved for good")
+	}
+}
+
+// A host with no registrable domain is never offered "don't ask again";
+// an internationalised one is asked about, and saved, in punycode.
+func TestPublicSuffixAndInternationalisedHosts(t *testing.T) {
+	ctx := context.Background()
+	fixture := newFetchFixture(t, false)
+	session := fixture.open(t)
+	if got := fixture.service.Fetch(ctx, session.ID, "https://github.io/"); got.Ask != "github.io" || got.Domain != "" || got.Always {
+		t.Errorf("a public suffix: %+v", got)
+	}
+	got := fixture.service.Fetch(ctx, session.ID, "https://data.evil.公司.cn/")
+	if got.Ask != "data.evil.xn--55qx5d.cn" || got.Domain != "evil.xn--55qx5d.cn" || !got.Always {
+		t.Errorf("an internationalised host: %+v", got)
+	}
+	if got := fixture.service.Fetch(ctx, session.ID, "https://аpple.com/"); got.Ask != "xn--pple-43d.com" {
+		t.Errorf("a Cyrillic lookalike: %+v", got)
+	}
+	if got := fixture.service.Fetch(ctx, session.ID, "https://a\u200db.com/"); got.Error != string(errcode.ArtifactFetchInvalidURL) {
+		t.Errorf("a host the conversion refuses: %+v", got)
+	}
+	if err := fixture.service.ApproveDomain(ctx, session.ID, "data.evil.公司.cn", wails.ApprovalAlways); err != nil {
+		t.Fatal(err)
+	}
+	if rule, _ := fixture.fetchRule(); !slices.Equal(rule.Constraints.Domains, []string{"evil.xn--55qx5d.cn"}) {
+		t.Errorf("saved %+v", rule.Constraints)
+	}
+	if err := fixture.service.ApproveDomain(ctx, session.ID, "a\u200db.com", wails.ApprovalOnce); code(err) != errcode.ArtifactFetchInvalidURL {
+		t.Errorf("a host the conversion refuses, approved: %v", err)
+	}
+	if err := fixture.service.RevokeDomain(ctx, session.ID, "evil.公司.cn"); err != nil {
+		t.Fatal(err)
+	}
+	if rule, ok := fixture.fetchRule(); ok {
+		t.Errorf("revoked by its Unicode name, the rule is still there: %+v", rule)
+	}
+}
+
+// settingsUpdater is the viewer's settings as the composition root wires
+// them: read from the store, changed through the settings service.
+type settingsUpdater struct {
+	store   *ruleStore
+	service *wails.SettingsService
+}
+
+func (updater settingsUpdater) Current() ports.Settings { return updater.store.Current() }
+
+func (updater settingsUpdater) Update(change func(*ports.Settings) error) error {
+	return wails.UpdateSettings(updater.service, change)
+}
+
+// The viewer's saves and the settings window's are never lost to each
+// other.
+func TestConcurrentSavesAreNeverLost(t *testing.T) {
+	ctx := context.Background()
+	fixture := newFetchFixture(t, false)
+	settings := wails.NewSettingsService(fixture.store, nil, nil, nil)
+	fixture.service = wails.NewArtifactService(wails.ArtifactDeps{
+		Settings: fixture.store.Current, SettingsStore: settingsUpdater{store: fixture.store, service: settings},
+		Protected: fixture.app.Protected(), Records: fixture.records, Fetch: fixture.fetcher, Policy: fixture.policyFor,
+	})
+	session := fixture.open(t)
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			if err := fixture.service.ApproveDomain(ctx, session.ID, fmt.Sprintf("data.d%d.com", i), wails.ApprovalAlways); err != nil {
+				t.Error(err)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			if err := wails.SaveDefaultGrant(settings, ports.Grant{Tool: fmt.Sprintf("notes.t%d", i)}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	rule, _ := fixture.fetchRule()
+	if saved := fixture.store.Current(); rule.Constraints == nil || len(rule.Constraints.Domains) != 20 || len(saved.ContaminatedGrants) != 20 {
+		t.Fatalf("saved %+v and %d grants", rule.Constraints, len(saved.ContaminatedGrants))
 	}
 }

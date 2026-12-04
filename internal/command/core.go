@@ -91,7 +91,7 @@ func (c *Core) Policy() *policy.Policy {
 // its rules unreadable, the ceiling (ADR 0069); Execute still refuses the
 // call.
 func (c *Core) listing(ctx context.Context, conv ports.ConversationID) *policy.Policy {
-	p, err := c.policyFor(ctx, conv)
+	p, err := c.PolicyFor(ctx, conv)
 	if err != nil {
 		return c.Policy()
 	}
@@ -104,12 +104,13 @@ func (c *Core) ForgetConversation(conv ports.ConversationID) {
 	c.grants.forget(conv)
 }
 
-// policyFor is the policy of a conversation: the ceiling under the
-// conversation's own rules (policy.Within), or the ceiling alone without a
-// conversation, without Permissions, or for a conversation without rules
-// of its own. An error means the conversation's rules are unknown: the
-// caller never falls back to the ceiling for a call.
-func (c *Core) policyFor(ctx context.Context, conv ports.ConversationID) (*policy.Policy, error) {
+// PolicyFor is the policy of a conversation, the one its calls resolve
+// under: the ceiling under the conversation's own rules (policy.Within),
+// or the ceiling alone without a conversation, without Permissions, or for
+// a conversation without rules of its own. An error means the
+// conversation's rules are unknown: the caller never falls back to the
+// ceiling for a call. The viewer of a page decides on it too (ADR 0088).
+func (c *Core) PolicyFor(ctx context.Context, conv ports.ConversationID) (*policy.Policy, error) {
 	ceiling := c.Policy()
 	if conv == "" || c.perms == nil {
 		return ceiling, nil

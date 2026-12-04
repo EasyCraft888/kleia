@@ -72,6 +72,9 @@ const permissionRequestSchema = `{
   "additionalProperties": false
 }`
 
+// permissionArgs are the arguments of permissions.request. They name no
+// domains: the one tool bounded by domains, artifact.fetch, is never
+// offered to the model (ADR 0088), so the model never asks for it.
 type permissionArgs struct {
 	Tool        string                `json:"tool"`
 	Level       ports.PermissionLevel `json:"level"`
@@ -218,7 +221,7 @@ func (h *permissionRequest) ask(ctx context.Context, args permissionArgs, raw js
 	if inv.Conversation == "" {
 		return RequestAnswer{Status: RequestRefused, Note: "a permission can only be granted in a conversation"}, nil
 	}
-	p, err := c.policyFor(ctx, inv.Conversation)
+	p, err := c.PolicyFor(ctx, inv.Conversation)
 	if err != nil {
 		return RequestAnswer{}, errcode.Wrap(errcode.CommandConversationSettingsUnavailable, err)
 	}

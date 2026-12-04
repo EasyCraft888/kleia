@@ -11,35 +11,35 @@ import (
 )
 
 // pageRules are the user's settings as the viewer of a page reads and
-// changes them (F7-12): its "don't ask again" saves a rule through the
-// settings service once it exists (wails.SaveSettings), under the settings'
-// own lock, the policy applied at once.
+// changes them (F7-12): its "don't ask again" changes them through the
+// settings service once it exists (wails.UpdateSettings), read and saved
+// under the settings' own lock, the policy applied at once.
 type pageRules struct {
 	config *yamlconfig.Store
 	mu     sync.Mutex
-	save   func(ports.Settings) error
+	update func(func(*ports.Settings) error) error
 }
 
-// saveWith sets what saves the settings, known once the settings service
-// is built.
-func (rules *pageRules) saveWith(save func(ports.Settings) error) {
+// updateWith sets what changes the settings, known once the settings
+// service is built.
+func (rules *pageRules) updateWith(update func(func(*ports.Settings) error) error) {
 	rules.mu.Lock()
 	defer rules.mu.Unlock()
-	rules.save = save
+	rules.update = update
 }
 
-// Current implements wails.SettingsStore.
+// Current implements wails.SettingsUpdater.
 func (rules *pageRules) Current() ports.Settings { return rules.config.Current() }
 
-// Save implements wails.SettingsStore.
-func (rules *pageRules) Save(settings ports.Settings) error {
+// Update implements wails.SettingsUpdater.
+func (rules *pageRules) Update(change func(*ports.Settings) error) error {
 	rules.mu.Lock()
-	save := rules.save
+	update := rules.update
 	rules.mu.Unlock()
-	if save == nil {
+	if update == nil {
 		return errors.New("settings: not ready")
 	}
-	return save(settings)
+	return update(change)
 }
 
 // withPageFetchKinds adds to the kinds of the registered tools those of

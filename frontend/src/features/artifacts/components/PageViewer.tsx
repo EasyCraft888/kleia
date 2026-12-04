@@ -85,7 +85,8 @@ export function PageViewer({ path, name, token, revision = 0, onClose }: PageVie
  * The question about a host, in the viewer, naming the page and the host,
  * with Claude Code's answers: "Allow this time", "Allow <domain>, don't ask
  * again" and "Refuse". A page of contaminated or unknown origin is never
- * offered "don't ask again", and the question says why.
+ * offered "don't ask again", and the question says why; nor is a host with
+ * no registrable domain, or one under a rule Kleia will not loosen.
  */
 function HostPrompt({
   question,
@@ -110,7 +111,7 @@ function HostPrompt({
         <Button size="sm" variant="primary" onClick={choose('once')}>
           {t('artifacts.fetch.allowOnce')}
         </Button>
-        {question.origin === 'clean' && (
+        {question.origin === 'clean' && question.always && (
           <Button size="sm" variant="secondary" onClick={choose('always')}>
             {t('artifacts.fetch.allowAlways', { domain: question.domain })}
           </Button>

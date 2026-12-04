@@ -226,7 +226,9 @@ gets no answer.
 
 The first time a page asks for a site, the viewer asks you, naming the page
 and the site. Your answer is about the site's domain: `data.example.com` and
-`api.example.com` are both `example.com`.
+`api.example.com` are both `example.com`. A name with letters outside the
+Latin alphabet is shown as Kleia reads it, in its `xn--` form (punycode):
+a site imitating another with lookalike letters does not pass for it.
 
 - **Allow this time**: the domain, until you close the viewer;
 - **Allow example.com, don’t ask again**: Kleia saves a
@@ -243,6 +245,13 @@ For a page made in a conversation that read
 that was changed outside Kleia, the viewer offers only **Allow this time**
 and **Refuse**, and says why: such a page is asked about every domain, even
 one your rules allow.
+
+**Don’t ask again** is not offered either for a site that has no domain of
+its own (`github.io` itself), or when your rules for `artifact.fetch` ask
+for confirmation (a rule at `confirm`, the conversation's or `*`
+included): it never loosens a rule you wrote. Your answer in the viewer is
+the only question: a request you allowed is never asked about again in the
+conversation.
 
 A rule that forbids `artifact.fetch`, or forbids the domains outside its
 own, refuses the page without asking.

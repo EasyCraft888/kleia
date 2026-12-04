@@ -159,7 +159,7 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 
 	// 3. Permission resolution, under the conversation's rules. They are
 	// never guessed: unreadable, the call is refused.
-	p, err := c.core.policyFor(ctx, e.inv.Conversation)
+	p, err := c.core.PolicyFor(ctx, e.inv.Conversation)
 	if err != nil {
 		if ctx.Err() != nil {
 			return cancelled(ctx)

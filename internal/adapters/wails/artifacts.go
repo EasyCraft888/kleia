@@ -2,6 +2,7 @@ package wails
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/easycraft/kleia/internal/domain/artifact"
+	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/files"
@@ -44,6 +46,14 @@ type FileManager interface {
 	OpenFileManager(path string, selectFile bool) error
 }
 
+// SettingsUpdater reads the user's settings and changes them under the
+// lock of every save of the settings (UpdateSettings): a change of the
+// viewer and one of the settings window are never lost to each other.
+type SettingsUpdater interface {
+	Current() ports.Settings
+	Update(change func(*ports.Settings) error) error
+}
+
 // ArtifactDeps are the dependencies of ArtifactService.
 type ArtifactDeps struct {
 	// Settings returns the current settings: the allowed folders and the
@@ -58,11 +68,16 @@ type ArtifactDeps struct {
 	// Records are the artifacts' records: the origin of a page the viewer
 	// opens; nil: every page is of unknown origin.
 	Records ports.ArtifactStore
-	// SettingsStore holds the user's settings, the permission rules a
-	// page's requests are decided on and the viewer's "don't ask again"
-	// saves to (ADR 0088, F7-12); nil: the rules of Settings, and nothing
-	// can be saved.
-	SettingsStore SettingsStore
+	// SettingsStore holds the user's settings, the viewer's "don't ask
+	// again" and its revoke change (ADR 0088, F7-12); nil: nothing can be
+	// saved.
+	SettingsStore SettingsUpdater
+	// Policy is the policy the core resolves a call of a conversation
+	// under (command.Core.PolicyFor): the user's rules within the
+	// conversation's. A page's requests are decided on it, for the page's
+	// conversation; nil: no rule allows a domain, every one asks, and
+	// "don't ask again" is never offered.
+	Policy func(ctx context.Context, conversation ports.ConversationID) (*policy.Policy, error)
 	// Fetch runs a page's request: artifact.fetch wrapped by the security
 	// core; nil: every request is artifact.fetch_unavailable.
 	Fetch ArtifactFetcher
@@ -83,8 +98,6 @@ type ArtifactService struct {
 	// first in opened (a page's brokered request, ADR 0088).
 	sessions map[string]*pageSession
 	opened   []string
-	// rulesMu serialises the viewer's changes of the user's rules.
-	rulesMu sync.Mutex
 }
 
 // NewArtifactService creates the service.

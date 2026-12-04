@@ -46,11 +46,13 @@ export interface PageSession {
 
 /**
  * Kleia's answer to a request of the page; ask names a host the user has
- * not answered about yet, and domain the domain an answer approves.
+ * not answered about yet, in punycode for an internationalised name, domain
+ * its registrable domain (none for a public suffix such as github.io), and
+ * always whether "don't ask again" is offered for it.
  */
 export type PageFetchResult =
   | { ok: true; status: number; contentType: string; body: string; encoding?: 'base64' }
-  | { ok: false; error: string; ask?: string; domain?: string }
+  | { ok: false; error: string; ask?: string; domain?: string; always?: boolean }
 
 /** The user's answer about a domain: this opening only, or a rule saved for good. */
 export type DomainApproval = 'once' | 'always'
@@ -78,7 +80,13 @@ export async function fetchForPage(session: string, url: string): Promise<PageFe
     if (result.ask === undefined) {
       return { ok: false, error }
     }
-    return { ok: false, error, ask: result.ask, ...(result.domain === undefined ? {} : { domain: result.domain }) }
+    return {
+      ok: false,
+      error,
+      ask: result.ask,
+      always: result.always === true && result.domain !== undefined,
+      ...(result.domain === undefined ? {} : { domain: result.domain }),
+    }
   }
   return {
     ok: true,

@@ -18,7 +18,11 @@ const backend = vi.hoisted(() => {
     origin: 'clean',
     /** The domains this opening of the page may read from. */
     domains: [] as { domain: string; scope: Scope }[],
+    /** The user's rule on artifact.fetch confirms: Kleia never offers "don't ask again". */
+    confirming: false,
   }
+  /** Hosts that are a public suffix: they have no registrable domain. */
+  const suffixes = ['github.io', 'co.uk']
   /** The registrable domain of a host, as Kleia names it; the scenarios' hosts are under a two-label domain. */
   const domainOf = (host: string) => host.split('.').slice(-2).join('.')
   const covered = (host: string) => state.domains.some(({ domain }) => host === domain || host.endsWith(`.${domain}`))
@@ -40,7 +44,15 @@ const backend = vi.hoisted(() => {
         return Promise.resolve(
           covered(host)
             ? { ok: true, status: 200, contentType: 'application/json', body: '{"eur": 1.08}' }
-            : { ok: false, error: 'artifact.fetch_refused', ask: host, domain: domainOf(host) },
+            : suffixes.includes(host)
+              ? { ok: false, error: 'artifact.fetch_refused', ask: host, always: false }
+              : {
+                  ok: false,
+                  error: 'artifact.fetch_refused',
+                  ask: host,
+                  domain: domainOf(host),
+                  always: state.origin === 'clean' && !state.confirming,
+                },
         )
       }),
       /** The user's answer: "once" for this opening, "always" saves a rule for the host's domain. */
@@ -70,6 +82,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
   BeforeEachScenario(() => {
     backend.state.origin = 'clean'
     backend.state.domains = []
+    backend.state.confirming = false
     vi.clearAllMocks()
     user = userEvent.setup()
   })
@@ -117,6 +130,13 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   }
 
+  /** The viewer offers the two answers only, never "don't ask again". */
+  const offersOnly = (_ctx: unknown, once: string, refuse: string) => {
+    expect(screen.getByRole('button', { name: once })).toBeEnabled()
+    expect(screen.getByRole('button', { name: refuse })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /don’t ask again/ })).toBeNull()
+  }
+
   Scenario('a clean page is offered three answers, naming the domain', ({ Given, When, Then, And }) => {
     Given('the user is viewing the page {string}, made in a clean conversation', async (_ctx, name: string) => {
       await viewing(name, 'clean')
@@ -146,12 +166,37 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     And('the viewer says the page comes from a conversation that read external content', () => {
       expect(screen.getByText(/conversation that read external content/)).toBeVisible()
     })
-    And('the viewer offers {string} and {string} only', (_ctx, once: string, refuse: string) => {
-      expect(screen.getByRole('button', { name: once })).toBeEnabled()
-      expect(screen.getByRole('button', { name: refuse })).toBeEnabled()
-      expect(screen.queryByRole('button', { name: /don’t ask again/ })).toBeNull()
-    })
+    And('the viewer offers {string} and {string} only', offersOnly)
   })
+
+  Scenario('a host that is a public suffix is not offered "don’t ask again"', ({ Given, When, Then, And }) => {
+    Given('the user is viewing the page {string}, made in a clean conversation', async (_ctx, name: string) => {
+      await viewing(name, 'clean')
+    })
+    When('the page asks for {string} as the request {string}', async (_ctx, url: string, id: string) => {
+      await asks(url, id)
+    })
+    Then('the viewer asks whether {string} may read from {string}', viewerAsks)
+    And('the viewer offers {string} and {string} only', offersOnly)
+  })
+
+  Scenario(
+    'under a rule that confirms, a clean page is not offered "don’t ask again"',
+    ({ Given, When, Then, And }) => {
+      Given(
+        'the user is viewing the page {string}, made in a clean conversation, under a rule that confirms',
+        async (_ctx, name: string) => {
+          backend.state.confirming = true
+          await viewing(name, 'clean')
+        },
+      )
+      When('the page asks for {string} as the request {string}', async (_ctx, url: string, id: string) => {
+        await asks(url, id)
+      })
+      Then('the viewer asks whether {string} may read from {string}', viewerAsks)
+      And('the viewer offers {string} and {string} only', offersOnly)
+    },
+  )
 
   Scenario('"don’t ask again" saves the rule and the request goes on', ({ Given, When, Then, And }) => {
     Given(

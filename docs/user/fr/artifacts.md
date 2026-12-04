@@ -254,7 +254,10 @@ navigateur, la page ne reçoit aucune réponse.
 
 La première fois qu'une page demande un site, la visionneuse vous demande,
 en nommant la page et le site. Votre réponse porte sur le domaine du site :
-`data.example.com` et `api.example.com` sont tous deux `example.com`.
+`data.example.com` et `api.example.com` sont tous deux `example.com`. Un
+nom écrit avec des lettres hors de l'alphabet latin est affiché tel que
+Kleia le lit, sous sa forme `xn--` (punycode) : un site qui en imite un
+autre avec des lettres ressemblantes ne passe pas pour lui.
 
 - **Autoriser cette fois** : le domaine, jusqu'à ce que vous fermiez la
   visionneuse ;
@@ -273,6 +276,14 @@ ou qui a été modifiée en dehors de Kleia, la visionneuse ne propose que
 **Autoriser cette fois** et **Refuser**, et dit pourquoi : une telle page
 est interrogée sur chaque domaine, même un domaine que vos règles
 autorisent.
+
+**Ne plus demander** n'est pas proposé non plus pour un site qui n'a pas de
+domaine à lui (`github.io` lui-même), ni quand vos règles pour
+`artifact.fetch` demandent une confirmation (une règle à `confirm`,
+celle de la conversation ou `*` comprises) : cela n'assouplit jamais une
+règle que vous avez écrite. Votre réponse dans la visionneuse est la seule
+question : une requête que vous avez autorisée n'est jamais redemandée dans
+la conversation.
 
 Une règle qui interdit `artifact.fetch`, ou qui interdit les domaines en
 dehors des siens, refuse la page sans demander.

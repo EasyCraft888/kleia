@@ -198,7 +198,7 @@ func run() error {
 	pages := &pageFetch{}
 	rulesOfPages := &pageRules{config: config}
 	artifacts := wails.NewArtifactService(wails.ArtifactDeps{
-		Settings: config.Current, SettingsStore: rulesOfPages, Protected: dirs.Protected(), Opener: shell, Files: shell,
+		Settings: config.Current, SettingsStore: rulesOfPages, Policy: pages.Policy, Protected: dirs.Protected(), Opener: shell, Files: shell,
 		Records: store, Fetch: pages,
 	})
 
@@ -592,7 +592,7 @@ func run() error {
 	// folders (F7-10).
 	wails.WithTemplatePicker(settingsService, desktop.PickPresentationTemplate)
 	defaultGrantsSaver.saveWith(func(g ports.Grant) error { return wails.SaveDefaultGrant(settingsService, g) })
-	rulesOfPages.saveWith(func(settings ports.Settings) error { return wails.SaveSettings(settingsService, settings) })
+	rulesOfPages.updateWith(func(change func(*ports.Settings) error) error { return wails.UpdateSettings(settingsService, change) })
 	desktop.Bind(wails.Services{
 		Preferences: preferences,
 		Conversations: wails.WithRemover(wails.NewConversationServiceWithOpener(convs, desktop.Emit, convs.Open),
@@ -723,8 +723,21 @@ func (shell *desktopShell) OpenFileManager(path string, selectFile bool) error {
 }
 
 // pageFetch runs a page's request through artifact.fetch, wrapped once the
-// security core exists, after the viewer's service that needs it.
-type pageFetch struct{ command *command.Command }
+// security core exists, after the viewer's service that needs it, and
+// reads the policy the core resolves it under.
+type pageFetch struct {
+	core    *command.Core
+	command *command.Command
+}
+
+// Policy is the policy of a conversation's calls (command.Core.PolicyFor),
+// the viewer's ArtifactDeps.Policy.
+func (fetch *pageFetch) Policy(ctx context.Context, conversation ports.ConversationID) (*policy.Policy, error) {
+	if fetch.core == nil {
+		return nil, errors.New("artifact.fetch: not ready")
+	}
+	return fetch.core.PolicyFor(ctx, conversation) //nolint:wrapcheck // the viewer wraps it
+}
 
 func (fetch *pageFetch) Execute(ctx context.Context, invocation command.Invocation, args json.RawMessage) (command.Result, error) {
 	if fetch.command == nil {

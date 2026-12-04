@@ -115,45 +115,106 @@ func TestGrantBoundsIntersectDomains(t *testing.T) {
 	}
 }
 
-func TestAUserApprovedCallOutsideItsConstraintsGetsTheBuiltInLevel(t *testing.T) {
+func TestAUserApprovedCallIsNeverAskedAgainButStillRefused(t *testing.T) {
 	builtin := []ports.PermissionRule{{Pattern: "artifact.fetch", Level: ports.LevelAuto}}
-	rules, err := policy.WithDefaults([]ports.PermissionRule{
-		constrained("artifact.fetch", ports.LevelAuto, domains("example.com")),
-		constrained("files.write", ports.LevelAuto, ports.Constraints{Folders: []string{abs("a")}}),
-	}, builtin...)
-	if err != nil {
-		t.Fatal(err)
-	}
 	outside := &ports.Targets{Domains: []string{"other.org"}}
-	call := policy.Call{Tool: "artifact.fetch", SideEffect: true, Targets: outside}
-	if resolution := rules.Resolve(call); resolution.Level != ports.LevelConfirm || resolution.Reason != ports.ReasonConstraint {
-		t.Errorf("not approved: %+v", resolution)
+	inside := &ports.Targets{Domains: []string{"api.example.com"}}
+	// Every rule that confirms, inside or outside its constraints, from
+	// the tool's own rule or a catch-all: the user's approval answers it.
+	confirming := map[string][]ports.PermissionRule{
+		"outside a rule's domains": {constrained("artifact.fetch", ports.LevelAuto, domains("example.com"))},
+		"a rule at confirm":        {{Pattern: "artifact.fetch", Level: ports.LevelConfirm}},
+		"inside a rule at confirm": {constrained("artifact.fetch", ports.LevelConfirm, domains("example.com"))},
+		"a catch-all at confirm":   {{Pattern: "*", Level: ports.LevelConfirm}},
 	}
-	call.UserApproved = true
-	if resolution := rules.Resolve(call); resolution.Level != ports.LevelAuto || resolution.Reason != "" {
-		t.Errorf("approved by the user: %+v", resolution)
+	for name, user := range confirming {
+		rules, err := policy.WithDefaults(user, builtin...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, targets := range []*ports.Targets{outside, inside, nil} {
+			call := policy.Call{Tool: "artifact.fetch", SideEffect: true, Targets: targets}
+			if resolution := rules.Resolve(call); resolution.Level == ports.LevelConfirm {
+				call.UserApproved = true
+				if approved := rules.Resolve(call); approved.Level != ports.LevelAuto || approved.Reason != "" {
+					t.Errorf("%s, %+v, approved by the user: %+v", name, targets, approved)
+				}
+			}
+		}
+		if resolution := rules.Resolve(policy.Call{Tool: "artifact.fetch", Targets: outside}); resolution.Level != ports.LevelConfirm {
+			t.Errorf("%s, not approved: %+v", name, resolution)
+		}
 	}
-	// A tool with no built-in rule falls back to the default level.
-	files := policy.Call{Tool: "files.write", SideEffect: true, Targets: folders(abs("b")), UserApproved: true}
-	if resolution := rules.Resolve(files); resolution.Level != policy.DefaultLevel {
-		t.Errorf("no built-in level: %+v", resolution)
+	// A rule that forbids, or forbids outside its domains, still refuses.
+	forbidding := map[string][]ports.PermissionRule{
+		"forbidden":         {{Pattern: "artifact.fetch", Level: ports.LevelForbidden}},
+		"forbidden outside": {constrained("artifact.fetch", ports.LevelAuto, ports.Constraints{Domains: []string{"example.com"}, Outside: ports.LevelForbidden})},
+		"catch-all":         {{Pattern: "*", Level: ports.LevelForbidden}},
 	}
-	// A forbidden outside still refuses.
-	strict, err := policy.WithDefaults([]ports.PermissionRule{
-		constrained("artifact.fetch", ports.LevelAuto, ports.Constraints{Domains: []string{"example.com"}, Outside: ports.LevelForbidden}),
-	}, builtin...)
+	for name, user := range forbidding {
+		rules, err := policy.WithDefaults(user, builtin...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resolution := rules.Resolve(policy.Call{Tool: "artifact.fetch", Targets: outside, UserApproved: true}); resolution.Level != ports.LevelForbidden {
+			t.Errorf("%s: %+v", name, resolution)
+		}
+	}
+	// A contaminated call with a side effect still asks: the viewer never
+	// marks one so.
+	rules, err := policy.WithDefaults(nil, builtin...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resolution := strict.Resolve(policy.Call{Tool: "artifact.fetch", Targets: outside, UserApproved: true}); resolution.Level != ports.LevelForbidden {
-		t.Errorf("forbidden outside: %+v", resolution)
+	if resolution := rules.Resolve(policy.Call{Tool: "artifact.fetch", SideEffect: true, Contaminated: true, UserApproved: true}); resolution.Level != ports.LevelConfirm {
+		t.Errorf("contaminated: %+v", resolution)
 	}
-	// A rule at confirm still asks.
-	confirm, err := policy.WithDefaults([]ports.PermissionRule{{Pattern: "artifact.fetch", Level: ports.LevelConfirm}}, builtin...)
+}
+
+func TestInternationalisedHostsAreComparedInPunycode(t *testing.T) {
+	cases := map[string]string{
+		"evil.公司.cn":            "evil.xn--55qx5d.cn",
+		"evil.xn--55qx5d.cn":    "evil.xn--55qx5d.cn",
+		"data.\u0435xample.com": "xn--xample-2of.com", // a Cyrillic "е"
+		"ｅｘａｍｐｌｅ.com":           "example.com",        // fullwidth, mapped
+		"Bücher.example":        "xn--bcher-kva.example",
+	}
+	for host, want := range cases {
+		if got, err := policy.RegistrableDomain(host); err != nil || got != want {
+			t.Errorf("RegistrableDomain(%q) = %q, %v; want %q", host, got, err, want)
+		}
+	}
+	// 公司.cn is a public suffix: never a domain, by either spelling.
+	for _, suffix := range []string{"公司.cn", "xn--55qx5d.cn"} {
+		if got, err := policy.RegistrableDomain(suffix); err == nil {
+			t.Errorf("RegistrableDomain(%q) = %q", suffix, got)
+		}
+	}
+	for _, invalid := range []string{"xn--zz.com", "a\u200db.com", "b\u00fccher\u200d.example"} {
+		if got, err := policy.ASCIIHost(invalid); err == nil {
+			t.Errorf("ASCIIHost(%q) = %q, want a refusal", invalid, got)
+		}
+	}
+	// A rule holds punycode: the Unicode spelling of a domain is saved so,
+	// and a Unicode host matches it, never a lookalike.
+	normalized := policy.NormalizeConstraints([]ports.PermissionRule{constrained("artifact.fetch", ports.LevelAuto, domains("Bücher.example"))}, "")
+	if got := normalized[0].Constraints.Domains; len(got) != 1 || got[0] != "xn--bcher-kva.example" {
+		t.Errorf("normalized %q", got)
+	}
+	if _, err := policy.New([]ports.PermissionRule{constrained("artifact.fetch", ports.LevelAuto, domains("公司.cn"))}); err == nil {
+		t.Error("a Unicode public suffix was accepted")
+	}
+	if _, err := policy.New([]ports.PermissionRule{constrained("artifact.fetch", ports.LevelAuto, domains("bücher.example"))}); err == nil {
+		t.Error("a domain not in punycode was accepted")
+	}
+	rules, err := policy.New(normalized)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resolution := confirm.Resolve(policy.Call{Tool: "artifact.fetch", Targets: outside, UserApproved: true}); resolution.Level != ports.LevelConfirm {
-		t.Errorf("a rule at confirm: %+v", resolution)
+	cases = map[string]string{"api.bücher.example": "auto", "api.xn--bcher-kva.example": "auto", "bucher.example": "confirm", "xn--zz.bücher.example": "confirm"}
+	for host, want := range cases {
+		if match := rules.LevelOf("artifact.fetch", &ports.Targets{Domains: []string{host}}); string(match.Level) != want {
+			t.Errorf("%s: %+v, want %s", host, match, want)
+		}
 	}
 }

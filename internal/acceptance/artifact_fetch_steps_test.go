@@ -203,6 +203,7 @@ func (world *brokeredWorld) newService(pages *artifactWorld) (*wails.ArtifactSer
 	return wails.NewArtifactService(wails.ArtifactDeps{
 		Settings:      config.Current,
 		SettingsStore: config,
+		Policy:        core.PolicyFor,
 		Protected:     pages.app.Protected(),
 		Records:       pages.store,
 		Fetch:         fetch,
@@ -243,13 +244,26 @@ func (world *brokeredWorld) saveRule(pages *artifactWorld, rule ports.Permission
 	return config.Save(current)
 }
 
-// ruleSettings is wails.SettingsStore over the scenario's settings: the
-// permission rules live in the YAML store, everything else in the page
-// world's settings.
+// ruleSettings is wails.SettingsStore and wails.SettingsUpdater over the
+// scenario's settings: the permission rules live in the YAML store,
+// everything else in the page world's settings. Its saves hold one lock,
+// as the settings service's do.
 type ruleSettings struct {
 	store   *yamlconfig.Store
 	pages   *artifactWorld
 	applied func(ports.Settings) error
+	mu      sync.Mutex
+}
+
+// Update implements wails.SettingsUpdater.
+func (config *ruleSettings) Update(change func(*ports.Settings) error) error {
+	config.mu.Lock()
+	defer config.mu.Unlock()
+	settings := config.Current()
+	if err := change(&settings); err != nil {
+		return err
+	}
+	return config.save(settings)
 }
 
 func (config *ruleSettings) Current() ports.Settings {
@@ -259,6 +273,12 @@ func (config *ruleSettings) Current() ports.Settings {
 }
 
 func (config *ruleSettings) Save(settings ports.Settings) error {
+	config.mu.Lock()
+	defer config.mu.Unlock()
+	return config.save(settings)
+}
+
+func (config *ruleSettings) save(settings ports.Settings) error {
 	stored := config.store.Current()
 	stored.Permissions = ports.ClonePermissions(settings.Permissions)
 	if err := config.store.Save(stored); err != nil {
@@ -351,8 +371,8 @@ func initBrokeredRequest(sc *godog.ScenarioContext, current func() *artifactWorl
 	})
 
 	// The pages and the user's rules.
-	step(sc, `^the user's rule for "([^"]+)" is forbidden$`, func(pattern string) error {
-		return world.saveRule(current(), ports.PermissionRule{Pattern: pattern, Level: ports.LevelForbidden})
+	step(sc, `^the user's rule for "([^"]+)" is (forbidden|confirm)$`, func(pattern, level string) error {
+		return world.saveRule(current(), ports.PermissionRule{Pattern: pattern, Level: ports.PermissionLevel(level)})
 	})
 	step(sc, `^the page "([^"]+)" (made in a contaminated conversation|edited outside Kleia since it was made|Kleia keeps no record of)$`,
 		func(ctx context.Context, name, origin string) error {

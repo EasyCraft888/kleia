@@ -207,18 +207,30 @@ The viewer has no network. A page that shows live data asks Kleia:
   (nothing remembered). The domain is the host's **registrable domain**
   (eTLD+1, from the Public Suffix List, its private suffixes included):
   `data.example.com` is approved as `example.com`, `user.github.io` stays
-  `user.github.io`, and an IP address is its own domain.
+  `user.github.io`, and an IP address is its own domain. Hosts and domains
+  are compared, saved and shown in ASCII: an internationalised name is
+  converted to punycode (IDNA lookup) before the list is read, so
+  `evil.公司.cn` is `evil.xn--55qx5d.cn` and a lookalike shows as `xn--…`;
+  a host the conversion refuses is refused.
 - **"Don't ask again" is a permission rule of the user.** It saves an allow
   rule on `artifact.fetch` bounded by the `domains` kind of
   [ADR 0079](0079-permission-constraints-and-requests.md), in the user's
   settings, the defaults Settings › Permissions shows and edits. A domain
   covers its subdomains; a public suffix (`com`, `co.uk`, `github.io`) is
-  never one (`permissions.domain_public_suffix`). The rule holds for every
-  page of clean origin, now and later, changed or not. Revoking a domain
-  above the page removes it from the rule, as Settings › Permissions does.
+  never one (`permissions.domain_public_suffix`), and a host that is one is
+  not offered "don't ask again". The rule holds for every page of clean
+  origin, now and later, changed or not. Revoking a domain above the page
+  removes it from the rule, as Settings › Permissions does. **It never
+  loosens a rule**: it only adds the domain to the user's automatic rule on
+  `artifact.fetch`, its Outside kept, or creates one at automatic. When the
+  rule `artifact.fetch` resolves under is not automatic (confirm or
+  forbidden, the conversation's or a catch-all such as `*` included), it is
+  not offered, and refused (`artifact.fetch_refused`) if asked anyway. Its
+  read-modify-write holds the settings' lock, as every save does.
 - **Decided on the user's rules, deny first.** Before asking, the viewer
   resolves `artifact.fetch` with the request's host as target through the
-  policy, the function the core uses. A rule that forbids it (forbidden, or
+  policy the core resolves the call under (`command.Core.PolicyFor`): the
+  user's rules within those of the page's conversation. A rule that forbids it (forbidden, or
   outside its domains with Outside forbidden) refuses at once with
   `artifact.fetch_forbidden`, a "this time" approval included. An allow rule
   bounded by domains that covers the host reads without asking, for a page
@@ -230,9 +242,10 @@ The viewer has no network. A page that shows live data asks Kleia:
   origin; a rule that forbids still refuses it.
 - **One question.** The viewer's answer is the user's approval of the
   request: the call reaches the core marked as approved by the user
-  (`command.Invocation.UserApproved`). Outside the domains of a rule whose
-  Outside is confirm, it gets `artifact.fetch`'s built-in level instead of a
-  second question in the thread; a rule at confirm still asks there.
+  (`command.Invocation.UserApproved`). Where the rules would confirm it,
+  from whatever rule (the tool's own or a catch-all such as `*: confirm`),
+  inside or outside its constraints, it runs instead of asking a second
+  question in the thread. A rule that forbids still refuses it.
 - **Private addresses refused**: loopback, private and link-local
   addresses, including through a redirect or a name that resolves to one
   (checked on the address actually dialled).

@@ -111,6 +111,56 @@ Feature: A page reads from the domains the user approved
     Then the page receives 200 "application/json" with '{"eur": 1.08}'
     And the thread asked the user nothing about the request
 
+  Scenario Outline: "don't ask again" is not offered under a rule that confirms, <rule>, and never loosens it
+    Given the user's rule for "<pattern>" confirms within the domains "example.com", forbidden outside
+    And the user opened "prices.html" in the viewer
+    When the page reads "http://data.example.com/prices.json"
+    Then the page is refused with "artifact.fetch_refused", the viewer asking the user about "data.example.com"
+    And the viewer is not offered "don't ask again"
+    When the user allows "data.example.com" and is not to be asked again
+    Then the approval is refused with "artifact.fetch_refused"
+    And the user's permissions still confirm "<pattern>" within the domains "example.com", forbidden outside
+    And reading "http://data.other.org/prices.json" is refused with "artifact.fetch_forbidden"
+
+    Examples:
+      | rule                 | pattern        |
+      | the tool's own       | artifact.fetch |
+      | a catch-all          | *              |
+
+  Scenario: under a catch-all rule that confirms, the viewer's answer is the only question
+    Given the user's rule for "*" is confirm
+    And the user opened "prices.html" in the viewer
+    And the user allowed "data.example.com" this time
+    When the page reads "http://data.example.com/prices.json"
+    Then the page receives 200 "application/json" with '{"eur": 1.08}'
+    And the thread asked the user nothing about the request
+
+  Scenario: a page decides on its conversation's rules, as the core does
+    Given the user said not to ask again about "data.example.com" from "prices.html"
+    And the conversation "chat-1" has its own rule confirming "artifact.fetch"
+    And the user opened "prices.html" in the viewer again
+    When the page reads "http://data.example.com/prices.json"
+    Then the page is refused with "artifact.fetch_refused", the viewer asking the user about "data.example.com"
+    And the viewer is not offered "don't ask again"
+    And this opening of the page can read from no domain
+
+  Scenario: a host with no registrable domain is never offered "don't ask again"
+    Given the user opened "prices.html" in the viewer
+    When the page reads "http://github.io/prices.json"
+    Then the page is refused with "artifact.fetch_refused", the viewer asking the user about "github.io"
+    And the viewer is offered no domain to allow for good
+
+  Scenario Outline: an internationalised host, <host>, is asked about and saved in punycode
+    Given the user opened "prices.html" in the viewer
+    And the page was refused "http://<host>/prices.json", the viewer asking the user about "<ascii>" of the domain "<domain>"
+    When the user allows "<host>" and is not to be asked again
+    Then the user's permissions allow "artifact.fetch" within the domains "<domain>"
+
+    Examples:
+      | host               | ascii                   | domain                |
+      | data.evil.公司.cn    | data.evil.xn--55qx5d.cn | evil.xn--55qx5d.cn    |
+      | data.еxample.com   | data.xn--xample-2of.com | xn--xample-2of.com    |
+
   Scenario: revoked in the viewer, the rule is gone and the next request asks
     Given the user said not to ask again about "data.example.com" from "prices.html"
     And the user opened "prices.html" in the viewer again

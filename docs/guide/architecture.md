@@ -614,8 +614,16 @@ that an allow rule bounded by `domains` covers, is read; any other is
 asks: "Allow this time", "Allow `<domain>`, don't ask again" (a clean page
 only) or "Refuse", calls `ApproveDomain(session, host, "once"|"always")` and
 retries. "Always" adds the domain to the user's `artifact.fetch` rule (level
-auto, `constraints.domains`) and saves the settings through the settings
-service (`wails.SaveSettings`, its lock, the policy applied at once). Above
+auto, `constraints.domains`, its Outside kept) or creates one at auto, and
+saves the settings through the settings service (`wails.UpdateSettings`: the
+read, the change and the save under its lock, the policy applied at once).
+It is never offered, and refused, when the rule the call resolves under is
+not auto, or for a host with no registrable domain: it never loosens a
+rule. The service decides on the policy the core resolves the call under,
+for the page's conversation (`command.Core.PolicyFor`: the user's rules
+within the conversation's). Hosts are compared in ASCII
+(`policy.ASCIIHost`, IDNA lookup to punycode) before the Public Suffix List
+is read, in `ParseFetchURL`, `RegistrableDomain` and the domains matching. Above
 the page, `Domains(session)` lists the rule's domains (scope `rule`, a clean
 page only) and this opening's (`once`); `RevokeDomain(session, domain)`
 forgets both. Migration 17 drops F7-5's `artifact_hosts`. An opening makes
@@ -629,9 +637,9 @@ kinds (`domains`, `command.Targeter`) to those Settings › Permissions reads.
 The service invokes it in the record's conversation, never marked
 contaminated and with `Invocation.UserApproved`: the consent is the viewer's
 question, and a second approval in the thread would ask again about the
-same request. So, outside the domains of a rule whose Outside is confirm,
-`policy.Resolve` gives the call the tool's built-in level (auto) rather than
-confirm; no other caller sets the flag. A user rule `forbidden`, or a
+same request. So, where the rules would confirm it (any rule, a catch-all
+included, inside or outside its constraints), `policy.Resolve` makes the
+call auto; no other caller sets the flag. A user rule `forbidden`, or a
 forbidden outside, refuses it (`artifact.fetch_forbidden`). One `GET`, `http` or `https`, with only
 `Accept` and `User-Agent`, no stored credential and no cookie jar; the
 response is capped at 5 MiB (`artifact.fetch_too_large`) and 20 s
