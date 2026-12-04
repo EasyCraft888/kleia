@@ -56,6 +56,12 @@ const delegationConversation = ports.ConversationID("parent")
 // delegationNow is the reference date of the scenarios.
 var delegationNow = time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC)
 
+// delegationTimeout is the tool timeout of the delegation scenarios. It is
+// longer than testTimeout: a delegate call admits and starts a sub-agent,
+// which under the race detector and the parallel shards can take more than
+// 100ms, and no delegation scenario waits for a tool to time out.
+const delegationTimeout = time.Second
+
 // scriptedModel is an offered model: the assistant's script, the
 // sub-agents' script, and whether the sub-agents' turns are slow.
 type scriptedModel struct {
@@ -118,7 +124,7 @@ func (m *scriptedModel) Complete(ctx context.Context, req ports.Request) (<-chan
 	m.mu.Unlock()
 	if slow {
 		select {
-		case <-time.After(3 * testTimeout):
+		case <-time.After(3 * delegationTimeout):
 		case <-ctx.Done():
 			return nil, ctx.Err() //nolint:wrapcheck // the cancellation as is
 		}
@@ -296,7 +302,7 @@ func (w *delegationWorld) start(ctx context.Context) error {
 	if w.bg.dialog != nil {
 		approver = w.bg.dialog
 	}
-	core, err := command.NewCore(command.Deps{Policy: p, Approver: approver, Journal: world.journal, Timeout: testTimeout})
+	core, err := command.NewCore(command.Deps{Policy: p, Approver: approver, Journal: world.journal, Timeout: delegationTimeout})
 	if err != nil {
 		return fmt.Errorf("core: %w", err)
 	}
