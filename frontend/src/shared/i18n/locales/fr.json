@@ -83,7 +83,9 @@
       "invalid_month": "Le mois « {{month}} » n’est pas valide."
     },
     "conversation": {
-      "not_found": "Cette conversation n'existe plus."
+      "not_found": "Cette conversation n'existe plus.",
+      "export_refused": "Vos règles d’autorisation ne permettent pas d’écrire {{name}}.",
+      "export_failed": "{{name}} n’a pas pu être écrit."
     },
     "settings": {
       "invalid": "Les réglages sont invalides et n'ont pas été enregistrés.",
@@ -190,7 +192,7 @@
     "files": {
       "no_folder": "Aucun dossier n’est autorisé. Autorisez des dossiers dans les réglages.",
       "outside_folders": "Ce fichier est en dehors des dossiers que vous avez autorisés.",
-      "protected_zone": "Ce fichier est dans les dossiers de Kleia et ne peut pas être ouvert.",
+      "protected_zone": "Ce fichier est dans les dossiers de Kleia, qui ne peuvent pas être utilisés.",
       "not_found": "Ce fichier n’existe plus.",
       "not_text": "Seuls les fichiers texte peuvent être prévisualisés.",
       "document_too_large": "« {{name}} » est trop volumineux pour être lu (limite : {{limit}} Mio par fichier).",
@@ -467,6 +469,7 @@
     "pin": "Épingler",
     "unpin": "Désépingler",
     "rename": "Renommer",
+    "export": "Exporter",
     "delete": "Supprimer",
     "confirmDelete": {
       "title": "Supprimer « {{title}} » ?",
@@ -498,6 +501,11 @@
       "writing": "rédaction"
     },
     "stopped": "Arrêté.",
+    "export": {
+      "user": "Utilisateur",
+      "assistant": "Assistante",
+      "attachment": "Pièce jointe : {{name}}"
+    },
     "retry": "Réessayer",
     "continue": "Continuer",
     "edit": {

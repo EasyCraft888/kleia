@@ -210,12 +210,18 @@ func (e *execution) steps(ctx context.Context) (Result, error) {
 		}
 	}
 
-	if resolution.Level == ports.LevelConfirm {
-		// 6. Confirm.
+	switch {
+	case resolution.Level == ports.LevelConfirm:
+		// 6. Confirm. An escalated call the user approved beforehand still
+		// asks: the gesture did not show its reasons (ADR 0092).
 		if res, err := e.confirm(ctx, resolution); res != nil {
 			return *res, err
 		}
-	} else {
+	case resolution.UserApproved:
+		// 6. Confirmed beforehand, in Kleia's own window (ADR 0088, ADR
+		// 0092): the rules' confirmation is answered, no grant is used.
+		e.decision = ports.DecisionApproved
+	default:
 		e.decision = ports.DecisionAuto
 	}
 

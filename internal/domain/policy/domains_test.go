@@ -218,3 +218,33 @@ func TestInternationalisedHostsAreComparedInPunycode(t *testing.T) {
 		}
 	}
 }
+
+// A call the user's approval beforehand answered says so: it is journaled
+// as approved (ADR 0092). An automatic call, a forbidden one and a
+// contaminated one that still asks do not.
+func TestAResolutionSaysWhenTheUserApprovalAnsweredIt(t *testing.T) {
+	for level, want := range map[ports.PermissionLevel]bool{
+		ports.LevelConfirm:   true,
+		ports.LevelAuto:      false,
+		ports.LevelForbidden: false,
+	} {
+		rules, err := policy.New([]ports.PermissionRule{{Pattern: "files.create", Level: level}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resolution := rules.Resolve(policy.Call{Tool: "files.create", SideEffect: true, UserApproved: true}); resolution.UserApproved != want {
+			t.Errorf("%s: %+v, want UserApproved %v", level, resolution, want)
+		}
+		if resolution := rules.Resolve(policy.Call{Tool: "files.create", SideEffect: true}); resolution.UserApproved {
+			t.Errorf("%s, not approved: %+v", level, resolution)
+		}
+	}
+	rules, err := policy.New([]ports.PermissionRule{{Pattern: "files.create", Level: ports.LevelConfirm}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	contaminated := rules.Resolve(policy.Call{Tool: "files.create", SideEffect: true, Contaminated: true, UserApproved: true})
+	if contaminated.Level != ports.LevelConfirm || contaminated.UserApproved {
+		t.Errorf("contaminated: %+v", contaminated)
+	}
+}

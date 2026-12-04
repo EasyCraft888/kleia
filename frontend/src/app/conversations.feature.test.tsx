@@ -298,6 +298,7 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, BeforeEachScenario }) => 
           onOpen={vi.fn()}
           onPin={vi.fn()}
           onRename={vi.fn()}
+          onExport={vi.fn()}
           onDelete={vi.fn()}
         />,
         locale,

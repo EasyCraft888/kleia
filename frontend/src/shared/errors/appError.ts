@@ -256,3 +256,12 @@ export interface Translator {
 export function untyped(t: unknown): Translator['t'] {
   return t as Translator['t']
 }
+
+/** The translator of an i18next instance, in its active language. */
+export function translatorOf(i18n: { t: unknown; exists: (key: string) => boolean; language: string }): Translator {
+  return {
+    t: (key, params) => untyped(i18n.t)(key, params),
+    exists: (key) => i18n.exists(key),
+    locale: i18n.language,
+  }
+}

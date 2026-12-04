@@ -11,6 +11,8 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
+	"github.com/easycraft/kleia/internal/errcode"
+	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -172,6 +174,41 @@ func TestReadRefusesAProtectedZone(t *testing.T) {
 	err := errors.New("x")
 	if !strings.Contains(refusal("p", err).Error(), "cannot be resolved") || !errors.Is(refusal("p", err), ErrRefused) {
 		t.Error(refusal("p", err))
+	}
+}
+
+// A refusal of a path carries the files tools' code and the path, so the
+// interface can tell why (F1-9); the model still reads the reason in
+// English, and the guard's own error stays in the chain.
+func TestARefusalCarriesTheCodeOfItsReason(t *testing.T) {
+	cases := []struct {
+		cause error
+		code  errcode.Code
+	}{
+		{fsguard.ErrNoFolder, errcode.FilesNoFolder},
+		{fsguard.ErrOutside, errcode.FilesOutsideFolders},
+		{fsguard.ErrProtected, errcode.FilesProtectedZone},
+	}
+	for _, testCase := range cases {
+		err := refusal("notes/a.md", testCase.cause)
+		coded, ok := errcode.As(err)
+		if !ok || coded.Code != testCase.code || coded.Params["path"] != "notes/a.md" {
+			t.Errorf("%v: coded %+v", testCase.cause, coded)
+		}
+		if !errors.Is(err, ErrRefused) || !errors.Is(err, testCase.cause) || strings.Contains(err.Error(), string(testCase.code)) {
+			t.Errorf("%v: %v", testCase.cause, err)
+		}
+	}
+	if _, ok := errcode.As(refusal("p", errors.New("x"))); ok {
+		t.Error("a path that cannot be resolved has a code")
+	}
+
+	// Through a tool: the result carries the code.
+	fixture := newFixture(t)
+	fixture.settings.AllowedFolders = nil
+	result, _ := fixture.read(t, `{"path":"a.txt"}`)
+	if result.Error == nil || result.Error.Code != errcode.FilesNoFolder {
+		t.Errorf("no folder: %+v", result)
 	}
 }
 

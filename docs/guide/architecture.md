@@ -75,6 +75,21 @@ sequenceDiagram
   A-->>U: answer
 ```
 
+A call the user approved before it was made, in a native dialog or a
+gesture of the same weight in Kleia's own window (exporting a conversation
+in the save dialog, see "Conversation export"; the viewer's question about a
+page's request, ADR 0088), carries `command.Invocation.UserApproved`: where
+the rules would confirm it, `policy.Resolve` makes it automatic and marks
+the resolution `UserApproved`, so it runs without the Approver, journaled
+`approved` (with the chain `[{user, "user"}]` for an export; the viewer's
+call has no chain); every other step applies, a forbidden call is still
+refused, an escalated call (ADR 0088) still asks the Approver (the gesture
+does not show the escalation's reason), a contaminated call with a side
+effect still asks (the contamination rule of `policy.Resolve`, ADR 0005 and
+ADR 0048), and no grant is used or saved
+([ADR 0092](../adr/0092-calls-the-user-approved-beforehand.md)). Only an
+adapter acting on the user's gesture sets it, never the agent path.
+
 A turn that ends in an error (a model failure, a cancellation, the turn
 limit) leaves a failure marker at the end of the history
 ([ADR 0089](../adr/0089-failed-turns-and-resume.md)): an assistant message
@@ -697,7 +712,8 @@ contaminated and with `Invocation.UserApproved`: the consent is the viewer's
 question, and a second approval in the thread would ask again about the
 same request. So, where the rules would confirm it (any rule, a catch-all
 included, inside or outside its constraints), `policy.Resolve` makes the
-call auto; no other caller sets the flag. A user rule `forbidden`, or a
+call auto, journaled `approved`; besides it, only the conversation export
+sets the flag (ADR 0092). A user rule `forbidden`, or a
 forbidden outside, refuses it (`artifact.fetch_forbidden`). One `GET`, `http` or `https`, with only
 `Accept` and `User-Agent`, no stored credential and no cookie jar; the
 response is capped at 5 MiB (`artifact.fetch_too_large`) and 20 s
@@ -1770,6 +1786,54 @@ returns for the sweep). An id that is not 64 hex characters
 (`attachment.IsID`) is unknown, never a path. `cmd/assistant` wires the
 store under `appdirs.Dirs.Attachments`, the Keeper (sweep at startup,
 `Discard` in the Wails `OnShutdown` hook) and the asset handler.
+
+## Conversation export
+
+"Export", in the menu of a conversation of the list (`ConversationRow`,
+after Rename), saves the whole conversation as one Markdown file (F1-9).
+
+- The interface renders the Markdown (`features/chat/model/export.ts`,
+  `conversationMarkdown`) from the conversation as `ChatService.Open` gives
+  it (`fromState`): `# <title>` (the untitled name when empty), then per
+  turn a `## User` or `## Assistant` heading (`chat.export.*`, in the
+  language of the interface), then, in the order they happened, the texts
+  verbatim (they are Markdown already), one `- ` line per tool call the
+  answer's `parts` name (the thread's `activityLine`, F1-8: a sub-agent's
+  calls are not written), one `- ` line per attachment of a user turn
+  (`chat.export.attachment`, by its name), and a `> ` line for an answer that
+  failed (its error message, "Stopped." when cancelled). Consecutive lines
+  form one list; the blocks are one blank line apart and the file ends with a
+  line break. Every line Kleia writes (the title, the actions, the
+  attachments, the failure) is backslash-escaped over the ASCII punctuation
+  CommonMark escapes, its line breaks made spaces: what the model or a file
+  named reads as plain text, never a heading, a link, an autolink or markup.
+- `ChatService.Export(id, name, markdown)` (`internal/adapters/wails`) loads
+  the conversation first (unknown: `conversation.not_found`, no dialog),
+  then opens the native save dialog (`wails.SaveDialog`,
+  `SaveFile(ctx, directory, name)`) in the first folder the files tools may
+  write in (`Settings.Folders()[0]`; "" when none, the system's default),
+  proposing `SafeFileName(name + ".md", "text/plain")`. A cancelled dialog
+  writes and records nothing.
+- The file is written by the registered `files.create` Command
+  (`wails.ExportWriter`, `WithExportWriter`, looked up in `cmd/assistant`)
+  with `{path, content, overwrite: true}` (the native dialog already asked
+  about replacing) and `Invocation{Conversation: id, Chain: [{user,
+  "user"}], UserApproved: true}`: the path chosen in the dialog is the
+  approval of that one write, with no second prompt at "confirm"
+  ([ADR 0092](../adr/0092-calls-the-user-approved-beforehand.md)). Every
+  other step of the security core applies: a "forbidden" rule refuses it,
+  the files guard keeps it inside the allowed folders and out of Kleia's own
+  folders, the journal records the user's call, `approved` where the rules
+  would confirm it, automatic otherwise (`files.create` is automatic by
+  default; none in incognito with the Audit log switch). An incognito or contaminated conversation can be
+  exported.
+- The result gives the error: the call's own code when it has one (the
+  files tools' refusals carry `files.no_folder`, `files.outside_folders`,
+  `files.protected_zone` with the `path`), else `forbidden` / `rejected` →
+  `conversation.export_refused` and any other failure →
+  `conversation.export_failed`, both naming the file (`name`, its base
+  name). The interface shows it as a toast (`App`); a written file or a
+  cancelled dialog shows nothing.
 
 ## MCP client
 
@@ -3022,6 +3086,9 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | system keychain refused to store or delete a secret | `settings.keychain_unavailable` | |
 | file preview refused: no allowed folder, outside them, protected zone (`fsguard`) | `files.no_folder`, `files.outside_folders`, `files.protected_zone` | |
 | file preview: missing file, not a text file | `files.not_found`, `files.not_text` | |
+| a files tool's path refused, on its result (`files.ErrRefused`) | `files.no_folder`, `files.outside_folders`, `files.protected_zone` | `path` |
+| conversation export refused by the user's rules (`ChatService.Export`) | `conversation.export_refused` | `name` |
+| conversation export not written (`ChatService.Export`) | `conversation.export_failed` | `name` |
 | tasks view: unknown id (`todo.ErrUnknown`) | `tasks.not_found` | `id` |
 | tasks view: invalid task or status (`command.ErrInvalidArgs`) | `tasks.invalid` | |
 | notes view: unknown id (`ports.ErrNoteNotFound`) | `notes.not_found` | `id` |

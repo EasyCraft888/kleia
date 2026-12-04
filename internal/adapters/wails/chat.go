@@ -119,6 +119,8 @@ type ChatService struct {
 	opener      FileOpener
 	copies      *AttachmentCopies
 	saveDialog  SaveDialog
+	// exportWriter writes an exported conversation: files.create (F1-9).
+	exportWriter ExportWriter
 	// The files dropped on the chat, until the composer claims them (E17-5).
 	drops    pendingDrops
 	dropEmit func(name string, data any)

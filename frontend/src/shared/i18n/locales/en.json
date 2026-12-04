@@ -83,7 +83,9 @@
       "invalid_month": "The month “{{month}}” is not valid."
     },
     "conversation": {
-      "not_found": "This conversation no longer exists."
+      "not_found": "This conversation no longer exists.",
+      "export_refused": "Your permission rules do not allow writing {{name}}.",
+      "export_failed": "{{name}} could not be written."
     },
     "settings": {
       "invalid": "The settings are invalid and were not saved.",
@@ -190,7 +192,7 @@
     "files": {
       "no_folder": "No folder is allowed. Allow folders in the settings.",
       "outside_folders": "This file is outside the folders you allowed.",
-      "protected_zone": "This file is in Kleia's own folders and cannot be opened.",
+      "protected_zone": "This file is in Kleia's own folders, which cannot be used.",
       "not_found": "This file no longer exists.",
       "not_text": "Only text files can be previewed.",
       "document_too_large": "“{{name}}” is too large to be read (limit: {{limit}} MiB per file).",
@@ -467,6 +469,7 @@
     "pin": "Pin",
     "unpin": "Unpin",
     "rename": "Rename",
+    "export": "Export",
     "delete": "Delete",
     "confirmDelete": {
       "title": "Delete “{{title}}”?",
@@ -498,6 +501,11 @@
       "writing": "drafting"
     },
     "stopped": "Stopped.",
+    "export": {
+      "user": "User",
+      "assistant": "Assistant",
+      "attachment": "Attachment: {{name}}"
+    },
     "retry": "Retry",
     "continue": "Continue",
     "edit": {

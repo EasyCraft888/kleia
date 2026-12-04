@@ -36,10 +36,10 @@ type FileOpener interface {
 }
 
 // SaveDialog is the native dialog where the user chooses where to save a
-// file, with name proposed. It returns the chosen path; empty when the user
-// cancels.
+// file, with name proposed, opening in directory ("": the system's
+// default). It returns the chosen path; empty when the user cancels.
 type SaveDialog interface {
-	SaveFile(ctx context.Context, name string) (string, error)
+	SaveFile(ctx context.Context, directory, name string) (string, error)
 }
 
 // WithBlobs gives the service the stored bytes: Open tells which
@@ -56,8 +56,8 @@ func WithOpener(opener FileOpener, copies *AttachmentCopies) ChatOption {
 	return func(service *ChatService) { service.opener, service.copies = opener, copies }
 }
 
-// WithSaveDialog gives SaveAttachment its native dialog; without it,
-// SaveAttachment fails.
+// WithSaveDialog gives SaveAttachment and Export their native dialog;
+// without it, both fail.
 func WithSaveDialog(dialog SaveDialog) ChatOption {
 	return func(service *ChatService) { service.saveDialog = dialog }
 }
@@ -170,7 +170,7 @@ func (service *ChatService) SaveAttachment(ctx context.Context, conversation, id
 	if err != nil {
 		return fail(err)
 	}
-	destination, err := service.saveDialog.SaveFile(ctx, SafeFileName(part.Name, part.MediaType))
+	destination, err := service.saveDialog.SaveFile(ctx, "", SafeFileName(part.Name, part.MediaType))
 	if err != nil {
 		return fail(fmt.Errorf("chat: save dialog: %w", err))
 	}

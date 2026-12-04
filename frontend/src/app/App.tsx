@@ -1,5 +1,6 @@
 import { CircleDollarSign, FileText, LifeBuoy, SlidersHorizontal } from 'lucide-react'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import {
   ConversationList,
   ConversationSearch,
@@ -10,7 +11,7 @@ import {
   useConversations,
 } from '@/features/conversations'
 import { artifactResultViews } from '@/features/artifacts'
-import { asAnswers, ChatView, DetailsToggle, useShowDetails, type ToolCall } from '@/features/chat'
+import { asAnswers, ChatView, DetailsToggle, exportConversation, useShowDetails, type ToolCall } from '@/features/chat'
 import { ConversationPanel } from '@/features/conversation-panel'
 import { CostsPanel, useMonthCost } from '@/features/costs'
 import { CodeEngineHost, codeResultViews } from '@/features/code-runner'
@@ -33,7 +34,7 @@ import {
   useSetupAtStartup,
   type Section,
 } from '@/features/settings'
-import { ErrorLinksProvider, type ErrorLinks } from '@/shared/errors'
+import { ErrorLinksProvider, useErrorMessage, type ErrorLinks } from '@/shared/errors'
 import { SkillsSection, skillResultViews, useEnabledSkills } from '@/features/skills'
 import { TasksPanel, taskResultViews } from '@/features/tasks'
 import { Validations } from '@/features/validation'
@@ -64,7 +65,8 @@ function Empty() {
 export function App() {
   useLanguagePreference()
   useSystemTheme()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const errorText = useErrorMessage()
   const [view, setView] = useState<PanelView | undefined>({ kind: 'help' })
   const [lastView, setLastView] = useState<PanelView>({ kind: 'help' })
   const { conversations } = useConversations()
@@ -333,6 +335,12 @@ export function App() {
                   }}
                   onRename={(id, title) => {
                     renameConversation(id, title).catch(report)
+                  }}
+                  onExport={(id, title) => {
+                    // A cancelled save dialog, like a written file, says nothing.
+                    exportConversation(id, title, i18n).catch((error: unknown) => {
+                      toast.error(errorText(error))
+                    })
                   }}
                   onDelete={(id) => {
                     deleteConversation(id)

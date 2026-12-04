@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -145,7 +146,9 @@ func CheckAccess(g *fsguard.Guard, path string, access fsguard.Access) (string, 
 
 // refusedError is the refusal of a path: its text tells the model why, and
 // it wraps ErrRefused and the guard's own error (fsguard.ErrOutside,
-// ErrProtected, ErrNoFolder) so the interface can give it a code.
+// ErrProtected, ErrNoFolder), coded (files.no_folder, files.outside_folders,
+// files.protected_zone, with the path) so the interface can tell the user
+// why (F1-9).
 type refusedError struct {
 	path, reason string
 	cause        error
@@ -159,15 +162,16 @@ func (e *refusedError) Unwrap() []error { return []error{ErrRefused, e.cause} }
 
 func refusal(path string, err error) error {
 	var reason string
+	var code errcode.Code
 	switch {
 	case errors.Is(err, fsguard.ErrNoFolder):
-		reason = "no folder is allowed; the user can allow folders in the settings"
+		code, reason = errcode.FilesNoFolder, "no folder is allowed; the user can allow folders in the settings"
 	case errors.Is(err, fsguard.ErrProtected):
-		reason = "the path is in a protected zone of the application"
+		code, reason = errcode.FilesProtectedZone, "the path is in a protected zone of the application"
 	case errors.Is(err, fsguard.ErrOutside):
-		reason = "the path is outside the allowed folders"
+		code, reason = errcode.FilesOutsideFolders, "the path is outside the allowed folders"
 	default:
-		reason = "the path cannot be resolved"
+		return &refusedError{path: path, reason: "the path cannot be resolved", cause: err}
 	}
-	return &refusedError{path: path, reason: reason, cause: err}
+	return &refusedError{path: path, reason: reason, cause: errcode.Wrap(code, err, "path", path)}
 }

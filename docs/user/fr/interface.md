@@ -37,6 +37,18 @@ conversation ouverte est mise en évidence.
   définitivement la conversation, ses messages et ses pièces jointes. Si une
   réponse est encore en cours d'écriture, elle est d'abord arrêtée. Supprimer
   la conversation ouverte vous ramène à une discussion vide.
+- **Exporter**, dans le même menu **…** : enregistre toute la conversation
+  dans un fichier Markdown, à l'endroit que vous choisissez dans la fenêtre
+  d'enregistrement. Elle s'ouvre dans votre premier dossier autorisé, avec le
+  titre comme nom de fichier, et le fichier doit rester dans vos dossiers
+  autorisés (voir [Fichiers](files.md)). Le fichier a un titre
+  **Utilisateur** ou **Assistante** par tour, le texte des messages, une ligne
+  par action de l'assistante, les pièces jointes par leur nom, et une ligne
+  pour une réponse qui a échoué. Choisir l'endroit vaut accord : Kleia ne
+  demande pas une seconde fois, mais l'export reste refusé si vos règles
+  d'autorisation interdisent d'écrire des fichiers, et il est inscrit au
+  journal comme votre propre action. Une conversation incognito peut aussi
+  être exportée : le fichier enregistré est à vous.
 - **Dupliquer à partir d'ici**, sous une réponse de l'assistante : fait une
   copie de la conversation pour essayer une autre direction (voir
   [Dupliquer une conversation](#dupliquer-une-conversation)).

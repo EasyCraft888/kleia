@@ -128,12 +128,18 @@ type Invocation struct {
 	// itself, or the delegate call of a sub-agent for each of its calls
 	// (E37-3); empty for a call the model did not make.
 	CallID string
-	// UserApproved: the user approved this very call in Kleia's own window
-	// before it was made, never the model: only the viewer of a page sets
-	// it, for a request the user allowed (artifact.fetch, ADR 0088). A
-	// call outside a constraint whose Outside is confirm then gets its
-	// tool's built-in level instead of a second question in the thread
-	// (policy.Call.UserApproved); every other step is unchanged.
+	// UserApproved: the user approved this very call before it was made,
+	// in a native dialog or a gesture of the same weight in Kleia's own
+	// window, never the model. Only an adapter acting on the
+	// user's gesture sets it: the viewer of a page, for a request the user
+	// allowed (artifact.fetch, ADR 0088), and ChatService.Export, for the
+	// path chosen in the native save dialog (ADR 0092); the session, the
+	// agent, the sub-agents and the registry never do. A call the rules
+	// would confirm, from whatever rule, inside or outside its constraints,
+	// then runs without the Approver, journaled as approved, with no grant
+	// used or saved (policy.Call.UserApproved); a forbidden call is still
+	// refused, and an escalated or contaminated one still asks. Every other
+	// step is unchanged.
 	UserApproved bool
 }
 

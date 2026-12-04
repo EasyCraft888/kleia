@@ -335,17 +335,20 @@ func (desktop *Desktop) FileOpener() FileOpener { return desktop.app.Browser }
 func (desktop *Desktop) FileManager() FileManager { return desktop.app.Env }
 
 // SaveDialog returns the native dialog where the user chooses where to save
-// an attachment, over the main window.
+// an attachment or an exported conversation, over the main window.
 func (desktop *Desktop) SaveDialog() SaveDialog { return dialogSaver{desktop} }
 
 type dialogSaver struct{ desktop *Desktop }
 
-func (saver dialogSaver) SaveFile(_ context.Context, name string) (string, error) {
-	path, err := saver.desktop.app.Dialog.SaveFile().
+func (saver dialogSaver) SaveFile(_ context.Context, directory, name string) (string, error) {
+	dialog := saver.desktop.app.Dialog.SaveFile().
 		SetFilename(name).
 		CanCreateDirectories(true).
-		AttachToWindow(saver.desktop.window).
-		PromptForSingleSelection()
+		AttachToWindow(saver.desktop.window)
+	if directory != "" {
+		dialog = dialog.SetDirectory(directory)
+	}
+	path, err := dialog.PromptForSingleSelection()
 	if err != nil {
 		return "", fmt.Errorf("save dialog: %w", err)
 	}

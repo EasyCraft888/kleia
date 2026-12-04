@@ -8,6 +8,7 @@ export interface ConversationListProps {
   onOpen: (id: string) => void
   onPin: (id: string, pinned: boolean) => void
   onRename: (id: string, title: string) => void
+  onExport: (id: string, title: string) => void
   onDelete: (id: string) => void
   /** Reference date for relative days (tests). */
   now?: Date
@@ -43,6 +44,7 @@ function Section({
               onOpen={props.onOpen}
               onPin={props.onPin}
               onRename={props.onRename}
+              onExport={props.onExport}
               onDelete={props.onDelete}
             />
           </li>

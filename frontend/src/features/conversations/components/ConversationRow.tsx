@@ -1,4 +1,4 @@
-import { Ellipsis, Pencil, Pin, PinOff, ShieldAlert, Trash2 } from 'lucide-react'
+import { Ellipsis, FileDown, Pencil, Pin, PinOff, ShieldAlert, Trash2 } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
@@ -16,6 +16,8 @@ export interface ConversationRowProps {
   onOpen: (id: string) => void
   onPin: (id: string, pinned: boolean) => void
   onRename: (id: string, title: string) => void
+  /** Exports the conversation as Markdown (F1-9), with the title it shows. */
+  onExport: (id: string, title: string) => void
   onDelete: (id: string) => void
 }
 
@@ -27,6 +29,7 @@ export function ConversationRow({
   onOpen,
   onPin,
   onRename,
+  onExport,
   onDelete,
 }: ConversationRowProps) {
   const { t, i18n } = useTranslation()
@@ -126,6 +129,14 @@ export function ConversationRow({
           >
             <Pencil aria-hidden />
             {t('conversations.rename')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              onExport(conversation.id, title)
+            }}
+          >
+            <FileDown aria-hidden />
+            {t('conversations.export')}
           </DropdownMenuItem>
           <DropdownMenuItem
             className="text-destructive focus:text-destructive [&_svg]:text-destructive"

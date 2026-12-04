@@ -143,6 +143,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initAttachments(sc)
 	initCapabilities(sc)
 	initSend(sc)
+	initConversationExport(sc)
 	initEmbedder(sc)
 	initKnowledgeIndex(sc)
 	initKnowledgeMigration(sc)

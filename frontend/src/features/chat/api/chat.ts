@@ -364,3 +364,12 @@ export function onDropped(listener: (dropped: Dropped) => void): () => void {
     }
   })
 }
+
+/**
+ * Saves a conversation as the Markdown the interface rendered (F1-9): Kleia
+ * asks where in the native save dialog, proposing name, and writes the file
+ * through the security core. A cancelled dialog resolves with nothing.
+ */
+export async function exportConversation(id: string, name: string, markdown: string): Promise<void> {
+  await ChatService.Export(id, name, markdown)
+}

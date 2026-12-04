@@ -36,6 +36,17 @@ conversation is highlighted.
   messages and its attachments for good. If a reply is still being written
   in it, it is stopped first. Deleting the open conversation takes you back
   to an empty chat.
+- **Export**, in the same **…** menu: saves the whole conversation as one
+  Markdown file, where you choose in the save dialog. The dialog opens in
+  your first allowed folder, with the title as the file name, and the file
+  must stay inside your allowed folders (see [Files](files.md)). The file
+  has a **User** or **Assistant** heading per turn, the text of the
+  messages, one line per action of the assistant, the attachments by their
+  name, and a line for an answer that failed. Choosing the place is your
+  approval: Kleia does not ask a second time, but the export is still
+  refused if your permission rules forbid writing files, and it is recorded
+  in the journal as your own action. An incognito conversation can be
+  exported too: the file you save is yours to keep.
 - **Fork from here**, under an answer of the assistant: makes a copy of the
   conversation to try another direction (see
   [Forking a conversation](#forking-a-conversation)).

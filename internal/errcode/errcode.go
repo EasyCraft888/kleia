@@ -102,6 +102,12 @@ const (
 	ModelNotConfigured Code = "model.not_configured"
 	// ConversationNotFound: the conversation {id} does not exist.
 	ConversationNotFound Code = "conversation.not_found"
+	// ConversationExportRefused: the user's permission rules do not allow
+	// writing the exported conversation {name} (F1-9).
+	ConversationExportRefused Code = "conversation.export_refused"
+	// ConversationExportFailed: the exported conversation {name} could not
+	// be written (F1-9).
+	ConversationExportFailed Code = "conversation.export_failed"
 	// SettingsInvalid: the settings could not be saved, they are invalid.
 	SettingsInvalid Code = "settings.invalid"
 	// SettingsUnsupportedLanguage: the language {language} is not shipped.
@@ -879,7 +885,7 @@ func Catalogue() []Code {
 		AgentProfileInvalidFormat, AgentProfileInvalidName, AgentProfileMissingDescription, AgentProfileMissingPrompt,
 		AgentProfileNoTools, AgentProfileUnknownTool, AgentProfileForbiddenTool, AgentProfileInvalidModel,
 		AgentProfileTooLong, AgentProfileDuplicateName, AgentProfileNotFound,
-		ConversationNotFound, SettingsInvalid, SettingsUnsupportedLanguage,
+		ConversationNotFound, ConversationExportRefused, ConversationExportFailed, SettingsInvalid, SettingsUnsupportedLanguage,
 		CommandInvalidArguments, CommandConversationSettingsUnavailable, CommandGrantUnsaved, CommandChangedWhileWaiting, SettingsAboveCeiling, ApprovalNotFound, ToolFailed, ToolTimeout, ToolUnknown,
 		SettingsInvalidPattern, SettingsInvalidConstraint, PermissionsDomainPublicSuffix, SettingsInvalidGrant, SettingsChangePending, SettingsInvalidBudget, SettingsInvalidFolder, SettingsInvalidURL, SettingsUnknownProvider,
 		SettingsTemplateOutsideFolders, SettingsTemplateNotPresentation,

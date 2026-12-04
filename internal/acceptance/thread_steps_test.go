@@ -47,13 +47,14 @@ func (o *recordingOpener) paths() []string {
 }
 
 // scriptedSaveDialog is the native save dialog: it returns the path the
-// scenario chose (empty: cancelled) and records the name it proposed.
+// scenario chose (empty: cancelled) and records the name it proposed. Save
+// as opens in the system's default folder (F1-9): it names none.
 type scriptedSaveDialog struct {
 	path     string
 	proposed []string
 }
 
-func (d *scriptedSaveDialog) SaveFile(_ context.Context, name string) (string, error) {
+func (d *scriptedSaveDialog) SaveFile(_ context.Context, _, name string) (string, error) {
 	d.proposed = append(d.proposed, name)
 	return d.path, nil
 }

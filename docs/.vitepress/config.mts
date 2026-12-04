@@ -170,6 +170,7 @@ export default withMermaid(
               { text: '0089 – Failed turns and resume', link: '/adr/0089-failed-turns-and-resume' },
               { text: '0090 – Edit and resend', link: '/adr/0090-edit-and-resend' },
               { text: '0091 – Forking a conversation', link: '/adr/0091-forking-a-conversation' },
+              { text: '0092 – Calls the user approved beforehand', link: '/adr/0092-calls-the-user-approved-beforehand' },
             ],
           },
         ],

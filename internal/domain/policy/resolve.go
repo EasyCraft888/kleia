@@ -29,6 +29,10 @@ type Resolution struct {
 	// Contaminated: the call comes from a contaminated conversation, whatever
 	// the reason of the confirmation (ADR 0048).
 	Contaminated bool
+	// UserApproved: the rules would confirm the call and the user's approval
+	// beforehand answered it (Call.UserApproved): Level is auto, and the
+	// call is journaled as approved (ADR 0092).
+	UserApproved bool
 }
 
 // Resolve applies the configuration then the contamination rule: in a
@@ -45,6 +49,7 @@ type Resolution struct {
 // (Call.UserApproved).
 func (p *Policy) Resolve(c Call) Resolution {
 	match := p.LevelOf(c.Tool, c.Targets)
+	approved := false
 	if c.UserApproved && match.Level == ports.LevelConfirm {
 		// The question is already answered: the viewer asked the user about
 		// this very request (ADR 0088), and that answer is the
@@ -52,6 +57,7 @@ func (p *Policy) Resolve(c Call) Resolution {
 		// catch-all), inside or outside its constraints. A forbidden call
 		// still refuses.
 		match = Match{Level: ports.LevelAuto, Pattern: match.Pattern}
+		approved = true
 	}
 	res := Resolution{Level: match.Level, Pattern: match.Pattern, Contaminated: c.Contaminated}
 	switch match.Level {
@@ -62,6 +68,7 @@ func (p *Policy) Resolve(c Call) Resolution {
 		return res
 	case ports.LevelAuto:
 		if !c.Contaminated || !c.SideEffect {
+			res.UserApproved = approved
 			return res
 		}
 		res.Level = ports.LevelConfirm

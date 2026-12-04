@@ -15,7 +15,7 @@ Scenarios are written in English (`# language: en`, see
 | `providers/` | LLM adapters, replayed from `testdata/`; model failures named from hand-written error fixtures; timeouts of the model client; connection test of a provider |
 | `config/` | configuration, secrets, forbidden zones, external changes |
 | `persistence/` | conversations, search, journal, costs |
-| `interface/` | Wails boundary: chat, validation, notifications, settings, forms, error codes |
+| `interface/` | Wails boundary: chat, validation, notifications, settings, forms, error codes; a conversation exported as Markdown, written by files.create on the path the user chose in the save dialog, with no second prompt, the user's rules and the allowed folders still applying (F1-9) |
 | `websearch/` | web search port, Brave Search and Tavily adapters, module, result data, page reading |
 | `files/` | files module: search, read (text files, and PDF, Office and image documents through the document analysis router), create, move, delete, allowed folders, files view (result data, preview) |
 | `tasks/` | tasks module: add, list, edit, complete, delete, the hand-editable task file, tasks view (direct actions, change notification) |

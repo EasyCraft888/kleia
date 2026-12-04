@@ -395,6 +395,11 @@ func run() error {
 	if err := registerFiles(core, tools, filesDeps); err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
+	// Exporting a conversation writes its file with files.create (F1-9).
+	exportWriter, ok := tools.Lookup(files.CreateName)
+	if !ok {
+		return fmt.Errorf("%s: not registered", files.CreateName)
+	}
 	// Artifacts (ADR 0088): the pages the assistant makes, in the artifacts
 	// folder or another allowed one, with their records in kleia.db; none
 	// in incognito. A change tells the interface which file it rewrote.
@@ -613,6 +618,8 @@ func run() error {
 			wails.WithFilePicker(desktop.FilePicker(), desktop.EmitData), wails.WithFileDrops(desktop.FileDrops(), desktop.EmitData),
 			wails.WithBlobs(blobs), wails.WithTextExtractor(documents), wails.WithArtifactOrigins(origins),
 			wails.WithOpener(desktop.FileOpener(), copies), wails.WithSaveDialog(desktop.SaveDialog()),
+			// Export writes the conversation where the user chose (ADR 0092).
+			wails.WithExportWriter(exportWriter),
 			// The user cancels a running sub-agent from its block (E37-4).
 			wails.WithSubAgents(delegate),
 			// A reopened conversation reads its tool calls as actions (F1-8).

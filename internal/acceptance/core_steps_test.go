@@ -395,7 +395,39 @@ func initCore(sc *godog.ScenarioContext) {
 		return world.execute(ctx, name, "")
 	})
 
+	// A call the user approved in Kleia's own window before it was made
+	// (F1-9): made by an adapter on the user's gesture, never by the model.
+	step(sc, `^Kleia runs the tool "([^"]+)" with (\{.*\}), approved beforehand by the user in its own window$`,
+		func(ctx context.Context, name, arguments string) error {
+			if err := world.build(); err != nil {
+				return err
+			}
+			tool, ok := world.registry.Lookup(name)
+			if !ok {
+				return fmt.Errorf("tool %q not registered", name)
+			}
+			invocation := command.Invocation{
+				Conversation: "conversation",
+				Chain:        []ports.Caller{{Kind: ports.CallerUser, ID: "user"}},
+				UserApproved: true,
+			}
+			world.result, world.execErr = tool.Execute(ctx, invocation, json.RawMessage(arguments))
+			world.called = true
+			return nil
+		})
+
 	// Checks.
+	step(sc, `^the journal records the call to "([^"]+)" as made by the user$`, func(name string) error {
+		entries := world.journal.Entries()
+		if len(entries) != 1 {
+			return fmt.Errorf("%d journal entry(ies), expected 1", len(entries))
+		}
+		want := []ports.Caller{{Kind: ports.CallerUser, ID: "user"}}
+		if entry := entries[0]; entry.Tool != name || !slices.Equal(entry.Chain, want) {
+			return fmt.Errorf("journal: tool %q by %+v, expected %q by %+v", entry.Tool, entry.Chain, name, want)
+		}
+		return nil
+	})
 	step(sc, `^the call ends with "([^"]+)"$`, func(word string) error {
 		want, err := lookup(statuses, "status", word)
 		if err != nil {

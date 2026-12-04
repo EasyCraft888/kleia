@@ -159,13 +159,13 @@ func (nopOpener) OpenFile(string) error { return nil }
 
 type pathDialog string
 
-func (dialog pathDialog) SaveFile(context.Context, string) (string, error) {
+func (dialog pathDialog) SaveFile(context.Context, string, string) (string, error) {
 	return string(dialog), nil
 }
 
 type failingDialog struct{}
 
-func (failingDialog) SaveFile(context.Context, string) (string, error) {
+func (failingDialog) SaveFile(context.Context, string, string) (string, error) {
 	return "", errors.New("no window")
 }
 

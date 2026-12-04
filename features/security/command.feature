@@ -2,7 +2,10 @@
 Feature: Command and argument validation
   Every tool run goes through a Command built by the core. The arguments
   proposed by the model are checked against the tool's schema before any
-  other step, and checked again if the user edits them.
+  other step, and checked again if the user edits them. A call the user
+  approved beforehand in Kleia's own window (a native dialog) is not
+  confirmed a second time; every other step still applies to it, and only
+  Kleia, on the user's gesture, can make such a call, never the model.
 
   Background:
     Given a rule "files.*" at level "auto"
@@ -73,3 +76,24 @@ Feature: Command and argument validation
     When the model calls the tool "files.write" with {"path": "a.md", "content": "x"}
     Then the call ends with "succeeded"
     And the tool "files.write" is run with {"path": "b.md", "content": "fixed"}
+
+  @F1-9
+  Scenario: a call the user approved beforehand in Kleia's own window runs without asking again
+    When Kleia runs the tool "files.write" with {"path": "a.md", "content": "x"}, approved beforehand by the user in its own window
+    Then the call ends with "succeeded"
+    And no validation is requested
+    And the steps run in order:
+      | run of files.write |
+      | journal            |
+    And the journal records the call with the decision "approved" and the outcome "success"
+    And the journal records the call to "files.write" as made by the user
+
+  @F1-9
+  Scenario: a call the user approved beforehand is still refused when the rules forbid it
+    Given a rule "files.delete" at level "forbidden"
+    And a side-effect tool "files.delete"
+    When Kleia runs the tool "files.delete" with {"path": "a.md"}, approved beforehand by the user in its own window
+    Then the call ends with "forbidden"
+    And no validation is requested
+    And the tool "files.delete" is not run
+    And the journal records the call with the decision "forbidden" and the outcome "not run"
