@@ -195,6 +195,7 @@
       "protected_zone": "Ce fichier est dans les dossiers de Kleia, qui ne peuvent pas être utilisés.",
       "not_found": "Ce fichier n’existe plus.",
       "not_text": "Seuls les fichiers texte peuvent être prévisualisés.",
+      "not_openable": "Kleia n’ouvre pas « {{name}} » dans une autre application : un fichier de ce type pourrait lancer un programme.",
       "document_too_large": "« {{name}} » est trop volumineux pour être lu (limite : {{limit}} Mio par fichier).",
       "document_encrypted": "« {{name}} » est protégé par un mot de passe : Kleia ne l’ouvre pas.",
       "document_no_text": "Aucun texte n’a été trouvé dans « {{name}} » : c’est sans doute une photo, ou un scan que le lecteur de documents n’a pas pu lire.",
@@ -447,6 +448,7 @@
     "help": "Aide",
     "sidePanel": "Panneau latéral",
     "closePanel": "Fermer le panneau",
+    "backToConversation": "Revenir à la conversation",
     "resizePanel": "Redimensionner le panneau latéral",
     "emptyConversation": "Commencez une conversation : écrivez à l'assistant.",
     "emptyPanel": "Rien à afficher pour l'instant.",
@@ -2264,7 +2266,12 @@
     "truncated": "Seul le début du fichier est affiché ({{size}} au total).",
     "downloaded": "Téléchargé · non fiable",
     "loading": "Chargement de l’aperçu…",
-    "empty": "Ce fichier est vide."
+    "empty": "Ce fichier est vide.",
+    "openedInApp": "Ouvert dans son application",
+    "openAgain": "Ouvrir à nouveau",
+    "showInFolder": "Afficher dans le dossier",
+    "openedInViewer": "Ouvert dans la visionneuse de pages",
+    "viewAgain": "Afficher à nouveau"
   },
   "tasks": {
     "list": "Tâches",

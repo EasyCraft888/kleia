@@ -93,11 +93,12 @@ func extendedValue(name string) string {
 }
 
 // AssetMiddleware routes AttachmentRoute to the attachment handler,
-// ArtifactViewRoute to the viewer's (ArtifactViewHandler), and everything
-// else to the frontend assets (application.AssetOptions); a nil handler's
-// route goes to the assets. Nil without either.
-func AssetMiddleware(attachments, artifacts http.Handler) application.Middleware {
-	if attachments == nil && artifacts == nil {
+// ArtifactViewRoute to the viewer's (ArtifactViewHandler), FileViewRoute to
+// the side panel's (FileViewHandler), and everything else to the frontend
+// assets (application.AssetOptions); a nil handler's route goes to the
+// assets. Nil without any.
+func AssetMiddleware(attachments, artifacts, fileViews http.Handler) application.Middleware {
+	if attachments == nil && artifacts == nil && fileViews == nil {
 		return nil
 	}
 	return func(next http.Handler) http.Handler {
@@ -107,6 +108,8 @@ func AssetMiddleware(attachments, artifacts http.Handler) application.Middleware
 				attachments.ServeHTTP(writer, request)
 			case artifacts != nil && strings.HasPrefix(request.URL.Path, ArtifactViewRoute):
 				artifacts.ServeHTTP(writer, request)
+			case fileViews != nil && strings.HasPrefix(request.URL.Path, FileViewRoute):
+				fileViews.ServeHTTP(writer, request)
 			default:
 				next.ServeHTTP(writer, request)
 			}

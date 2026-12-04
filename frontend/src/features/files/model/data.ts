@@ -22,6 +22,23 @@ export interface FileContent {
   downloaded: boolean
 }
 
+/** What the side panel does with a file (wails.FileKind*). */
+export type FileViewKind = 'text' | 'page' | 'image' | 'pdf' | 'other'
+
+/** A file the side panel shows; token serves an image or a PDF. */
+export interface FileView {
+  path: string
+  name: string
+  size: number
+  kind: FileViewKind
+  token?: string
+}
+
+/** The route the side panel loads an image or a PDF from (wails.FileViewRoute). */
+export function fileViewSource(token: string): string {
+  return `/file-view/${encodeURIComponent(token)}`
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

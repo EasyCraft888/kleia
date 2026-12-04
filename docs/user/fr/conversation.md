@@ -18,8 +18,16 @@ ouvrez. Il a quatre onglets : **Fichiers**, **Sources**, **Permissions** et
 - **Fichiers écrits** : les fichiers que l'assistante a créés ou déplacés
   dans cette conversation, documents qu'elle a produits compris
   (présentations, tableurs…), les plus récents d'abord. Cliquez sur l'un d'eux
-  pour le prévisualiser. Un fichier supprimé ou déplacé depuis est marqué
-  **Introuvable**.
+  pour le voir dans le panneau latéral : un fichier texte affiche son texte,
+  une image ou un PDF s'affiche tel quel, et une page web s'ouvre dans la
+  visionneuse de pages (voir [Artefacts](artifacts.md)).
+  Tout autre fichier, une présentation ou un tableur par exemple, s'ouvre
+  aussitôt dans son application habituelle ; le panneau propose alors
+  **Ouvrir à nouveau** et **Afficher dans le dossier**. Kleia n'ouvre jamais
+  un fichier qui pourrait lancer un programme : affichez-le plutôt dans son
+  dossier. La flèche en haut à gauche du panneau latéral, **Revenir à la
+  conversation**, ramène à cet onglet. Un fichier supprimé ou déplacé depuis
+  est marqué **Introuvable**.
 - **Pièces jointes** : les fichiers joints à vos messages, avec leur taille.
 
 ## Sources

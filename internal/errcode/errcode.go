@@ -420,6 +420,9 @@ const (
 	FilesNotFound Code = "files.not_found"
 	// FilesNotText: the path is not a text file (binary, folder…).
 	FilesNotText Code = "files.not_text"
+	// FilesNotOpenable: Kleia does not open the file {name} in another
+	// application: a file of its kind could run a program.
+	FilesNotOpenable Code = "files.not_openable"
 	// FilesDocumentTooLarge: files.read refused the document {name}, over
 	// the {limit} MiB per file of the attachment limits (E42-46).
 	FilesDocumentTooLarge Code = "files.document_too_large"
@@ -904,7 +907,7 @@ func Catalogue() []Code {
 		ArtifactFetchRefused, ArtifactFetchBlocked, ArtifactFetchTooLarge, ArtifactFetchTimeout, ArtifactFetchLimit,
 		ArtifactFetchInvalidURL, ArtifactFetchUnavailable, ArtifactFetchForbidden,
 		CostsInvalidMonth, MemoryNotFound, MemoryIncognito,
-		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText,
+		FilesNoFolder, FilesOutsideFolders, FilesProtectedZone, FilesNotFound, FilesNotText, FilesNotOpenable,
 		FilesDocumentTooLarge, FilesDocumentEncrypted, FilesDocumentNoText, FilesDocumentUnreadable,
 		FilesDocumentNoReader, FilesStagedExpired,
 		TasksNotFound, TasksInvalid, NotesNotFound, NotesInvalid, NotesConflict,

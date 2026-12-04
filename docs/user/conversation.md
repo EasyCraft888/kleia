@@ -17,8 +17,15 @@ panel reopens on the last tab you used.
 
 - **Files written**: the files the assistant created or moved in this
   conversation, documents it made (presentations, spreadsheets…) included,
-  the most recent first. Click one to preview it. A file
-  deleted or moved away since is marked **Missing**.
+  the most recent first. Click one to see it in the side panel: a text
+  file shows its text, an image or a PDF shows as itself, and a web page
+  opens in the page viewer (see [Artifacts](artifacts.md)).
+  Any other file, such as a presentation or a spreadsheet, opens at once in
+  its usual application; the panel then offers **Open again** and **Show in
+  folder**. Kleia never opens a file that could run a program: show it in
+  its folder instead. The arrow at the top left of the side panel, **Back to
+  the conversation**, returns to this tab. A file deleted or moved away
+  since is marked **Missing**.
 - **Attachments**: the files you attached to your messages, with their
   size.
 

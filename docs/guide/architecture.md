@@ -799,6 +799,33 @@ journaled. Its refusals are error codes (`files.no_folder`,
 `files.outside_folders`, `files.protected_zone`, `files.not_found`,
 `files.not_text`).
 
+Before it, the side panel asks `FilesService.View(path)` what the file is,
+through the same guard (read) and for a regular file only, with the same
+refusal codes: `page` by its name (`.html`, `.htm`, opened in the artifact
+page viewer: the shell renders the artifacts feature's `PageFileViewer`,
+which asks `ArtifactService.ViewToken` itself; the files feature never
+imports it), `image` or `pdf` by the bytes `attachment.Detect` sniffs
+(within `wails.MaxFileViewBytes`, 50 MiB), `text` when the preview reads it,
+`other` for anything else. An image or a PDF gets a token (24 random bytes,
+in memory for the session, the same path keeping its token, in
+`wails.FileViews`); `wails.FileViewHandler`, mounted by
+`wails.AssetMiddleware` next to the attachments and the artifact viewer
+(in-process, no network listener), serves `GET|HEAD /file-view/<token>`. At
+each request it checks the path again through the guard (the folders may
+have narrowed), reads it and detects it again: an unknown token, a refused
+or missing path, or a file that is no longer an image or a PDF within the
+cap is a 404; nothing else is ever served. The answer carries the detected
+media type, `nosniff`, `no-store` (the file can change) and
+`Content-Security-Policy: default-src 'none'`, plus `sandbox` for an image
+(a PDF is left to WebKit's own PDF view, in a frame of the panel). An
+`other` file is opened at once in its default application by
+`FilesService.Open`; `FilesService.ShowInFolder` shows a file in the file
+manager. Both go through the guard and use the opener and file manager the
+artifact cards use. `Open` opens only a name whose extension is a
+document's, an image's, an audio or a video's (the extensions an attachment
+keeps, `typeExtensions`): a script, a program or a link is
+`files.not_openable`, and can only be shown in its folder.
+
 The Files tab of the conversation panel lists the files of a conversation
 through `FilesService.ConversationFiles(id)`, built on the module's
 `files.Deps.ConversationFiles`: derived from the stored messages (loaded from
@@ -3086,6 +3113,7 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | system keychain refused to store or delete a secret | `settings.keychain_unavailable` | |
 | file preview refused: no allowed folder, outside them, protected zone (`fsguard`) | `files.no_folder`, `files.outside_folders`, `files.protected_zone` | |
 | file preview: missing file, not a text file | `files.not_found`, `files.not_text` | |
+| side panel: a file whose kind could run a program, not opened in its application (`FilesService.Open`) | `files.not_openable` | `name` |
 | a files tool's path refused, on its result (`files.ErrRefused`) | `files.no_folder`, `files.outside_folders`, `files.protected_zone` | `path` |
 | conversation export refused by the user's rules (`ChatService.Export`) | `conversation.export_refused` | `name` |
 | conversation export not written (`ChatService.Export`) | `conversation.export_failed` | `name` |

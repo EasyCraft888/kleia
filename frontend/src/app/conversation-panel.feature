@@ -38,3 +38,16 @@ Feature: Conversation panel in the shell
     And I click "Conversation settings" in the header
     And I choose the tab "Settings"
     Then the model selector shows "claude-sonnet-5-5"
+
+  @E26-7
+  Scenario: a file opened from the Files tab goes back to the conversation panel
+    Given I opened the file "trip.md" from the Files tab of the conversation "Trip"
+    When I click "Back to the conversation" in the side panel
+    Then the conversation panel is shown again
+
+  @E26-7
+  Scenario: a file opened from the thread has no way back, even with the conversation panel open
+    Given the assistant of the conversation "Trip" found the file "/Users/me/Documents/trip.md"
+    And I opened the conversation panel of "Trip"
+    When I click the result "trip.md" in the thread
+    Then the side panel "trip.md" is shown with no "Back to the conversation"

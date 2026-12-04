@@ -201,6 +201,9 @@ func run() error {
 		Settings: config.Current, SettingsStore: rulesOfPages, Policy: pages.Policy, Protected: dirs.Protected(), Opener: shell, Files: shell,
 		Records: store, Fetch: pages,
 	})
+	// The images and PDFs the side panel shows (E26-7): served by the asset
+	// handler too, through the files tools' guard at each request.
+	fileViews := wails.NewFileViews(files.Deps{Settings: config.Current, Protected: dirs.Protected()}.Guard)
 
 	desktop, err := wails.NewDesktop(kleia.Frontend, wails.DesktopOptions{
 		Logger: slog.Default(),
@@ -208,6 +211,8 @@ func run() error {
 		Attachments: wails.AttachmentHandler(blobs),
 		// The viewer reads a page only by its token, under its policy.
 		Artifacts: wails.ArtifactViewHandler(artifacts),
+		// The side panel reads an image or a PDF only by its token.
+		FileViews: wails.FileViewHandler(fileViews),
 		OnShutdown: func() {
 			if attachments != nil {
 				if err := attachments.Discard(context.WithoutCancel(ctx)); err != nil {
@@ -637,8 +642,9 @@ func run() error {
 		// contacts panel, read outside the core.
 		Contacts: wails.NewContactsService(settingsService, people.Connected, contacts.NewDirectory(people)),
 		// The preview of a file the user clicks: same folder rules as the
-		// module, outside the agent loop.
-		Files: wails.NewFilesService(filesDeps, convs),
+		// module, outside the agent loop; it opens and shows files as the
+		// artifact cards do.
+		Files: wails.NewFilesService(filesDeps, convs, wails.WithFileViews(fileViews), wails.WithFileActions(shell, shell)),
 		// The tasks view: direct actions of the user on the task file.
 		Tasks: wails.NewTasksService(tasks),
 		// The notes view: direct actions of the user on the notes folder.

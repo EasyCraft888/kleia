@@ -195,6 +195,7 @@
       "protected_zone": "This file is in Kleia's own folders, which cannot be used.",
       "not_found": "This file no longer exists.",
       "not_text": "Only text files can be previewed.",
+      "not_openable": "Kleia does not open “{{name}}” in another application: a file of this kind could run a program.",
       "document_too_large": "“{{name}}” is too large to be read (limit: {{limit}} MiB per file).",
       "document_encrypted": "“{{name}}” is protected by a password: Kleia doesn’t open it.",
       "document_no_text": "No text was found in “{{name}}”: it is probably a photo, or a scan the document reader couldn’t read.",
@@ -447,6 +448,7 @@
     "help": "Help",
     "sidePanel": "Side panel",
     "closePanel": "Close panel",
+    "backToConversation": "Back to the conversation",
     "resizePanel": "Resize the side panel",
     "emptyConversation": "Start a conversation: write to the assistant.",
     "emptyPanel": "Nothing to show yet.",
@@ -2264,7 +2266,12 @@
     "truncated": "Only the beginning of the file is shown ({{size}} in total).",
     "downloaded": "Downloaded · untrusted",
     "loading": "Loading the preview…",
-    "empty": "This file is empty."
+    "empty": "This file is empty.",
+    "openedInApp": "Opened in its application",
+    "openAgain": "Open again",
+    "showInFolder": "Show in folder",
+    "openedInViewer": "Opened in the page viewer",
+    "viewAgain": "View again"
   },
   "tasks": {
     "list": "Tasks",

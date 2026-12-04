@@ -34,12 +34,38 @@ type FilesService struct {
 	// conversations are the conversations, incognito ones included (the history
 	// store); nil: ConversationFiles knows none.
 	conversations ports.ConversationStore
+	// views are the tokens of the images and PDFs the side panel shows; nil:
+	// View serves none, they open in their application.
+	views *FileViews
+	// opener opens a file in its default application; nil: Open fails.
+	opener FileOpener
+	// manager shows a file in its folder; nil: ShowInFolder fails.
+	manager FileManager
+}
+
+// FilesOption configures a FilesService.
+type FilesOption func(*FilesService)
+
+// WithFileViews gives View the tokens of FileViewRoute, served by
+// FileViewHandler on the same views.
+func WithFileViews(views *FileViews) FilesOption {
+	return func(service *FilesService) { service.views = views }
+}
+
+// WithFileActions gives Open the system's default application and
+// ShowInFolder the file manager.
+func WithFileActions(opener FileOpener, manager FileManager) FilesOption {
+	return func(service *FilesService) { service.opener, service.manager = opener, manager }
 }
 
 // NewFilesService creates the service on the files module's dependencies
 // and the conversation store.
-func NewFilesService(dependencies files.Deps, conversations ports.ConversationStore) *FilesService {
-	return &FilesService{dependencies: dependencies, conversations: conversations}
+func NewFilesService(dependencies files.Deps, conversations ports.ConversationStore, options ...FilesOption) *FilesService {
+	service := &FilesService{dependencies: dependencies, conversations: conversations}
+	for _, option := range options {
+		option(service)
+	}
+	return service
 }
 
 // ConversationFile is a path a conversation wrote (files.create, or the

@@ -5,19 +5,40 @@ import { expect, vi } from 'vitest'
 import { App } from './App'
 
 // In-memory backend behind the generated bindings: two conversations, the
-// files each one wrote, and the model of each.
+// files each one wrote, the files its assistant found, and the model of each.
 const backend = vi.hoisted(() => {
   const state = {
     written: new Map<string, string>(),
+    found: new Map<string, string>(),
     models: new Map<string, string>(),
   }
   const ids: Record<string, string> = { Budget: 'c1', Trip: 'c2' }
   const title = (id: string) => Object.keys(ids).find((name) => ids[name] === id) ?? ''
+  // A files search of the assistant that found the file, as the thread shows it.
+  const foundCalls = (id: string) => {
+    const path = state.found.get(id)
+    if (path === undefined) {
+      return []
+    }
+    const name = path.slice(path.lastIndexOf('/') + 1)
+    return [
+      {
+        id: 't1',
+        name: 'files.search',
+        args: { name },
+        status: 'success',
+        known: true,
+        result: path,
+        data: [{ path, name, size: 5, modified: '2026-11-26T09:00:00Z' }],
+      },
+    ]
+  }
   return {
     state,
     ids,
     reset() {
       state.written.clear()
+      state.found.clear()
       state.models.clear()
     },
     conversations: {
@@ -41,7 +62,7 @@ const backend = vi.hoisted(() => {
           tainted: false,
           running: false,
           currency: 'EUR',
-          messages: [{ role: 'assistant', text: `About ${title(id)}.`, toolCalls: [] }],
+          messages: [{ role: 'assistant', text: `About ${title(id)}.`, toolCalls: foundCalls(id) }],
         }),
       Send: () => Promise.resolve(),
       Cancel: () => Promise.resolve(true),
@@ -51,6 +72,8 @@ const backend = vi.hoisted(() => {
         const path = state.written.get(id)
         return Promise.resolve({ files: path === undefined ? [] : [{ path, exists: true }], attachments: [] })
       },
+      View: (path: string) =>
+        Promise.resolve({ path, name: path.slice(path.lastIndexOf('/') + 1), size: 5, kind: 'text' }),
       Preview: (path: string) =>
         Promise.resolve({
           path,
@@ -199,4 +222,48 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
       expect(await within(panel).findByRole('button', { name: new RegExp(`^Model: ${model}`) })).toBeVisible()
     })
   })
+
+  Scenario('a file opened from the Files tab goes back to the conversation panel', ({ Given, When, Then }) => {
+    Given(
+      'I opened the file {string} from the Files tab of the conversation {string}',
+      async (_ctx, file: string, name: string) => {
+        await openConversation(undefined, name)
+        await clickInHeader(undefined, 'Conversation settings')
+        await user.click(await within(await written()).findByRole('button', { name: `Preview ${file}` }))
+        await panelShown(undefined, file)
+      },
+    )
+    When('I click {string} in the side panel', async (_ctx, label: string) => {
+      await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: label }))
+    })
+    Then('the conversation panel is shown again', async () => {
+      await showsTab(undefined, 'Conversation', 'Files')
+    })
+  })
+
+  Scenario(
+    'a file opened from the thread has no way back, even with the conversation panel open',
+    ({ Given, And, When, Then }) => {
+      Given(
+        'the assistant of the conversation {string} found the file {string}',
+        (_ctx, name: string, path: string) => {
+          backend.state.found.set(backend.ids[name] ?? '', path)
+        },
+      )
+      And('I opened the conversation panel of {string}', async (_ctx, name: string) => {
+        await openConversation(undefined, name)
+        await clickInHeader(undefined, 'Conversation settings')
+        await showsTab(undefined, 'Conversation', 'Files')
+      })
+      When('I click the result {string} in the thread', async (_ctx, file: string) => {
+        // The thread's search result, not the same file listed by the Files tab.
+        const results = within(await screen.findByRole('list', { name: /files? found/ }))
+        await user.click(results.getByRole('button', { name: `Preview ${file}` }))
+      })
+      Then('the side panel {string} is shown with no {string}', async (_ctx, file: string, label: string) => {
+        const panel = await sidePanel(file)
+        expect(within(panel).queryByRole('button', { name: label })).toBeNull()
+      })
+    },
+  )
 })

@@ -10,7 +10,7 @@ import {
   setPinned,
   useConversations,
 } from '@/features/conversations'
-import { artifactResultViews } from '@/features/artifacts'
+import { artifactResultViews, PageFileViewer } from '@/features/artifacts'
 import { asAnswers, ChatView, DetailsToggle, exportConversation, useShowDetails, type ToolCall } from '@/features/chat'
 import { ConversationPanel } from '@/features/conversation-panel'
 import { CostsPanel, useMonthCost } from '@/features/costs'
@@ -53,9 +53,10 @@ import { logger } from '@/shared/logging'
 
 /**
  * A view of the right panel: one opened from the sidebar, a file preview,
- * or the panel of the active conversation (E26-4).
+ * or the panel of the active conversation (E26-4). A file opened from the
+ * conversation panel goes back to it (E26-7).
  */
-type PanelView = SidebarView | { kind: 'file'; path: string } | { kind: 'conversation' }
+type PanelView = SidebarView | { kind: 'file'; path: string; from?: 'conversation' } | { kind: 'conversation' }
 
 function Empty() {
   const { t } = useTranslation()
@@ -117,6 +118,23 @@ export function App() {
     [notesGuard],
   )
   const [noteRequest, setNoteRequest] = useState<NoteRequest | undefined>(undefined)
+  // The web page a click in the side panel opens in the page viewer; seq
+  // opens it again for the same page (E26-7).
+  const [pageRequest, setPageRequest] = useState<{ path: string; seq: number } | undefined>(undefined)
+  const openPage = useCallback((path: string) => {
+    setPageRequest((prev) => ({ path, seq: (prev?.seq ?? 0) + 1 }))
+  }, [])
+  const closePage = useCallback(() => {
+    setPageRequest(undefined)
+  }, [])
+  const pageRefused = useCallback(
+    (error: unknown) => {
+      setPageRequest(undefined)
+      logger.error('page viewer:', error)
+      toast.error(errorText(error))
+    },
+    [errorText],
+  )
   const report = (error: unknown) => {
     logger.error('conversations:', error)
     toast.error(errorText(error))
@@ -274,8 +292,19 @@ export function App() {
         break
       case 'file':
         panel = (
-          <SidePanel icon={<FileText aria-hidden />} title={fileName(view.path)} onClose={close}>
-            <FilePreviewPanel key={view.path} path={view.path} />
+          <SidePanel
+            icon={<FileText aria-hidden />}
+            title={fileName(view.path)}
+            onClose={close}
+            {...(view.from === 'conversation'
+              ? {
+                  onBack: () => {
+                    show({ kind: 'conversation' })
+                  },
+                }
+              : {})}
+          >
+            <FilePreviewPanel key={view.path} path={view.path} onPage={openPage} />
           </SidePanel>
         )
         break
@@ -286,7 +315,7 @@ export function App() {
             <ConversationPanel
               conversationId={activeId}
               onOpenFile={(path) => {
-                show({ kind: 'file', path })
+                show({ kind: 'file', path, from: 'conversation' })
               }}
               modelPicker={<ModelPicker conversationId={activeId} createConversation={createConversationWithId} />}
             />
@@ -428,6 +457,9 @@ export function App() {
             />
           )}
         </Shell>
+        {pageRequest !== undefined && (
+          <PageFileViewer key={pageRequest.seq} path={pageRequest.path} onClose={closePage} onError={pageRefused} />
+        )}
         <IncognitoAnnouncer />
         <Validations />
         <Toaster />

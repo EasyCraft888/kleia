@@ -51,6 +51,21 @@ const backend = vi.hoisted(() => {
       Cancel: () => Promise.resolve(true),
     },
     files: {
+      // What the side panel does with a file: here, always a text; a
+      // refusal is the same as the preview's.
+      View: (path: string) => {
+        const code = state.refused.get(path)
+        if (code !== undefined) {
+          return Promise.reject(new Error(code, { cause: JSON.stringify({ code }) }))
+        }
+        const content = state.files.get(path) ?? ''
+        return Promise.resolve({
+          path,
+          name: path.slice(path.lastIndexOf('/') + 1),
+          size: content.length,
+          kind: 'text',
+        })
+      },
       Preview: (path: string) => {
         state.previewed.push(path)
         const code = state.refused.get(path)

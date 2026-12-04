@@ -176,6 +176,9 @@ type DesktopOptions struct {
 	// Artifacts serves ArtifactViewRoute, the pages of the viewer
 	// (ArtifactViewHandler); nil: not served.
 	Artifacts http.Handler
+	// FileViews serves FileViewRoute, the images and PDFs of the side panel
+	// (FileViewHandler); nil: not served.
+	FileViews http.Handler
 	// OnShutdown runs when the application is about to quit.
 	OnShutdown func()
 	// Logger receives the Wails system messages; nil: the Wails default.
@@ -203,7 +206,7 @@ func NewDesktop(frontend fs.FS, options DesktopOptions) (*Desktop, error) {
 		MarshalError: MarshalError,
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),
-			Middleware: AssetMiddleware(options.Attachments, options.Artifacts),
+			Middleware: AssetMiddleware(options.Attachments, options.Artifacts, options.FileViews),
 		},
 		OnShutdown: options.OnShutdown,
 		Mac: application.MacOptions{
