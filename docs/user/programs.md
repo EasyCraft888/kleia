@@ -97,21 +97,41 @@ A script runs in a sandbox that denies everything it does not allow:
 
 - **macOS**: the system's `sandbox-exec`. The script writes only in your
   allowed folders and a private temporary folder, removed after the call.
-  With the network off, it has no network and cannot even look up a name
-  (DNS). Docker, launchd jobs, `open`, AppleScript and `defaults write` have
-  no effect.
+  It cannot open your other terminal windows. Docker, launchd jobs,
+  `open`, AppleScript and `defaults write` have no effect, network on or
+  off. Every process the script starts is stopped when the call ends.
 - **Linux**: [bubblewrap](https://github.com/containers/bubblewrap)
   (`bwrap`), which you install from your distribution. The system is
   read-only for the script, which writes only in your allowed folders and
-  its private temporary folder. The sockets of the system's services (Docker,
-  the session bus) are out of reach, and with the network off it has none.
+  its private temporary folder. The sockets of the system's services
+  (Docker, the session bus, the display) are out of reach.
 
 **Let scripts reach the network**, in the module's settings, is off by
-default: a script cannot send anything out. Turned on, it allows outbound
-connections and name lookups, and nothing else.
+default: a script cannot send anything out, nor even look up a name
+(DNS). Turned on, it allows outbound connections and name lookups, and
+nothing else. On Linux the script then gets a network of its own through
+[pasta](https://passt.top) or slirp4netns, which you install from your
+distribution; without either, a script that needs the network is refused
+and the assistant tells you why.
 
-What the sandbox does not do: a script can read most of your disk, all
-but Kleia's protected zones and, on macOS, your keychains. On macOS,
+Even inside your allowed folders, a script cannot:
+
+- change what would run later outside the sandbox: your shell's startup
+  files (`.zshrc`, `.bashrc`, `.profile`…), the folders of programs started
+  at login (`~/Library/LaunchAgents`, `~/.config/autostart`), `~/.ssh/config`,
+  `~/.gitconfig`, and on macOS a repository's `.git` folder, its
+  configuration and its hooks. So on macOS `git init`, `git clone` and
+  `git config` fail in a script, while `git status`, `commit`, `fetch` and
+  `pull` work;
+- read your credentials: `~/.ssh`, `~/.aws`, `~/.netrc`, the token of
+  `gh`, Docker's and Kubernetes' configuration, `~/.gnupg`, your keyrings
+  and keychains, `~/.password-store`, and your browsers' cookies and
+  profiles;
+- reach Kleia's protected zones, even by renaming a folder above them.
+
+What the sandbox does not do: a script can read the rest of your disk. On
+Linux, a file of the lists above that does not exist yet can be created,
+and a repository's `.git` folder is not protected. On macOS,
 `launchctl print` can still list your user's services; no effect follows
 from that listing. A script that only reads can still tell the assistant
 what it read: approve only the scripts you understand.

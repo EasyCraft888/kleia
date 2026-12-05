@@ -109,26 +109,48 @@ n’autorise pas :
 
 - **macOS** : `sandbox-exec` du système. Le script n’écrit que dans vos
   dossiers autorisés et un dossier temporaire privé, supprimé après
-  l’appel. Avec le réseau coupé, il n’a aucun réseau et ne peut même pas
-  résoudre un nom (DNS). Docker, les tâches launchd, `open`, AppleScript et
-  `defaults write` restent sans effet.
+  l’appel. Il ne peut pas ouvrir vos autres fenêtres de terminal. Docker,
+  les tâches launchd, `open`, AppleScript et `defaults write` restent sans
+  effet, réseau coupé ou non. Tout processus lancé par le script est
+  arrêté à la fin de l’appel.
 - **Linux** : [bubblewrap](https://github.com/containers/bubblewrap)
   (`bwrap`), que vous installez depuis votre distribution. Le système est
   en lecture seule pour le script, qui n’écrit que dans vos dossiers
   autorisés et son dossier temporaire privé. Les sockets des services du
-  système (Docker, le bus de session) sont hors d’atteinte, et avec le
-  réseau coupé il n’en a aucun.
+  système (Docker, le bus de session, l’affichage) sont hors d’atteinte.
 
 **Laisser les scripts accéder au réseau**, dans les réglages du module, est
-désactivé par défaut : un script ne peut rien envoyer. Activé, il autorise
-les connexions sortantes et la résolution des noms, et rien d’autre.
+désactivé par défaut : un script ne peut rien envoyer, ni même résoudre un
+nom (DNS). Activé, il autorise les connexions sortantes et la résolution
+des noms, et rien d’autre. Sur Linux, le script reçoit alors un réseau à
+lui par [pasta](https://passt.top) ou slirp4netns, que vous installez
+depuis votre distribution ; sans l’un ni l’autre, un script qui a besoin
+du réseau est refusé et l’assistante vous dit pourquoi.
 
-Ce que le bac à sable ne fait pas : un script peut lire la plus grande
-partie de votre disque, sauf les zones protégées de Kleia et, sur macOS,
-vos trousseaux. Sur macOS, `launchctl print` peut encore lister les
-services de votre utilisateur ; aucun effet ne découle de cette liste. Un
-script qui ne fait que lire peut tout de même dire à l’assistante ce qu’il
-a lu : ne validez que les scripts que vous comprenez.
+Même dans vos dossiers autorisés, un script ne peut pas :
+
+- changer ce qui s’exécuterait plus tard hors du bac à sable : les
+  fichiers de démarrage de votre shell (`.zshrc`, `.bashrc`, `.profile`…),
+  les dossiers des programmes lancés à la connexion
+  (`~/Library/LaunchAgents`, `~/.config/autostart`), `~/.ssh/config`,
+  `~/.gitconfig` et, sur macOS, le dossier `.git` d’un dépôt, sa
+  configuration et ses hooks. Sur macOS, `git init`, `git clone` et
+  `git config` échouent donc dans un script, tandis que `git status`,
+  `commit`, `fetch` et `pull` fonctionnent ;
+- lire vos identifiants : `~/.ssh`, `~/.aws`, `~/.netrc`, le jeton de
+  `gh`, la configuration de Docker et de Kubernetes, `~/.gnupg`, vos
+  trousseaux, `~/.password-store`, et les cookies et profils de vos
+  navigateurs ;
+- atteindre les zones protégées de Kleia, même en renommant un dossier
+  au-dessus d’elles.
+
+Ce que le bac à sable ne fait pas : un script peut lire le reste de votre
+disque. Sur Linux, un fichier des listes ci-dessus qui n’existe pas encore
+peut être créé, et le dossier `.git` d’un dépôt n’est pas protégé. Sur
+macOS, `launchctl print` peut encore lister les services de votre
+utilisateur ; aucun effet ne découle de cette liste. Un script qui ne fait
+que lire peut tout de même dire à l’assistante ce qu’il a lu : ne validez
+que les scripts que vous comprenez.
 
 ### Sans bac à sable
 
