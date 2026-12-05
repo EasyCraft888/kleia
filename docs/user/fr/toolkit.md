@@ -15,7 +15,11 @@ ligne :
   qui l'accepte en pièce jointe (voir [Documents](documents.md)) ;
 - les **embeddings** de la recherche sémantique (le modèle multilingue
   granite, celui que Kleia utilise sur cet ordinateur), et, avec Qdrant,
-  l'**index sémantique** lui-même.
+  l'**index sémantique** lui-même ;
+- un **modèle léger** (Qwen3 4B) pour les petits plus : la suggestion de
+  votre prochain message, les titres de vos conversations et le résumé
+  d'une commande à confirmer (voir [Modèle léger](light-model.md) et
+  [plus bas](#modele-leger)).
 
 Toutes sont joignables à une seule adresse, où la passerelle de la boîte à
 outils répond à Kleia en gRPC : `http://127.0.0.1:8765` sur cet ordinateur,
@@ -380,6 +384,24 @@ modèle à son démarrage, avant de répondre. Rien ne change dans Kleia, qui
 utilise toujours le modèle que sert la boîte à outils. Sur un petit serveur
 sans GPU, `Systran/faster-whisper-small` transcrit plusieurs fois plus vite,
 avec moins de précision.
+
+## Modèle léger
+
+La pile fait tourner un petit modèle, Qwen3 4B (environ 3 Go, téléchargé
+une fois et vérifié), dans son propre llama-server, toujours chargé, quatre
+appels à la fois. La passerelle le sert à Kleia, qui présélectionne alors
+**Boîte à outils Kleia** dans **Réglages › Modèle léger** et active ses
+petits plus (voir [Modèle léger](light-model.md)). Une boîte à outils
+démarrée sans lui (`KLEIA_TOOLKIT_LIGHT_MODEL_URL` vide) n'en propose pas,
+et les petits plus de Kleia restent désactivés tant que vous n'avez pas
+choisi un autre modèle léger.
+
+La passerelle garde chaque appel court : elle refuse un texte de plus de
+2 000 tokens et limite chaque réponse à 150 tokens. Elle limite aussi les
+appels par clé, 30 par minute par défaut : réglez
+`KLEIA_TOOLKIT_LIGHT_MODEL_RATE` (appels par minute) dans `.env` pour le
+changer. Les logs de la passerelle ne contiennent ni ce qui a été envoyé
+au modèle léger ni ce qu'il a répondu.
 
 ## Index sémantique
 

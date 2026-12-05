@@ -627,6 +627,7 @@ light_model:
   model: qwen3-4b       # none for the Kleia toolkit
   suggestions: true     # a switch is written only when it differs from the situation
   titles: false
+  command_summaries: false
 ```
 
 A `provider` that is neither the Kleia toolkit nor a provider of the file is

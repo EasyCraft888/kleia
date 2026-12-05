@@ -676,6 +676,7 @@ light_model:
   model: qwen3-4b       # aucun pour la boîte à outils Kleia
   suggestions: true     # un interrupteur n'est écrit que s'il diffère de la situation
   titles: false
+  command_summaries: false
 ```
 
 Un `provider` qui n'est ni la boîte à outils Kleia ni un fournisseur du

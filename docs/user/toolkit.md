@@ -14,7 +14,11 @@ capabilities without sending anything to an online service:
   attachment (see [Documents](documents.md));
 - **embeddings** for semantic search (the granite multilingual model, the
   same one Kleia uses on this computer), and, with Qdrant, the **semantic
-  index** itself.
+  index** itself;
+- a **light model** (Qwen3 4B) for the small extras: the suggestion of your
+  next message, the titles of your conversations and the summary of a
+  command to confirm (see [Light model](light-model.md) and
+  [below](#the-light-model)).
 
 They are all reached through one address, where the toolkit's gateway
 answers Kleia over gRPC: `http://127.0.0.1:8765` on this computer, or
@@ -298,6 +302,22 @@ starts, before it answers. Nothing changes in Kleia, which always uses the
 model the toolkit serves. On a small server without a GPU,
 `Systran/faster-whisper-small` transcribes several times faster, with
 less accuracy.
+
+## The light model
+
+The stack runs a small model, Qwen3 4B (about 3 GB, downloaded once and
+checked), in its own llama-server, always loaded, four calls at a time.
+The gateway serves it to Kleia, which then preselects **Kleia toolkit** in
+**Settings › Light model** and turns its extras on (see
+[Light model](light-model.md)). A toolkit started without it
+(`KLEIA_TOOLKIT_LIGHT_MODEL_URL` empty) does not offer one, and Kleia's
+extras stay off until you choose another light model.
+
+The gateway keeps each call short: it refuses a text over 2,000 tokens and
+caps each answer at 150 tokens. It also limits the calls per key, 30 a
+minute by default: set `KLEIA_TOOLKIT_LIGHT_MODEL_RATE` (calls per minute)
+in `.env` to change it. The gateway's logs hold neither what was sent to
+the light model nor what it answered.
 
 ## The semantic index
 
