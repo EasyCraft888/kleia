@@ -354,6 +354,20 @@ func TestAnEmptyAnswerOrInputIsNothing(t *testing.T) {
 	}
 }
 
+func TestCompleteRawKeepsTheLines(t *testing.T) {
+	llm := llmtest.New(llmtest.Text("Trip to Lisbon\n", "Second line"), llmtest.Text(" \n "))
+	settings := withProvider("lmstudio", "qwen")
+	settings.LightModel.Titles = on()
+	helper := helperOver(settings, lightmodel.Deps{Models: &models{llm: llm}})
+	answer, ok := helper.CompleteRaw(context.Background(), lightmodel.Titles, "", []ports.Message{message(ports.RoleUser, "Hi")})
+	if !ok || answer != "Trip to Lisbon\nSecond line" {
+		t.Fatalf("answer %q, %v", answer, ok)
+	}
+	if _, ok := helper.CompleteRaw(context.Background(), lightmodel.Titles, "", []ports.Message{message(ports.RoleUser, "Hi")}); ok {
+		t.Fatal("a blank answer is no answer")
+	}
+}
+
 func TestCutKeepsTheMostRecentTextWithinTheCap(t *testing.T) {
 	old := strings.Repeat("o", 6000)
 	middle := "é" + strings.Repeat("m", 8000)

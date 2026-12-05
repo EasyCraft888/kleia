@@ -65,3 +65,38 @@ func TestListSearchPin(t *testing.T) {
 		t.Fatalf("pin unknown: %v", err)
 	}
 }
+
+// As in the SQLite store, a title once stored changes through SetTitle and
+// ReplaceTitle alone (F15-5).
+func TestTitleChangesThroughItsOwnMethods(t *testing.T) {
+	ctx := context.Background()
+	store := memstore.New()
+	if err := store.SetTitle(ctx, "x", "t"); !errors.Is(err, ports.ErrConversationNotFound) {
+		t.Fatalf("SetTitle: %v", err)
+	}
+	if _, err := store.ReplaceTitle(ctx, "x", "", "t"); !errors.Is(err, ports.ErrConversationNotFound) {
+		t.Fatalf("ReplaceTitle: %v", err)
+	}
+	conversation := newConversation("a", "Derived", "hello", time.Now())
+	_ = store.Save(ctx, conversation)
+	if replaced, err := store.ReplaceTitle(ctx, "a", "Other", "Generated"); err != nil || replaced {
+		t.Fatalf("replaced = %v, %v", replaced, err)
+	}
+	if replaced, err := store.ReplaceTitle(ctx, "a", "Derived", "Generated"); err != nil || !replaced {
+		t.Fatalf("replaced = %v, %v", replaced, err)
+	}
+	_ = store.Save(ctx, conversation)
+	if got, _ := store.Load(ctx, "a"); got.Title != "Generated" || got.TitleByUser {
+		t.Fatalf("got %q by user %v", got.Title, got.TitleByUser)
+	}
+	if err := store.SetTitle(ctx, "a", "Mine"); err != nil {
+		t.Fatal(err)
+	}
+	if replaced, _ := store.ReplaceTitle(ctx, "a", "Mine", "Generated"); replaced {
+		t.Fatal("replaced the user's title")
+	}
+	_ = store.Save(ctx, conversation)
+	if got, _ := store.Load(ctx, "a"); got.Title != "Mine" || !got.TitleByUser {
+		t.Fatalf("got %q by user %v", got.Title, got.TitleByUser)
+	}
+}

@@ -36,7 +36,9 @@ func (store *Store) Close() error {
 }
 
 // Save stores the complete conversation: messages, tool calls and
-// their results, summary, tainted state. Pinning is not modified.
+// their results, summary, tainted state. Pinning is not modified, nor a
+// title already stored, nor whether the user chose it: they change through
+// SetTitle and ReplaceTitle.
 func (store *Store) Save(ctx context.Context, conversation ports.Conversation) error {
 	if conversation.ID == "" {
 		return errors.New("sqlite: conversation without an identifier")
@@ -58,7 +60,9 @@ func (store *Store) Save(ctx context.Context, conversation ports.Conversation) e
 INSERT INTO conversations (id, title, contaminated, incognito, provider, model, summary_text, summary_covers, summary_created_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
-	title = excluded.title,
+	-- A title once stored changes through SetTitle and ReplaceTitle alone:
+	-- a request saving its messages never brings back an older one.
+	title = CASE WHEN conversations.title = '' THEN excluded.title ELSE conversations.title END,
 	-- A tainted conversation stays so, even if the caller forgets it.
 	contaminated = MAX(conversations.contaminated, excluded.contaminated),
 	-- An incognito conversation stays so: its status is fixed at creation.
@@ -114,9 +118,9 @@ func (store *Store) Load(ctx context.Context, id ports.ConversationID) (ports.Co
 	var summaryCovers, summaryAt sql.NullInt64
 	var created, updated int64
 	err := store.database.QueryRowContext(ctx, `
-SELECT title, contaminated, incognito, provider, model, summary_text, summary_covers, summary_created_at, created_at, updated_at
+SELECT title, title_by_user, contaminated, incognito, provider, model, summary_text, summary_covers, summary_created_at, created_at, updated_at
 FROM conversations WHERE id = ?`, string(id)).Scan(
-		&conversation.Title, &conversation.Contaminated, &conversation.Incognito, &conversation.Provider, &conversation.Model, &summaryText, &summaryCovers, &summaryAt, &created, &updated)
+		&conversation.Title, &conversation.TitleByUser, &conversation.Contaminated, &conversation.Incognito, &conversation.Provider, &conversation.Model, &summaryText, &summaryCovers, &summaryAt, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ports.Conversation{}, fmt.Errorf("sqlite: %s: %w", id, ports.ErrConversationNotFound)
 	}
@@ -200,6 +204,43 @@ func (store *Store) SetPinned(ctx context.Context, id ports.ConversationID, pinn
 		return fmt.Errorf("sqlite: %s: %w", id, ports.ErrConversationNotFound)
 	}
 	return nil
+}
+
+// SetTitle sets the title the user chose.
+func (store *Store) SetTitle(ctx context.Context, id ports.ConversationID, title string) error {
+	result, err := store.database.ExecContext(ctx, `UPDATE conversations SET title = ?, title_by_user = 1 WHERE id = ?`, title, string(id))
+	if err != nil {
+		return fmt.Errorf("sqlite: renaming %s: %w", id, err)
+	}
+	if affected, err := result.RowsAffected(); err == nil && affected == 0 {
+		return fmt.Errorf("sqlite: %s: %w", id, ports.ErrConversationNotFound)
+	}
+	return nil
+}
+
+// ReplaceTitle replaces a title the user did not choose that is still from,
+// in one statement: a rename in between wins.
+func (store *Store) ReplaceTitle(ctx context.Context, id ports.ConversationID, from, title string) (bool, error) {
+	result, err := store.database.ExecContext(ctx, `
+UPDATE conversations SET title = ? WHERE id = ? AND title_by_user = 0 AND title = ?`, title, string(id), from)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: titling %s: %w", id, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("sqlite: titling %s: %w", id, err)
+	}
+	if affected > 0 {
+		return true, nil
+	}
+	var exists bool
+	if err := store.database.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations WHERE id = ?)`, string(id)).Scan(&exists); err != nil {
+		return false, fmt.Errorf("sqlite: titling %s: %w", id, err)
+	}
+	if !exists {
+		return false, fmt.Errorf("sqlite: %s: %w", id, ports.ErrConversationNotFound)
+	}
+	return false, nil
 }
 
 // attachmentRefs are the blobs the stored parts reference: the bytes of

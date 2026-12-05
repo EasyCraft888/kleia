@@ -34,7 +34,11 @@ func (s *memStore) List(context.Context) ([]ports.ConversationSummary, error) { 
 func (s *memStore) Search(context.Context, string) ([]ports.ConversationSummary, error) {
 	return nil, nil
 }
-func (s *memStore) SetPinned(context.Context, ports.ConversationID, bool) error { return nil }
+func (s *memStore) SetPinned(context.Context, ports.ConversationID, bool) error  { return nil }
+func (s *memStore) SetTitle(context.Context, ports.ConversationID, string) error { return nil }
+func (s *memStore) ReplaceTitle(context.Context, ports.ConversationID, string, string) (bool, error) {
+	return false, nil
+}
 func (s *memStore) Delete(context.Context, ports.ConversationID) ([]string, error) {
 	return nil, nil
 }

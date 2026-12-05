@@ -41,11 +41,17 @@ func clone(conversation ports.Conversation) ports.Conversation {
 	return conversation
 }
 
-// Save stores or replaces a conversation.
+// Save stores or replaces a conversation, as the SQLite store does: a
+// title already stored is kept, and whether the user chose it, which change
+// through SetTitle and ReplaceTitle.
 func (store *Store) Save(_ context.Context, conversation ports.Conversation) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	entry := store.conversations[conversation.ID]
+	if entry.conversation.Title != "" {
+		conversation.Title = entry.conversation.Title
+	}
+	conversation.TitleByUser = entry.conversation.TitleByUser
 	entry.conversation = clone(conversation)
 	store.conversations[conversation.ID] = entry
 	return nil
@@ -157,4 +163,33 @@ func (store *Store) SetPinned(_ context.Context, id ports.ConversationID, pinned
 	entry.pinned = pinned
 	store.conversations[id] = entry
 	return nil
+}
+
+// SetTitle sets the title the user chose.
+func (store *Store) SetTitle(_ context.Context, id ports.ConversationID, title string) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	entry, ok := store.conversations[id]
+	if !ok {
+		return fmt.Errorf("memstore: %w", ports.ErrConversationNotFound)
+	}
+	entry.conversation.Title, entry.conversation.TitleByUser = title, true
+	store.conversations[id] = entry
+	return nil
+}
+
+// ReplaceTitle replaces a title the user did not choose that is still from.
+func (store *Store) ReplaceTitle(_ context.Context, id ports.ConversationID, from, title string) (bool, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	entry, ok := store.conversations[id]
+	if !ok {
+		return false, fmt.Errorf("memstore: %w", ports.ErrConversationNotFound)
+	}
+	if entry.conversation.TitleByUser || entry.conversation.Title != from {
+		return false, nil
+	}
+	entry.conversation.Title = title
+	store.conversations[id] = entry
+	return true, nil
 }

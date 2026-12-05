@@ -230,6 +230,26 @@ func (s *fakeStore) SetPinned(_ context.Context, id ports.ConversationID, _ bool
 	return err
 }
 
+func (s *fakeStore) SetTitle(_ context.Context, id ports.ConversationID, title string) error {
+	conversation, err := s.Load(context.Background(), id)
+	if err != nil {
+		return err
+	}
+	conversation.Title, conversation.TitleByUser = title, true
+	s.convs[id] = conversation
+	return nil
+}
+
+func (s *fakeStore) ReplaceTitle(_ context.Context, id ports.ConversationID, from, title string) (bool, error) {
+	conversation, err := s.Load(context.Background(), id)
+	if err != nil || conversation.TitleByUser || conversation.Title != from {
+		return false, err
+	}
+	conversation.Title = title
+	s.convs[id] = conversation
+	return true, nil
+}
+
 func TestIsIncognito(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)

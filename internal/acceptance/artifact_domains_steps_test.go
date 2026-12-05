@@ -231,12 +231,14 @@ func initApprovedDomains(sc *godog.ScenarioContext, current func() *artifactWorl
 		}
 		defer func() { _ = database.Close() }()
 		// The schema as version 16 left it: the table back, holding an
-		// approval, and no later migration recorded.
+		// approval, without what later migrations added, and none of them
+		// recorded.
 		for _, statement := range []struct {
 			query     string
 			arguments []any
 		}{
 			{query: artifactHostsSchema},
+			{query: `ALTER TABLE conversations DROP COLUMN title_by_user`},
 			{query: `INSERT INTO artifact_hosts (hash, host, created_at) VALUES ('page-hash', ?, 0)`, arguments: []any{host}},
 			{query: `DELETE FROM schema_migrations WHERE version > ?`, arguments: []any{artifactHostsVersion}},
 		} {

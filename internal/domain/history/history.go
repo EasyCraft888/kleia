@@ -272,6 +272,39 @@ func (h *History) SetPinned(ctx context.Context, id ports.ConversationID, pinned
 	return h.d.Persisted.SetPinned(ctx, id, pinned) //nolint:wrapcheck // the store's own error
 }
 
+// SetTitle routes by the owner; a discarded conversation is not found.
+func (h *History) SetTitle(ctx context.Context, id ports.ConversationID, title string) error {
+	store, err := h.owner(id)
+	if err != nil {
+		return err
+	}
+	return store.SetTitle(ctx, id, title) //nolint:wrapcheck // the store's own error
+}
+
+// ReplaceTitle routes by the owner; a discarded conversation is not found.
+func (h *History) ReplaceTitle(ctx context.Context, id ports.ConversationID, from, title string) (bool, error) {
+	store, err := h.owner(id)
+	if err != nil {
+		return false, err
+	}
+	return store.ReplaceTitle(ctx, id, from, title) //nolint:wrapcheck // the store's own error
+}
+
+// owner is the store that holds the conversation: the in-memory one for an
+// incognito conversation held in memory, ports.ErrConversationNotFound
+// once it is discarded.
+func (h *History) owner(id ports.ConversationID) (ports.ConversationStore, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.discarded[id] {
+		return nil, fmt.Errorf("history: %w", ports.ErrConversationNotFound)
+	}
+	if h.incognito[id] {
+		return h.d.Memory, nil
+	}
+	return h.d.Persisted, nil
+}
+
 // Delete routes by the owner; deleting an incognito conversation forgets it.
 func (h *History) Delete(ctx context.Context, id ports.ConversationID) ([]string, error) {
 	h.mu.Lock()

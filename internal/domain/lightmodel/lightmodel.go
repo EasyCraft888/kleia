@@ -91,6 +91,19 @@ func (helper *Helper) Enabled(feature Feature) bool {
 // does not answer in time: the failure is logged with the provider and its
 // code only, never shown, never retried on another model.
 func (helper *Helper) Complete(ctx context.Context, feature Feature, system string, messages []ports.Message) (string, bool) {
+	text, ok := helper.CompleteRaw(ctx, feature, system, messages)
+	if !ok {
+		return "", false
+	}
+	answer := Plain(text)
+	return answer, answer != ""
+}
+
+// CompleteRaw is Complete with the answer as the model wrote it, its line
+// breaks kept, for a feature that reads it line by line (the titles keep
+// the first line). The answer is still untrusted text: the feature makes
+// it plain itself. A blank answer is "", false.
+func (helper *Helper) CompleteRaw(ctx context.Context, feature Feature, system string, messages []ports.Message) (string, bool) {
 	settings := helper.deps.Settings()
 	offers := helper.Offers(settings)
 	if !Enabled(settings, offers, feature) {
@@ -117,8 +130,10 @@ func (helper *Helper) Complete(ctx context.Context, feature Feature, system stri
 		logFailure(ctx, feature, choice.Provider, err)
 		return "", false
 	}
-	answer := Plain(text)
-	return answer, answer != ""
+	if strings.TrimSpace(text) == "" {
+		return "", false
+	}
+	return text, true
 }
 
 // llm is the light model of choice; nil with no error for a toolkit the

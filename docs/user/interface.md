@@ -31,6 +31,11 @@ conversation is highlighted.
   another empty one.
 - **Search**: click "Search" or press ⌘K (Ctrl+K) and type; titles and
   messages are searched. Choose a result to open it.
+- **Title**: a new conversation is named after the first line of your first
+  message. With **Title my conversations** on
+  ([light model](configuration.md#light-model)), the light model gives it a
+  short title, in the language of your message, once the first reply has
+  arrived. A title you chose with **Rename** is never replaced.
 - **Pin, rename, delete**: hover a conversation and open its **…** menu.
   **Delete** asks you to confirm, then deletes the conversation, its
   messages and its attachments for good. If a reply is still being written

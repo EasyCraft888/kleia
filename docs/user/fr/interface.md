@@ -32,6 +32,11 @@ conversation ouverte est mise en évidence.
 - **Recherche** : cliquez sur « Rechercher » ou appuyez sur ⌘K (Ctrl+K) et
   saisissez votre recherche ; les titres et les messages sont parcourus.
   Choisissez un résultat pour l'ouvrir.
+- **Titre** : une nouvelle conversation porte la première ligne de votre
+  premier message. Avec **Donner un titre à mes conversations** activé
+  ([modèle léger](configuration.md#modele-leger)), le modèle léger lui donne
+  un titre court, dans la langue de votre message, une fois la première
+  réponse arrivée. Un titre choisi avec **Renommer** n'est jamais remplacé.
 - **Épingler, renommer, supprimer** : survolez une conversation et ouvrez son
   menu **…**. **Supprimer** demande votre confirmation, puis supprime
   définitivement la conversation, ses messages et ses pièces jointes. Si une

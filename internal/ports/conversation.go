@@ -8,6 +8,10 @@ import (
 
 // ConversationStore is the conversation persistence port.
 type ConversationStore interface {
+	// Save stores the conversation. The title is written only while the
+	// stored one is empty (a new conversation, its first message): once
+	// set, it changes through SetTitle and ReplaceTitle alone, so a request
+	// saving its messages never brings back a title renamed meanwhile.
 	Save(ctx context.Context, c Conversation) error
 	// Load returns ErrConversationNotFound if the conversation does not exist.
 	Load(ctx context.Context, id ConversationID) (Conversation, error)
@@ -19,6 +23,15 @@ type ConversationStore interface {
 	Search(ctx context.Context, query string) ([]ConversationSummary, error)
 	// SetPinned pins or unpins a conversation.
 	SetPinned(ctx context.Context, id ConversationID, pinned bool) error
+	// SetTitle sets the title the user chose (Conversation.TitleByUser): a
+	// generated title never replaces it. ErrConversationNotFound if the
+	// conversation does not exist.
+	SetTitle(ctx context.Context, id ConversationID, title string) error
+	// ReplaceTitle replaces the title with title only while the user did
+	// not choose it and it is still from (a generated title, F15-5); it
+	// tells whether it did. ErrConversationNotFound if the conversation
+	// does not exist.
+	ReplaceTitle(ctx context.Context, id ConversationID, from, title string) (bool, error)
 	// Delete removes a conversation and its messages. It returns the ids of
 	// the attachments the conversation referenced that no remaining message
 	// references, whose blobs can go. ErrConversationNotFound if the
@@ -52,6 +65,9 @@ type Conversation struct {
 	Messages     []Message
 	Summary      *Summary
 	Contaminated bool
+	// TitleByUser: the user chose the title (renamed, or named a fork); a
+	// generated title never replaces it (F15-5).
+	TitleByUser bool
 	// Incognito: the conversation was created with incognito on. It is
 	// persisted when the History switch is off, and stays incognito: it is
 	// never indexed (ADR 0066).

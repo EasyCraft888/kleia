@@ -46,6 +46,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/lightmodel"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/domain/titles"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/artifact"
@@ -573,6 +574,12 @@ func run() error {
 		Changed: func(ports.ConversationID) {
 			desktop.Emit(wails.ConversationsChangedEvent)
 		},
+		// The light model titles a conversation after its first turn
+		// (F15-5); an incognito conversation held in memory keeps its own.
+		Titler: titles.New(titles.Deps{
+			LightModel: lightModel, Store: convs, InMemory: convs.IsIncognito,
+			Changed: func(ports.ConversationID) { desktop.Emit(wails.ConversationsChangedEvent) },
+		}),
 	})
 	if err != nil {
 		return fmt.Errorf("sessions: %w", err)

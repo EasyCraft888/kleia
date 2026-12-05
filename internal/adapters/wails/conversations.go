@@ -134,15 +134,11 @@ func (service *ConversationService) SetPinned(ctx context.Context, id string, pi
 	return nil
 }
 
-// Rename changes the title of a conversation.
+// Rename changes the title of a conversation: the user's choice, which a
+// generated title never replaces (F15-5).
 func (service *ConversationService) Rename(ctx context.Context, id, title string) error {
-	conversation, err := service.store.Load(ctx, ports.ConversationID(id))
-	if err != nil {
+	if err := service.store.SetTitle(ctx, ports.ConversationID(id), strings.TrimSpace(title)); err != nil {
 		return fail(withID(err, id))
-	}
-	conversation.Title = strings.TrimSpace(title)
-	if err := service.store.Save(ctx, conversation); err != nil {
-		return fail(err)
 	}
 	service.notify(ConversationsChangedEvent)
 	return nil

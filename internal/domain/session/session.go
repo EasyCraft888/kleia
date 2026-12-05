@@ -133,7 +133,10 @@ type Deps struct {
 	// saved, or a refused resume or edit left as stored (list and costs
 	// refresh).
 	Changed func(ports.ConversationID)
-	Now     func() time.Time
+	// Titler titles a conversation after its first turn (F15-5, ADR 0098);
+	// optional: nil, the title stays the one taken from the first message.
+	Titler Titler
+	Now    func() time.Time
 }
 
 // Manager runs requests on conversations.
@@ -183,17 +186,31 @@ func New(d Deps) (*Manager, error) {
 	return m, nil
 }
 
+// Titler titles a conversation once its first turn ended properly (F15-5).
+type Titler interface {
+	// Title is given the conversation as saved at the end of its first
+	// turn, which ended properly (not failed, not cancelled). It returns at
+	// once: the title is written in the background, or not at all.
+	Title(ctx context.Context, conversation ports.Conversation)
+}
+
 // TitleLength is the maximum length of a title taken from the first message.
 const TitleLength = 60
 
 // Title derives a conversation title from the first message: its first line,
-// cut at TitleLength characters. A message without text is titled after its
-// first attachment.
+// cut at TitleLength characters (CutTitle). A message without text is titled
+// after its first attachment.
 func Title(text string, attachments ...ports.AttachmentPart) string {
 	if strings.TrimSpace(text) == "" && len(attachments) > 0 {
 		text = attachments[0].Name
 	}
-	line := strings.TrimSpace(strings.SplitN(strings.TrimSpace(text), "\n", 2)[0])
+	return CutTitle(strings.SplitN(strings.TrimSpace(text), "\n", 2)[0])
+}
+
+// CutTitle is line trimmed and cut at TitleLength characters, a cut one
+// ending with "…".
+func CutTitle(line string) string {
+	line = strings.TrimSpace(line)
 	if utf8.RuneCountInString(line) <= TitleLength {
 		return line
 	}
@@ -507,6 +524,10 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	}
 	// Saved: the database references the attachments from now on.
 	m.release(ctx, ids, added)
+	// The conversation's first turn, ended properly: the light model may
+	// write its title, in the background (F15-5). A fork, a resumed or an
+	// edited turn, a failed or cancelled one never trigger it.
+	titled := first == 0 && added && sendErr == nil && !msg.resume && !msg.edit
 	if sendErr != nil {
 		sendErr = fmt.Errorf("session: %w", sendErr)
 	}
@@ -524,6 +545,9 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 		}
 	}
 	m.d.Changed(conv.ID)
+	if titled && m.d.Titler != nil {
+		m.d.Titler.Title(saveCtx, *conv)
+	}
 	return sendErr
 }
 

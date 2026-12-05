@@ -269,4 +269,9 @@ CREATE TABLE artifact_hosts (
 	{name: "drop artifact hosts", sql: `
 DROP TABLE IF EXISTS artifact_hosts;
 `},
+	// Version 18 (F15-5): whether the user chose the title; a generated
+	// title never replaces it. The conversations already there: not chosen.
+	{name: "title by user", sql: `
+ALTER TABLE conversations ADD COLUMN title_by_user INTEGER NOT NULL DEFAULT 0;
+`},
 }

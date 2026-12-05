@@ -93,10 +93,12 @@ func TestSearchFollowsUpdates(t *testing.T) {
 	if err := store.Save(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	conversation.Title = "Nouveau titre"
 	conversation.Messages = conversation.Messages[:0]
 	conversation.Messages = append(conversation.Messages, textConversation("", "", when, "Message girafe").Messages...)
 	if err := store.Save(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetTitle(ctx, conversation.ID, "Nouveau titre"); err != nil {
 		t.Fatal(err)
 	}
 	for query, want := range map[string]int{"ancien": 0, "nouveau": 1, "zèbre": 0, "girafe": 1} {
