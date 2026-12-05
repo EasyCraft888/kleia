@@ -45,8 +45,8 @@ func TestCLIModulesWrapEveryProfile(t *testing.T) {
 	}
 }
 
-// No profile is not an error: the runner is there, with no program yet.
-func TestNoProfileIsNoModule(t *testing.T) {
+// Every profile is a module of its own.
+func TestEveryProfileIsAModule(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	modules, err := cliModules(env.Core, cli.Deps{}, cliProfiles())
 	if err != nil || len(modules) != len(cliProfiles()) {

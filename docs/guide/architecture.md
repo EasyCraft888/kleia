@@ -3037,8 +3037,9 @@ subcommands forbidden, and an optional `Refine` hook for what the format
 cannot say. Each profile is a built-in module (`cmd/assistant/cli.go`,
 `cliProfiles`), disabled by default and flagged `Privileged` in its
 manifest; `Programs` lets the settings page say whether its binary is
-installed (`ProgramCatalog`, through the locator). No profile ships yet:
-the gh, pandoc and bash modules come back with their own tickets.
+installed (`ProgramCatalog`, through the locator). The gh profile ships
+(`internal/modules/gh`, below); the pandoc and bash modules come back with
+their own tickets.
 
 Each effect class present in a profile is a tool: `<id>.read` (`ReadOnly`),
 `<id>.write` and `<id>.destructive` (`SideEffect`, `OnceOnly` for the
@@ -3086,6 +3087,25 @@ without `bwrap`, have none: `Available()` is false and `Wrap` returns
 `ErrSandboxUnavailable`. The adapter's tests run the real sandbox against
 escape probes (DNS, a unix socket, `launchctl`, `open`, `defaults write`, a
 write outside the allowed folders).
+
+The gh profile (`internal/modules/gh`, F16-3) reaches only the GitHub host
+of its settings (`{"repos": [...], "host": "github.com"}`, ADR 0099 "gh
+reaches only the GitHub host", audit K-2). Its `Refine` reads every value
+that names a repository: `--repo`/`-R` and the positional of `repo view`
+must be `OWNER/REPO` or an address on the host, the positional of a `pr` or
+`issue` subcommand is a number, a branch or an address on the host. An
+address is parsed with `net/url`: `http` or `https`, no user information,
+no port, its host compared in lower case with the configured one (and, for
+`gh api`, `api.github.com` beside `github.com`); anything else is
+`gh.host_refused`. With an allowlist, the repositories named must match it,
+a call that names none is `gh.repo_required`, and `gh api` runs only on a
+relative `repos/OWNER/REPO/…` path of an allowed repository (no `.`, `..`
+or escape); `repositories/…`, `graphql`, any other path and any address
+are `gh.endpoint_refused`. `GH_HOST` is not in its environment and
+`--hostname` is not a flag of `gh api`. `Refine` also classifies `gh api`
+by its method, and `Inspect` turns gh's exit status 4 into
+`gh.not_authenticated`. A tool of a profile reads in the thread by its
+verb (`tool.action.gh.read`), with no object.
 
 A failed handler can wrap an `errcode.Error`: `command.Result.Error` keeps
 it, `agent.ToolCallFinished.Error` carries it, and the Wails tool event

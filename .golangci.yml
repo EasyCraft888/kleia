@@ -142,6 +142,7 @@ linters:
         - \.Errorf\(
         - errors\.New\(
         - errors\.Join\(
+        - cli\.Refuse\(
   exclusions:
     presets:
       - std-error-handling

@@ -881,6 +881,21 @@ const (
 	// goes to the tool {tool}.
 	CLIWrongEffect Code = "cli.wrong_effect"
 
+	// GHNotAuthenticated: gh is not signed in to GitHub (E13-2, F16-3).
+	GHNotAuthenticated Code = "gh.not_authenticated"
+	// GHRepoNotAllowed: the repository {repo} is outside the allowlist of
+	// the settings.
+	GHRepoNotAllowed Code = "gh.repo_not_allowed"
+	// GHRepoRequired: the settings restrict the repositories, and the call
+	// names none.
+	GHRepoRequired Code = "gh.repo_required"
+	// GHEndpointRefused: the settings restrict the repositories, and the gh
+	// api endpoint {endpoint} cannot be tied to one.
+	GHEndpointRefused Code = "gh.endpoint_refused"
+	// GHHostRefused: {value} is not on the GitHub host {host} of the
+	// settings: a HOST/ prefix, or an address on another host (audit K-2).
+	GHHostRefused Code = "gh.host_refused"
+
 	// DocumentAnalysisNotConfigured: nothing reads documents of the type
 	// {type} (pdf, image, office, ebook, other): the Kleia toolkit is not
 	// chosen, not consented to, or does not read the type (E38-4).
@@ -996,6 +1011,8 @@ func Catalogue() []Code {
 		// F16-2
 		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
 		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
+		// F16-3
+		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused, GHHostRefused,
 		MCPReservedID,
 		DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		// E45-3

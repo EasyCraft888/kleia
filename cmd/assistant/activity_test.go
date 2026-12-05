@@ -41,6 +41,7 @@ var builtinTools = []string{
 	"core.ask_user", "core.delegate", "core.subagent_stop", "core.subagent_wait",
 	"email.list", "email.read", "email.search", "email.send",
 	"files.create", "files.delete", "files.move", "files.read", "files.search",
+	"gh.destructive", "gh.read", "gh.write",
 	"help.list", "help.read", "help.search",
 	"knowledge.search",
 	"memory.save", "memory.search",

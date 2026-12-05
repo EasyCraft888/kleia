@@ -44,7 +44,14 @@ type cliWorld struct {
 	approver    *commandtest.Approver
 	finished    []agent.ToolCallFinished
 	tainted     bool
+	// modules are the settings of the program modules a scenario turned
+	// on, by module id; profiles are their tools, wired beside demo's.
+	modules  map[string]json.RawMessage
+	profiles []programTools
 }
+
+// programTools builds the tools of one profile and their default rules.
+type programTools func(programRunnerWiring) ([]command.Handler, []ports.PermissionRule, error)
 
 // programSource is the source of contamination of what a program prints.
 const programSource = ports.TaintSource("cli")
@@ -91,19 +98,31 @@ func (world *cliWorld) expand(text string) string {
 }
 
 func (world *cliWorld) settings() ports.Settings {
-	return ports.Settings{AllowedFolders: []string{world.allowed}, Modules: map[string]ports.ModuleConfig{}}
+	settings := ports.Settings{AllowedFolders: []string{world.allowed}, Modules: map[string]ports.ModuleConfig{}}
+	for id, config := range world.modules {
+		settings.Modules[id] = ports.ModuleConfig{Enabled: true, Config: config}
+	}
+	return settings
 }
 
 // run sends one message whose model makes this call, then answers.
 func (world *cliWorld) run(tool string, arguments json.RawMessage) error {
-	handlers, defaults, err := demoProgramTools(programRunnerWiring{
+	wiring := programRunnerWiring{
 		Programs: world.programs,
 		Settings: world.settings,
 		Environ:  func() []string { return world.environment },
 		Timeout:  world.timeout,
-	})
+	}
+	handlers, defaults, err := demoProgramTools(wiring)
 	if err != nil {
 		return err
+	}
+	for _, build := range world.profiles {
+		more, rules, err := build(wiring)
+		if err != nil {
+			return err
+		}
+		handlers, defaults = append(handlers, more...), append(defaults, rules...)
 	}
 	rules, err := policy.WithDefaults(nil, defaults...)
 	if err != nil {
@@ -293,6 +312,7 @@ func initCLI(sc *godog.ScenarioContext) {
 		return do(current)
 	}
 	cliSteps(sc, with)
+	ghSteps(sc, with)
 }
 
 // cliSteps are the steps of the runner's feature.

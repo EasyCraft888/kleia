@@ -166,6 +166,9 @@ type Call struct {
 	Dir string
 	// Details are shown in the approval window next to the command line.
 	Details map[string]string
+	// Env are variables Refine sets for this call ("NAME=value"), after the
+	// profile's FixedEnv: gh's host, read from the settings.
+	Env []string
 }
 
 // Has tells whether a flag was given, by its canonical name.

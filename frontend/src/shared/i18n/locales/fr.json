@@ -435,6 +435,13 @@
       "too_many_arguments": "Trop d’arguments : cette commande en prend au plus {{max}}.",
       "wrong_effect": "{{command}} relève d’un autre outil : {{tool}}."
     },
+    "gh": {
+      "not_authenticated": "gh n’est pas connecté à GitHub. Lancez gh auth login dans un terminal, puis réessayez.",
+      "repo_not_allowed": "Le dépôt {{repo}} ne fait pas partie des dépôts autorisés dans les réglages.",
+      "repo_required": "Les réglages limitent les dépôts : l’appel doit en nommer un.",
+      "endpoint_refused": "Les réglages limitent les dépôts : gh api n’atteint que les chemins repos/PROPRIÉTAIRE/DÉPÔT/… d’un dépôt autorisé ({{endpoint}}).",
+      "host_refused": "{{value}} n’est pas sur l’hôte GitHub des réglages ({{host}}). Un dépôt s’écrit PROPRIÉTAIRE/DÉPÔT."
+    },
     "embedding": {
       "not_configured": "Aucun moteur d’embeddings n’est choisi : la recherche sémantique est désactivée. Choisissez-en un dans Réglages › Recherche sémantique."
     },
@@ -799,6 +806,20 @@
         "delete": {
           "running": "Suppression de fichiers",
           "done": "Fichiers supprimés"
+        }
+      },
+      "gh": {
+        "read": {
+          "running": "Lecture sur GitHub",
+          "done": "Lu sur GitHub"
+        },
+        "write": {
+          "running": "Écriture sur GitHub",
+          "done": "Écrit sur GitHub"
+        },
+        "destructive": {
+          "running": "Fusion, fermeture ou suppression sur GitHub",
+          "done": "Fusionné, fermé ou supprimé sur GitHub"
         }
       },
       "artifact": {
@@ -2063,6 +2084,17 @@
         "checks": {
           "read": "Lecture (IMAP)",
           "send": "Envoi (SMTP)"
+        }
+      }
+    },
+    "gh": {
+      "name": "GitHub CLI",
+      "fields": {
+        "repos": "Dépôts autorisés",
+        "host": "Hôte GitHub",
+        "help": {
+          "repos": "propriétaire/nom ou propriétaire/*, un par ligne. Vide : tout dépôt que votre connexion gh atteint. Une fois renseigné, chaque appel doit nommer son dépôt.",
+          "host": "github.com, ou l’hôte de votre serveur GitHub Enterprise. gh n’atteint aucun autre hôte."
         }
       }
     },

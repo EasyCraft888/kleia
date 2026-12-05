@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -107,6 +108,9 @@ func (tool *Tool) Spec() command.Spec {
 	return command.Spec{
 		Name: ToolName(profile.ID, tool.class), Description: description, InputSchema: json.RawMessage(schema),
 		View: View, Timeout: timeout, OnceOnly: tool.class == Destructive,
+		// A call reads by its tool's verb (tool.action.gh.read), with no
+		// object: the command line is in the approval window.
+		Activity: &command.Activity{},
 	}
 }
 
@@ -147,7 +151,7 @@ func (tool *Tool) Run(ctx context.Context, args json.RawMessage) (command.Output
 	}
 	result, err := tool.deps.Runner.Run(ctx, ports.ProcessRequest{
 		Path: path, Args: call.Argv, Dir: call.Dir,
-		Env:       append(Environment(tool.profile.Env, tool.deps.Environ), tool.profile.FixedEnv...),
+		Env:       slices.Concat(Environment(tool.profile.Env, tool.deps.Environ), tool.profile.FixedEnv, call.Env),
 		MaxOutput: tool.profile.MaxOutput,
 	})
 	if err != nil {

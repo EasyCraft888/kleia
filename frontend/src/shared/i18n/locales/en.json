@@ -435,6 +435,13 @@
       "too_many_arguments": "Too many arguments: this command takes at most {{max}}.",
       "wrong_effect": "{{command}} belongs to another tool: {{tool}}."
     },
+    "gh": {
+      "not_authenticated": "gh is not signed in to GitHub. Run gh auth login in a terminal, then try again.",
+      "repo_not_allowed": "The repository {{repo}} is not in the repositories allowed in the settings.",
+      "repo_required": "The settings restrict the repositories: the call must name one.",
+      "endpoint_refused": "The settings restrict the repositories: gh api reaches only the repos/OWNER/REPO/… paths of an allowed repository ({{endpoint}}).",
+      "host_refused": "{{value}} is not on the GitHub host of the settings ({{host}}). A repository is written OWNER/REPO."
+    },
     "embedding": {
       "not_configured": "No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search."
     },
@@ -799,6 +806,20 @@
         "delete": {
           "running": "Deleting files",
           "done": "Deleted files"
+        }
+      },
+      "gh": {
+        "read": {
+          "running": "Reading GitHub",
+          "done": "Read GitHub"
+        },
+        "write": {
+          "running": "Writing to GitHub",
+          "done": "Wrote to GitHub"
+        },
+        "destructive": {
+          "running": "Merging, closing or deleting on GitHub",
+          "done": "Merged, closed or deleted on GitHub"
         }
       },
       "artifact": {
@@ -2063,6 +2084,17 @@
         "checks": {
           "read": "Reading (IMAP)",
           "send": "Sending (SMTP)"
+        }
+      }
+    },
+    "gh": {
+      "name": "GitHub CLI",
+      "fields": {
+        "repos": "Allowed repositories",
+        "host": "GitHub host",
+        "help": {
+          "repos": "owner/name or owner/*, one per line. Empty: any repository your gh sign-in reaches. When set, every call must name its repository.",
+          "host": "github.com, or the host of your GitHub Enterprise server. gh reaches no other host."
         }
       }
     },
