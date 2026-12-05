@@ -80,7 +80,6 @@ func withoutRetired(data []byte) ([]byte, []string) {
 			names = append(names, retired.name())
 		}
 	}
-	names = append(names, stripReservedServers(document.Content[0])...)
 	if len(names) == 0 {
 		return data, nil
 	}
@@ -207,27 +206,4 @@ func put(node *yaml.Node, path []string, value string) {
 		node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: name}, held)
 	}
 	put(held, rest, value)
-}
-
-// stripReservedServers removes the MCP servers whose id a built-in module
-// owns (ADR 0099, audit K-13) and returns their names, "mcp.servers: gh".
-// A file written before the ids were reserved loads: the server is not
-// started, the user is told once, and the next save leaves it out.
-func stripReservedServers(root *yaml.Node) []string {
-	servers := find(root, []string{"mcp", "servers"})
-	if servers == nil || servers.Kind != yaml.SequenceNode {
-		return nil
-	}
-	var names []string
-	kept := servers.Content[:0]
-	for _, server := range servers.Content {
-		id := find(server, []string{"id"})
-		if id != nil && id.Kind == yaml.ScalarNode && ports.ReservedServerID(id.Value) {
-			names = append(names, "mcp.servers: "+id.Value)
-			continue
-		}
-		kept = append(kept, server)
-	}
-	servers.Content = kept
-	return names
 }

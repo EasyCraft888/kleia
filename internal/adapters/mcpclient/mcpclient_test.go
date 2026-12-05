@@ -97,17 +97,17 @@ func callText(t *testing.T, tools *registry.Registry, name string) string {
 func TestStdioServerGetsItsVariablesOnly(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "sk-should-not-leak")
 	tools := registry.New()
-	manager := newManager(t, tools, secrets{"mcp/local/env/fake_token": "tok-1"}, nil)
+	manager := newManager(t, tools, secrets{"mcp/fake/env/fake_token": "tok-1"}, nil)
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	manager.Start(context.Background(), []ports.MCPServerConfig{{
-		ID: "local", Transport: ports.MCPStdio, Command: executable, Enabled: true,
+		ID: "fake", Transport: ports.MCPStdio, Command: executable, Enabled: true,
 		Env: []ports.MCPVariable{{Name: fakeServerVariable, Value: "1"}, {Name: "FAKE_TOKEN", Secret: true}},
 	}})
-	waitState(t, manager, "local", StateRunning)
-	if got := callText(t, tools, "local.token"); got != "tok-1|" {
+	waitState(t, manager, "fake", StateRunning)
+	if got := callText(t, tools, "fake.token"); got != "tok-1|" {
 		t.Errorf("the server saw %q, want its secret and no other variable", got)
 	}
 }
@@ -180,26 +180,62 @@ func inMemory(server *mcp.Server) Dialer {
 	}
 }
 
-// A server named like a module never touches the module's tools.
+// A server named like a module never touches the module's tools, even a
+// module whose id is not reserved (the reserved ones are never started).
 func TestPrefixOfAModuleIsRefused(t *testing.T) {
 	tools := registry.New()
 	environment := commandtest.NewEnv(t, command.Deps{})
-	if err := tools.Register(environment.Wrap(t, commandtest.NewHandler("files.read"))); err != nil {
+	if err := tools.Register(environment.Wrap(t, commandtest.NewHandler("atlas.read"))); err != nil {
 		t.Fatal(err)
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "files", Version: "1"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "atlas", Version: "1"}, nil)
 	server.AddTool(&mcp.Tool{Name: "read", InputSchema: json.RawMessage(`{"type":"object"}`)},
 		func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return &mcp.CallToolResult{}, nil
 		})
 	manager := newManager(t, tools, nil, inMemory(server))
-	manager.Start(context.Background(), []ports.MCPServerConfig{{ID: "files", Transport: ports.MCPStdio, Command: "x", Enabled: true}})
-	status := waitState(t, manager, "files", StateFailed)
+	manager.Start(context.Background(), []ports.MCPServerConfig{{ID: "atlas", Transport: ports.MCPStdio, Command: "x", Enabled: true}})
+	status := waitState(t, manager, "atlas", StateFailed)
 	if status.Error == nil || status.Error.Code != errcode.MCPNameCollision {
 		t.Errorf("error %v", status.Error)
 	}
 	manager.Stop()
-	if names := tools.Names(); len(names) != 1 || names[0] != "files.read" {
+	if names := tools.Names(); len(names) != 1 || names[0] != "atlas.read" {
+		t.Errorf("registry %v", names)
+	}
+}
+
+// A server under a built-in module's id, kept from a file saved before the
+// ids were reserved (ADR 0099, K-13), is never started, even enabled: its
+// status says why, and the module's tools stay the module's.
+func TestAServerUnderAReservedIDIsNeverStarted(t *testing.T) {
+	tools := registry.New()
+	environment := commandtest.NewEnv(t, command.Deps{})
+	if err := tools.Register(environment.Wrap(t, commandtest.NewHandler("gh.search"))); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	dialed := 0
+	manager := newManager(t, tools, nil, func(context.Context, Endpoint) (mcp.Transport, error) {
+		mu.Lock()
+		dialed++
+		mu.Unlock()
+		return nil, errors.New("never dialed")
+	})
+	reserved := ports.MCPServerConfig{ID: "gh", Transport: ports.MCPStdio, Command: "npx", Enabled: true}
+	manager.Start(context.Background(), []ports.MCPServerConfig{reserved})
+	manager.restart("gh") // a sign-in restarts it: still not started
+	statuses := manager.Servers()
+	if len(statuses) != 1 || statuses[0].State != StateDisabled || statuses[0].Error == nil ||
+		statuses[0].Error.Code != errcode.MCPReservedID || statuses[0].Error.Params["id"] != "gh" {
+		t.Fatalf("status %+v, want disabled with mcp.reserved_id", statuses)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if dialed != 0 {
+		t.Errorf("dialed %d times", dialed)
+	}
+	if names := tools.Names(); len(names) != 1 || names[0] != "gh.search" {
 		t.Errorf("registry %v", names)
 	}
 }

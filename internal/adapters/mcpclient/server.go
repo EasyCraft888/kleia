@@ -89,7 +89,18 @@ type supervisor struct {
 func newSupervisor(config ports.MCPServerConfig, dependencies *Deps) *supervisor {
 	supervisor := &supervisor{config: config, dependencies: dependencies, resync: make(chan struct{}, 1)}
 	supervisor.status = Status{Config: config.Clone(), State: StateDisabled}
+	if ports.ReservedServerID(config.ID) {
+		supervisor.status.Error = errcode.New(errcode.MCPReservedID, "id", config.ID)
+	}
 	return supervisor
+}
+
+// startable tells whether the server is to run: enabled, and not under the
+// id of a built-in module. A file saved before the ids were reserved keeps
+// such a server as written, never started (ADR 0099, K-13): its status
+// says why, until the user renames it.
+func (supervisor *supervisor) startable() bool {
+	return supervisor.config.Enabled && !ports.ReservedServerID(supervisor.config.ID)
 }
 
 func (supervisor *supervisor) snapshot() Status {

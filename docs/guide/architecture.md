@@ -1883,9 +1883,13 @@ shutdown.
   a server whose id is a module's prefix is refused and never touches it.
   The ids of Kleia's own tools and modules, on or off, are reserved
   (`ports.ReservedServerIDs`, [ADR 0099](../adr/0099-programs-back.md)):
-  the settings refuse one with `mcp.reserved_id`, and the loader drops a
-  server saved with one before, as a retired key (not started, the user told
-  once, the file rewritten without it). A test of `cmd/assistant` derives
+  the settings refuse one with `mcp.reserved_id`. A server saved with one
+  before is kept in the file as written, secrets included: the loader
+  decides on the decoded servers (`ports.ReservedServers`, so a merge key or
+  an alias spells the id as well), `mcpclient` never starts it and gives it
+  `mcp.reserved_id` as its status, and `cmd/assistant` tells the user at
+  launch (`config.reserved_servers`) until it is renamed. A test of
+  `cmd/assistant` derives
   every prefix of the built-in default rules, modules and program profiles
   and checks each is reserved.
   A list change replaces the server's tools (`UnregisterPrefix` then

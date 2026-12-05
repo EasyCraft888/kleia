@@ -229,5 +229,7 @@ L'identifiant d'un serveur préfixe ses outils (`github.search_issues`) : un
 serveur ne peut donc pas prendre le nom d'un des modules de Kleia, activé
 ou non : `files`, `notes`, `email`, `gh`, `bash`, `core`… L'ajout est
 refusé. Un serveur enregistré sous un tel identifiant par une version
-antérieure n'est pas démarré : Kleia vous le signale une fois et le retire
-du fichier ; ajoutez-le de nouveau sous un autre identifiant.
+antérieure reste dans le fichier, avec ses secrets, mais n'est pas
+démarré : Kleia vous le signale au lancement, et le serveur en indique la
+raison dans **Réglages → Serveurs MCP**. Ajoutez-le de nouveau sous un
+autre identifiant, puis supprimez l'ancien.

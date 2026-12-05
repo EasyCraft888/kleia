@@ -21,11 +21,15 @@ const (
 	// longer reads (ADR 0086); they were ignored and removed. Param keys,
 	// their names separated by commas.
 	NotifyConfigRetired = "config.retired"
+	// NotifyConfigReservedServers: the configuration holds MCP servers under
+	// the id of a built-in module (ADR 0099, K-13); they are kept but never
+	// started until renamed. Param ids, separated by commas.
+	NotifyConfigReservedServers = "config.reserved_servers"
 )
 
 // NotificationCodes lists the notification codes.
 func NotificationCodes() []string {
-	return []string{NotifyBudgetExceeded, NotifyValidationPending, NotifyConfigRetired}
+	return []string{NotifyBudgetExceeded, NotifyValidationPending, NotifyConfigRetired, NotifyConfigReservedServers}
 }
 
 // Notification is a notification: a code and its parameters, never

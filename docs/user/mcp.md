@@ -208,5 +208,7 @@ mcp:
 The id of a server prefixes its tools (`github.search_issues`), so a server
 cannot take the name of one of Kleia's own modules, on or off: `files`,
 `notes`, `email`, `gh`, `bash`, `core`… Adding one is refused. A server
-saved with such an id by an older version is not started: Kleia tells you
-once and removes it from the file; add it again under another id.
+saved with such an id by an older version stays in the file, with its
+secrets, but is not started: Kleia tells you at launch, and the server shows
+why in **Settings → MCP servers**. Add it again under another id, then
+remove the old one.

@@ -1,6 +1,7 @@
 package ports_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/easycraft/kleia/internal/ports"
@@ -70,5 +71,17 @@ func TestSettingsCloneCopiesMCPServers(t *testing.T) {
 	c.MCPServers[0].Args[0] = "y"
 	if s.MCPServers[0].Args[0] != "x" {
 		t.Error("the clone shares the arguments")
+	}
+}
+
+// The servers under a reserved id are listed in their order, the others
+// left out.
+func TestReservedServers(t *testing.T) {
+	servers := []ports.MCPServerConfig{{ID: "weather"}, {ID: "gh"}, {ID: "github"}, {ID: "core"}}
+	if got := ports.ReservedServers(servers); !slices.Equal(got, []string{"gh", "core"}) {
+		t.Errorf("ReservedServers = %v, want gh, core", got)
+	}
+	if got := ports.ReservedServers([]ports.MCPServerConfig{{ID: "weather"}}); got != nil {
+		t.Errorf("ReservedServers = %v, want none", got)
 	}
 }

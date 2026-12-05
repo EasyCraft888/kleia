@@ -1268,6 +1268,10 @@
         "retired": {
           "title": "Réglages qui ne servent plus",
           "body": "Kleia ne lit plus ces réglages et les a retirés de votre configuration : {{keys}}"
+        },
+        "reserved_servers": {
+          "title": "Serveurs MCP non démarrés",
+          "body": "Ces serveurs MCP portent l’identifiant d’un module de Kleia et ne sont pas démarrés : {{ids}}. Ajoutez-les de nouveau sous un autre identifiant dans les Réglages."
         }
       }
     },

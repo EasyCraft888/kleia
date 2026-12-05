@@ -109,7 +109,7 @@ func (environment *oauthEnvironment) manager(t *testing.T) *Manager {
 
 func (environment *oauthEnvironment) config(clientID string) ports.MCPServerConfig {
 	return ports.MCPServerConfig{
-		ID: "notes", Transport: ports.MCPHTTP, URL: environment.fake.URL, Auth: ports.MCPAuthOAuth, OAuthClientID: clientID, Enabled: true,
+		ID: "wiki", Transport: ports.MCPHTTP, URL: environment.fake.URL, Auth: ports.MCPAuthOAuth, OAuthClientID: clientID, Enabled: true,
 	}
 }
 
@@ -124,22 +124,22 @@ func TestSignInRegistersAndKeepsTheSessionInTheKeychain(t *testing.T) {
 	environment := newOAuthEnvironment(t)
 	manager := environment.manager(t)
 	manager.Start(context.Background(), []ports.MCPServerConfig{environment.config("")})
-	status := waitState(t, manager, "notes", StateSignInRequired)
+	status := waitState(t, manager, "wiki", StateSignInRequired)
 	if status.Error == nil || status.Error.Code != errcode.MCPSignInRequired || environment.browser.Pages() != 0 {
 		t.Fatalf("before sign-in: %+v, %d pages", status.Error, environment.browser.Pages())
 	}
 
-	if err := manager.SignIn(context.Background(), "notes"); err != nil {
+	if err := manager.SignIn(context.Background(), "wiki"); err != nil {
 		t.Fatal(err)
 	}
-	waitState(t, manager, "notes", StateRunning)
-	if got := callText(t, environment.tools, "notes.search"); got != "found" {
+	waitState(t, manager, "wiki", StateRunning)
+	if got := callText(t, environment.tools, "wiki.search"); got != "found" {
 		t.Errorf("call: %q", got)
 	}
-	if !SignedIn(context.Background(), environment.keys, "notes") {
+	if !SignedIn(context.Background(), environment.keys, "wiki") {
 		t.Error("no session in the keychain")
 	}
-	raw, _ := environment.keys.Get(context.Background(), ports.MCPOAuthRef("notes", ports.MCPOAuthClient))
+	raw, _ := environment.keys.Get(context.Background(), ports.MCPOAuthRef("wiki", ports.MCPOAuthClient))
 	var client storedClient
 	if err := json.Unmarshal([]byte(raw), &client); err != nil || !strings.HasPrefix(client.ClientID, "dcr-") ||
 		client.TokenURL != environment.fake.Issuer+"/token" {
@@ -154,16 +154,16 @@ func TestSignInRegistersAndKeepsTheSessionInTheKeychain(t *testing.T) {
 	manager.Stop()
 	reopened := environment.manager(t)
 	reopened.Start(context.Background(), []ports.MCPServerConfig{environment.config("")})
-	waitState(t, reopened, "notes", StateRunning)
+	waitState(t, reopened, "wiki", StateRunning)
 	if environment.browser.Pages() != 1 {
 		t.Errorf("%d consent pages", environment.browser.Pages())
 	}
 
-	if err := reopened.SignOut(context.Background(), "notes"); err != nil {
+	if err := reopened.SignOut(context.Background(), "wiki"); err != nil {
 		t.Fatal(err)
 	}
-	waitState(t, reopened, "notes", StateSignInRequired)
-	if SignedIn(context.Background(), environment.keys, "notes") || len(environment.keys.values) != 0 {
+	waitState(t, reopened, "wiki", StateSignInRequired)
+	if SignedIn(context.Background(), environment.keys, "wiki") || len(environment.keys.values) != 0 {
 		t.Errorf("signed out, keychain %v", environment.keys.values)
 	}
 }
@@ -175,17 +175,17 @@ func TestRotatedRefreshTokenIsWrittenBack(t *testing.T) {
 	environment.fake.Unlock()
 	manager := environment.manager(t)
 	manager.Start(context.Background(), []ports.MCPServerConfig{environment.config("")})
-	waitState(t, manager, "notes", StateSignInRequired)
-	if err := manager.SignIn(context.Background(), "notes"); err != nil {
+	waitState(t, manager, "wiki", StateSignInRequired)
+	if err := manager.SignIn(context.Background(), "wiki"); err != nil {
 		t.Fatal(err)
 	}
-	first := environment.keys.token(t, "notes")
-	waitState(t, manager, "notes", StateRunning)
-	callText(t, environment.tools, "notes.search")
+	first := environment.keys.token(t, "wiki")
+	waitState(t, manager, "wiki", StateRunning)
+	callText(t, environment.tools, "wiki.search")
 	environment.fake.Lock()
 	refreshes := environment.fake.Refreshes
 	environment.fake.Unlock()
-	now := environment.keys.token(t, "notes")
+	now := environment.keys.token(t, "wiki")
 	if refreshes == 0 || now.RefreshToken == first.RefreshToken || now.AccessToken == first.AccessToken {
 		t.Errorf("%d refreshes, token %q then %q", refreshes, first.RefreshToken, now.RefreshToken)
 	}
@@ -195,22 +195,22 @@ func TestRevokedSessionWaitsForASignIn(t *testing.T) {
 	environment := newOAuthEnvironment(t)
 	manager := environment.manager(t)
 	manager.Start(context.Background(), []ports.MCPServerConfig{environment.config("")})
-	waitState(t, manager, "notes", StateSignInRequired)
-	if err := manager.SignIn(context.Background(), "notes"); err != nil {
+	waitState(t, manager, "wiki", StateSignInRequired)
+	if err := manager.SignIn(context.Background(), "wiki"); err != nil {
 		t.Fatal(err)
 	}
-	waitState(t, manager, "notes", StateRunning)
+	waitState(t, manager, "wiki", StateRunning)
 	manager.Stop()
 
 	environment.fake.RevokeAll()
 	reopened := environment.manager(t)
 	reopened.Start(context.Background(), []ports.MCPServerConfig{environment.config("")})
-	status := waitState(t, reopened, "notes", StateSignInRequired)
+	status := waitState(t, reopened, "wiki", StateSignInRequired)
 	if status.Error.Code != errcode.MCPSignInRequired || environment.browser.Pages() != 1 {
 		t.Errorf("revoked: %+v, %d pages", status.Error, environment.browser.Pages())
 	}
 	time.Sleep(50 * time.Millisecond)
-	if status := waitState(t, reopened, "notes", StateSignInRequired); status.State != StateSignInRequired {
+	if status := waitState(t, reopened, "wiki", StateSignInRequired); status.State != StateSignInRequired {
 		t.Error("retried")
 	}
 }
@@ -224,8 +224,8 @@ func TestSignInWithTheUsersOwnClient(t *testing.T) {
 	manager.Start(context.Background(), []ports.MCPServerConfig{environment.config(""), {
 		ID: "mine", Transport: ports.MCPHTTP, URL: environment.fake.URL, Auth: ports.MCPAuthOAuth, OAuthClientID: "user-app", Enabled: true,
 	}})
-	waitState(t, manager, "notes", StateSignInRequired)
-	if code := codeOf(manager.SignIn(context.Background(), "notes")); code != errcode.MCPOAuthUnsupported {
+	waitState(t, manager, "wiki", StateSignInRequired)
+	if code := codeOf(manager.SignIn(context.Background(), "wiki")); code != errcode.MCPOAuthUnsupported {
 		t.Errorf("no registration, no client: %s", code)
 	}
 
@@ -250,24 +250,24 @@ func TestSignInRefusals(t *testing.T) {
 	manager := environment.manager(t)
 	manager.Start(context.Background(), []ports.MCPServerConfig{environment.config(""),
 		{ID: "headers", Transport: ports.MCPHTTP, URL: environment.fake.URL, Enabled: true}})
-	waitState(t, manager, "notes", StateSignInRequired)
+	waitState(t, manager, "wiki", StateSignInRequired)
 
 	environment.browser.Deny = true
-	if code := codeOf(manager.SignIn(context.Background(), "notes")); code != errcode.MCPSignInDenied {
+	if code := codeOf(manager.SignIn(context.Background(), "wiki")); code != errcode.MCPSignInDenied {
 		t.Errorf("denied: %s", code)
 	}
 	environment.browser.Deny, environment.browser.Ignore = false, true
 	manager.dependencies.SignInTimeout = 50 * time.Millisecond
-	if code := codeOf(manager.SignIn(context.Background(), "notes")); code != errcode.MCPSignInTimeout {
+	if code := codeOf(manager.SignIn(context.Background(), "wiki")); code != errcode.MCPSignInTimeout {
 		t.Errorf("timeout: %s", code)
 	}
 	manager.dependencies.SignInTimeout = 0
 	done := make(chan error, 1)
-	go func() { done <- manager.SignIn(context.Background(), "notes") }()
+	go func() { done <- manager.SignIn(context.Background(), "wiki") }()
 	for environment.browser.Pages() < 3 {
 		time.Sleep(5 * time.Millisecond)
 	}
-	manager.CancelSignIn("notes")
+	manager.CancelSignIn("wiki")
 	if code := codeOf(<-done); code != errcode.MCPSignInCancelled {
 		t.Errorf("cancelled: %s", code)
 	}
@@ -279,7 +279,7 @@ func TestSignInRefusals(t *testing.T) {
 	if code := codeOf(manager.SignIn(context.Background(), "nope")); code != errcode.MCPUnknownServer {
 		t.Errorf("unknown: %s", code)
 	}
-	if SignedIn(context.Background(), nil, "notes") {
+	if SignedIn(context.Background(), nil, "wiki") {
 		t.Error("no keychain, no session")
 	}
 }

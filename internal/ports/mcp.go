@@ -57,6 +57,20 @@ func ReservedServerIDs() []string { return slices.Clone(reservedServerIDs) }
 // built-in module's or a core tool's (errcode.MCPReservedID).
 func ReservedServerID(id string) bool { return slices.Contains(reservedServerIDs, id) }
 
+// ReservedServers lists the ids of the servers that took a reserved id, in
+// their order. Only a file saved before the ids were reserved holds one
+// (ADR 0099, K-13): the server is kept as written, never started, and the
+// user is told to rename it.
+func ReservedServers(servers []MCPServerConfig) []string {
+	var ids []string
+	for _, server := range servers {
+		if ReservedServerID(server.ID) {
+			ids = append(ids, server.ID)
+		}
+	}
+	return ids
+}
+
 // MCPServerConfig is an MCP server declared by the user (E8-8). Its tools
 // are offered as "<ID>.<tool>". A secret variable keeps no value here: the
 // value is in the keychain, under MCPSecretRef.

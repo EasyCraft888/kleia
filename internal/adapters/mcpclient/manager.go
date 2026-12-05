@@ -78,7 +78,7 @@ func New(dependencies Deps) *Manager {
 	return &Manager{dependencies: dependencies, servers: map[string]*supervisor{}, signing: map[string]*signing{}}
 }
 
-// Start starts the enabled servers. The servers run until Stop or the end
+// Start starts the enabled servers, but for one under a reserved id. The servers run until Stop or the end
 // of ctx.
 func (manager *Manager) Start(ctx context.Context, servers []ports.MCPServerConfig) {
 	manager.apply.Lock()
@@ -114,7 +114,7 @@ func (manager *Manager) Apply(servers []ports.MCPServerConfig) {
 		manager.mu.Lock()
 		manager.servers[config.ID] = next
 		manager.mu.Unlock()
-		if config.Enabled {
+		if next.startable() {
 			next.start(manager.ctx)
 		}
 	}
@@ -237,7 +237,7 @@ func (manager *Manager) restart(id string) {
 	manager.mu.Lock()
 	manager.servers[id] = next
 	manager.mu.Unlock()
-	if next.config.Enabled {
+	if next.startable() {
 		next.start(manager.ctx)
 	}
 	manager.dependencies.changed()

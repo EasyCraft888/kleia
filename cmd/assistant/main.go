@@ -117,6 +117,22 @@ func tellRetiredSettings(ctx context.Context, config *yamlconfig.Store, notifier
 	})
 }
 
+// tellReservedServers tells the user which MCP servers of the file took
+// the id of a built-in module (ADR 0099, K-13): they are kept as written,
+// secrets included, but never started, and the settings show why on each
+// of them. The notice is given at each launch, until they are renamed.
+func tellReservedServers(ctx context.Context, settings ports.Settings, notifier ports.Notifier) {
+	ids := ports.ReservedServers(settings.MCPServers)
+	if len(ids) == 0 {
+		return
+	}
+	_ = notifier.Notify(ctx, ports.Notification{
+		Source: "config",
+		Code:   ports.NotifyConfigReservedServers,
+		Params: map[string]string{"ids": strings.Join(ids, ", ")},
+	})
+}
+
 func run() error {
 	ctx := context.Background()
 	dirs, err := appdirs.Default()
@@ -234,6 +250,7 @@ func run() error {
 	var center *wails.NotificationCenter
 	center = wails.NewNotificationCenter(desktop.EmitData, desktop.NativeNotifications(func(id string) { center.Opened(id) }), config.Current)
 	tellRetiredSettings(ctx, config, center)
+	tellReservedServers(ctx, config.Current(), center)
 
 	// The incognito conversation predicate comes from the history router
 	// built below; the tracker reads it lazily.
