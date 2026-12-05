@@ -66,3 +66,35 @@ var (
 	// ErrProcessStart means the program is installed but could not start.
 	ErrProcessStart = errors.New("process: program could not start")
 )
+
+// Sandbox confines a program (ADR 0054, restated by ADR 0099): it rewrites
+// a request so the program runs under the system's sandbox, which denies
+// by default.
+type Sandbox interface {
+	// Name is the sandbox's name ("sandbox-exec", "bubblewrap"); "" when
+	// the system has none.
+	Name() string
+	// Available tells whether the sandbox can run here (its program is
+	// installed).
+	Available() bool
+	// Wrap returns the request that runs request under the sandbox with
+	// this policy, or ErrSandboxUnavailable.
+	Wrap(request ProcessRequest, policy SandboxPolicy) (ProcessRequest, error)
+}
+
+// SandboxPolicy is what a confined program may do.
+type SandboxPolicy struct {
+	// Writable are the folders it may write in (the allowed folders).
+	Writable []string
+	// Hidden are the folders or files it may neither read nor write
+	// (Kleia's protected zones).
+	Hidden []string
+	// Temp is its private temporary folder, writable; the only place a
+	// unix socket may be reached when the network is off.
+	Temp string
+	// Network lets it reach the network, DNS included.
+	Network bool
+}
+
+// ErrSandboxUnavailable means the system has no sandbox Kleia can use.
+var ErrSandboxUnavailable = errors.New("process: no sandbox available")

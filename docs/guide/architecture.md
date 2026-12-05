@@ -27,7 +27,7 @@ flowchart LR
   end
 
   subgraph impl["Implementations"]
-    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · execrun"]
+    adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · execrun · sandbox"]
     modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (program profiles)<br/>subagent · providers (anthropic, openai)"]
   end
 
@@ -3068,6 +3068,24 @@ capped. The model reads `exit code: N`, then `stdout:` and `stderr:`, and
 a line when the output was cut; a non-zero exit is a successful call. The
 same locator and runner find and run the system `ffmpeg` of the
 transcription.
+
+`ports.Sandbox` (`internal/adapters/sandbox`,
+[ADR 0099](../adr/0099-programs-back.md)) rewrites a `ProcessRequest` so the
+program runs confined by a `ports.SandboxPolicy` (writable folders, hidden
+protected zones, a private temporary folder, network on or off). It denies
+by default. On macOS, `/usr/bin/sandbox-exec` runs a profile written for the
+call: `(deny default)`, then process fork and exec, signals to its own
+processes, file reads, writes in the writable folders, the temporary folder
+and `/dev`, `sysctl-read`, the user and group database, and unix sockets
+only in the temporary folder. The protected zones and `~/Library/Keychains`
+are denied last. With the network on, it also allows outbound IP, the
+resolver and certificate trust. On Linux, bubblewrap gets the root read-only
+and every namespace unshared. `/run`, `/var/run` and `/tmp` become an empty
+tmpfs, and a protected file is covered by `/dev/null`. Windows, and Linux
+without `bwrap`, have none: `Available()` is false and `Wrap` returns
+`ErrSandboxUnavailable`. The adapter's tests run the real sandbox against
+escape probes (DNS, a unix socket, `launchctl`, `open`, `defaults write`, a
+write outside the allowed folders).
 
 A failed handler can wrap an `errcode.Error`: `command.Result.Error` keeps
 it, `agent.ToolCallFinished.Error` carries it, and the Wails tool event
