@@ -94,7 +94,17 @@ type SandboxPolicy struct {
 	Temp string
 	// Network lets it reach the network, DNS included.
 	Network bool
+	// Home is the user's home folder, where the sandbox finds the
+	// persistence files it keeps unwritable and the credential stores it
+	// hides; empty: the home folder of the user running Kleia.
+	Home string
 }
 
-// ErrSandboxUnavailable means the system has no sandbox Kleia can use.
-var ErrSandboxUnavailable = errors.New("process: no sandbox available")
+var (
+	// ErrSandboxUnavailable means the system has no sandbox Kleia can use.
+	ErrSandboxUnavailable = errors.New("process: no sandbox available")
+	// ErrSandboxNoNetwork means the policy allows the network but the
+	// sandbox cannot give it (on Linux: neither pasta nor slirp4netns is
+	// installed).
+	ErrSandboxNoNetwork = errors.New("process: the sandbox cannot give the network")
+)

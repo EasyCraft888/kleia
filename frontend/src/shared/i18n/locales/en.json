@@ -446,7 +446,8 @@
       "pdf_from_tex": "A PDF is never made from LaTeX, reStructuredText or HTML ({{reader}}): convert the document to Markdown or Word first."
     },
     "bash": {
-      "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash."
+      "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash.",
+      "network_unavailable": "The sandbox cannot give scripts the network on this computer: install pasta (passt) or slirp4netns, or turn the network off for scripts in Settings › Modules › Bash."
     },
     "embedding": {
       "not_configured": "No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search."

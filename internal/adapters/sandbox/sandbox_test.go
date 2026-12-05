@@ -3,6 +3,7 @@ package sandbox_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -19,7 +20,8 @@ func TestProfileDeniesByDefault(t *testing.T) {
 	for _, want := range []string{
 		`(allow file-write* (subpath "/work"))`,
 		`(allow file-write* (subpath "/temporary"))`,
-		`(allow file-write* file-ioctl (subpath "/dev"))`,
+		`(literal "/dev/null")`, `(literal "/dev/tty")`, `(subpath "/dev/fd"))`,
+		`(deny file-read* file-write* (regex #"^/dev/(ttys|pty)"))`,
 		`(allow network-outbound (remote unix-socket (subpath "/temporary")))`,
 		`(global-name "com.apple.system.opendirectoryd.libinfo")`,
 	} {
@@ -27,7 +29,7 @@ func TestProfileDeniesByDefault(t *testing.T) {
 			t.Errorf("the profile lacks %s:\n%s", want, profile)
 		}
 	}
-	for _, unwanted := range []string{"(remote ip)", "dnssd", "mDNSResponder", "trustd", "network*", "SecurityServer"} {
+	for _, unwanted := range []string{"(remote ip)", "dnssd", "mDNSResponder", "trustd", "network*", "SecurityServer", `(subpath "/dev")`} {
 		if strings.Contains(profile, unwanted) {
 			t.Errorf("network off, yet the profile allows %s:\n%s", unwanted, profile)
 		}
@@ -122,8 +124,87 @@ func TestBwrapArgsDenyByDefault(t *testing.T) {
 	}
 }
 
-func TestBwrapArgsWithTheNetwork(t *testing.T) {
-	if !slices.Contains(sandbox.BwrapArgs(ports.SandboxPolicy{Network: true}, ""), "--share-net") {
-		t.Fatal("the network is not shared")
+func TestBwrapArgsKeepTheNetworkUnsharedWithTheNetwork(t *testing.T) {
+	arguments := sandbox.BwrapArgs(ports.SandboxPolicy{Network: true}, "")
+	if !slices.Contains(arguments, "--unshare-all") || slices.Contains(arguments, "--share-net") {
+		t.Fatalf("%v shares the host's network", arguments)
+	}
+}
+
+func TestProfileGuardsTheFoldersAroundADenial(t *testing.T) {
+	profile := sandbox.Profile(ports.SandboxPolicy{
+		Writable: []string{"/work"}, Hidden: []string{"/work/a/b/zone", "/elsewhere/zone"}, Home: "/nobody",
+	})
+	for _, folder := range []string{"/work/a/b/zone", "/work/a/b", "/work/a", "/work"} {
+		denial := `(deny file-write* (literal "` + folder + `"))`
+		if !strings.Contains(profile, denial) || strings.Index(profile, denial) < strings.Index(profile, `(allow file-write* (subpath "/work"))`) {
+			t.Errorf("%s can be renamed:\n%s", folder, profile)
+		}
+	}
+	for _, folder := range []string{"/", "/elsewhere"} {
+		if strings.Contains(profile, `(literal "`+folder+`")`) {
+			t.Errorf("%s is guarded, yet no writable folder contains it:\n%s", folder, profile)
+		}
+	}
+}
+
+func TestProfileHardensTheHomeFolder(t *testing.T) {
+	profile := sandbox.Profile(ports.SandboxPolicy{Writable: []string{"/home/user"}, Home: "/home/user"})
+	for _, want := range []string{
+		`(deny file-write* (regex #"` + sandbox.GitPattern + `"))`,
+		`(deny file-write* (subpath "/home/user/.zshrc"))`,
+		`(deny file-write* (subpath "/home/user/Library/LaunchAgents"))`,
+		`(deny file-write* (subpath "/home/user/.config/systemd/user"))`,
+		`(deny file-read* file-write* (subpath "/home/user/.ssh"))`,
+		`(deny file-read* file-write* (subpath "/home/user/Library/Keychains"))`,
+		`(deny file-read* file-write* (subpath "/home/user/.docker/config.json"))`,
+		`(deny file-write* (literal "/home/user/Library"))`,
+		`(deny file-write* (literal "/home/user/.config"))`,
+		`(deny file-write* (literal "/home/user"))`,
+	} {
+		if !strings.Contains(profile, want) {
+			t.Errorf("the profile lacks %s:\n%s", want, profile)
+		}
+	}
+}
+
+func TestGitPattern(t *testing.T) {
+	pattern := regexp.MustCompile(sandbox.GitPattern)
+	for path, denied := range map[string]bool{
+		"/w/repo/.git": true, "/w/repo/.git/config": true, "/w/repo/.git/hooks": true,
+		"/w/repo/.git/hooks/pre-push": true, "/w/repo/.git/HEAD": false, "/w/repo/.git/config.lock": false,
+		"/w/repo/.github/x": false, "/w/repo/src/hooks": false, "/w/repo/.gitignore": false,
+	} {
+		if pattern.MatchString(path) != denied {
+			t.Errorf("%s: denied %v, want %v", path, !denied, denied)
+		}
+	}
+}
+
+func TestBwrapArgsHardenTheHomeFolder(t *testing.T) {
+	home := resolved(t)
+	for _, folder := range []string{".ssh", ".config"} {
+		if err := os.Mkdir(filepath.Join(home, folder), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{".zshrc", ".netrc"} {
+		if err := os.WriteFile(filepath.Join(home, file), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	arguments := sandbox.BwrapArgs(ports.SandboxPolicy{Writable: []string{home}, Home: home}, "")
+	zshrc := filepath.Join(home, ".zshrc")
+	for _, want := range [][]string{
+		{"--ro-bind-try", zshrc, zshrc},
+		{"--tmpfs", filepath.Join(home, ".ssh")},
+		{"--ro-bind", "/dev/null", filepath.Join(home, ".netrc")},
+	} {
+		if position(arguments, want...) < position(arguments, "--bind", home, home) {
+			t.Errorf("%v lacks %v after the writable folder", arguments, want)
+		}
+	}
+	if slices.Contains(arguments, filepath.Join(home, ".bashrc")) || slices.Contains(arguments, filepath.Join(home, ".aws")) {
+		t.Errorf("%v names paths that do not exist", arguments)
 	}
 }

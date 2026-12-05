@@ -904,6 +904,10 @@ const (
 	// the settings do not allow them without one (F16-6, ADR 0099
 	// restating ADR 0054).
 	BashSandboxUnavailable Code = "bash.sandbox_unavailable"
+	// BashNetworkUnavailable: the script asks for the network, and the
+	// sandbox cannot give it: on Linux neither pasta nor slirp4netns is
+	// installed (ADR 0099).
+	BashNetworkUnavailable Code = "bash.network_unavailable"
 
 	// DocumentAnalysisNotConfigured: nothing reads documents of the type
 	// {type} (pdf, image, office, ebook, other): the Kleia toolkit is not
@@ -1027,6 +1031,7 @@ func Catalogue() []Code {
 		PandocPDFFromTeX,
 		// F16-6
 		BashSandboxUnavailable,
+		BashNetworkUnavailable,
 		DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		// E45-3
 		SettingsProviderBusy, SettingsProviderTimeout,

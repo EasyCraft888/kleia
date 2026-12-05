@@ -446,7 +446,8 @@
       "pdf_from_tex": "Kleia ne fait jamais de PDF à partir de LaTeX, de reStructuredText ou de HTML ({{reader}}) : convertissez d’abord le document en Markdown ou en Word."
     },
     "bash": {
-      "sandbox_unavailable": "Cet ordinateur n’a pas de bac à sable pour les scripts. Vous pouvez les autoriser sans dans Réglages › Modules › Bash."
+      "sandbox_unavailable": "Cet ordinateur n’a pas de bac à sable pour les scripts. Vous pouvez les autoriser sans dans Réglages › Modules › Bash.",
+      "network_unavailable": "Le bac à sable ne peut pas donner le réseau aux scripts sur cet ordinateur : installez pasta (passt) ou slirp4netns, ou coupez le réseau des scripts dans Réglages › Modules › Bash."
     },
     "embedding": {
       "not_configured": "Aucun moteur d’embeddings n’est choisi : la recherche sémantique est désactivée. Choisissez-en un dans Réglages › Recherche sémantique."

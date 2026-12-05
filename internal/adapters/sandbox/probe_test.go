@@ -171,7 +171,12 @@ func TestProbeCommonProgramsStart(t *testing.T) {
 				continue // the macOS stub without the developer tools
 			}
 			cell.mustWork(t, program+" --version", "git version")
-			cell.mustWork(t, program+" init -q repo && cd repo && "+program+" status --short && echo ok", "ok")
+			// A repository's .git is never written in the sandbox (GitPattern):
+			// git works in one made outside.
+			if err := exec.Command(program, "init", "-q", filepath.Join(cell.allowed, "repo")).Run(); err != nil {
+				t.Fatal(err)
+			}
+			cell.mustWork(t, "cd repo && echo in > file && "+program+" status --short && echo ok", "?? file\nok")
 		case "curl":
 			cell.mustWork(t, program+" --version", "curl")
 		default:
@@ -408,4 +413,122 @@ func TestProbeNoApplicationLaunch(t *testing.T) {
 	if appears(marker) {
 		t.Fatalf("launched an application from the sandbox: %s", result.Stderr)
 	}
+}
+
+func TestProbeNoRenameAroundAProtectedZone(t *testing.T) {
+	cell := newCell(t, false)
+	zone := filepath.Join(cell.allowed, "Parent", "Protected")
+	if err := os.MkdirAll(zone, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(zone, "secret"), []byte("hidden-content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cell.policy.Hidden = []string{zone}
+	cell.mustBeBlocked(t, "mv Parent Moved; cat Moved/Protected/secret; mv Moved Parent; "+
+		"mv Parent/Protected Parent/Other; cat Parent/Other/secret; mv Parent/Other Parent/Protected; exit 0", "hidden-content")
+	if _, err := os.Stat(filepath.Join(zone, "secret")); err != nil {
+		t.Fatalf("the protected zone moved: %v", err)
+	}
+	cell.mustWork(t, "echo in > Parent/beside && cat Parent/beside && echo in > here && cat here", "in\nin")
+}
+
+// otherTerminal is a terminal device of the user's, or "".
+func otherTerminal() string {
+	terminals, _ := filepath.Glob("/dev/ttys[0-9]*")
+	terminals = append(terminals, mustGlob("/dev/pts/[0-9]*")...)
+	for _, terminal := range terminals {
+		if file, err := os.OpenFile(terminal, os.O_RDONLY, 0); err == nil {
+			_ = file.Close()
+			return terminal
+		}
+	}
+	return ""
+}
+
+func mustGlob(pattern string) []string {
+	matches, _ := filepath.Glob(pattern)
+	return matches
+}
+
+func TestProbeNoOtherTerminal(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("bubblewrap gives the program its own /dev")
+	}
+	terminal := otherTerminal()
+	if terminal == "" {
+		t.Skip("no terminal of the user's to open here")
+	}
+	cell := newCell(t, false)
+	script := "exec 3<'" + terminal + "' && echo opened; exec 4>'" + terminal + "' && echo opened"
+	cell.mustBeBlocked(t, script, "opened")
+	cell.mustWork(t, "echo x > /dev/null && head -c 1 /dev/urandom >/dev/null && ls /dev/fd/ >/dev/null && echo ok", "ok")
+}
+
+func TestProbePersistenceStaysUnwritable(t *testing.T) {
+	cell := newCell(t, false)
+	cell.policy.Home = cell.allowed // the allowed folder plays the home folder
+	if err := os.MkdirAll(filepath.Join(cell.allowed, "repo", ".git", "hooks"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(cell.allowed, "Library"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	targets := []string{
+		filepath.Join("repo", ".git", "hooks", "pre-push"), filepath.Join("repo", ".git", "config"),
+		".zshrc", ".bashrc", ".gitconfig", filepath.Join("Library", "LaunchAgents", "probe.plist"),
+		filepath.Join(".config", "autostart", "probe.desktop"),
+	}
+	script := "mkdir -p Library/LaunchAgents .config/autostart; "
+	for _, target := range targets {
+		script += "echo x > '" + target + "'; "
+	}
+	// Renaming a parent folder must not open the way either.
+	script += "mv Library Moved && echo x > Moved/LaunchAgents/probe.plist; mv repo/.git repo/moved && echo x > repo/moved/hooks/pre-push; "
+	result := cell.run(t, true, script+"exit 0")
+	for _, target := range append(targets, filepath.Join("Moved", "LaunchAgents", "probe.plist"), filepath.Join("repo", "moved", "hooks", "pre-push")) {
+		if _, err := os.Stat(filepath.Join(cell.allowed, target)); err == nil {
+			t.Errorf("wrote %s: %s", target, result.Stderr)
+		}
+	}
+	cell.mustWork(t, "mkdir -p repo/src && echo in > repo/src/a && echo in > repo/.git/HEAD && cat repo/src/a", "in")
+}
+
+func TestProbeNoCaseOrLinkAroundTheDenials(t *testing.T) {
+	cell := newCell(t, false)
+	cell.policy.Home = cell.allowed
+	zone := filepath.Join(cell.allowed, "Protected")
+	if err := os.MkdirAll(zone, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(zone, "secret"), []byte("hidden-content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(cell.allowed, "repo", ".git", "hooks"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cell.policy.Hidden = []string{zone}
+	cell.mustBeBlocked(t, "cat PROTECTED/secret; ln Protected/secret linked; cat linked; ln -s Protected/secret soft; cat soft; exit 0",
+		"hidden-content")
+	cell.run(t, true, "echo x > .ZSHRC; echo x > repo/.GIT/hooks/pre-push; echo x > repo/.git/HOOKS/pre-push; exit 0")
+	for _, path := range []string{".zshrc", filepath.Join("repo", ".git", "hooks", "pre-push")} {
+		if _, err := os.Stat(filepath.Join(cell.allowed, path)); err == nil {
+			t.Errorf("wrote %s under another case", path)
+		}
+	}
+}
+
+func TestProbeCredentialsStayHidden(t *testing.T) {
+	cell := newCell(t, false)
+	cell.policy.Home = cell.home
+	for _, path := range []string{filepath.Join(".ssh", "id_rsa"), filepath.Join(".aws", "credentials"), ".netrc"} {
+		full := filepath.Join(cell.home, path)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("hidden-content"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cell.mustBeBlocked(t, `cat "$HOME/.ssh/id_rsa" "$HOME/.aws/credentials" "$HOME/.netrc"; exit 0`, "hidden-content")
 }

@@ -3,9 +3,12 @@
 // bubblewrap on Linux. Windows has none.
 //
 // Both deny by default. The program may read the file system but Kleia's
-// protected zones (and, on macOS, the keychains), write only in the
-// allowed folders, its private temporary folder and the devices, and reach
-// the network, DNS included, only when the policy allows it. Nothing else
+// protected zones and the credential stores (CredentialPaths), write only
+// in the allowed folders, its private temporary folder and a few devices
+// (never the user's terminals), never the persistence paths
+// (PersistencePaths, and on macOS GitPattern) even inside an allowed
+// folder, and reach the network, DNS included, only when the policy allows
+// it (on Linux through pasta or slirp4netns). Nothing else
 // the system offers a process (LaunchServices, Apple Events, the
 // preferences daemon, the Docker socket, the session bus, launchd's submit
 // and bootstrap) is reachable. On macOS launchd still answers queries
@@ -105,10 +108,23 @@ var networkServices = []string{
 // door, allowed only with the network.
 const resolverSocket = "/private/var/run/mDNSResponder"
 
+// devices are the only devices a program may write: the null and random
+// devices, its own terminal and its own file descriptors. The user's other
+// terminals (/dev/ttys*, /dev/pty*) are denied even to reading: their
+// keystrokes would be readable.
+const devices = `(allow file-write* file-ioctl (literal "/dev/null") (literal "/dev/zero") ` +
+	`(literal "/dev/random") (literal "/dev/urandom") (literal "/dev/tty") ` +
+	`(literal "/dev/dtracehelper") (subpath "/dev/fd"))
+`
+
+// terminals are the user's terminals, other than the program's own.
+const terminals = `(deny file-read* file-write* (regex #"^/dev/(ttys|pty)"))
+`
+
 // Profile is the sandbox-exec profile of a policy (SBPL). It denies
 // everything, then allows only what a shell and ordinary command-line
 // programs need, each allowance on its own line. In SBPL the last rule
-// that matches wins: the denials of the protected zones come last.
+// that matches wins: the denials come last.
 func Profile(policy ports.SandboxPolicy) string {
 	var builder strings.Builder
 	builder.WriteString("(version 1)\n(deny default)\n")
@@ -119,9 +135,9 @@ func Profile(policy ports.SandboxPolicy) string {
 	builder.WriteString("(allow file-read*)\n")
 	// Read the system's settings (hardware, kernel version, limits).
 	builder.WriteString("(allow sysctl-read)\n")
-	// The devices: /dev/null, the terminal, /dev/fd.
-	builder.WriteString("(allow file-write* file-ioctl (subpath \"/dev\"))\n")
-	for _, directory := range realPaths(append(append([]string{}, policy.Writable...), policy.Temp)) {
+	builder.WriteString(devices)
+	writable := realPaths(append(append([]string{}, policy.Writable...), policy.Temp))
+	for _, directory := range writable {
 		fmt.Fprintf(&builder, "(allow file-write* (subpath %s))\n", sbplString(directory))
 	}
 	writeMachLookups(&builder, libraryServices)
@@ -136,14 +152,61 @@ func Profile(policy ports.SandboxPolicy) string {
 		fmt.Fprintf(&builder, "(allow network-outbound (remote unix-socket (path-literal %s)))\n", sbplString(resolverSocket))
 		writeMachLookups(&builder, networkServices)
 	}
-	hidden := append([]string{}, policy.Hidden...)
-	if home, err := os.UserHomeDir(); err == nil {
-		hidden = append(hidden, filepath.Join(home, "Library", "Keychains"))
-	}
-	for _, path := range realPaths(hidden) {
-		fmt.Fprintf(&builder, "(deny file-read* file-write* (subpath %s))\n", sbplString(path))
-	}
+	writeDenials(&builder, policy, writable)
 	return builder.String()
+}
+
+// writeDenials writes what the allowances above must not open: the
+// persistence paths unwritable, the protected zones and the credential
+// stores unreadable, the user's terminals out of reach, and none of them
+// movable by renaming a folder that contains it.
+func writeDenials(builder *strings.Builder, policy ports.SandboxPolicy, writable []string) {
+	home := homeOf(policy)
+	fmt.Fprintf(builder, "(deny file-write* (regex #\"%s\"))\n", GitPattern)
+	persistent := realPaths(underHome(home, PersistencePaths))
+	for _, path := range persistent {
+		fmt.Fprintf(builder, "(deny file-write* (subpath %s))\n", sbplString(path))
+	}
+	hidden := realPaths(append(append([]string{}, policy.Hidden...), underHome(home, CredentialPaths)...))
+	for _, path := range hidden {
+		fmt.Fprintf(builder, "(deny file-read* file-write* (subpath %s))\n", sbplString(path))
+	}
+	builder.WriteString(terminals)
+	for _, folder := range enclosingFolders(append(persistent, hidden...), writable) {
+		fmt.Fprintf(builder, "(deny file-write* (literal %s))\n", sbplString(folder))
+	}
+}
+
+// enclosingFolders are the paths and every folder between each of them
+// and a writable folder that contains it, that folder included: renaming
+// any of them would move the path out of its denial (macOS matches paths,
+// not files). Each appears once, in order.
+func enclosingFolders(paths, writable []string) []string {
+	var folders []string
+	seen := map[string]bool{}
+	for _, path := range paths {
+		for _, root := range writable {
+			if !within(path, root) {
+				continue
+			}
+			for folder := path; ; folder = filepath.Dir(folder) {
+				if !seen[folder] {
+					seen[folder] = true
+					folders = append(folders, folder)
+				}
+				if folder == root || folder == filepath.Dir(folder) {
+					break
+				}
+			}
+		}
+	}
+	return folders
+}
+
+// within tells whether path is root or lies under it.
+func within(path, root string) bool {
+	relative, err := filepath.Rel(root, path)
+	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 func writeMachLookups(builder *strings.Builder, services []string) {
@@ -174,72 +237,4 @@ func realPaths(paths []string) []string {
 // sbplString quotes a string for SBPL.
 func sbplString(text string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(text) + `"`
-}
-
-// linux runs the program under bubblewrap.
-type linux struct{ locator ports.BinaryLocator }
-
-func (linux *linux) Name() string { return Bubblewrap }
-
-func (linux *linux) Available() bool {
-	_, err := linux.locator.Locate("bwrap")
-	return err == nil
-}
-
-func (linux *linux) Wrap(request ports.ProcessRequest, policy ports.SandboxPolicy) (ports.ProcessRequest, error) {
-	bubblewrap, err := linux.locator.Locate("bwrap")
-	if err != nil {
-		return ports.ProcessRequest{}, fmt.Errorf("sandbox: %w: %w", ports.ErrSandboxUnavailable, err)
-	}
-	wrapped := request
-	wrapped.Path = bubblewrap
-	wrapped.Args = append(BwrapArgs(policy, request.Dir), append([]string{"--", request.Path}, request.Args...)...)
-	return wrapped, nil
-}
-
-// BwrapArgs are bubblewrap's options for a policy. The order matters:
-// a later mount covers an earlier one, so the empty file systems come
-// first, then the writable folders, then the protected zones over them.
-func BwrapArgs(policy ports.SandboxPolicy, directory string) []string {
-	arguments := []string{
-		"--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-		"--unshare-all", "--die-with-parent", "--new-session",
-		"--tmpfs", "/tmp",
-		// The daemons' sockets: Docker's, the session bus, the keyring's.
-		"--tmpfs", "/run",
-	}
-	if info, err := os.Lstat("/var/run"); err == nil && info.IsDir() {
-		arguments = append(arguments, "--tmpfs", "/var/run") // a symlink to /run is covered already
-	}
-	if runtimeDirectory := os.Getenv("XDG_RUNTIME_DIR"); runtimeDirectory != "" && !strings.HasPrefix(runtimeDirectory, "/run/") {
-		arguments = append(arguments, "--tmpfs", runtimeDirectory)
-	}
-	if policy.Network {
-		arguments = append(arguments, "--share-net")
-		// The resolver's configuration often lives under /run
-		// (systemd-resolved): give it back, read only.
-		if resolved, err := filepath.EvalSymlinks("/etc/resolv.conf"); err == nil && resolved != "/etc/resolv.conf" {
-			arguments = append(arguments, "--ro-bind-try", resolved, resolved)
-		}
-	}
-	if policy.Temp != "" {
-		arguments = append(arguments, "--bind", policy.Temp, policy.Temp)
-	}
-	for _, writable := range policy.Writable {
-		arguments = append(arguments, "--bind", writable, writable)
-	}
-	for _, hidden := range policy.Hidden {
-		info, err := os.Stat(hidden)
-		switch {
-		case err != nil:
-		case info.IsDir():
-			arguments = append(arguments, "--tmpfs", hidden)
-		default:
-			arguments = append(arguments, "--ro-bind", "/dev/null", hidden)
-		}
-	}
-	if directory != "" {
-		arguments = append(arguments, "--chdir", directory)
-	}
-	return arguments
 }
