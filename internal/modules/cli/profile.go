@@ -192,12 +192,12 @@ type resolvePath func(path string, kind Kind) (string, error)
 func (profile *Profile) match(argv []string, resolve resolvePath) (*Call, error) {
 	for _, arg := range argv {
 		if strings.ContainsRune(arg, 0) {
-			return nil, refuse("an argument holds a NUL character", errcode.CLIFlagValue, "flag", "")
+			return nil, Refuse("an argument holds a NUL character", errcode.CLIFlagValue, "flag", "")
 		}
 	}
 	for _, forbidden := range profile.Forbidden {
 		if hasPrefix(argv, forbidden) {
-			return nil, refuse(fmt.Sprintf("%s %s is not allowed", profile.Binary, strings.Join(forbidden, " ")),
+			return nil, Refuse(fmt.Sprintf("%s %s is not allowed", profile.Binary, strings.Join(forbidden, " ")),
 				errcode.CLIForbiddenCommand, "command", profile.Binary+" "+strings.Join(forbidden, " "))
 		}
 	}
@@ -207,7 +207,7 @@ func (profile *Profile) match(argv []string, resolve resolvePath) (*Call, error)
 		if len(argv) > 0 {
 			shown += " " + argv[0]
 		}
-		return nil, refuse(fmt.Sprintf("%s is not an allowed command; allowed: %s", shown, strings.Join(profile.commandNames(0), ", ")),
+		return nil, Refuse(fmt.Sprintf("%s is not an allowed command; allowed: %s", shown, strings.Join(profile.commandNames(0), ", ")),
 			errcode.CLIUnknownCommand, "command", shown)
 	}
 	call := &Call{Command: matched, Effect: matched.Effect, Flags: map[string][]string{}}
@@ -224,7 +224,7 @@ func (profile *Profile) match(argv []string, resolve resolvePath) (*Call, error)
 			}
 		case token == "--":
 			if !matched.DashDash {
-				return nil, refuse(`"--" is not allowed here`, errcode.CLIFlagNotAllowed, "flag", "--")
+				return nil, Refuse(`"--" is not allowed here`, errcode.CLIFlagNotAllowed, "flag", "--")
 			}
 			positional = true
 			call.Argv = append(call.Argv, token)
@@ -241,7 +241,7 @@ func (profile *Profile) match(argv []string, resolve resolvePath) (*Call, error)
 
 func (call *Call) positional(matched *Command, token string, resolve resolvePath) error {
 	if matched.Args >= 0 && len(call.Args) >= matched.Args {
-		return refuse(fmt.Sprintf("too many arguments: at most %d", matched.Args), errcode.CLITooManyArguments, "max", fmt.Sprint(matched.Args))
+		return Refuse(fmt.Sprintf("too many arguments: at most %d", matched.Args), errcode.CLITooManyArguments, "max", fmt.Sprint(matched.Args))
 	}
 	value := token
 	if matched.ArgKind != Plain && token != "-" {
@@ -261,28 +261,28 @@ func (call *Call) flag(matched *Command, token string, next []string, resolve re
 	name, value, inline := strings.Cut(token, "=")
 	declared := matched.flagNamed(name)
 	if declared == nil {
-		return 0, refuse(fmt.Sprintf("the flag %s is not allowed for this command", name), errcode.CLIFlagNotAllowed, "flag", name)
+		return 0, Refuse(fmt.Sprintf("the flag %s is not allowed for this command", name), errcode.CLIFlagNotAllowed, "flag", name)
 	}
 	canonical := declared.Names[0]
 	if _, seen := call.Flags[canonical]; seen && !declared.Repeat {
-		return 0, refuse(fmt.Sprintf("the flag %s is given twice", name), errcode.CLIFlagValue, "flag", name)
+		return 0, Refuse(fmt.Sprintf("the flag %s is given twice", name), errcode.CLIFlagValue, "flag", name)
 	}
 	used := 0
 	switch {
 	case !declared.Value && inline:
-		return 0, refuse(fmt.Sprintf("the flag %s takes no value", name), errcode.CLIFlagValue, "flag", name)
+		return 0, Refuse(fmt.Sprintf("the flag %s takes no value", name), errcode.CLIFlagValue, "flag", name)
 	case !declared.Value:
 		value = ""
 	case !inline:
 		// A value that looks like a flag is refused: "--output --lua-filter=x"
 		// would smuggle a flag past the allowlist. "--flag=-v" says it.
 		if len(next) == 0 || strings.HasPrefix(next[0], "-") && next[0] != "-" {
-			return 0, refuse(fmt.Sprintf("the flag %s needs a value", name), errcode.CLIFlagValue, "flag", name)
+			return 0, Refuse(fmt.Sprintf("the flag %s needs a value", name), errcode.CLIFlagValue, "flag", name)
 		}
 		value, used = next[0], 1
 	}
 	if len(declared.Values) > 0 && !slices.Contains(declared.Values, value) {
-		return 0, refuse(fmt.Sprintf("the value %q of %s is not allowed; allowed: %s", value, name, strings.Join(declared.Values, ", ")),
+		return 0, Refuse(fmt.Sprintf("the value %q of %s is not allowed; allowed: %s", value, name, strings.Join(declared.Values, ", ")),
 			errcode.CLIFlagValue, "flag", name)
 	}
 	if declared.Value && declared.Kind != Plain && value != "-" {

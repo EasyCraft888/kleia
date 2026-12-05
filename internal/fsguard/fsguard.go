@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -101,6 +102,14 @@ func (g *Guard) Resolve(path string) (string, error) {
 	}
 	return resolved, nil
 }
+
+// Allowed are the allowed folders as the guard resolved them: absolute,
+// "~" expanded, symbolic links resolved. What a sandbox may write in.
+func (g *Guard) Allowed() []string { return slices.Clone(g.allowed) }
+
+// Protected are the protected zones as the guard resolved them. What a
+// sandbox hides.
+func (g *Guard) Protected() []string { return slices.Clone(g.protected) }
 
 // OutsideProtected resolves a path the user chose outside of any allowed
 // folder (an attachment picked in the native dialog) and refuses it, with

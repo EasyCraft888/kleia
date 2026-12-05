@@ -15,6 +15,7 @@ package bash
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -104,12 +105,15 @@ type input struct {
 	Folder string `json:"cwd,omitempty"`
 }
 
-// call is a checked call: the script, its working folder and the module's
-// settings at the time of the check.
+// call is a checked call: the script, its working folder, the module's
+// settings, and the allowed folders and protected zones as fsguard resolved
+// them, all at the time of the check.
 type call struct {
-	script string
-	folder string
-	config Config
+	script    string
+	folder    string
+	config    Config
+	writable  []string
+	protected []string
 }
 
 // Spec implements command.Handler.
@@ -182,18 +186,15 @@ func (tool *Tool) Run(ctx context.Context, args json.RawMessage) (command.Output
 	// check let an unsandboxed call through only when the user allows it.
 	if tool.sandboxed() {
 		request, err = tool.deps.Sandbox.Wrap(request, ports.SandboxPolicy{
-			Writable: tool.settings().AllowedFolders, Hidden: tool.deps.Protected, Temp: temp, Network: checked.config.Network,
+			Writable: checked.writable, Hidden: checked.protected, Temp: temp, Network: checked.config.Network,
 		})
 		if err != nil {
-			return command.Output{}, unavailable(err)
+			return command.Output{}, wrapFailure(err)
 		}
 	}
 	result, err := tool.deps.Runner.Run(ctx, request)
 	if err != nil {
-		if ctx.Err() != nil {
-			return command.Output{}, fmt.Errorf("bash: %w", ctx.Err())
-		}
-		return command.Output{}, fmt.Errorf("bash could not start: %w", errcode.Wrap(errcode.CLIProcessFailed, err, "binary", "bash"))
+		return command.Output{}, fmt.Errorf("bash: %w", cli.RunFailure(ctx, "bash", err))
 	}
 	return command.Output{
 		Text: cli.Format(result),
@@ -211,7 +212,7 @@ func (tool *Tool) check(args json.RawMessage) (call, error) {
 	if err := json.Unmarshal(args, &arguments); err != nil {
 		return call{}, fmt.Errorf("bash: %w", command.ErrInvalidArgs)
 	}
-	settings := tool.settings()
+	settings := tool.deps.CurrentSettings()
 	var config Config
 	if raw := settings.Modules[ID].Config; len(raw) > 0 {
 		_ = json.Unmarshal(raw, &config) // validated against the schema when saved
@@ -227,19 +228,15 @@ func (tool *Tool) check(args json.RawMessage) (call, error) {
 	if !tool.sandboxed() && !config.Unsandboxed {
 		return call{}, unavailable(ports.ErrSandboxUnavailable)
 	}
-	return call{script: arguments.Script, folder: folder, config: config}, nil
+	return call{
+		script: arguments.Script, folder: folder, config: config,
+		writable: guard.Allowed(), protected: guard.Protected(),
+	}, nil
 }
 
 // sandboxed tells whether the script runs in the system's sandbox.
 func (tool *Tool) sandboxed() bool {
 	return tool.deps.Sandbox != nil && tool.deps.Sandbox.Available()
-}
-
-func (tool *Tool) settings() ports.Settings {
-	if tool.deps.Settings == nil {
-		return ports.Settings{}
-	}
-	return tool.deps.Settings()
 }
 
 func (tool *Tool) temp() (string, error) {
@@ -257,6 +254,16 @@ func (tool *Tool) temp() (string, error) {
 func unavailable(err error) error {
 	return fmt.Errorf("this computer has no sandbox for scripts; the user can allow them without one in the settings: %w",
 		errcode.Wrap(errcode.BashSandboxUnavailable, err))
+}
+
+// wrapFailure is the coded error of a sandbox that cannot confine the
+// script: no network to give it, or no sandbox at all.
+func wrapFailure(err error) error {
+	if errors.Is(err, ports.ErrSandboxNoNetwork) {
+		return fmt.Errorf("this computer cannot give scripts the network in their sandbox; the user can install pasta or slirp4netns, or turn the network off in the settings: %w",
+			errcode.Wrap(errcode.BashNetworkUnavailable, err))
+	}
+	return unavailable(err)
 }
 
 func onOff(on bool) string {

@@ -52,10 +52,10 @@ export function ModulePage({ module, onSave, onAccountsChanged, children, editAc
       )}
       {(module.programs ?? []).length > 0 && (
         <ul className="flex flex-col gap-1 text-[13px]" aria-label={t('settings.modules.programs')}>
-          {(module.programs ?? []).map((p) => (
-            <li key={p.name} className={p.installed ? 'text-muted-foreground' : 'text-primary'}>
-              {t(p.installed ? 'settings.modules.programInstalled' : 'settings.modules.programMissing', {
-                program: p.name,
+          {(module.programs ?? []).map((program) => (
+            <li key={program.name} className={program.installed ? 'text-muted-foreground' : 'text-primary'}>
+              {t(program.installed ? 'settings.modules.programInstalled' : 'settings.modules.programMissing', {
+                program: program.name,
               })}
             </li>
           ))}

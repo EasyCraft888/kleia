@@ -175,3 +175,29 @@ func TestResolveDoesNotCheck(t *testing.T) {
 		t.Errorf("without folders: %q, %v", got, err)
 	}
 }
+
+// Allowed and Protected are the folders as the guard resolved them, and
+// copies: changing them changes nothing in the guard.
+func TestResolvedFolders(t *testing.T) {
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Setenv("HOME", home)
+	target := filepath.Join(home, "real")
+	if err := os.MkdirAll(filepath.Join(target, "zone"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(home, "link")); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := fsguard.New([]string{"~/link"}, []string{"~/link/zone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed, protected := guard.Allowed(), guard.Protected()
+	if len(allowed) != 1 || allowed[0] != target || len(protected) != 1 || protected[0] != filepath.Join(target, "zone") {
+		t.Fatalf("allowed %v, protected %v", allowed, protected)
+	}
+	allowed[0] = "/elsewhere"
+	if guard.Allowed()[0] != target {
+		t.Error("the guard's folders changed from outside")
+	}
+}

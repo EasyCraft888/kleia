@@ -155,7 +155,7 @@ func (tool *Tool) Run(ctx context.Context, args json.RawMessage) (command.Output
 		MaxOutput: tool.profile.MaxOutput,
 	})
 	if err != nil {
-		return command.Output{}, runFailure(ctx, tool.profile.Binary, err)
+		return command.Output{}, RunFailure(ctx, tool.profile.Binary, err)
 	}
 	if tool.profile.Inspect != nil {
 		if err := tool.profile.Inspect(result); err != nil {
@@ -172,7 +172,7 @@ func (tool *Tool) check(args json.RawMessage) (*Call, error) {
 	if err := json.Unmarshal(args, &arguments); err != nil {
 		return nil, fmt.Errorf("cli: %w", command.ErrInvalidArgs)
 	}
-	settings := tool.settings()
+	settings := tool.deps.CurrentSettings()
 	guard, err := fsguard.New(settings.AllowedFolders, tool.deps.Protected)
 	if err != nil {
 		return nil, fmt.Errorf("cli: the allowed folders cannot be read: %w", err)
@@ -195,17 +195,18 @@ func (tool *Tool) check(args json.RawMessage) (*Call, error) {
 	}
 	if call.Effect != tool.class {
 		name := strings.Join(call.Command.Path, " ")
-		return nil, refuse(fmt.Sprintf("this call is of the class %s: use %s", call.Effect, ToolName(tool.profile.ID, call.Effect)),
+		return nil, Refuse(fmt.Sprintf("this call is of the class %s: use %s", call.Effect, ToolName(tool.profile.ID, call.Effect)),
 			errcode.CLIWrongEffect, "command", strings.TrimSpace(tool.profile.Binary+" "+name), "tool", ToolName(tool.profile.ID, call.Effect))
 	}
 	return call, nil
 }
 
-func (tool *Tool) settings() ports.Settings {
-	if tool.deps.Settings == nil {
+// CurrentSettings are the settings now; none without a Settings function.
+func (deps Deps) CurrentSettings() ports.Settings {
+	if deps.Settings == nil {
 		return ports.Settings{}
 	}
-	return tool.deps.Settings()
+	return deps.Settings()
 }
 
 // WorkDir is the checked working directory: dir, or the first allowed
@@ -219,7 +220,7 @@ func WorkDir(guard *fsguard.Guard, folder string) (string, error) {
 		return "", pathRefused(folder, err)
 	}
 	if info, err := os.Stat(resolved); err != nil || !info.IsDir() {
-		return "", refuse("the working folder does not exist", errcode.FilesNotFound, "path", folder)
+		return "", Refuse("the working folder does not exist", errcode.FilesNotFound, "path", folder)
 	}
 	return resolved, nil
 }
@@ -246,11 +247,11 @@ func CheckPath(guard *fsguard.Guard, folder, path string, kind Kind) (string, er
 func pathRefused(path string, err error) error {
 	switch {
 	case errors.Is(err, fsguard.ErrNoFolder):
-		return refuse("no folder is allowed: the user adds one in the settings", errcode.FilesNoFolder)
+		return Refuse("no folder is allowed: the user adds one in the settings", errcode.FilesNoFolder)
 	case errors.Is(err, fsguard.ErrProtected):
-		return refuse(fmt.Sprintf("%s is in a protected zone of the application", path), errcode.FilesProtectedZone, "path", path)
+		return Refuse(fmt.Sprintf("%s is in a protected zone of the application", path), errcode.FilesProtectedZone, "path", path)
 	default:
-		return refuse(fmt.Sprintf("%s is outside the allowed folders", path), errcode.FilesOutsideFolders, "path", path)
+		return Refuse(fmt.Sprintf("%s is outside the allowed folders", path), errcode.FilesOutsideFolders, "path", path)
 	}
 }
 
@@ -284,9 +285,9 @@ func Missing(binary string, err error) error {
 	return fmt.Errorf("%s cannot be found: %w", binary, errcode.Wrap(errcode.CLIProcessFailed, err, "binary", binary))
 }
 
-// runFailure is the error of a program that could not run. A cancelled or
+// RunFailure is the error of a program that could not run. A cancelled or
 // expired call keeps its context's error.
-func runFailure(ctx context.Context, binary string, err error) error {
+func RunFailure(ctx context.Context, binary string, err error) error {
 	if ctx.Err() != nil {
 		return fmt.Errorf("cli: %w", ctx.Err())
 	}
@@ -349,13 +350,8 @@ func plain(character rune) bool {
 		strings.ContainsRune("-_./=:,+@%", character) || (character == '\\' && runtime.GOOS == "windows"))
 }
 
-// refuse is a refusal of the arguments: the call ends with invalid_args, the
+// Refuse is a refusal of the arguments: the call ends with invalid_args, the
 // model reads the text, the interface the code.
-func refuse(text string, code errcode.Code, params ...string) error {
-	return fmt.Errorf("%w: %s (%w)", command.ErrInvalidArgs, text, errcode.New(code, params...))
-}
-
-// Refuse is refuse, for the profiles' Refine.
 func Refuse(text string, code errcode.Code, params ...string) error {
-	return refuse(text, code, params...)
+	return fmt.Errorf("%w: %s (%w)", command.ErrInvalidArgs, text, errcode.New(code, params...))
 }

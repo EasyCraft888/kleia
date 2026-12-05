@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -220,7 +221,8 @@ func TestRunConfinesTheScript(t *testing.T) {
 		t.Fatalf("sandbox asked %d times", len(current.sandbox.policies))
 	}
 	policy := current.sandbox.policies[0]
-	if !slices.Equal(policy.Writable, []string{current.folder}) || policy.Temp == "" || policy.Network {
+	folder, _ := filepath.EvalSymlinks(current.folder)
+	if !slices.Equal(policy.Writable, []string{folder}) || policy.Temp == "" || policy.Network {
 		t.Errorf("policy %+v", policy)
 	}
 	request := current.runner.got
@@ -249,7 +251,57 @@ func TestRunConfinesTheScript(t *testing.T) {
 	}
 }
 
+// The sandbox gets the folders as fsguard resolves them: "~" expanded and
+// symbolic links resolved, the protected zones too. Written raw, a folder
+// "~/Documents" would never match in the sandbox's profile.
+func TestSandboxGetsResolvedFolders(t *testing.T) {
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Setenv("HOME", home)
+	documents := filepath.Join(home, "Documents")
+	target := filepath.Join(home, "real")
+	for _, folder := range []string{documents, target, filepath.Join(target, "data")} {
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(home, "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	current := newFixture(t)
+	current.folder = "~/Documents"
+	tool := current.build(bash.Deps{Deps: cli.Deps{Protected: []string{"~/link/data"}}})
+	if _, err := tool.Run(context.Background(), script("ls")); err != nil {
+		t.Fatal(err)
+	}
+	policy := current.sandbox.policies[0]
+	if !slices.Equal(policy.Writable, []string{documents}) || !slices.Equal(policy.Hidden, []string{filepath.Join(target, "data")}) {
+		t.Errorf("policy %+v", policy)
+	}
+	if current.runner.got.Dir != documents {
+		t.Errorf("ran in %s", current.runner.got.Dir)
+	}
+
+	current.folder = link
+	if _, err := tool.Run(context.Background(), script("ls")); err != nil {
+		t.Fatal(err)
+	}
+	if policy := current.sandbox.policies[1]; !slices.Equal(policy.Writable, []string{target}) {
+		t.Errorf("a symlinked folder reaches the sandbox as %v, want %s", policy.Writable, target)
+	}
+}
+
 func TestRunFailures(t *testing.T) {
+	t.Run("no network", func(t *testing.T) {
+		current := newFixture(t)
+		current.config = `{"network": true}`
+		current.sandbox.err = fmt.Errorf("sandbox: %w", ports.ErrSandboxNoNetwork)
+		_, err := current.tool.Run(context.Background(), script("curl example.com"))
+		coded(t, err, errcode.BashNetworkUnavailable)
+		if current.runner.got != nil {
+			t.Error("ran without the network it was allowed")
+		}
+	})
 	t.Run("wrap", func(t *testing.T) {
 		current := newFixture(t)
 		current.sandbox.err = ports.ErrSandboxUnavailable
