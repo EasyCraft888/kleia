@@ -31,7 +31,8 @@ In **Settings › Contamination**, you choose:
 
 - **the sources** that mark a conversation: web search, web pages, MCP
   servers, emails, calendars, contacts, semantic search, downloaded files,
-  imported skills and command-line programs. All are on by default;
+  imported skills and command-line programs (see
+  [Programs on your computer](programs.md)). All are on by default;
 - **tools that never mark it**, by name or pattern, as in the permissions:
   `notion.*` covers every tool of the MCP server `notion`;
 - whether a marked conversation offers **"Yes, always, even in contaminated

@@ -241,7 +241,8 @@ its folder, its **Sandbox** and its **Network**: "Cut off" unless you
 allowed it in the module's settings. Where the system has no sandbox and
 you allowed scripts without one, the sandbox reads "None: the script runs
 with all your rights". A script always asks, and only "Yes, this time"
-covers it.
+covers it. A command of the GitHub CLI or pandoc shows its folder and what
+it does instead. See [Programs on your computer](programs.md).
 
 ### Editing an email draft
 
@@ -308,6 +309,10 @@ content of the action. For permissions, it also keeps:
   let it run. A rule granted for this conversation is journaled once, with
   the request; it then becomes one of the conversation's rules, and the
   actions it lets run show as "automatic", like any rule's.
+
+A bash script is the exception: the journal keeps the script itself, its
+exit code and the size of its output, never the output (see
+[Programs on your computer](programs.md#bash)).
 
 In incognito, with the **Audit log** switch in effect, none of this is
 recorded, like every other action (see [Incognito](incognito.md)).

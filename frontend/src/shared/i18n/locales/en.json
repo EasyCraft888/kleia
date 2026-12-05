@@ -2136,7 +2136,7 @@
         "repos": "Allowed repositories",
         "host": "GitHub host",
         "help": {
-          "repos": "owner/name or owner/*, one per line. Empty: any repository your gh sign-in reaches. When set, every call must name its repository.",
+          "repos": "owner/name or owner/*, one per line. Empty: any repository your gh sign-in reaches. When set, every call must name an allowed repository, except searches and listing an owner's repositories.",
           "host": "github.com, or the host of your GitHub Enterprise server. gh reaches no other host."
         }
       }
@@ -2288,6 +2288,9 @@
         "hint": "Every source of contacts, whatever its kind: the Contacts app of this Mac, classic Outlook, a CardDAV server, a .vcf file… The contacts of a Gmail or Outlook account are turned on below.",
         "removeConsequence": "Kleia forgets this source, and any password it kept for it in the system keychain; the contacts stay where they are."
       }
+    },
+    "pandoc": {
+      "name": "Document conversion (pandoc)"
     }
   },
   "form": {

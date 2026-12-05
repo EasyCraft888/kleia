@@ -262,8 +262,9 @@ pas) affiche aussi son dossier, son **Bac à sable** et son **Réseau** :
 « Coupé » sauf si vous l'avez autorisé dans les réglages du module. Là où
 le système n'a pas de bac à sable et que vous avez autorisé les scripts
 sans, le bac à sable indique « Aucun : le script s’exécute avec tous vos
-droits ». Un script demande toujours, et seul « Oui, cette fois » le
-couvre.
+droits ». Un script demande toujours, et seul « Oui, cette fois » le
+couvre. Une commande de la GitHub CLI ou de pandoc affiche à la place son
+dossier et ce qu'elle fait. Voir [Programmes de votre ordinateur](programs.md).
 
 ### Modifier un brouillon d'email
 
@@ -339,6 +340,10 @@ garde aussi :
   demande ; elle devient ensuite une règle de la conversation, et les
   actions qu'elle laisse s'exécuter apparaissent comme « automatiques »,
   comme pour toute règle.
+
+Un script bash fait exception : le journal garde le script lui-même, son
+code de sortie et la taille de sa sortie, jamais la sortie (voir
+[Programmes de votre ordinateur](programs.md#bash)).
 
 En mode incognito, avec l'interrupteur **Journal d'audit** en vigueur, rien
 de tout cela n'est inscrit, comme pour toute autre action (voir

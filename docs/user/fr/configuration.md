@@ -228,7 +228,7 @@ conversations contaminées ».
 - `ignored_sources` : les sources qui ne signalent plus la conversation,
   parmi `web_search`, `web_page`, `mcp`, `email`, `calendar`, `contacts`, `knowledge`,
   `downloaded_file`, `imported_skill` et `cli` (ce qu'affiche un programme
-  installé sur l'ordinateur).
+  installé sur l'ordinateur, voir [Programmes de votre ordinateur](programs.md)).
 - `exceptions` : des noms d'outils ou des motifs, comme dans les
   [règles de validation](#regles-de-validation), dont les résultats ne la
   signalent jamais.
@@ -623,8 +623,11 @@ nouvelles conversations (voir
   réglages, pour les ajouter, les modifier, les tester et les supprimer (voir
   [Comptes email](#comptes-email)). La page **Mémoire** liste aussi les
   souvenirs que Kleia a enregistrés, pour les supprimer (voir
-  [Mémoire](memory.md)). Désactiver un module retire aussitôt ses outils de
-  l'assistante.
+  [Mémoire](memory.md)). Les modules **GitHub CLI**, **pandoc** et **Bash**
+  lancent des programmes installés sur votre ordinateur, avec vos droits :
+  leur page l'indique, ainsi que si chaque programme est installé (voir
+  [Programmes de votre ordinateur](programs.md)). Désactiver un module
+  retire aussitôt ses outils de l'assistante.
 
 ## Langue de l'interface
 

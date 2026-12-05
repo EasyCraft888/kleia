@@ -2136,7 +2136,7 @@
         "repos": "Dépôts autorisés",
         "host": "Hôte GitHub",
         "help": {
-          "repos": "propriétaire/nom ou propriétaire/*, un par ligne. Vide : tout dépôt que votre connexion gh atteint. Une fois renseigné, chaque appel doit nommer son dépôt.",
+          "repos": "propriétaire/nom ou propriétaire/*, un par ligne. Vide : tout dépôt que votre connexion gh atteint. Une fois renseigné, chaque appel doit nommer un dépôt autorisé, sauf les recherches et la liste des dépôts d’un propriétaire.",
           "host": "github.com, ou l’hôte de votre serveur GitHub Enterprise. gh n’atteint aucun autre hôte."
         }
       }
@@ -2288,6 +2288,9 @@
         "hint": "Toutes les sources de contacts, quel que soit leur type : l’app Contacts de ce Mac, Outlook classique, un serveur CardDAV, un fichier .vcf… Les contacts d’un compte Gmail ou Outlook s’activent plus bas.",
         "removeConsequence": "Kleia oublie cette source, et le mot de passe qu’elle en gardait dans le trousseau du système s’il y en a un ; les contacts restent où ils sont."
       }
+    },
+    "pandoc": {
+      "name": "Conversion de documents (pandoc)"
     }
   },
   "form": {

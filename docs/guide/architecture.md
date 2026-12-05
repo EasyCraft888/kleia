@@ -3101,8 +3101,9 @@ no port, its host compared in lower case with the configured one (and, for
 a call that names none is `gh.repo_required`, and `gh api` runs only on a
 relative `repos/OWNER/REPO/…` path of an allowed repository (no `.`, `..`
 or escape); `repositories/…`, `graphql`, any other path and any address
-are `gh.endpoint_refused`. `GH_HOST` is not in its environment and
-`--hostname` is not a flag of `gh api`. `Refine` also classifies `gh api`
+are `gh.endpoint_refused`. `Refine` sets `GH_HOST` to the host of the
+settings for each call (`cli.Call.Env`); Kleia's own `GH_HOST` and tokens
+are never passed on, and `--hostname` is not a flag of `gh api`. `Refine` also classifies `gh api`
 by its method, and `Inspect` turns gh's exit status 4 into
 `gh.not_authenticated`. A tool of a profile reads in the thread by its
 verb (`tool.action.gh.read`), with no object.

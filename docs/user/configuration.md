@@ -217,7 +217,7 @@ its dialogs offer "Yes, always, even in contaminated conversations".
 - `ignored_sources`: the sources that no longer mark a conversation, among
   `web_search`, `web_page`, `mcp`, `email`, `calendar`, `contacts`, `knowledge`,
   `downloaded_file`, `imported_skill` and `cli` (what a program installed
-  on the computer prints).
+  on the computer prints, see [Programs on your computer](programs.md)).
 - `exceptions`: tool names or patterns, as in the
   [validation rules](#validation-rules), whose results never mark it.
 - `session_approval: false`: a conversation with external content offers
@@ -577,6 +577,10 @@ except a loosened permission, which applies to new conversations only (see
   accounts lists them below its settings, to add, edit, test and remove
   (see [Email accounts](#email-accounts)). The **Memory** page also lists
   the memories Kleia saved, to delete them (see [Memory](memory.md)).
+  The **GitHub CLI**, **pandoc** and **Bash** modules run programs
+  installed on your computer, with your rights: their page says so, and
+  whether each program is installed (see
+  [Programs on your computer](programs.md)).
   Switching a module off removes its tools from the assistant at once.
 
 ## Interface language
