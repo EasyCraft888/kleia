@@ -5,4 +5,8 @@
 // supervisor mode (RunSupervisorIfAsked, called first thing in main), which
 // kills the child as soon as Kleia is gone. On Windows the child is put in a
 // job object that the system kills with Kleia.
+//
+// Attach follows, on macOS, every process the child forks, even one that
+// leaves its group and session, so that releasing it kills them all: no
+// process outlives its call (ADR 0053).
 package procsup

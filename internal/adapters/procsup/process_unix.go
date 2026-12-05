@@ -20,8 +20,8 @@ const (
 )
 
 // Command builds the command that runs the server. With a supervisor, it
-// runs the supervisor, which runs the server; both are in their own process
-// group, so killing the group kills both.
+// runs the supervisor, which runs the server; both are in their own session
+// and process group, so killing the group kills both.
 func Command(executable string, arguments, environment []string, supervisor string) *exec.Cmd {
 	var command *exec.Cmd
 	if supervisor == "" {
@@ -31,12 +31,14 @@ func Command(executable string, arguments, environment []string, supervisor stri
 		environment = append(environment, supervisorVariable+"=1", parentVariable+"="+strconv.Itoa(os.Getpid()))
 	}
 	command.Env = environment
-	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return command
 }
 
-// Attach has nothing to attach on Unix: the supervisor watches Kleia.
-func Attach(*exec.Cmd) (func(), error) { return func() {}, nil }
+// Attach follows, on macOS, every process the started command forks; the
+// function it returns stops and kills those still running. Elsewhere it has
+// nothing to follow (see track).
+func Attach(command *exec.Cmd) (func(), error) { return track(command) }
 
 // Kill kills the whole process group: the supervisor and the server.
 func Kill(command *exec.Cmd) {

@@ -3067,9 +3067,13 @@ which the light model may summarise (ADR 0070), with `folder` and `effect`.
 `PATH`, then the package managers' folders, the path remembered once found;
 a missing one is `cli.binary_missing`) and runs it through
 `ports.ProcessRunner` (`execrun.Runner`): `exec` without a shell, the exact
-environment of the request, its own process group (a job object on
-Windows) killed on cancellation and at the end of the call, each output
-capped. The model reads `exit code: N`, then `stdout:` and `stderr:`, and
+environment of the request, its own session and process group (a job
+object on Windows) killed on cancellation and at the end of the call, each
+output capped. On macOS, where a process that calls `setsid` escapes a group
+kill, `procsup` also follows every fork of the call (kqueue `NOTE_FORK`,
+then a scan that links each process to its parent by the unique id macOS
+never reuses and keeps across adoption by launchd) and, at the end, stops
+the whole tree until a scan finds no new process, then kills it. The model reads `exit code: N`, then `stdout:` and `stderr:`, and
 a line when the output was cut; a non-zero exit is a successful call. The
 same locator and runner find and run the system `ffmpeg` of the
 transcription.

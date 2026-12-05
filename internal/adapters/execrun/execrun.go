@@ -3,9 +3,10 @@
 // ports.BinaryLocator over os/exec.
 //
 // A program is started directly, never through a shell, with exactly the
-// environment of the request. It runs in its own process group (a job
-// object on Windows), so cancelling a call kills it and everything it
-// started. Its outputs are kept up to a cap and the rest is dropped.
+// environment of the request. It runs in its own session and process group
+// (a job object on Windows; on macOS procsup also follows every fork), so
+// the end of a call, cancelled or not, kills it and everything it started.
+// Its outputs are kept up to a cap and the rest is dropped.
 package execrun
 
 import (
