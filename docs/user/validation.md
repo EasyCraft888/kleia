@@ -225,14 +225,16 @@ the dedicated permissions you set in the settings still apply.
 ### The summary of a script
 
 When the action is a script or a command, the dialog shows it whole, as it
-will run. While you read it, a model writes a summary of it, in one or two
-sentences, in the language of the interface: "In short: deletes every file
-over 1 GB in Downloads." Kleia uses a local model if you have one, otherwise
-your default model, at its usual cost. The summary only helps you decide.
-A model wrote it, so it can be wrong, and it is the script below it that
-runs. If no summary can be written, the script is shown alone. You can turn
-the summary off in **Settings › General** (see
-[Configuration](configuration.md#summary-of-the-commands-to-confirm)).
+will run. While you read it, the light model writes a summary of it, in one
+or two sentences, in the language of the interface: "In short: deletes every
+file over 1 GB in Downloads." Only the light model writes it, never the
+model of the conversation. The summary only helps you decide. A model wrote
+it, so it can be wrong, and it is the script below it that runs. With no
+light model, with its switch **Summarize the commands to confirm** off, or
+when no summary can be written, the script is shown alone. The switch is in
+**Settings › Light model** (see
+[Configuration](configuration.md#light-model)); a file that still holds the
+former `explain_commands` setting keeps its choice there.
 
 ### Editing an email draft
 

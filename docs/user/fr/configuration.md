@@ -564,8 +564,7 @@ immédiatement, sauf une permission assouplie, qui ne vaut que pour les
 nouvelles conversations (voir
 [Réglages de la conversation](conversation.md#permissions)).
 
-- **Général** : la langue de l'interface (système, anglais, français), le
-  résumé des commandes à confirmer, et
+- **Général** : la langue de l'interface (système, anglais, français) et
   **Ouvrir l'assistant de configuration** (voir
   [Assistant de configuration](setup-wizard.md)).
 - **Fournisseurs et modèles** : le modèle par défaut, et une carte par
@@ -635,17 +634,6 @@ système ; pour en choisir une autre, indiquez-la dans le fichier :
 language: fr   # ou en ; supprimez la ligne pour suivre le système
 ```
 
-## Résumé des commandes à confirmer
-
-Avant que vous approuviez un script, un modèle résume ce qu'il fait (voir
-[Valider les actions](validation.md#le-resume-d-un-script)). Le résumé est
-activé par défaut. Pour le désactiver, utilisez l'interrupteur de
-**Réglages › Général**, ou indiquez-le dans le fichier :
-
-```yaml
-explain_commands: false   # supprimez la ligne pour le réactiver
-```
-
 ## Modèle léger
 
 Un modèle rapide et peu coûteux écrit les petits plus : la suggestion de
@@ -669,7 +657,8 @@ Chaque petit plus a son interrupteur, avec ce qu'il envoie au modèle léger :
   réponse de la conversation ;
 - **Donner un titre à mes conversations** : le premier message et la
   première réponse d'une conversation ;
-- **Résumer les commandes à confirmer** : la commande à confirmer.
+- **Résumer les commandes à confirmer** : la commande à confirmer (voir
+  [Valider les actions](validation.md#le-resume-d-un-script)).
 
 Activer un petit plus vaut consentement à envoyer cela au modèle léger,
 même s'il est en ligne et que la conversation tourne sur un modèle local. Un

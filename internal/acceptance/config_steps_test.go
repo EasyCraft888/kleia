@@ -17,6 +17,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/yamlconfig"
 	"github.com/easycraft/kleia/internal/appdirs"
+	"github.com/easycraft/kleia/internal/domain/lightmodel"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/fsguard"
 	"github.com/easycraft/kleia/internal/modules/module"
@@ -336,6 +337,13 @@ func initConfig(sc *godog.ScenarioContext) {
 		}
 		if store := cfg.loaded.Knowledge.Store; store.Provider != ports.KleiaToolkit || !store.ConsentedAt.Equal(consented) {
 			return fmt.Errorf("the semantic index is %+v, want the toolkit's, consented on %s", store, date)
+		}
+		return nil
+	})
+	step(sc, `^the loaded configuration holds the light model switch "([^"]+)" set to (true|false)$`, func(feature, value string) error {
+		stored := lightmodel.Stored(cfg.loaded.LightModel, lightmodel.Feature(feature))
+		if stored == nil || *stored != (value == "true") {
+			return fmt.Errorf("switch %s loaded as %v, want %s", feature, stored, value)
 		}
 		return nil
 	})

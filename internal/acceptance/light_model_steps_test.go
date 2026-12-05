@@ -120,12 +120,7 @@ func initLightModel(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	world := func() (*lightModelWorld, error) {
-		if lmw == nil {
-			return nil, errors.New("no configuration file: the Background declares it")
-		}
-		return lmw, nil
-	}
+	world := lightModelOf
 
 	step(sc, `^a configuration file with the provider "([^"]+)"$`, func(ctx context.Context, provider string) error {
 		dir, err := os.MkdirTemp("", "kleia-light-model-")

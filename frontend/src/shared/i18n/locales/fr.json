@@ -1223,9 +1223,7 @@
       "language": "Langue de l'interface",
       "system": "Langue du système",
       "en": "English",
-      "fr": "Français",
-      "explainCommands": "Résumer les commandes à confirmer",
-      "explainCommandsHint": "Avant que vous approuviez un script, un modèle résume en une ou deux phrases ce qu’il fait. Un modèle local est utilisé en priorité ; sinon le modèle par défaut, à son coût habituel."
+      "fr": "Français"
     },
     "providers": {
       "keychain": "Les clés sont stockées dans le trousseau du système, jamais dans la configuration.",

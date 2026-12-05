@@ -164,3 +164,56 @@ func TestParseCarriesTheDocumentRoutesOverToTheProvider(t *testing.T) {
 		}
 	}
 }
+
+// A retired explain_commands becomes the explicit value of the light
+// model's command summaries switch, unless the file sets that switch
+// (F15-6).
+func TestParseCarriesExplainCommandsOverToTheLightModelSwitch(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		yaml string
+		want *bool
+	}{
+		"turned off":                 {"explain_commands: false\n", new(false)},
+		"on, kept explicit":          {"explain_commands: true\n", new(true)},
+		"an empty light model":       {"light_model:\nexplain_commands: false\n", new(false)},
+		"beside a light model":       {"light_model:\n  titles: true\nexplain_commands: false\n", new(false)},
+		"the switch already written": {"light_model:\n  command_summaries: true\nexplain_commands: false\n", new(true)},
+	} {
+		settings, retired, problems := parse([]byte(testCase.yaml))
+		if len(problems) > 0 || !slices.Equal(retired, []string{"explain_commands"}) {
+			t.Errorf("%s: retired = %v, problems = %v, want explain_commands ignored", name, retired, problems)
+			continue
+		}
+		got := settings.LightModel.CommandSummaries
+		if got == nil || *got != *testCase.want {
+			t.Errorf("%s: command summaries %v, want %v", name, got, *testCase.want)
+		}
+	}
+	settings, retired, problems := parse([]byte("explain_commands: [true]\n"))
+	if len(problems) > 0 || len(retired) != 1 || settings.LightModel.CommandSummaries != nil {
+		t.Errorf("a list: switch %v, retired %v, problems %v, want nothing carried", settings.LightModel.CommandSummaries, retired, problems)
+	}
+}
+
+func TestDropRetiredWritesTheCommandSummariesSwitchOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	for _, name := range []string{path, path + ".approved"} {
+		if err := os.WriteFile(name, []byte("version: 1\nexplain_commands: false\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := New(path)
+	if _, err := store.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if retired, err := store.DropRetired(); err != nil || !slices.Equal(retired, []string{"explain_commands"}) {
+		t.Fatalf("DropRetired = %v, %v", retired, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(data); strings.Contains(text, "explain_commands") || !strings.Contains(text, "command_summaries: false") {
+		t.Fatalf("file %q, want the switch alone", text)
+	}
+}

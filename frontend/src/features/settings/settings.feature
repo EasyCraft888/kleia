@@ -58,11 +58,10 @@ Feature: Settings
     And I choose the language "Français"
     Then the language "fr" is stored in the settings
 
-  @E13-27
-  Scenario: turn off the summary of the commands to confirm
+  @F15-6
+  Scenario: the summary of the commands to confirm is no longer a switch of the General section
     When I open the section "General"
-    And I turn off "Summarize the commands to confirm"
-    Then the summary of the commands is saved off
+    Then the section offers no switch
 
   Scenario: the settings are translated
     When the settings are shown in "fr"

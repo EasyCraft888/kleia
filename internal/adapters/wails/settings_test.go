@@ -284,19 +284,6 @@ func TestSaveIncognito(t *testing.T) {
 	}
 }
 
-func TestExplainCommandsSwitch(t *testing.T) {
-	service, store, _, _ := newSettings(t)
-	if !service.Get(context.Background()).ExplainCommands {
-		t.Fatal("off by default")
-	}
-	if err := service.SaveExplainCommands(false); err != nil {
-		t.Fatal(err)
-	}
-	if store.Current().ExplainsCommands() || service.Get(context.Background()).ExplainCommands {
-		t.Fatal("still on")
-	}
-}
-
 // TestPermissionsKeepTheirConstraints: a rule's constraints are saved, "~"
 // expanded, shown back, and invalid ones refused with their code (ADR 0079).
 func TestPermissionsKeepTheirConstraints(t *testing.T) {

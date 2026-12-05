@@ -331,9 +331,6 @@ func run() error {
 		log.Printf("attachments sweep: %v", err)
 	}
 	preferences := wails.NewPreferencesService(config)
-	// A model summarizes the command of a confirmation while the user reads
-	// it (ADR 0070); the switch is in Settings › General.
-	explainer := explain.New(models, tracker, func() bool { return config.Current().ExplainsCommands() }, preferences.ShownLanguage)
 	// The light model of the micro-features (ADR 0098): the user's choice,
 	// otherwise the toolkit's when it advertises one in Toolkit.Info, asked
 	// in the background at start and after the toolkit's address is saved.
@@ -345,6 +342,9 @@ func run() error {
 	})
 	go lightOffer.Refresh(ctx, config.Current().Toolkit)
 	lightModel := lightmodel.New(lightmodel.Deps{Settings: config.Current, Offer: lightOffer, Models: models, Usage: tracker})
+	// The light model summarizes the command of a confirmation while the
+	// user reads it (ADR 0070, ADR 0098), under its command_summaries switch.
+	explainer := explain.New(lightModel, preferences.ShownLanguage)
 	core, err := command.NewCore(command.Deps{
 		Incognito: incog,
 		Policy:    rules,

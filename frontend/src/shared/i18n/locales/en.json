@@ -1223,9 +1223,7 @@
       "language": "Interface language",
       "system": "System language",
       "en": "English",
-      "fr": "Français",
-      "explainCommands": "Summarize the commands to confirm",
-      "explainCommandsHint": "Before you approve a script, a model sums up in one or two sentences what it does. A local model is used first; otherwise the default model, at its usual cost."
+      "fr": "Français"
     },
     "providers": {
       "keychain": "Keys are stored in the system keychain, never in the configuration.",

@@ -525,8 +525,7 @@ permissions change; every change is saved to the file and applies at once,
 except a loosened permission, which applies to new conversations only (see
 [Conversation settings](conversation.md#permissions)).
 
-- **General**: the interface language (system, English, French), the
-  summary of the commands to confirm, and
+- **General**: the interface language (system, English, French) and
   **Open the setup wizard** (see [Setup wizard](setup-wizard.md)).
 - **Providers and models**: the default model, and one card per provider
   (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama). An API key is saved to the
@@ -588,17 +587,6 @@ system; to choose another one, set it in the file:
 language: fr   # or en; remove the line to follow the system
 ```
 
-## Summary of the commands to confirm
-
-Before you approve a script, a model sums up what it does (see
-[Validating actions](validation.md#the-summary-of-a-script)). The summary is
-on by default. To turn it off, use the switch in **Settings › General**, or
-set it in the file:
-
-```yaml
-explain_commands: false   # remove the line to turn it back on
-```
-
 ## Light model
 
 A fast and cheap model writes the small extras: the suggestion of your next
@@ -621,7 +609,8 @@ Each extra has its switch, with what it sends to the light model:
   conversation;
 - **Title my conversations**: the first message and the first reply of a
   conversation;
-- **Summarize the commands to confirm**: the command to confirm.
+- **Summarize the commands to confirm**: the command to confirm (see
+  [Validating actions](validation.md#the-summary-of-a-script)).
 
 Turning an extra on is your consent to send that to the light model, even
 when it is online and the conversation runs on a local model. A switch you

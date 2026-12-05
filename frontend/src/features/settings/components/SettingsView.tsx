@@ -165,10 +165,6 @@ export function SettingsView({
           <GeneralSection
             language={settings.language === 'en' || settings.language === 'fr' ? settings.language : ''}
             onLanguage={onLanguage}
-            explainCommands={settings.explainCommands}
-            onExplainCommands={(on) => {
-              void run(() => saveSettings.explainCommands(on))
-            }}
             {...(onOpenSetup === undefined ? {} : { onOpenSetup })}
           />
         )

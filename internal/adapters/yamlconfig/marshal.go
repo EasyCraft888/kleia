@@ -13,7 +13,7 @@ import (
 
 // Marshal writes a configuration in the file format.
 func Marshal(settings ports.Settings) ([]byte, error) {
-	out := file{Version: Version, DefaultModel: settings.DefaultModel, AllowedFolders: settings.AllowedFolders, Language: settings.Language, ExplainCommands: settings.ExplainCommands,
+	out := file{Version: Version, DefaultModel: settings.DefaultModel, AllowedFolders: settings.AllowedFolders, Language: settings.Language,
 		PresentationTemplate: settings.PresentationTemplate}
 	// The default folder is not written: it follows the platform.
 	if settings.ArtifactsFolder != appdirs.ArtifactsFolder() {

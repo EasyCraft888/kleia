@@ -245,15 +245,17 @@ les permissions dédiées que vous avez réglées s'appliquent toujours.
 ### Le résumé d'un script
 
 Quand l'action est un script ou une commande, la fenêtre l'affiche en entier,
-tel qu'il s'exécutera. Pendant que vous le lisez, un modèle en écrit un résumé
-en une ou deux phrases, dans la langue de l'interface : « En bref : supprime
-tous les fichiers de plus de 1 Go dans Téléchargements. » Kleia utilise un
-modèle local si vous en avez un, sinon votre modèle par défaut, à son coût
-habituel. Le résumé ne fait que vous aider à décider. Un modèle l'a écrit,
-il peut donc se tromper, et c'est le script affiché en dessous qui
-s'exécute. Si aucun résumé ne peut être écrit, le script s'affiche seul. Vous
-pouvez désactiver le résumé dans **Réglages › Général** (voir
-[Configuration](configuration.md#resume-des-commandes-a-confirmer)).
+tel qu'il s'exécutera. Pendant que vous le lisez, le modèle léger en écrit un
+résumé en une ou deux phrases, dans la langue de l'interface : « En bref :
+supprime tous les fichiers de plus de 1 Go dans Téléchargements. » Seul le
+modèle léger l'écrit, jamais le modèle de la conversation. Le résumé ne fait
+que vous aider à décider. Un modèle l'a écrit, il peut donc se tromper, et
+c'est le script affiché en dessous qui s'exécute. Sans modèle léger, avec
+son interrupteur **Résumer les commandes à confirmer** désactivé, ou quand
+aucun résumé ne peut être écrit, le script s'affiche seul. L'interrupteur se
+trouve dans **Réglages › Modèle léger** (voir
+[Configuration](configuration.md#modele-leger)) ; un fichier qui contient
+encore l'ancien réglage `explain_commands` y garde son choix.
 
 ### Modifier un brouillon d'email
 

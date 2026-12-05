@@ -85,8 +85,6 @@ export const saveSettings = {
   /** The default presentation template (F7-10); "" clears it. */
   presentationTemplate: (path: string) => SettingsService.SavePresentationTemplate(path),
   notifications: (n: NotificationsView) => SettingsService.SaveNotifications(n),
-  /** The summary of the commands to confirm (ADR 0070). */
-  explainCommands: (on: boolean) => SettingsService.SaveExplainCommands(on),
   incognito: (v: IncognitoView) => SettingsService.SaveIncognito(v),
   contamination: (v: ContaminationView) => SettingsService.SaveContamination(v),
   budget: (b: BudgetView) => SettingsService.SaveBudget(b),

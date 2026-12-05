@@ -225,3 +225,35 @@ Feature: Settings Kleia no longer reads
     When the application removes the settings it no longer reads
     Then the user is told these settings were removed: "documents.routes"
     And the configuration file does not contain the text "routes"
+
+  @F15-6
+  Scenario: the switch of the command summaries is carried over to the light model
+    Given an approved configuration file containing:
+      """yaml
+      version: 1
+      explain_commands: false
+      """
+    When the application loads the configuration
+    Then the configuration loads without a problem
+    And the loaded configuration holds the light model switch "command_summaries" set to false
+    When the application removes the settings it no longer reads
+    Then the user is told these settings were removed: "explain_commands"
+    And the configuration file does not contain the text "explain_commands"
+    And the configuration file contains the text "command_summaries: false"
+
+  @F15-6
+  Scenario: the light model's switch, when written, wins over the old one
+    Given an approved configuration file containing:
+      """yaml
+      version: 1
+      light_model:
+        command_summaries: true
+      explain_commands: false
+      """
+    When the application loads the configuration
+    Then the configuration loads without a problem
+    And the loaded configuration holds the light model switch "command_summaries" set to true
+    When the application removes the settings it no longer reads
+    Then the user is told these settings were removed: "explain_commands"
+    And the configuration file does not contain the text "explain_commands"
+    And the configuration file contains the text "command_summaries: true"

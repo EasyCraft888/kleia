@@ -55,7 +55,6 @@ const backend = vi.hoisted(() => {
           budget: { monthlyLimit: 0, currency: 'EUR' },
           subAgents: { maxParallel: 3 },
           language: '',
-          explainCommands: true,
           safeMode: false,
         }),
       SavePermissions: (rules: Rule[]) => {

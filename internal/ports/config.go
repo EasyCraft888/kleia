@@ -46,9 +46,6 @@ type Settings struct {
 	// Language is the interface language override: "" follows the system
 	// language, otherwise a supported locale ("en", "fr").
 	Language string
-	// ExplainCommands: a model summarizes, in one or two sentences, the
-	// command or script a confirmation shows. Nil is on.
-	ExplainCommands *bool
 	// MCPServers are the MCP servers the user declared, in their order.
 	MCPServers []MCPServerConfig
 	// Attachments are the limits on the files attached to a message.
@@ -86,12 +83,6 @@ type Settings struct {
 	SafeMode bool
 }
 
-// ExplainsCommands tells whether a confirmation's command is summarized by a
-// model: on unless the user turned it off.
-func (s Settings) ExplainsCommands() bool {
-	return s.ExplainCommands == nil || *s.ExplainCommands
-}
-
 // Folders are the folders the files a tool reads or writes must lie in
 // (fsguard): the user's allowed folders, then the artifacts folder, allowed
 // by default (ADR 0088). It comes last: a relative path stays relative to
@@ -115,10 +106,6 @@ func IsPresentationTemplate(path string) bool {
 // changing the copy does not touch it.
 func (s Settings) Clone() Settings {
 	out := s
-	if s.ExplainCommands != nil {
-		on := *s.ExplainCommands
-		out.ExplainCommands = &on
-	}
 	out.Providers = make([]ProviderConfig, len(s.Providers))
 	for i, p := range s.Providers {
 		p.Models = append([]string(nil), p.Models...)

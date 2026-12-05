@@ -62,6 +62,9 @@ var retirements = []retirement{
 	// The routing table of document analysis is gone: the Kleia toolkit is
 	// the only reader of documents (E47-10).
 	{path: []string{"documents", "routes"}, carry: carryDocumentRoutes},
+	// The summary of the commands to confirm is a micro-feature of the light
+	// model, with its switch (ADR 0098, F15-6).
+	{path: []string{"explain_commands"}, carry: carryExplainCommands},
 }
 
 // withoutRetired returns the file without its retired keys and values, and
@@ -143,6 +146,21 @@ func carryDocumentRoutes(root, routes *yaml.Node) {
 	if namesToolkit(routes) && find(root, provider) == nil {
 		put(root, provider, ports.KleiaToolkit)
 	}
+}
+
+// carryExplainCommands keeps the choice a retired explain_commands held
+// (F15-6): its value becomes the explicit value of the light model's
+// switch light_model.command_summaries, even when it equals the switch's
+// default, unless the file already sets that switch, which then wins.
+func carryExplainCommands(root, held *yaml.Node) {
+	summaries := []string{"light_model", "command_summaries"}
+	if held.Kind != yaml.ScalarNode || find(root, summaries) != nil {
+		return
+	}
+	if section := find(root, summaries[:1]); section != nil && section.Kind == yaml.ScalarNode && section.Value == "" {
+		*section = yaml.Node{Kind: yaml.MappingNode} // an empty section
+	}
+	put(root, summaries, held.Value)
 }
 
 // namesToolkit tells whether a routing table sends a type to the toolkit.

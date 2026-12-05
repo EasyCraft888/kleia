@@ -180,6 +180,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initToolkitOutdated(sc)
 	initSetup(sc)
 	initLightModel(sc)
+	initCommandSummary(sc)
 }
 
 func TestFeatures(t *testing.T) {

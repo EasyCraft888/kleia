@@ -38,7 +38,6 @@ const backend = vi.hoisted(() => {
       },
       SaveFolders: record('folders'),
       SaveNotifications: record('notifications'),
-      SaveExplainCommands: record('explainCommands'),
       SaveBudget: record('budget'),
       SaveSubAgents: (view: { maxParallel: number }) => {
         if (state.refuseSubAgents !== 0 && view.maxParallel === state.refuseSubAgents) {
@@ -151,7 +150,6 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
           budget: { monthlyLimit: 0, currency: 'EUR' },
           subAgents: { maxParallel: 3 },
           language: '',
-          explainCommands: true,
           safeMode: false,
         }
       },
@@ -300,17 +298,11 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
     })
   })
 
-  Scenario('turn off the summary of the commands to confirm', ({ When, And, Then }) => {
+  Scenario('the summary of the commands to confirm is no longer a switch of the General section', ({ When, Then }) => {
     When('I open the section {string}', openSection)
-    And('I turn off {string}', async (_ctx, name: string) => {
-      const toggle = screen.getByRole('switch', { name })
-      expect(toggle).toBeChecked()
-      await userEvent.click(toggle)
-    })
-    Then('the summary of the commands is saved off', async () => {
-      await waitFor(() => {
-        expect(saved('explainCommands')).toEqual([false])
-      })
+    Then('the section offers no switch', async () => {
+      expect(await screen.findByRole('combobox', { name: 'Interface language' })).toBeInTheDocument()
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     })
   })
 

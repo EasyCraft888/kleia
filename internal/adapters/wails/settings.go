@@ -219,11 +219,8 @@ type SettingsView struct {
 	Budget                    BudgetView        `json:"budget"`
 	SubAgents                 SubAgentsView     `json:"subAgents"`
 	Language                  string            `json:"language"`
-	// ExplainCommands: a model summarizes the command of a confirmation
-	// (ADR 0070).
-	ExplainCommands bool              `json:"explainCommands"`
-	Incognito       IncognitoView     `json:"incognito"`
-	Contamination   ContaminationView `json:"contamination"`
+	Incognito                 IncognitoView     `json:"incognito"`
+	Contamination             ContaminationView `json:"contamination"`
 	// SafeMode: the configuration file is invalid; nothing is enabled.
 	SafeMode bool `json:"safeMode"`
 }
@@ -385,7 +382,6 @@ func (service *SettingsService) Get(ctx context.Context) SettingsView {
 		PresentationTemplate: current.PresentationTemplate,
 		Notifications:        NotificationsView{Native: current.Notifications.Native, Sources: map[string]bool{}},
 		Language:             current.Language,
-		ExplainCommands:      current.ExplainsCommands(),
 		Incognito:            IncognitoView(current.Incognito),
 		Contamination:        contaminationView(current.Contamination),
 		SubAgents:            service.subAgentsView(current.SubAgents),
@@ -577,14 +573,6 @@ func (service *SettingsService) SaveNotifications(notifications NotificationsVie
 	for key, on := range notifications.Sources {
 		settings.Notifications.Sources[key] = on
 	}
-	return service.save(settings)
-}
-
-// SaveExplainCommands turns on or off the summary of the commands to
-// confirm (Settings › General, ADR 0070); it applies to the next request.
-func (service *SettingsService) SaveExplainCommands(enabled bool) error {
-	settings := service.store.Current()
-	settings.ExplainCommands = &enabled
 	return service.save(settings)
 }
 
