@@ -46,6 +46,7 @@ var builtinTools = []string{
 	"knowledge.search",
 	"memory.save", "memory.search",
 	"notes.create", "notes.delete", "notes.list", "notes.read", "notes.search", "notes.update",
+	"pandoc.read", "pandoc.write",
 	"permissions.request",
 	"scratchpad.read", "scratchpad.write",
 	"skills.load",

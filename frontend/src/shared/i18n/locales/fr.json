@@ -442,6 +442,9 @@
       "endpoint_refused": "Les réglages limitent les dépôts : gh api n’atteint que les chemins repos/PROPRIÉTAIRE/DÉPÔT/… d’un dépôt autorisé ({{endpoint}}).",
       "host_refused": "{{value}} n’est pas sur l’hôte GitHub des réglages ({{host}}). Un dépôt s’écrit PROPRIÉTAIRE/DÉPÔT."
     },
+    "pandoc": {
+      "pdf_from_tex": "Kleia ne fait jamais de PDF à partir de LaTeX, de reStructuredText ou de HTML ({{reader}}) : convertissez d’abord le document en Markdown ou en Word."
+    },
     "embedding": {
       "not_configured": "Aucun moteur d’embeddings n’est choisi : la recherche sémantique est désactivée. Choisissez-en un dans Réglages › Recherche sémantique."
     },
@@ -778,6 +781,16 @@
         "request": {
           "running": "Demande d’autorisation",
           "done": "Autorisation demandée"
+        }
+      },
+      "pandoc": {
+        "read": {
+          "running": "Conversion d’un document",
+          "done": "Document converti"
+        },
+        "write": {
+          "running": "Écriture d’un document converti",
+          "done": "Document converti écrit"
         }
       },
       "code": {

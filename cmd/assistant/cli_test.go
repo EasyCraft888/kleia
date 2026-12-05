@@ -45,12 +45,22 @@ func TestCLIModulesWrapEveryProfile(t *testing.T) {
 	}
 }
 
-// Every profile is a module of its own.
+// Every profile is a module of its own, off until the user enables it.
 func TestEveryProfileIsAModule(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	modules, err := cliModules(env.Core, cli.Deps{}, cliProfiles())
 	if err != nil || len(modules) != len(cliProfiles()) {
 		t.Fatalf("modules %v, %v", modules, err)
+	}
+	var ids []string
+	for _, module := range modules {
+		ids = append(ids, module.Manifest.ID)
+		if module.Manifest.EnabledByDefault {
+			t.Errorf("%s is on by default", module.Manifest.ID)
+		}
+	}
+	if !slices.Contains(ids, "pandoc") {
+		t.Errorf("modules %v, want pandoc", ids)
 	}
 }
 

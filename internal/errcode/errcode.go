@@ -880,6 +880,10 @@ const (
 	// CLIWrongEffect: {command} belongs to another effect class: the call
 	// goes to the tool {tool}.
 	CLIWrongEffect Code = "cli.wrong_effect"
+	// PandocPDFFromTeX: a PDF is never made from the {reader} input (LaTeX
+	// or reStructuredText): TeX would read the files it names (F16-4,
+	// ADR 0099, audit K-9).
+	PandocPDFFromTeX Code = "pandoc.pdf_from_tex"
 
 	// GHNotAuthenticated: gh is not signed in to GitHub (E13-2, F16-3).
 	GHNotAuthenticated Code = "gh.not_authenticated"
@@ -1014,6 +1018,8 @@ func Catalogue() []Code {
 		// F16-3
 		GHNotAuthenticated, GHRepoNotAllowed, GHRepoRequired, GHEndpointRefused, GHHostRefused,
 		MCPReservedID,
+		// F16-4
+		PandocPDFFromTeX,
 		DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		// E45-3
 		SettingsProviderBusy, SettingsProviderTimeout,

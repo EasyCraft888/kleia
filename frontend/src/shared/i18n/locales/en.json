@@ -442,6 +442,9 @@
       "endpoint_refused": "The settings restrict the repositories: gh api reaches only the repos/OWNER/REPO/… paths of an allowed repository ({{endpoint}}).",
       "host_refused": "{{value}} is not on the GitHub host of the settings ({{host}}). A repository is written OWNER/REPO."
     },
+    "pandoc": {
+      "pdf_from_tex": "A PDF is never made from LaTeX, reStructuredText or HTML ({{reader}}): convert the document to Markdown or Word first."
+    },
     "embedding": {
       "not_configured": "No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search."
     },
@@ -778,6 +781,16 @@
         "request": {
           "running": "Requesting a permission",
           "done": "Requested a permission"
+        }
+      },
+      "pandoc": {
+        "read": {
+          "running": "Converting a document",
+          "done": "Converted a document"
+        },
+        "write": {
+          "running": "Writing a converted document",
+          "done": "Wrote a converted document"
         }
       },
       "code": {

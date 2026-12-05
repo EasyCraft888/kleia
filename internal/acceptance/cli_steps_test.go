@@ -56,6 +56,19 @@ type programTools func(programRunnerWiring) ([]command.Handler, []ports.Permissi
 // programSource is the source of contamination of what a program prints.
 const programSource = ports.TaintSource("cli")
 
+// programToolsWiring builds the tools of one profile and their default
+// permission rules.
+type programToolsWiring func(programRunnerWiring) ([]command.Handler, []ports.PermissionRule, error)
+
+// otherProgramTools are the profiles other than "demo", by id: the seam
+// file of each adds its own. A tool "pandoc.write" runs on the profile
+// "pandoc".
+var otherProgramTools = map[string]programToolsWiring{}
+
+// moreCLISteps are the steps of the other profiles' features, added by
+// their own files.
+var moreCLISteps []func(*godog.ScenarioContext, func(func(*cliWorld) error) error)
+
 func newCLIWorld() (*cliWorld, error) {
 	world := &cliWorld{}
 	for _, folder := range []*string{&world.allowed, &world.outside, &world.programs} {
@@ -119,6 +132,13 @@ func (world *cliWorld) run(tool string, arguments json.RawMessage) error {
 	}
 	for _, build := range world.profiles {
 		more, rules, err := build(wiring)
+		if err != nil {
+			return err
+		}
+		handlers, defaults = append(handlers, more...), append(defaults, rules...)
+	}
+	if profile, _, _ := strings.Cut(tool, "."); otherProgramTools[profile] != nil {
+		more, rules, err := otherProgramTools[profile](wiring)
 		if err != nil {
 			return err
 		}
@@ -313,6 +333,9 @@ func initCLI(sc *godog.ScenarioContext) {
 	}
 	cliSteps(sc, with)
 	ghSteps(sc, with)
+	for _, more := range moreCLISteps {
+		more(sc, with)
+	}
 }
 
 // cliSteps are the steps of the runner's feature.
