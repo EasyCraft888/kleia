@@ -41,6 +41,13 @@ export interface ComposerProps {
   /** No model is configured (F1-5): Send is disabled. */
   noModel?: boolean
   /**
+   * The next message the light model suggests (F15-4): grey text in the
+   * empty composer, typed in by Tab.
+   */
+  suggestion?: string | undefined
+  /** The user typed or took the suggestion: it does not come back for this turn. */
+  onDismissSuggestion?: () => void
+  /**
    * Resolves to whether the message went; the attachments are kept when it
    * did not. skill is the skill chosen for this message, if any.
    */
@@ -71,6 +78,8 @@ export function Composer({
   refusal,
   skills = [],
   noModel = false,
+  suggestion,
+  onDismissSuggestion,
   onSend,
   onStop,
 }: ComposerProps) {
@@ -161,6 +170,8 @@ export function Composer({
   const isFlagged = flagged(chips, modelReads)
   const isUndecided = chips.some(undecided)
   const empty = text.trim() === '' && files.length === 0
+  // The suggestion shows in an empty field only, whatever is attached.
+  const suggested = suggestion !== undefined && text === '' && !running ? suggestion : undefined
   const transcripts = chips.filter((c) => c.state === 'ready' && c.transcription?.step === 'done').length
   const estimate = useEstimate(conversationId ?? '', text, files.map(toRef), model, transcripts)
   const showEstimate = estimate !== undefined && !running
@@ -200,6 +211,22 @@ export function Composer({
           setDismissed(text)
           return
       }
+    }
+    // Tab types the suggestion in, undoably, without sending it (F15-4);
+    // the skill menu above keeps Tab while it is open.
+    if (
+      event.key === 'Tab' &&
+      suggested !== undefined &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault()
+      onDismissSuggestion?.()
+      insert(suggested)
+      return
     }
     if (event.key === 'Backspace' && text === '' && skill !== undefined) {
       setSkill(undefined)
@@ -293,23 +320,44 @@ export function Composer({
           </span>
         </div>
       )}
-      <Textarea
-        ref={field}
-        aria-label={t('chat.label')}
-        placeholder={t('chat.placeholder')}
-        value={text}
-        role={open ? 'combobox' : undefined}
-        aria-expanded={open ? true : undefined}
-        aria-controls={open ? `${ids}-skills` : undefined}
-        aria-activedescendant={open ? `${ids}-skill-${matches[highlighted]?.name ?? ''}` : undefined}
-        onChange={(event) => {
-          setText(event.target.value)
-          setActive(0)
-        }}
-        onKeyDown={onKeyDown}
-        onPaste={onPaste}
-        onFocus={onFocus}
-      />
+      <span aria-live="polite" aria-atomic className="sr-only">
+        {suggested === undefined ? '' : t('chat.suggestion.announce', { text: suggested })}
+      </span>
+      <div className="grid">
+        <Textarea
+          ref={field}
+          aria-label={t('chat.label')}
+          placeholder={suggested === undefined ? t('chat.placeholder') : undefined}
+          className="col-start-1 row-start-1"
+          value={text}
+          role={open ? 'combobox' : undefined}
+          aria-expanded={open ? true : undefined}
+          aria-controls={open ? `${ids}-skills` : undefined}
+          aria-activedescendant={open ? `${ids}-skill-${matches[highlighted]?.name ?? ''}` : undefined}
+          onChange={(event) => {
+            setText(event.target.value)
+            setActive(0)
+            // The first character typed hides the suggestion for this turn.
+            if (suggestion !== undefined && event.target.value !== '') {
+              onDismissSuggestion?.()
+            }
+          }}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          onFocus={onFocus}
+        />
+        {suggested !== undefined && (
+          <div
+            aria-hidden
+            className="pointer-events-none col-start-1 row-start-1 px-3 py-2.5 text-[14px] leading-normal break-words whitespace-pre-wrap text-muted-foreground"
+          >
+            {suggested}{' '}
+            <kbd className="ml-1 rounded-[4px] border px-1 align-middle font-mono text-[11px] leading-4">
+              {t('chat.suggestion.key')}
+            </kbd>
+          </div>
+        )}
+      </div>
       <div className="flex items-center gap-2.5 border-t py-1.5 pr-1.5 pl-1.5 text-[12px]">
         <Button
           ref={attachButton}

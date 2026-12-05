@@ -498,6 +498,10 @@
     "placeholder": "Write to the assistant…",
     "label": "Message to the assistant",
     "hint": "@ module · / command",
+    "suggestion": {
+      "announce": "Suggestion: {{text}} — press Tab to use it.",
+      "key": "Tab"
+    },
     "send": "Send",
     "stop": "Stop",
     "escape": "Esc",

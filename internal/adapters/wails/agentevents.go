@@ -23,7 +23,7 @@ func init() {
 // AgentEvent is the serialized form of a loop event.
 type AgentEvent struct {
 	Conversation string         `json:"conversation"`
-	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_explained, approval_resolved, tool_call_finished, subagent_ended, subagent_step, contaminated, notice, finished
+	Kind         string         `json:"kind"` // text, tool_call_started, approval_requested, approval_explained, approval_resolved, tool_call_finished, subagent_ended, subagent_step, contaminated, notice, finished, suggestion
 	Text         string         `json:"text,omitempty"`
 	ToolCall     *ToolCallEvent `json:"toolCall,omitempty"`
 	Approval     *ApprovalEvent `json:"approval,omitempty"`
@@ -219,6 +219,9 @@ func NewAgentEvent(conversation ports.ConversationID, event agent.Event) AgentEv
 		out.Kind = "finished"
 		out.Usage = &UsageEvent{InputTokens: typed.Usage.InputTokens, OutputTokens: typed.Usage.OutputTokens}
 		out.Error = payload(typed.Err)
+	case agent.Suggested:
+		// The next message the light model suggests (F15-4), in Text.
+		out.Kind, out.Text = "suggestion", typed.Text
 	}
 	return out
 }

@@ -136,7 +136,10 @@ type Deps struct {
 	// Titler titles a conversation after its first turn (F15-5, ADR 0098);
 	// optional: nil, the title stays the one taken from the first message.
 	Titler Titler
-	Now    func() time.Time
+	// Suggester suggests the next message after each turn that ended
+	// properly (F15-4, ADR 0098); optional: nil, no suggestion.
+	Suggester Suggester
+	Now       func() time.Time
 }
 
 // Manager runs requests on conversations.
@@ -192,6 +195,15 @@ type Titler interface {
 	// turn, which ended properly (not failed, not cancelled). It returns at
 	// once: the title is written in the background, or not at all.
 	Title(ctx context.Context, conversation ports.Conversation)
+}
+
+// Suggester suggests the user's next message once a turn ended properly
+// (F15-4).
+type Suggester interface {
+	// Suggest is given the conversation as saved at the end of a turn that
+	// ended properly (not failed, not cancelled). It returns at once: the
+	// suggestion is made in the background, or not at all.
+	Suggest(ctx context.Context, conversation ports.Conversation)
 }
 
 // TitleLength is the maximum length of a title taken from the first message.
@@ -524,10 +536,14 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	}
 	// Saved: the database references the attachments from now on.
 	m.release(ctx, ids, added)
+	// A turn ended properly: neither failed nor cancelled, and it added to
+	// the conversation (a resume adds the rest of the failed turn). The
+	// light model may suggest the next message, in the background (F15-4).
+	ended := sendErr == nil && (added || msg.resume)
 	// The conversation's first turn, ended properly: the light model may
 	// write its title, in the background (F15-5). A fork, a resumed or an
-	// edited turn, a failed or cancelled one never trigger it.
-	titled := first == 0 && added && sendErr == nil && !msg.resume && !msg.edit
+	// edited turn never trigger it.
+	titled := ended && first == 0 && !msg.resume && !msg.edit
 	if sendErr != nil {
 		sendErr = fmt.Errorf("session: %w", sendErr)
 	}
@@ -547,6 +563,9 @@ func (m *Manager) run(ctx context.Context, conv *ports.Conversation, llm ports.L
 	m.d.Changed(conv.ID)
 	if titled && m.d.Titler != nil {
 		m.d.Titler.Title(saveCtx, *conv)
+	}
+	if ended && m.d.Suggester != nil {
+		m.d.Suggester.Suggest(saveCtx, *conv)
 	}
 	return sendErr
 }

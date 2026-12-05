@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -140,4 +141,17 @@ func (service *QuestionService) Answer(id, action string, content json.RawMessag
 	}
 	asked.answer <- answer
 	return nil
+}
+
+// WaitsForUser tells whether a validation or a question waits for the user
+// in a conversation: the light model suggests no next message then (F15-4).
+func WaitsForUser(approvals *ApprovalService, questions *QuestionService) func(ports.ConversationID) bool {
+	return func(id ports.ConversationID) bool {
+		if len(questions.Pending(string(id))) > 0 {
+			return true
+		}
+		return slices.ContainsFunc(approvals.Pending(), func(waiting PendingApproval) bool {
+			return waiting.Conversation == string(id)
+		})
+	}
 }

@@ -46,6 +46,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/lightmodel"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
+	"github.com/easycraft/kleia/internal/domain/suggestions"
 	"github.com/easycraft/kleia/internal/domain/titles"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/fsguard"
@@ -579,6 +580,12 @@ func run() error {
 		Titler: titles.New(titles.Deps{
 			LightModel: lightModel, Store: convs, InMemory: convs.IsIncognito,
 			Changed: func(ports.ConversationID) { desktop.Emit(wails.ConversationsChangedEvent) },
+		}),
+		// The light model suggests the next message after each turn that
+		// ended properly (F15-4), unless the user has something to answer.
+		Suggester: suggestions.New(suggestions.Deps{
+			LightModel: lightModel, Sink: desktop.AgentSink(),
+			Pending: wails.WaitsForUser(approvals, questions),
 		}),
 	})
 	if err != nil {

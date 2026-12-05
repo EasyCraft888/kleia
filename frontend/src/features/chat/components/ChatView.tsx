@@ -55,11 +55,20 @@ export function ChatView({
 }: ChatViewProps) {
   const { t } = useTranslation()
   const message = useErrorMessage()
-  const { thread, failure, send, cancel, resume, edit, fork, cancelSubAgent, scope, submissions } = useChat(
-    conversationId,
-    createConversation,
-    onConversationCreated,
-  )
+  const {
+    thread,
+    failure,
+    send,
+    cancel,
+    resume,
+    edit,
+    fork,
+    cancelSubAgent,
+    scope,
+    submissions,
+    suggestion,
+    dismissSuggestion,
+  } = useChat(conversationId, createConversation, onConversationCreated)
   const questions = useQuestions(conversationId)
   const { reads, model, configured } = useModelSelection(conversationId)
   const dragging = useFileDrag()
@@ -229,6 +238,8 @@ export function ChatView({
           refusal={failure}
           skills={skills ?? []}
           noModel={configured === false}
+          suggestion={suggestion}
+          onDismissSuggestion={dismissSuggestion}
           onSend={send}
           onStop={cancel}
         />

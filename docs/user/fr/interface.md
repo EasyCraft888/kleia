@@ -70,6 +70,14 @@ Si la création, l'épinglage, le renommage ou la suppression d'une conversation
 une est créée ; son titre est la première ligne de votre message. La réponse
 s'affiche au fur et à mesure qu'elle est écrite.
 
+- **Suggestion du prochain message** : avec **Suggérer mon prochain message**
+  activé ([modèle léger](configuration.md#modele-leger)), une fois une réponse
+  terminée, le champ vide peut afficher en gris le message que vous allez
+  sans doute écrire, avec l'indication **Tab**. Appuyez sur Tab pour le saisir
+  (Annuler le retire), modifiez-le si besoin, puis appuyez sur Entrée pour
+  l'envoyer : il n'est jamais envoyé tout seul. Le premier caractère que vous
+  tapez le masque jusqu'à la réponse suivante.
+
 Pour joindre des fichiers, cliquez sur le bouton trombone (**Joindre des
 fichiers**) sous le champ, ou atteignez-le avec Tab et appuyez sur Entrée : la
 boîte de dialogue de fichiers de votre système s'ouvre, et vous pouvez choisir

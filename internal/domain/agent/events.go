@@ -121,6 +121,14 @@ type Finished struct {
 	Err   error
 }
 
+// Suggested carries the next message the light model suggests once a turn
+// ended properly (F15-4, ADR 0098): untrusted text the user may take with
+// Tab, never sent on its own, never journaled nor stored. It comes after
+// the turn's Finished, or never.
+type Suggested struct {
+	Text string
+}
+
 func (TextDelta) isAgentEvent()         {}
 func (ToolCallStarted) isAgentEvent()   {}
 func (ApprovalRequested) isAgentEvent() {}
@@ -132,6 +140,7 @@ func (Notice) isAgentEvent()            {}
 func (SubAgentEnded) isAgentEvent()     {}
 func (SubAgentStep) isAgentEvent()      {}
 func (Finished) isAgentEvent()          {}
+func (Suggested) isAgentEvent()         {}
 
 // Sink receives the events of a conversation. It may be called from several
 // goroutines at once (the loop, the sub-agents working in the background,

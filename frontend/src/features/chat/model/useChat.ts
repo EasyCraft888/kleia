@@ -14,6 +14,7 @@ import {
 } from '../api/chat'
 import { toRef } from './attachments'
 import { apply, edited, EMPTY, fromState, keepError, resumed, sent, type Attachment, type Thread } from './thread'
+import { useSuggestion } from './useSuggestion'
 
 export interface Chat {
   thread: Thread
@@ -46,6 +47,10 @@ export interface Chat {
   fork: (index: number, title: string) => void
   /** Cancels the sub-agent of a delegate call, alone (E37-4). */
   cancelSubAgent: (callId: string) => void
+  /** The next message the light model suggests after the latest turn (F15-4); undefined: none. */
+  suggestion: string | undefined
+  /** The user typed or took the suggestion: it does not come back for this turn. */
+  dismissSuggestion: () => void
 }
 
 /**
@@ -135,14 +140,17 @@ export function useChat(
     [],
   )
 
+  const { suggestion, dismiss: dismissSuggestion, observe } = useSuggestion(current, thread.running)
+
   useEffect(
     () =>
       onAgentEvent((event) => {
+        observe(event)
         if (event.conversation === currentRef.current) {
           setThread((previous) => apply(previous, event))
         }
       }),
-    [],
+    [observe],
   )
 
   const send = useCallback(
@@ -266,5 +274,7 @@ export function useChat(
     cancelSubAgent: cancelOne,
     scope,
     submissions,
+    suggestion,
+    dismissSuggestion,
   }
 }

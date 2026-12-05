@@ -52,6 +52,8 @@ func TestNewAgentEvent(t *testing.T) {
 			`{"conversation":"c","kind":"subagent_step","step":{"callId":"d1","name":"minutes","tool":"notes.read"}}`},
 		{agent.SubAgentStep{CallID: "d1", Name: "minutes"},
 			`{"conversation":"c","kind":"subagent_step","step":{"callId":"d1","name":"minutes"}}`},
+		// The next message the light model suggests (F15-4).
+		{agent.Suggested{Text: "And for Porto?"}, `{"conversation":"c","kind":"suggestion","text":"And for Porto?"}`},
 		{agent.ApprovalRequested{Request: ports.ApprovalRequest{ID: "a2", Tool: "demo.run"}, Explaining: true}, `{"conversation":"c","kind":"approval_requested","approval":{"id":"a2","tool":"demo.run","explaining":true}}`},
 		{agent.ApprovalExplained{ID: "a1", Summary: "Lists the files."}, `{"conversation":"c","kind":"approval_explained","approval":{"id":"a1","summary":"Lists the files."}}`},
 		{agent.ApprovalResolved{ID: "a1", Verdict: ports.VerdictRejected}, `{"conversation":"c","kind":"approval_resolved","approval":{"id":"a1","verdict":"rejected"}}`},

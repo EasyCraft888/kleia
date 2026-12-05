@@ -498,6 +498,10 @@
     "placeholder": "Écrire à l'assistant…",
     "label": "Message à l'assistant",
     "hint": "@ module · / commande",
+    "suggestion": {
+      "announce": "Suggestion : {{text}} — appuyez sur Tab pour la reprendre.",
+      "key": "Tab"
+    },
     "send": "Envoyer",
     "stop": "Arrêter",
     "escape": "Échap",

@@ -68,6 +68,13 @@ Write in the field at the bottom of the conversation and press Enter
 title is the first line of your message. The answer is displayed as it is
 written.
 
+- **Suggested next message**: with **Suggest my next message** on
+  ([light model](configuration.md#light-model)), once an answer has ended the
+  empty field may show, in grey, the message you are likely to write next,
+  with a **Tab** hint. Press Tab to type it in (Undo takes it back), edit it
+  if you like, then press Enter to send it: it is never sent on its own. The
+  first character you type hides it until the next answer.
+
 To attach files, click the paperclip button (**Attach files**) under the
 field, or reach it with Tab and press Enter: your system's file dialog opens,
 and you can pick several files at once. Each file appears above the field as
