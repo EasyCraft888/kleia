@@ -173,6 +173,26 @@ Feature: Validation dialog
     Given a pending script "ls -la" with no summary
     Then no summary is shown
 
+  @F16-6
+  Scenario: a script is shown whole, with its folder, its sandbox and its network
+    Given a pending script "ls -la; rm -rf build" in "/Users/me/work" sandboxed by "sandbox-exec" with the network "off"
+    Then the command line reads 'ls -la; rm -rf build'
+    And the folder reads "/Users/me/work"
+    And the sandbox reads "sandbox-exec"
+    And the network reads "Cut off"
+
+  @F16-6
+  Scenario: a script with no sandbox says it runs with all the user's rights
+    Given a pending script "curl -s https://example.com" in "/Users/me/work" sandboxed by "none" with the network "on"
+    Then the sandbox reads "None: the script runs with all your rights"
+    And the network reads "Allowed"
+
+  @F16-6
+  Scenario: the sandbox and the network of a script are translated
+    Given a pending script "ls" in "/Users/me/work" sandboxed by "none" with the network "off", shown in "fr"
+    Then the row "Bac à sable" reads "Aucun : le script s’exécute avec tous vos droits"
+    And the row "Réseau" reads "Coupé"
+
   @E27-2
   Scenario: an action outside the constraints of its rule says so
     Given a pending validation of "files.create" outside the constraints of its rule

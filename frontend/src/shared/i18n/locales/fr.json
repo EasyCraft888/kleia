@@ -445,6 +445,9 @@
     "pandoc": {
       "pdf_from_tex": "Kleia ne fait jamais de PDF à partir de LaTeX, de reStructuredText ou de HTML ({{reader}}) : convertissez d’abord le document en Markdown ou en Word."
     },
+    "bash": {
+      "sandbox_unavailable": "Cet ordinateur n’a pas de bac à sable pour les scripts. Vous pouvez les autoriser sans dans Réglages › Modules › Bash."
+    },
     "embedding": {
       "not_configured": "Aucun moteur d’embeddings n’est choisi : la recherche sémantique est désactivée. Choisissez-en un dans Réglages › Recherche sémantique."
     },
@@ -845,6 +848,12 @@
           "done": "Artefact modifié"
         }
       },
+      "bash": {
+        "run": {
+          "running": "Exécution d’un script",
+          "done": "Script exécuté"
+        }
+      },
       "tasks": {
         "add": {
           "running": "Ajout de la tâche",
@@ -1053,6 +1062,9 @@
         "move": "Déplacer {{from}} vers {{to}}",
         "write": "Écrire le fichier {{path}}"
       },
+      "bash": {
+        "run": "Exécuter un script"
+      },
       "contacts": {
         "create": "Ajouter un contact",
         "update": "Modifier un contact"
@@ -1143,6 +1155,13 @@
         "write": "Crée ou modifie quelque chose",
         "destructive": "Supprime ou ferme quelque chose"
       },
+      "sandbox": "Bac à sable",
+      "network": "Réseau",
+      "networks": {
+        "on": "Autorisé",
+        "off": "Coupé"
+      },
+      "noSandbox": "Aucun : le script s’exécute avec tous vos droits",
       "summary": "En bref",
       "summaryLoading": "Résumé du script en cours…",
       "summaryDisclaimer": "Écrit par un modèle, il peut se tromper : c’est le script ci-dessous qui s’exécute."
@@ -2000,6 +2019,17 @@
           "brave_api_key": "Brave Search uniquement. Créez une clé sur api-dashboard.search.brave.com (offre gratuite disponible). Conservée dans le trousseau du système."
         },
         "brave_api_key": "Clé d'API Brave Search"
+      }
+    },
+    "bash": {
+      "name": "Bash",
+      "fields": {
+        "network": "Laisser les scripts accéder au réseau",
+        "unsandboxed": "Lancer les scripts sans bac à sable là où le système n’en a pas",
+        "help": {
+          "network": "Désactivé par défaut : un script ne peut rien envoyer.",
+          "unsandboxed": "Windows, et Linux sans bubblewrap, n’ont pas de bac à sable : un script s’exécuterait avec tous vos droits. Laissez désactivé sauf si vous relisez chaque script."
+        }
       }
     },
     "memory": {

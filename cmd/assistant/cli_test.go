@@ -7,6 +7,7 @@ import (
 
 	"github.com/easycraft/kleia/internal/command"
 	"github.com/easycraft/kleia/internal/command/commandtest"
+	"github.com/easycraft/kleia/internal/modules/bash"
 	"github.com/easycraft/kleia/internal/modules/calendar"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/contacts"
@@ -22,34 +23,46 @@ func sampleProfile() cli.Profile {
 	}}
 }
 
-// A profile is a privileged module, off by default, with a tool per effect
-// class it has, and their default levels.
-func TestCLIModulesWrapEveryProfile(t *testing.T) {
+// bash.run and every profile are privileged modules, off by default, with
+// a tool per effect class a profile has, and their default levels: a
+// script always asks.
+func TestCLIModulesWrapBashAndEveryProfile(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	modules, err := cliModules(env.Core, cli.Deps{}, []cli.Profile{sampleProfile()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(modules) != 1 || modules[0].Manifest.ID != "sample" || !modules[0].Manifest.Privileged || modules[0].Manifest.EnabledByDefault {
+	if len(modules) != 2 {
 		t.Fatalf("modules %+v", modules)
 	}
+	for _, wrapped := range modules {
+		if !wrapped.Manifest.Privileged || wrapped.Manifest.EnabledByDefault {
+			t.Errorf("module %s: privileged %t, on by default %t", wrapped.Manifest.ID, wrapped.Manifest.Privileged, wrapped.Manifest.EnabledByDefault)
+		}
+	}
+	if modules[0].Manifest.ID != bash.ID || len(modules[0].Commands) != 1 || modules[0].Commands[0].Spec().Name != bash.RunName {
+		t.Errorf("bash module %+v", modules[0])
+	}
 	var names []string
-	for _, wrapped := range modules[0].Commands {
+	for _, wrapped := range modules[1].Commands {
 		names = append(names, wrapped.Spec().Name)
 	}
-	if !slices.Equal(names, []string{"sample.read", "sample.destructive"}) {
-		t.Errorf("tools %v", names)
+	if modules[1].Manifest.ID != "sample" || !slices.Equal(names, []string{"sample.read", "sample.destructive"}) {
+		t.Errorf("sample module %s, tools %v", modules[1].Manifest.ID, names)
 	}
-	if rules := cliDefaults([]cli.Profile{sampleProfile()}); len(rules) != 3 || rules[0].Pattern != "sample.read" || rules[0].Level != ports.LevelAuto {
+	rules := cliDefaults([]cli.Profile{sampleProfile()})
+	if len(rules) != 4 || rules[0] != (ports.PermissionRule{Pattern: bash.RunName, Level: ports.LevelConfirm}) ||
+		rules[1].Pattern != "sample.read" || rules[1].Level != ports.LevelAuto {
 		t.Errorf("defaults %+v", rules)
 	}
 }
 
-// Every profile is a module of its own, off until the user enables it.
+// Every profile is a module of its own, and bash.run one more; all are off
+// until the user enables them.
 func TestEveryProfileIsAModule(t *testing.T) {
 	env := commandtest.NewEnv(t, command.Deps{})
 	modules, err := cliModules(env.Core, cli.Deps{}, cliProfiles())
-	if err != nil || len(modules) != len(cliProfiles()) {
+	if err != nil || len(modules) != len(cliProfiles())+1 {
 		t.Fatalf("modules %v, %v", modules, err)
 	}
 	var ids []string

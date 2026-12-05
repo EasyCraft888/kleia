@@ -591,6 +591,76 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
+  /** bash.run's confirmation as its preparation hands it to the window (F16-6). */
+  const bashScript = (script: string, folder: string, sandbox: string, network: string): PendingApproval =>
+    approval({
+      tool: 'bash.run',
+      view: 'command',
+      args: { script },
+      chain: ['agent:agent'],
+      scopes: ['once'],
+      details: { command: script, folder, sandbox, network },
+    })
+  /** The value beside a row of the command view, found by its visible label. */
+  const rowValue = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling
+
+  Scenario('a script is shown whole, with its folder, its sandbox and its network', ({ Given, Then, And }) => {
+    Given(
+      'a pending script {string} in {string} sandboxed by {string} with the network {string}',
+      (_ctx, script: string, folder: string, sandbox: string, network: string) => {
+        show([bashScript(script, folder, sandbox, network)])
+      },
+    )
+    Then('the command line reads {string}', (_ctx, command: string) => {
+      const section = screen.getByRole('region', { name: sourceText('validation.command.title') })
+      expect(within(section).getByText(command)).toBeInTheDocument()
+    })
+    And('the folder reads {string}', (_ctx, folder: string) => {
+      expect(rowValue(sourceText('validation.command.folder'))).toHaveTextContent(folder)
+    })
+    And('the sandbox reads {string}', (_ctx, sandbox: string) => {
+      expect(rowValue(sourceText('validation.command.sandbox'))).toHaveTextContent(sandbox)
+    })
+    And('the network reads {string}', (_ctx, network: string) => {
+      expect(rowValue(sourceText('validation.command.network'))).toHaveTextContent(network)
+    })
+  })
+
+  Scenario("a script with no sandbox says it runs with all the user's rights", ({ Given, Then, And }) => {
+    Given(
+      'a pending script {string} in {string} sandboxed by {string} with the network {string}',
+      (_ctx, script: string, folder: string, sandbox: string, network: string) => {
+        show([bashScript(script, folder, sandbox, network)])
+      },
+    )
+    Then('the sandbox reads {string}', (_ctx, sandbox: string) => {
+      expect(rowValue(sourceText('validation.command.sandbox'))).toHaveTextContent(sandbox)
+    })
+    And('the network reads {string}', (_ctx, network: string) => {
+      expect(rowValue(sourceText('validation.command.network'))).toHaveTextContent(network)
+    })
+  })
+
+  Scenario('the sandbox and the network of a script are translated', ({ Given, Then, And }) => {
+    Given(
+      'a pending script {string} in {string} sandboxed by {string} with the network {string}, shown in "fr"',
+      (_ctx, script: string, folder: string, sandbox: string, network: string) => {
+        renderInLocale(
+          <TooltipProvider>
+            <ValidationDialog queue={[bashScript(script, folder, sandbox, network)]} onAnswer={() => undefined} />
+          </TooltipProvider>,
+          'fr',
+        )
+      },
+    )
+    Then('the row {string} reads {string}', (_ctx, label: string, value: string) => {
+      expect(rowValue(label)).toHaveTextContent(value)
+    })
+    And('the row {string} reads {string}', (_ctx, label: string, value: string) => {
+      expect(rowValue(label)).toHaveTextContent(value)
+    })
+  })
+
   Scenario('an action outside the constraints of its rule says so', ({ Given, Then, And }) => {
     Given('a pending validation of {string} outside the constraints of its rule', (_ctx, tool: string) => {
       show([approval({ tool, args: { path: '/tmp/a.txt' }, reason: 'constraint', chain: ['agent:agent'] })])

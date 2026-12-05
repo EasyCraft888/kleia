@@ -1,9 +1,13 @@
 package main
 
 import (
+	"fmt"
+
 	"github.com/easycraft/kleia/internal/adapters/execrun"
+	"github.com/easycraft/kleia/internal/adapters/sandbox"
 	"github.com/easycraft/kleia/internal/appdirs"
 	"github.com/easycraft/kleia/internal/command"
+	"github.com/easycraft/kleia/internal/modules/bash"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/gh"
@@ -25,9 +29,16 @@ func newCLIDeps(settings func() ports.Settings, dirs appdirs.Dirs) (cli.Deps, *e
 	return cli.Deps{Runner: execrun.New(), Locator: locator, Settings: settings, Protected: dirs.Protected()}, locator
 }
 
-// cliModules wraps the tools of every profile, one module per profile.
+// cliModules wraps the bash tool, confined by the system's sandbox (ADR
+// 0099, restating ADR 0054), and the tools of every profile, one module per
+// profile.
 func cliModules(core *command.Core, deps cli.Deps, profiles []cli.Profile) ([]builtin.Module, error) {
-	modules := make([]builtin.Module, 0, len(profiles))
+	run, err := core.Wrap(bash.New(bash.Deps{Deps: deps, Sandbox: sandbox.New(deps.Locator)}))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", bash.RunName, err)
+	}
+	modules := make([]builtin.Module, 0, len(profiles)+1)
+	modules = append(modules, builtin.Module{Manifest: bash.Manifest(), Commands: []*command.Command{run}})
 	for _, profile := range profiles {
 		commands, err := wrapAll(core, cli.Handlers(profile, deps))
 		if err != nil {
@@ -38,10 +49,11 @@ func cliModules(core *command.Core, deps cli.Deps, profiles []cli.Profile) ([]bu
 	return modules, nil
 }
 
-// cliDefaults are the levels of the profiles' tools: a read runs on its
-// own, a write or a destructive call asks.
+// cliDefaults are the levels of the bash tool, which always asks, and of
+// the profiles' tools: a read runs on its own, a write or a destructive
+// call asks.
 func cliDefaults(profiles []cli.Profile) []ports.PermissionRule {
-	var rules []ports.PermissionRule
+	rules := bash.Defaults()
 	for _, profile := range profiles {
 		rules = append(rules, cli.Defaults(profile)...)
 	}

@@ -2,7 +2,7 @@ import { Sparkles } from 'lucide-react'
 import { useTranslation } from '@/shared/i18n'
 
 /** Details of a command shown beside it, in this order, when present. */
-const ROWS = ['folder', 'effect'] as const
+const ROWS = ['folder', 'effect', 'sandbox', 'network'] as const
 
 const EFFECTS = ['read', 'write', 'destructive'] as const
 type Effect = (typeof EFFECTS)[number]
@@ -23,7 +23,7 @@ export interface CommandViewProps {
 /**
  * A program the assistant wants to run: a model's summary of it when there
  * is one, the exact command line, never editable, then its folder and its
- * effect.
+ * effect, or, for a script, its folder, its sandbox and its network.
  */
 export function CommandView({ details, summary = '', explaining = false }: CommandViewProps) {
   const { t } = useTranslation()
@@ -43,6 +43,10 @@ export function CommandView({ details, summary = '', explaining = false }: Comma
               <dd className="m-0 min-w-0 break-all font-mono text-[12px]">
                 {key === 'effect' && isEffect(value) ? (
                   <span className="font-sans text-[13px]">{t(`validation.command.effects.${value}`)}</span>
+                ) : key === 'network' && (value === 'on' || value === 'off') ? (
+                  <span className="font-sans text-[13px]">{t(`validation.command.networks.${value}`)}</span>
+                ) : key === 'sandbox' && value === 'none' ? (
+                  <span className="font-sans text-[13px] text-primary">{t('validation.command.noSandbox')}</span>
                 ) : (
                   value
                 )}

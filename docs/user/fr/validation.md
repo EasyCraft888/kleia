@@ -257,6 +257,14 @@ trouve dans **Réglages › Modèle léger** (voir
 [Configuration](configuration.md#modele-leger)) ; un fichier qui contient
 encore l'ancien réglage `explain_commands` y garde son choix.
 
+Un script bash (le module **Bash**, désactivé tant que vous ne l'activez
+pas) affiche aussi son dossier, son **Bac à sable** et son **Réseau** :
+« Coupé » sauf si vous l'avez autorisé dans les réglages du module. Là où
+le système n'a pas de bac à sable et que vous avez autorisé les scripts
+sans, le bac à sable indique « Aucun : le script s’exécute avec tous vos
+droits ». Un script demande toujours, et seul « Oui, cette fois » le
+couvre.
+
 ### Modifier un brouillon d'email
 
 Le brouillon indique l'adresse depuis laquelle l'email part : elle ne peut pas

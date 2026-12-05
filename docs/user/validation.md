@@ -236,6 +236,13 @@ when no summary can be written, the script is shown alone. The switch is in
 [Configuration](configuration.md#light-model)); a file that still holds the
 former `explain_commands` setting keeps its choice there.
 
+A bash script (the **Bash** module, off until you enable it) also shows
+its folder, its **Sandbox** and its **Network**: "Cut off" unless you
+allowed it in the module's settings. Where the system has no sandbox and
+you allowed scripts without one, the sandbox reads "None: the script runs
+with all your rights". A script always asks, and only "Yes, this time"
+covers it.
+
 ### Editing an email draft
 
 The draft shows the address the email leaves from: it cannot be changed in

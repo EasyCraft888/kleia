@@ -35,6 +35,7 @@ import (
 // never registered, so no call of it is ever shown.
 var builtinTools = []string{
 	"artifact.create", "artifact.update",
+	"bash.run",
 	"calendar.create", "calendar.delete", "calendar.list", "calendar.read", "calendar.search", "calendar.update",
 	"code.run",
 	"contacts.create", "contacts.list", "contacts.read", "contacts.search", "contacts.update",

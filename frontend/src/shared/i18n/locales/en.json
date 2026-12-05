@@ -445,6 +445,9 @@
     "pandoc": {
       "pdf_from_tex": "A PDF is never made from LaTeX, reStructuredText or HTML ({{reader}}): convert the document to Markdown or Word first."
     },
+    "bash": {
+      "sandbox_unavailable": "This computer has no sandbox for scripts. You can allow them without one in Settings › Modules › Bash."
+    },
     "embedding": {
       "not_configured": "No embedding engine is chosen: semantic search is off. Choose one in Settings › Semantic search."
     },
@@ -845,6 +848,12 @@
           "done": "Updated artifact"
         }
       },
+      "bash": {
+        "run": {
+          "running": "Running a script",
+          "done": "Ran a script"
+        }
+      },
       "tasks": {
         "add": {
           "running": "Adding task",
@@ -1053,6 +1062,9 @@
         "move": "Move {{from}} to {{to}}",
         "write": "Write the file {{path}}"
       },
+      "bash": {
+        "run": "Run a script"
+      },
       "contacts": {
         "create": "Add a contact",
         "update": "Change a contact"
@@ -1143,6 +1155,13 @@
         "write": "Creates or changes something",
         "destructive": "Removes or closes something"
       },
+      "sandbox": "Sandbox",
+      "network": "Network",
+      "networks": {
+        "on": "Allowed",
+        "off": "Cut off"
+      },
+      "noSandbox": "None: the script runs with all your rights",
       "summary": "In short",
       "summaryLoading": "Summarizing the script…",
       "summaryDisclaimer": "Written by a model, it may be wrong: what runs is the script below."
@@ -2000,6 +2019,17 @@
           "brave_api_key": "Brave Search only. Create a key at api-dashboard.search.brave.com (free plan available). Kept in the system keychain."
         },
         "brave_api_key": "Brave Search API key"
+      }
+    },
+    "bash": {
+      "name": "Bash",
+      "fields": {
+        "network": "Let scripts reach the network",
+        "unsandboxed": "Run scripts without a sandbox where the system has none",
+        "help": {
+          "network": "Off by default: a script cannot send anything out.",
+          "unsandboxed": "Windows, and Linux without bubblewrap, have no sandbox: a script would run with all your rights. Leave it off unless you review every script."
+        }
       }
     },
     "memory": {

@@ -48,6 +48,8 @@ type cliWorld struct {
 	// on, by module id; profiles are their tools, wired beside demo's.
 	modules  map[string]json.RawMessage
 	profiles []programTools
+	journal  *commandtest.Journal
+	bash     *bashScenery // bash.run's scenery, once a bash step set it (bash_steps_test.go)
 }
 
 // programTools builds the tools of one profile and their default rules.
@@ -144,6 +146,9 @@ func (world *cliWorld) run(tool string, arguments json.RawMessage) error {
 		}
 		handlers, defaults = append(handlers, more...), append(defaults, rules...)
 	}
+	if handlers, defaults, err = world.withBash(handlers, defaults); err != nil {
+		return err
+	}
 	rules, err := policy.WithDefaults(nil, defaults...)
 	if err != nil {
 		return err
@@ -159,7 +164,8 @@ func (world *cliWorld) run(tool string, arguments json.RawMessage) error {
 		}
 		return ports.Decision{Verdict: ports.VerdictApproved, Scope: ports.ScopeOnce}, nil
 	}}
-	core, err := command.NewCore(command.Deps{Policy: rules, Approver: world.approver, Journal: &commandtest.Journal{Log: &commandtest.Log{}}})
+	world.journal = &commandtest.Journal{Log: &commandtest.Log{}}
+	core, err := command.NewCore(command.Deps{Policy: rules, Approver: world.confirming(world.approver), Journal: world.journal})
 	if err != nil {
 		return err
 	}
@@ -336,6 +342,7 @@ func initCLI(sc *godog.ScenarioContext) {
 	for _, more := range moreCLISteps {
 		more(sc, with)
 	}
+	bashSteps(sc, with)
 }
 
 // cliSteps are the steps of the runner's feature.

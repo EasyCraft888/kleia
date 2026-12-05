@@ -28,7 +28,7 @@ flowchart LR
 
   subgraph impl["Implementations"]
     adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · execrun · sandbox"]
-    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (program profiles)<br/>subagent · providers (anthropic, openai)"]
+    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (program profiles) · bash<br/>subagent · providers (anthropic, openai)"]
   end
 
   domain --> ports
@@ -3037,9 +3037,9 @@ subcommands forbidden, and an optional `Refine` hook for what the format
 cannot say. Each profile is a built-in module (`cmd/assistant/cli.go`,
 `cliProfiles`), disabled by default and flagged `Privileged` in its
 manifest; `Programs` lets the settings page say whether its binary is
-installed (`ProgramCatalog`, through the locator). The gh profile ships
-(`internal/modules/gh`, below); the pandoc and bash modules come back with
-their own tickets.
+installed (`ProgramCatalog`, through the locator). The gh and pandoc
+profiles ship (`internal/modules/gh`, `internal/modules/pandoc`, below).
+Beside the profiles, `cliModules` wraps the bash tool (below).
 
 Each effect class present in a profile is a tool: `<id>.read` (`ReadOnly`),
 `<id>.write` and `<id>.destructive` (`SideEffect`, `OnceOnly` for the
@@ -3114,6 +3114,41 @@ installed" rather than a generic failure. A successful one can keep facts in the
 journal besides its metadata (`Output.Journal`, kept in
 `JournalEntry.Facts`): the files an email carried, the level a permission
 request asked for.
+
+### Bash tool
+
+`internal/modules/bash` is `bash.run` ([ADR 0099](../adr/0099-programs-back.md),
+restating [ADR 0054](../adr/0054-bash-tool-sandbox.md)): a script the model
+writes, run as `bash --noprofile --norc -c <script>` (bash found by the
+locator), with the arguments `{script, cwd?}`. The module is privileged and
+off by default (`bash.Manifest`); its settings are `network` and
+`unsandboxed`, both off. The tool is `SideEffect`, `Untrusted` with the
+source `cli`, and `OnceOnly`; `bash.Defaults` makes it "to confirm", so
+every script asks and no session approval covers the next one.
+`cmd/assistant` builds it on the runner's `cli.Deps` and
+`sandbox.New(locator)`.
+
+`Prepare` and `Run` both check the call: the working folder through
+`fsguard` (an allowed folder, the first one by default), and that the
+script can run. With no sandbox (`Available()` false) and `unsandboxed`
+off, `Prepare` fails with `bash.sandbox_unavailable` before any approval is
+asked, and `Run` again, since the settings may change while the user reads.
+`Prepare` gives the `command` view `Details[explain.CommandDetail]` = the
+whole script (which the light model may summarise, ADR 0070), `folder`,
+`sandbox` (the sandbox's `Name()`, or `none`) and `network` (`on` or
+`off`); the window shows `none` as "runs with all your rights".
+
+`Run` makes a private temporary folder, removed after the call, and runs
+the script with an environment of a few variables of Kleia's (home, user,
+language, `PATH`, terminal, shell, time zone) and `TMPDIR` set to that
+folder: no API key, no token. With a sandbox, `Sandbox.Wrap` confines it to
+a `SandboxPolicy` of the allowed folders (writable), the protected zones
+(hidden), the temporary folder and the `network` setting; a failed `Wrap`
+is `bash.sandbox_unavailable` and nothing runs. With no sandbox and
+`unsandboxed` on, it runs unwrapped. The timeout is five minutes and each
+output is capped at 64 KiB. A successful call keeps three facts in the
+journal (`Output.Journal`): `script`, `exit_code` and `output_bytes`, never
+the output.
 
 ## Feature-based frontend
 
