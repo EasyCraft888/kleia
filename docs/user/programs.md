@@ -74,7 +74,10 @@ A PDF from Word or OpenDocument is made as usual.
 The **Bash** module lets the assistant run a bash script it writes, when no
 other tool fits. It is off until you turn it on, and every script asks for
 your approval: the window shows it whole, with the folder it runs in, its
-sandbox and whether it reaches the network. Read it before approving. Only
+sandbox and whether it reaches the network. A character that would not
+show, or would reorder the text around it (a bidi control, a zero-width
+space), is written as its code, such as `\u{202E}`, and highlighted, so
+what you read is what runs. Read it before approving. Only
 "Yes, this time" covers a script: no approval "for this session" covers the
 next one.
 
@@ -151,7 +154,12 @@ any repository your sign-in reaches, or list `owner/name` or `owner/*`, one
 per line. Once the list is set:
 
 - a call must name its repository, and any other is refused; the address
-  of a pull request or an issue names its repository, which is checked too.
-  Searches and the list of an owner's repositories need none;
+  of a pull request or an issue names its repository, which is checked too;
+- a search stays in the list: its `repo:`, `org:` and `user:` qualifiers,
+  its `--owner` and the owner in `gh repo list OWNER` must be allowed (an
+  owner is allowed whole by `owner/*`; listing its repositories needs only
+  one of them in the list). A search of issues or pull requests must say
+  where it looks (`--repo`, `--owner` or a `repo:` qualifier), and cannot
+  use `OR` or `NOT`, which could widen it;
 - `gh api` reaches only the paths `repos/OWNER/REPO/…` of an allowed
   repository: GraphQL, an address or any other path is refused.

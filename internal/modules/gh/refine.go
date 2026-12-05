@@ -217,7 +217,8 @@ func endpointRepository(endpoint string) string {
 
 // refineAPI classifies a gh api call by its method: GET reads, DELETE
 // destroys, anything else writes. Fields without a method make gh send a
-// POST. A GraphQL query reads, a mutation writes.
+// POST. A GraphQL call reads only when its query field is a query, whatever
+// its method; anything else writes.
 func refineAPI(call *cli.Call) error {
 	endpoint := argument(call.Args)
 	for _, field := range fields(call) {
@@ -240,15 +241,30 @@ func refineAPI(call *cli.Call) error {
 		method = "POST"
 	}
 	switch {
-	case method == "GET":
 	case method == "DELETE":
 		call.Raise(cli.Destructive)
-	case endpoint == "graphql" && method == "POST" && graphQLQuery(call):
+	case isGraphQL(endpoint):
+		// A GraphQL call is what its query does, whatever the method: a
+		// mutation sent with -X GET still writes.
+		if !graphQLQuery(call) {
+			call.Raise(cli.Write)
+		}
+	case method == "GET":
 	default:
 		call.Raise(cli.Write)
 	}
 	call.Details = map[string]string{"method": method, "path": endpoint}
 	return nil
+}
+
+// isGraphQL tells whether gh api's endpoint is GitHub's GraphQL API:
+// "graphql", or an address or a path ending in /graphql (/api/graphql of a
+// GitHub Enterprise host).
+func isGraphQL(endpoint string) bool {
+	endpointPath, _, _ := strings.Cut(strings.ToLower(endpoint), "?")
+	endpointPath, _, _ = strings.Cut(endpointPath, "#")
+	endpointPath = strings.TrimRight(endpointPath, "/")
+	return endpointPath == "graphql" || strings.HasSuffix(endpointPath, "/graphql")
 }
 
 // fields are the values of --field and --raw-field, in that order.
@@ -277,11 +293,15 @@ func graphQLQuery(call *cli.Call) bool {
 	return found
 }
 
-// checkRepos refuses a repository outside the allowlist, and a call that
-// names none when the list is set (gh would take the folder's).
+// checkRepos refuses a repository outside the allowlist, a search that
+// reaches beyond it, and a call that names none when the list is set (gh
+// would take the folder's).
 func checkRepos(call *cli.Call, named, allowed []string) error {
 	if len(allowed) == 0 {
 		return nil
+	}
+	if err := checkSearch(call, named, allowed); err != nil {
+		return err
 	}
 	for _, repository := range named {
 		if !allowedRepo(repository, allowed) {

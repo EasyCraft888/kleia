@@ -1155,6 +1155,8 @@
         "write": "Crée ou modifie quelque chose",
         "destructive": "Supprime ou ferme quelque chose"
       },
+      "method": "Méthode",
+      "path": "Chemin",
       "sandbox": "Bac à sable",
       "network": "Réseau",
       "networks": {

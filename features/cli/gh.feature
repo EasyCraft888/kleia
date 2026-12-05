@@ -15,7 +15,10 @@ Feature: GitHub CLI profile, reaching only the GitHub host
   addresses of pull requests and issues are read: when the settings
   restrict the repositories, their repository must be one of them, and a
   "gh api" call that cannot be tied to an allowed repository
-  ("repositories/…", "graphql") is refused.
+  ("repositories/…", "graphql") is refused. A search stays in the list
+  too: its "repo:", "org:" and "user:" qualifiers, its --owner and the
+  owner of "repo list" must be allowed, a search of issues or pull requests
+  must name where it looks, and OR or NOT, which could widen it, is refused.
 
   Background:
     Given the GitHub CLI module is on
@@ -79,6 +82,13 @@ Feature: GitHub CLI profile, reaching only the GitHub host
       | API path by repository number      | ["api", "repositories/123456/issues"]                                | gh.endpoint_refused |
       | GraphQL query                      | ["api", "graphql", "-f", "query={ viewer { login } }"]               | gh.endpoint_refused |
       | no repository named                | ["issue", "list"]                                                    | gh.repo_required    |
+      | search qualifier outside the list  | ["search", "issues", "repo:secret-org/private token"]                | gh.repo_not_allowed |
+      | negated qualifier outside the list | ["search", "issues", "repo:acme/site -REPO:secret-org/private"]      | gh.repo_not_allowed |
+      | --search qualifier outside it      | ["issue", "list", "-R", "acme/site", "--search", "org:secret-org"]   | gh.repo_not_allowed |
+      | owner of a search outside the list | ["search", "repos", "--owner", "secret-org"]                         | gh.repo_not_allowed |
+      | repositories of an owner outside   | ["repo", "list", "secret-org"]                                       | gh.repo_not_allowed |
+      | issue search with no repository    | ["search", "issues", "token"]                                        | gh.repo_required    |
+      | search widened by OR               | ["search", "issues", "repo:acme/site OR is:private"]                 | cli.flag_value      |
 
   Scenario: with an allowlist, the address of a pull request names its repository
     Given the GitHub CLI may touch only "acme/*"

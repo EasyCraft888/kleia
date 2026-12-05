@@ -1155,6 +1155,8 @@
         "write": "Creates or changes something",
         "destructive": "Removes or closes something"
       },
+      "method": "Method",
+      "path": "Path",
       "sandbox": "Sandbox",
       "network": "Network",
       "networks": {

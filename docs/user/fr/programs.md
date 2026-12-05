@@ -82,7 +82,11 @@ Le module **Bash** permet à l’assistante de lancer un script bash qu’elle
 écrit, quand aucun autre outil ne convient. Il est désactivé tant que vous
 ne l’activez pas, et chaque script demande votre validation : la fenêtre le
 montre en entier, avec le dossier où il s’exécute, son bac à sable et s’il
-accède au réseau. Lisez-le avant de valider. Seul « Oui, cette fois »
+accède au réseau. Un caractère qui ne s’afficherait pas, ou qui
+réordonnerait le texte autour de lui (un contrôle bidirectionnel, une
+espace de largeur nulle), est écrit par son code, comme `\u{202E}`, et
+surligné : ce que vous lisez est ce qui s’exécute. Lisez-le avant de
+valider. Seul « Oui, cette fois »
 couvre un script : aucune validation « pour cette session » ne couvre le
 suivant.
 
@@ -167,7 +171,13 @@ tout dépôt que votre connexion atteint, ou indiquez `propriétaire/nom` ou
 
 - un appel doit nommer son dépôt, et tout autre est refusé ; l’adresse
   d’une pull request ou d’une issue nomme son dépôt, qui est vérifié lui
-  aussi. Les recherches et la liste des dépôts d’un propriétaire n’en ont
-  pas besoin ;
+  aussi ;
+- une recherche reste dans la liste : ses qualificatifs `repo:`, `org:` et
+  `user:`, son `--owner` et le propriétaire de `gh repo list PROPRIÉTAIRE`
+  doivent être autorisés (un propriétaire l’est en entier par
+  `propriétaire/*` ; lister ses dépôts n’en demande qu’un dans la liste).
+  Une recherche d’issues ou de pull requests doit dire où elle cherche
+  (`--repo`, `--owner` ou un qualificatif `repo:`), et ne peut pas utiliser
+  `OR` ni `NOT`, qui pourraient l’élargir ;
 - `gh api` n’atteint que les chemins `repos/PROPRIÉTAIRE/DÉPÔT/…` d’un dépôt
   autorisé : GraphQL, une adresse ou tout autre chemin est refusé.

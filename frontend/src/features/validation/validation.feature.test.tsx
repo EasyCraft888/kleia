@@ -661,6 +661,78 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     })
   })
 
+  /** The command line as the window shows it. */
+  const commandLine = () =>
+    within(screen.getByRole('region', { name: sourceText('validation.command.title') })).getByText(
+      (_content, element) => element?.tagName === 'PRE',
+    )
+
+  Scenario('a character of a script that would not show is written as its code point', ({ Given, Then, And }) => {
+    Given(
+      'a pending script {string} whose <RLO> is a right-to-left override and <LRI> a left-to-right isolate',
+      (_ctx, script: string) => {
+        const trojan = script.replace('<RLO>', '‮').replace('<LRI>', '⁦')
+        show([bashScript(trojan, '/Users/me/work', 'sandbox-exec', 'off')])
+      },
+    )
+    Then('the command line reads {string}', (_ctx, command: string) => {
+      expect(commandLine().textContent).toBe(command)
+    })
+    And('{string} and {string} are marked in the command line', (_ctx, first: string, second: string) => {
+      const marked = Array.from(commandLine().querySelectorAll('mark'), (mark) => mark.textContent)
+      expect(marked).toEqual([first, second])
+    })
+    And('the command line holds no bidi control', () => {
+      expect(commandLine().textContent).not.toMatch(/[‪-‮⁦-⁩]/u)
+    })
+  })
+
+  /** gh api's confirmation as the gh profile prepares it (F16-3). */
+  const apiCall = (tool: string, command: string, method: string, path: string): PendingApproval =>
+    approval({
+      tool,
+      view: 'command',
+      args: { args: command.split(' ').slice(1) },
+      chain: ['agent:agent'],
+      scopes: ['once', 'session'],
+      details: { command, folder: '/Users/me/work', effect: 'write', method, path },
+    })
+
+  Scenario('a GitHub API call shows its method and its path', ({ Given, Then, And }) => {
+    Given(
+      'a pending {string} call {string} with the method {string} and the path {string}',
+      (_ctx, tool: string, command: string, method: string, path: string) => {
+        show([apiCall(tool, command, method, path)])
+      },
+    )
+    Then('the row {string} reads {string}', (_ctx, label: string, value: string) => {
+      expect(rowValue(label)).toHaveTextContent(value)
+    })
+    And('the row {string} reads {string}', (_ctx, label: string, value: string) => {
+      expect(rowValue(label)).toHaveTextContent(value)
+    })
+  })
+
+  Scenario('the method and the path of an API call are translated', ({ Given, Then, And }) => {
+    Given(
+      'a pending {string} call {string} with the method {string} and the path {string}, shown in "fr"',
+      (_ctx, tool: string, command: string, method: string, path: string) => {
+        renderInLocale(
+          <TooltipProvider>
+            <ValidationDialog queue={[apiCall(tool, command, method, path)]} onAnswer={() => undefined} />
+          </TooltipProvider>,
+          'fr',
+        )
+      },
+    )
+    Then('the row {string} reads {string}', (_ctx, label: string, value: string) => {
+      expect(rowValue(label)).toHaveTextContent(value)
+    })
+    And('the row {string} reads {string}', (_ctx, label: string, value: string) => {
+      expect(rowValue(label)).toHaveTextContent(value)
+    })
+  })
+
   Scenario('an action outside the constraints of its rule says so', ({ Given, Then, And }) => {
     Given('a pending validation of {string} outside the constraints of its rule', (_ctx, tool: string) => {
       show([approval({ tool, args: { path: '/tmp/a.txt' }, reason: 'constraint', chain: ['agent:agent'] })])

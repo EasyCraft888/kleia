@@ -28,4 +28,35 @@ describe('CommandView of an allowlisted program (F16-2)', () => {
     expect(screen.getByText(en.validation.command.effect).nextElementSibling).toHaveTextContent('other')
     expect(screen.queryByText(en.validation.command.folder)).not.toBeInTheDocument()
   })
+
+  it('shows the method and the path of an API call', () => {
+    renderInLocale(
+      <CommandView
+        details={{
+          command: 'gh api repos/acme/site -X PATCH',
+          effect: 'write',
+          method: 'PATCH',
+          path: 'repos/acme/site',
+        }}
+      />,
+      'en',
+    )
+    expect(screen.getByText(en.validation.command.method).nextElementSibling).toHaveTextContent('PATCH')
+    expect(screen.getByText(en.validation.command.path).nextElementSibling).toHaveTextContent('repos/acme/site')
+  })
+
+  it('writes a bidi control of a Trojan Source script, or of a detail, as its code point', () => {
+    const { container } = renderInLocale(
+      <CommandView details={{ command: 'ls # \u202E ; rm -rf ~ \u2066', path: 'repos/a\u200B/b' }} />,
+      'en',
+    )
+    const command = container.querySelector('pre')
+    expect(command).toHaveTextContent('ls # \\u{202E} ; rm -rf ~ \\u{2066}')
+    expect(command?.textContent).not.toMatch(/[\u202E\u2066]/u)
+    expect(Array.from(container.querySelectorAll('mark'), (mark) => mark.textContent)).toEqual([
+      '\\u{202E}',
+      '\\u{2066}',
+      '\\u{200B}',
+    ])
+  })
 })

@@ -193,6 +193,25 @@ Feature: Validation dialog
     Then the row "Bac à sable" reads "Aucun : le script s’exécute avec tous vos droits"
     And the row "Réseau" reads "Coupé"
 
+  @F16-6
+  Scenario: a character of a script that would not show is written as its code point
+    Given a pending script "echo done # <RLO> ; rm -rf ~ <LRI>" whose <RLO> is a right-to-left override and <LRI> a left-to-right isolate
+    Then the command line reads 'echo done # \u{202E} ; rm -rf ~ \u{2066}'
+    And "\u{202E}" and "\u{2066}" are marked in the command line
+    And the command line holds no bidi control
+
+  @F16-3
+  Scenario: a GitHub API call shows its method and its path
+    Given a pending "gh.write" call "gh api repos/acme/site/issues/7 -X PATCH -f state=closed" with the method "PATCH" and the path "repos/acme/site/issues/7"
+    Then the row "Method" reads "PATCH"
+    And the row "Path" reads "repos/acme/site/issues/7"
+
+  @F16-3
+  Scenario: the method and the path of an API call are translated
+    Given a pending "gh.write" call "gh api repos/acme/site/issues/7 -X PATCH -f state=closed" with the method "PATCH" and the path "repos/acme/site/issues/7", shown in "fr"
+    Then the row "Méthode" reads "PATCH"
+    And the row "Chemin" reads "repos/acme/site/issues/7"
+
   @E27-2
   Scenario: an action outside the constraints of its rule says so
     Given a pending validation of "files.create" outside the constraints of its rule

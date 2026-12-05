@@ -5,14 +5,16 @@
 // Signing in, secrets, extensions, aliases and gh's own configuration are
 // forbidden. `gh api` reads with GET only: any other method (or fields
 // without a method, which gh sends as POST) is a write, DELETE is
-// destructive, and the approval window shows the method and the path.
+// destructive, a GraphQL call reads only when it queries, whatever its
+// method, and the approval window shows the method and the path.
 //
 // gh reaches only the GitHub host of the settings (audit K-2): a
 // repository is OWNER/REPO, an address is read and its host compared with
 // the configured one, and neither GH_HOST nor --hostname reaches gh. An
 // optional allowlist of repositories in the settings refuses any other
-// repository, requires one when it is set, and refuses a gh api call that
-// cannot be tied to one. gh's own sign-in is used as the user set it up:
+// repository, requires one when it is set, refuses a gh api call that
+// cannot be tied to one, and keeps searches in it (search.go). gh's own
+// sign-in is used as the user set it up:
 // Kleia never reads its token.
 package gh
 

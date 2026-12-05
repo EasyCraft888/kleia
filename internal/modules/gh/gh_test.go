@@ -160,11 +160,11 @@ func TestOnlyTheGitHubHost(t *testing.T) {
 
 func TestAnEnterpriseHost(t *testing.T) {
 	expect(t, tool(t, cli.Read, gh.Config{Host: "GitHub.Acme.Corp"}), map[string]errcode.Code{
-		`["repo","view","https://github.acme.corp/acme/site"]`:      "",
-		`["api","https://github.acme.corp/api/graphql"]`:            "",
-		`["api","https://api.github.com/repos/acme/site"]`:          errcode.GHHostRefused,
-		`["issue","view","https://github.com/acme/site/issues/7"]`:  errcode.GHHostRefused,
-		`["repo","view","https://github.acme.corp:8443/acme/site"]`: errcode.GHHostRefused,
+		`["repo","view","https://github.acme.corp/acme/site"]`:                             "",
+		`["api","https://github.acme.corp/api/graphql","-f","query={ viewer { login } }"]`: "",
+		`["api","https://api.github.com/repos/acme/site"]`:                                 errcode.GHHostRefused,
+		`["issue","view","https://github.com/acme/site/issues/7"]`:                         errcode.GHHostRefused,
+		`["repo","view","https://github.acme.corp:8443/acme/site"]`:                        errcode.GHHostRefused,
 	})
 }
 
@@ -208,4 +208,61 @@ func TestNotSignedIn(t *testing.T) {
 	if output, err := handler.Run(context.Background(), raw); err != nil || output.Text == "" {
 		t.Fatalf("%q %v", output.Text, err)
 	}
+}
+
+// A GraphQL call is classed by its query whatever its method: a mutation
+// sent with GET writes, on the graphql path or an address of it.
+func TestGraphQLIsClassedByItsQueryWhateverTheMethod(t *testing.T) {
+	expect(t, tool(t, cli.Read, gh.Config{}), map[string]errcode.Code{
+		`["api","graphql","-X","GET","-f","query={ viewer { login } }"]`:                        "",
+		`["api","graphql","-X","GET","-f","query=mutation { addStar }"]`:                        errcode.CLIWrongEffect,
+		`["api","graphql","-X","GET"]`:                                                          errcode.CLIWrongEffect,
+		`["api","graphql?query=mutation%7BaddStar%7D","-X","GET"]`:                              errcode.CLIWrongEffect,
+		`["api","/graphql/","--method","GET","-f","query=MUTATION { addStar }"]`:                errcode.CLIWrongEffect,
+		`["api","https://api.github.com/graphql","-X","GET","-f","query=mutation { addStar }"]`: errcode.CLIWrongEffect,
+	})
+	if _, err := run(t, tool(t, cli.Write, gh.Config{}), "api", "graphql", "-X", "GET", "-f", "query=mutation { addStar }"); err != nil {
+		t.Fatalf("the write tool runs it: %v", err)
+	}
+}
+
+// With an allowlist, a search reaches only what the list allows: its
+// qualifiers, --owner and the owner of `repo list` are checked, and an
+// issue or pull request search must be scoped.
+func TestSearchesStayInTheAllowlist(t *testing.T) {
+	expect(t, tool(t, cli.Read, gh.Config{Repos: []string{"acme/*", "me/site"}}), map[string]errcode.Code{
+		`["search","issues","repo:acme/web token"]`:                             "",
+		`["search","issues","token repo:acme/web -repo:acme/old"]`:              "",
+		`["search","prs","bug","org:ACME"]`:                                     "",
+		`["search","issues","bug","--owner","acme"]`:                            "",
+		`["issue","list","-R","acme/web","--search","label:bug repo:me/site"]`:  "",
+		`["search","repos","kleia","--owner","me"]`:                             "",
+		`["repo","list","me"]`:                                                  "",
+		`["repo","list","acme"]`:                                                "",
+		`["repo","list"]`:                                                       "",
+		`["search","issues","repo:secret-org/private token"]`:                   errcode.GHRepoNotAllowed,
+		`["search","issues","token","REPO:secret-org/private"]`:                 errcode.GHRepoNotAllowed,
+		`["search","issues","token","repo:\"secret-org/private\""]`:             errcode.GHRepoNotAllowed,
+		`["search","issues","repo:acme/web -repo:secret-org/private"]`:          errcode.GHRepoNotAllowed,
+		`["search","issues","repo:","secret-org/private"]`:                      errcode.GHRepoNotAllowed,
+		`["search","issues","(repo:secret-org/private)"]`:                       errcode.GHRepoNotAllowed,
+		`["search","issues","repo:secret-org"]`:                                 errcode.GHRepoNotAllowed,
+		`["search","prs","x","--repo","acme/web","org:secret-org"]`:             errcode.GHRepoNotAllowed,
+		`["search","prs","x","user:me"]`:                                        errcode.GHRepoNotAllowed,
+		`["search","issues","x","--owner","me"]`:                                errcode.GHRepoNotAllowed,
+		`["issue","list","-R","acme/web","--search","repo:secret-org/private"]`: errcode.GHRepoNotAllowed,
+		`["pr","list","-R","acme/web","--search","Org:secret-org"]`:             errcode.GHRepoNotAllowed,
+		`["search","repos","--owner","secret-org"]`:                             errcode.GHRepoNotAllowed,
+		`["search","repos","kleia","org:secret-org"]`:                           errcode.GHRepoNotAllowed,
+		`["repo","list","secret-org"]`:                                          errcode.GHRepoNotAllowed,
+		`["search","issues","token"]`:                                           errcode.GHRepoRequired,
+		`["search","prs","token -repo:acme/web"]`:                               errcode.GHRepoRequired,
+		`["search","issues","repo:acme/web OR is:private"]`:                     errcode.CLIFlagValue,
+		`["search","issues","token","NOT","repo:acme/web"]`:                     errcode.CLIFlagValue,
+		`["issue","list","-R","acme/web","--search","bug OR label:x"]`:          errcode.CLIFlagValue,
+	})
+	expect(t, tool(t, cli.Read, gh.Config{}), map[string]errcode.Code{
+		`["search","issues","repo:secret-org/private token OR x"]`: "",
+		`["repo","list","secret-org"]`:                             "",
+	})
 }

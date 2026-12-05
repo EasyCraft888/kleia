@@ -1,8 +1,9 @@
 import { Sparkles } from 'lucide-react'
 import { useTranslation } from '@/shared/i18n'
+import { revealHidden } from '../model/invisible'
 
 /** Details of a command shown beside it, in this order, when present. */
-const ROWS = ['folder', 'effect', 'sandbox', 'network'] as const
+const ROWS = ['folder', 'effect', 'method', 'path', 'sandbox', 'network'] as const
 
 const EFFECTS = ['read', 'write', 'destructive'] as const
 type Effect = (typeof EFFECTS)[number]
@@ -23,7 +24,10 @@ export interface CommandViewProps {
 /**
  * A program the assistant wants to run: a model's summary of it when there
  * is one, the exact command line, never editable, then its folder and its
- * effect, or, for a script, its folder, its sandbox and its network.
+ * effect (and the method and path of an API call), or, for a script, its
+ * folder, its sandbox and its network. A character that would not show as
+ * itself (a bidi control, a zero-width character) is written as its code
+ * point, so what shows is what runs.
  */
 export function CommandView({ details, summary = '', explaining = false }: CommandViewProps) {
   const { t } = useTranslation()
@@ -32,7 +36,7 @@ export function CommandView({ details, summary = '', explaining = false }: Comma
     <section className="flex flex-col gap-2" aria-label={t('validation.command.title')}>
       <Summary summary={summary} explaining={explaining} />
       <pre className="m-0 max-h-72 overflow-auto rounded-md border bg-background p-3 font-mono text-[12px] whitespace-pre-wrap break-all">
-        {command}
+        <Shown text={command} />
       </pre>
       <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-[13px]">
         {ROWS.filter((key) => (details[key] ?? '') !== '').map((key) => {
@@ -48,7 +52,7 @@ export function CommandView({ details, summary = '', explaining = false }: Comma
                 ) : key === 'sandbox' && value === 'none' ? (
                   <span className="font-sans text-[13px] text-primary">{t('validation.command.noSandbox')}</span>
                 ) : (
-                  value
+                  <Shown text={value} />
                 )}
               </dd>
             </div>
@@ -56,6 +60,23 @@ export function CommandView({ details, summary = '', explaining = false }: Comma
         })}
       </dl>
     </section>
+  )
+}
+
+/** Text with every character that would not show written as its code point, marked. */
+function Shown({ text }: { text: string }) {
+  return (
+    <>
+      {revealHidden(text).map((part, index) =>
+        part.escaped ? (
+          <mark key={index} className="rounded-sm bg-destructive/15 px-0.5 text-destructive">
+            {part.text}
+          </mark>
+        ) : (
+          part.text
+        ),
+      )}
+    </>
   )
 }
 
