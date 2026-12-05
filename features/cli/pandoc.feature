@@ -8,12 +8,15 @@ Feature: Document conversion with pandoc, without TeX file reads
   confirmation, and the output must be in the allowed folders too. pandoc
   always runs with --sandbox; filters, Lua scripts, a data folder, a
   defaults file, a header to include or another PDF engine are never
-  allowed, nor extracting media outside the allowed folders.
+  allowed, nor extracting media outside the allowed folders. Media are
+  extracted only from Word, OpenDocument or EPUB inputs: from a text input,
+  a crafted "data:" address made older pandoc versions write elsewhere.
 
   A PDF is made by TeX, which reads any file a raw "\input" names (audit
   K-9). So a PDF never takes raw TeX from the input: from LaTeX,
   reStructuredText or HTML (whose math spans are TeX) it is refused, from Markdown the raw TeX, the raw
-  attributes and the TeX math are turned off, and TeX runs with
+  attributes and the TeX math are turned off, a variable or a metadata
+  value holds no backslash nor caret ("^^5c" is TeX for a backslash), and TeX runs with
   "openin_any=p" and "openout_any=p" (paranoid) in its environment.
 
   The scenarios run a fake "pandoc" that records its arguments and its
@@ -98,7 +101,10 @@ Feature: Document conversion with pandoc, without TeX file reads
       | another PDF engine               | ["memo.md", "--pdf-engine=/bin/sh", "-o", "memo.pdf"]                                     | cli.flag_not_allowed  |
       | a flag as the output             | ["memo.md", "-o", "--lua-filter=steal.lua"]                                               | cli.flag_value        |
       | TeX in a variable of a PDF       | ["memo.md", "--to", "pdf", "-V", "header-includes=\\\\input{/etc/passwd}", "-o", "m.pdf"] | cli.flag_value        |
+      | TeX caret notation in a variable | ["memo.md", "-V", "header-includes=^^5cinput{/etc/passwd}", "-o", "m.pdf"]                | cli.flag_value        |
       | media extracted outside          | ["memo.docx", "--extract-media", "<outside>/media", "-o", "m.md"]                         | files.outside_folders |
+      | media extracted from Markdown    | ["memo.md", "--extract-media", "media", "-o", "memo.docx"]                                | cli.flag_value        |
+      | media extracted from HTML        | ["memo.html", "--extract-media", "media", "-o", "memo.md"]                                | cli.flag_value        |
       | a Word output outside            | ["memo.md", "-o", "<outside>/memo.docx"]                                                  | files.outside_folders |
       | a PDF output outside             | ["memo.md", "-o", "<outside>/memo.pdf"]                                                   | files.outside_folders |
       | an input outside                 | ["<outside>/secret.md", "-o", "memo.docx"]                                                | files.outside_folders |

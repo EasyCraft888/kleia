@@ -55,7 +55,8 @@ pandoc always runs with its `--sandbox` option, so it reads and writes only
 the files on the command line. Filters, Lua scripts, a data folder, a
 defaults file, a header to include, templates and the PDF engine cannot be
 chosen. A reference document that gives a Word file its styles can, when it
-is in your allowed folders.
+is in your allowed folders. The images of a document are extracted to a
+folder only from a Word, OpenDocument or EPUB file.
 
 A PDF is made by LaTeX, which could read any file of your computer that the
 document names. So:
@@ -64,7 +65,8 @@ document names. So:
   document to Markdown or Word first;
 - from Markdown, raw LaTeX and TeX math are not passed on: they are read as
   plain text;
-- a title or another value given for the PDF cannot hold a backslash;
+- a title or another value given for the PDF cannot hold a backslash or a
+  `^` (LaTeX reads `^^5c` as a backslash);
 - LaTeX itself reads and writes only in the folder the conversion runs in.
 
 A PDF from Word or OpenDocument is made as usual.

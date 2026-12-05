@@ -138,3 +138,46 @@ func TestPandocRunsSandboxedAndTeXParanoid(t *testing.T) {
 		t.Errorf("args %q", runner.request.Args)
 	}
 }
+
+// TeX's caret notation writes a backslash without one (^^5c): a caret in a
+// metadata or variable value is refused for a PDF too.
+func TestACaretInAValueIsRefusedForAPDF(t *testing.T) {
+	for _, argv := range [][]string{
+		{"a.md", "-V", "header-includes=^^5cinput{secret}", "-o", "a.pdf"},
+		{"a.docx", "--metadata=title=^^5cinput{x}", "--to", "pdf", "-o", "a.x"},
+	} {
+		_, err := commandLine(t, argv...)
+		if code, ok := errcode.As(err); !ok || code.Code != errcode.CLIFlagValue {
+			t.Errorf("%v: %v, want %s", argv, err, errcode.CLIFlagValue)
+		}
+	}
+	if _, err := commandLine(t, "a.md", "-V", "title=2^10", "-o", "a.docx"); err != nil {
+		t.Errorf("a docx takes it: %v", err)
+	}
+}
+
+// Media are extracted only from Word, OpenDocument or EPUB inputs, read by
+// their own reader.
+func TestMediaAreExtractedOnlyFromDocuments(t *testing.T) {
+	for _, argv := range [][]string{
+		{"a.docx", "--extract-media", "media", "-o", "a.md"},
+		{"a.ODT", "b.epub", "--extract-media=media", "--to", "markdown"},
+		{"a.docx", "--from", "docx", "--extract-media", "media", "-o", "a.md"},
+	} {
+		if _, err := commandLine(t, argv...); err != nil {
+			t.Errorf("%v: %v", argv, err)
+		}
+	}
+	for _, argv := range [][]string{
+		{"a.md", "--extract-media", "media", "-o", "a.docx"},
+		{"a.html", "--extract-media", "media", "-o", "a.md"},
+		{"a.docx", "b.md", "--extract-media", "media", "-o", "a.html"},
+		{"a.docx", "--from", "markdown", "--extract-media", "media", "-o", "a.html"},
+		{"--extract-media", "media", "--to", "markdown"},
+	} {
+		_, err := commandLine(t, argv...)
+		if code, ok := errcode.As(err); !ok || code.Code != errcode.CLIFlagValue {
+			t.Errorf("%v: %v, want %s", argv, err, errcode.CLIFlagValue)
+		}
+	}
+}

@@ -60,7 +60,8 @@ n’écrit que les fichiers de la ligne de commande. Filtres, scripts Lua,
 dossier de données, fichier de valeurs par défaut, en-tête à inclure,
 modèles et moteur PDF ne peuvent pas être choisis. Un document de référence
 qui donne ses styles à un fichier Word le peut, s’il est dans vos dossiers
-autorisés.
+autorisés. Les images d’un document ne sont extraites dans un dossier qu’à
+partir d’un fichier Word, OpenDocument ou EPUB.
 
 Un PDF est fabriqué par LaTeX, qui pourrait lire n’importe quel fichier de
 votre ordinateur que le document nomme. Donc :
@@ -70,7 +71,8 @@ votre ordinateur que le document nomme. Donc :
 - depuis Markdown, le LaTeX brut et les formules TeX ne sont pas
   transmis : ils sont lus comme du texte ;
 - un titre ou une autre valeur donnée pour le PDF ne peut pas contenir de
-  barre oblique inversée ;
+  barre oblique inversée ni de `^` (LaTeX lit `^^5c` comme une barre
+  oblique inversée) ;
 - LaTeX lui-même ne lit et n’écrit que dans le dossier où la conversion
   s’exécute.
 

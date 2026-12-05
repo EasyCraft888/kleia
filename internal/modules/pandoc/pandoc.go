@@ -4,6 +4,9 @@
 //
 // The input files are read through fsguard, and --output and
 // --extract-media are written through it: converting to a file is a write.
+// --extract-media takes only Word, OpenDocument or EPUB inputs: from a text
+// input, a crafted data: URI makes pandoc before 3.1.6 write outside the
+// folder named.
 // pandoc always runs with --sandbox, so its readers and writers touch only
 // the files on the command line. Filters, Lua scripts, a data folder,
 // defaults files, a header to include, templates and the PDF engine are
@@ -12,7 +15,8 @@
 //
 // A PDF is made by TeX, which reads any file a raw \input names, and
 // --sandbox does not cover the PDF engine (audit K-9). So a PDF never takes
-// raw TeX from the input (refine), and TeX runs paranoid: openin_any=p and
+// raw TeX from the input, nor a backslash or a caret (^^5c is a backslash)
+// in a variable (refine), and TeX runs paranoid: openin_any=p and
 // openout_any=p keep its reads and writes in the working folder.
 package pandoc
 
@@ -97,18 +101,25 @@ var (
 	documentExtensions = []string{".docx", ".odt"}
 )
 
-// refine closes what a PDF opens (audit K-9). For a PDF output: a backslash
-// in a metadata or variable value is refused; a LaTeX, reStructuredText or
+// refine closes what a PDF opens (audit K-9), and what media extraction
+// opens. --extract-media runs only on Word, OpenDocument or EPUB inputs.
+// For a PDF output: a backslash or a caret in a metadata or variable value
+// is refused; a LaTeX, reStructuredText or
 // HTML reader, named or picked from an input's extension, is refused; any
 // other input but Word or OpenDocument is read with safeMarkdown, in place
 // of the reader the model named.
 func refine(call *cli.Call, _ json.RawMessage) error {
+	if err := checkExtractMedia(call); err != nil {
+		return err
+	}
 	if !pdfOutput(call) {
 		return nil
 	}
 	for _, flag := range []string{"--metadata", "--variable"} {
 		for _, value := range call.Flags[flag] {
-			if strings.Contains(value, `\`) {
+			// A backslash is TeX, and so is TeX's caret notation: ^^5c is
+			// a backslash (^^5cinput{secret}).
+			if strings.ContainsAny(value, `\^`) {
 				return fmt.Errorf("pandoc: %w", cli.Refuse("a PDF takes no TeX in a metadata or variable value", errcode.CLIFlagValue, "flag", flag))
 			}
 		}
@@ -135,6 +146,35 @@ func refine(call *cli.Call, _ json.RawMessage) error {
 	}
 	if markdownLike {
 		forceSafeMarkdown(call)
+	}
+	return nil
+}
+
+// mediaExtensions are the inputs --extract-media takes: documents that
+// carry their media as files. From a text input (Markdown, HTML), pandoc
+// before 3.1.6 writes a crafted data: URI's media outside the folder named.
+var (
+	mediaExtensions = []string{".docx", ".odt", ".epub"}
+	mediaReaders    = []string{"docx", "odt", "epub"}
+)
+
+// checkExtractMedia refuses --extract-media unless every input is a Word,
+// OpenDocument or EPUB file, and the reader named, if any, is one of
+// theirs.
+func checkExtractMedia(call *cli.Call) error {
+	if !call.Has("--extract-media") {
+		return nil
+	}
+	refused := len(call.Args) == 0
+	for _, input := range call.Args {
+		refused = refused || !slices.Contains(mediaExtensions, strings.ToLower(filepath.Ext(input)))
+	}
+	for _, reader := range call.Flags[readerFlags[0]] {
+		refused = refused || !slices.Contains(mediaReaders, baseFormat(reader))
+	}
+	if refused {
+		return fmt.Errorf("pandoc: %w", cli.Refuse("media are extracted only from Word, OpenDocument or EPUB inputs",
+			errcode.CLIFlagValue, "flag", "--extract-media"))
 	}
 	return nil
 }
