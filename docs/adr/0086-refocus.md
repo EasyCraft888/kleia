@@ -1,7 +1,9 @@
 # 0086 – Refocus: a core, one default adapter and one alternative per port
 
 - Status: accepted; superseded in part by [0087](0087-code-execution.md)
-  (programs run for the model: model-written Python in WebAssembly)
+  (programs run for the model: model-written Python in WebAssembly) and
+  [0099](0099-programs-back.md) (the CLI runner, its profiles and the
+  bash tool come back)
 - Date: 2026-12-02
 - Supersedes: [0003](0003-wasm-plugins.md),
   [0031](0031-wasm-plugin-crash.md),

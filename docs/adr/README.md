@@ -56,8 +56,8 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0050](0050-ask-user-full-form-subset.md) | ask_user uses the full form subset | Accepted (amends 0009 in part) |
 | [0051](0051-repeated-groups-conditional-fields.md) | Repeated groups and conditional fields in generated forms | Accepted (amends 0009 in part) |
 | [0052](0052-conversation-scratchpad.md) | Conversation scratchpad | Accepted |
-| [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Superseded by 0086 (supplements 0003, 0005) |
-| [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Superseded by 0086 (amends 0025 in part) |
+| [0053](0053-allowlisted-cli-runner.md) | Allowlisted CLI runner and profile format | Superseded by 0086; restated by 0099 (supplements 0003, 0005) |
+| [0054](0054-bash-tool-sandbox.md) | Bash tool: sandboxing per OS | Superseded by 0086; restated by 0099 (amends 0025 in part) |
 | [0057](0057-provider-choice-per-capability.md) | Provider choice per capability | Accepted (supersedes in part 0014, 0037, 0039; superseded in part by 0065; superseded in part by 0086) |
 | [0058](0058-qdrant-knowledge-index.md) | Qdrant as an optional remote knowledge index | Accepted (amends 0014 in part; amended in part by 0064, 0066; superseded in part by 0083; superseded in part by 0086) |
 | [0059](0059-sub-agents.md) | Sub-agents | Accepted (completed by 0060, superseded in part by 0061, amended by 0063) |
@@ -79,7 +79,7 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0083](0083-qdrant-over-grpc.md) | Qdrant over gRPC | Accepted (supersedes 0058 in part; superseded in part by 0086) |
 | [0084](0084-toolkit-gateway-over-grpc.md) | Toolkit gateway over gRPC | Accepted (supersedes 0065, 0067 in part) |
 | [0085](0085-email-attachments.md) | Email attachments | Accepted (amends 0021, 0029, 0079 in part) |
-| [0086](0086-refocus.md) | Refocus: a core, one default adapter and one alternative per port | Accepted (superseded in part by 0087; supersedes 0003, 0031–0035, 0053, 0054, 0082; supersedes in part 0004, 0014, 0025, 0057, 0058, 0064, 0069, 0079, 0083) |
+| [0086](0086-refocus.md) | Refocus: a core, one default adapter and one alternative per port | Accepted (superseded in part by 0087, 0099; supersedes 0003, 0031–0035, 0053, 0054, 0082; supersedes in part 0004, 0014, 0025, 0057, 0058, 0064, 0069, 0079, 0083) |
 | [0087](0087-code-execution.md) | Code execution: Python in WebAssembly, a tool that computes | Accepted (supersedes 0086 in part) |
 | [0088](0088-artifacts.md) | Artifacts: files the assistant makes, a viewer for web pages | Accepted |
 | [0089](0089-failed-turns-and-resume.md) | Failed turns: a marker in the history, resumed where the turn stopped | Accepted |
@@ -91,5 +91,6 @@ decision is not rewritten: it is replaced by a new record that declares it
 | [0095](0095-toolkit-vm-behind-nat.md) | The toolkit VM behind a NAT: a public port and the DNS-01 challenge | Accepted |
 | [0097](0097-toolkit-gateway-health-route.md) | One HTTP route on the toolkit gateway: GET /health, on its own port | Accepted |
 | [0098](0098-light-model.md) | A light model for the core micro-features: a capability, one switch per feature | Accepted (supersedes 0070 in part) |
+| [0099](0099-programs-back.md) | Programs back: the CLI runner and a deny-by-default bash | Accepted (supersedes 0086 in part; restates 0053, 0054) |
 
 To add a decision, copy an existing record with the next number.

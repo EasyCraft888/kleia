@@ -1,6 +1,7 @@
 # 0054 – Bash tool: sandboxing per OS
 
-- Status: superseded by [0086](0086-refocus.md)
+- Status: superseded by [0086](0086-refocus.md); restated, with changes,
+  by [0099](0099-programs-back.md)
 - Date: 2026-11-25
 - Supplements: [0053](0053-allowlisted-cli-runner.md); amends
   [0025](0025-tool-warnings-in-the-journal.md) in part (facts in the journal)
