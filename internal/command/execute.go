@@ -285,6 +285,7 @@ func (e *execution) resolve(targets *ports.Targets) policy.Resolution {
 		OnceOnly:     c.spec.OnceOnly,
 		Targets:      targets,
 		UserApproved: e.inv.UserApproved,
+		Foreign:      c.effects.foreign(),
 	})
 }
 

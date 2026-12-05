@@ -26,8 +26,8 @@ const (
 )
 
 // CommandDetail is the detail of an approval request that holds the command
-// or the script to summarize. No built-in tool sets it since the tools that
-// ran programs were removed (ADR 0086).
+// or the script to summarize: the command line of an allowlisted program
+// (ADR 0099).
 const CommandDetail = "command"
 
 // system asks for a plain summary and treats the script as data: the script

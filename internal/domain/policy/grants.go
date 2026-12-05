@@ -69,7 +69,7 @@ func (p *Policy) restricted(tool string, targets *ports.Targets) bool {
 	if p.conversation == nil {
 		return false
 	}
-	return strictness(p.conversation.lookup(tool, targets).Level) > strictness(p.lookup(tool, targets).Level)
+	return strictness(p.conversation.lookup(tool, targets, false).Level) > strictness(p.lookup(tool, targets, false).Level)
 }
 
 // covered is the grant of grants for tool that covers a call to targets,

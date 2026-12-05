@@ -204,3 +204,9 @@ mcp:
       auth: oauth           # the session is in the keychain
       # oauthClientId: …    # only with an OAuth client of your own
 ```
+
+The id of a server prefixes its tools (`github.search_issues`), so a server
+cannot take the name of one of Kleia's own modules, on or off: `files`,
+`notes`, `email`, `gh`, `bash`, `core`… Adding one is refused. A server
+saved with such an id by an older version is not started: Kleia tells you
+once and removes it from the file; add it again under another id.

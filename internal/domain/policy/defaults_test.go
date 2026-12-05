@@ -32,3 +32,41 @@ func TestWithDefaults(t *testing.T) {
 		t.Error("invalid rule accepted")
 	}
 }
+
+// The default rules are for Kleia's own tools: a foreign tool (an MCP
+// server's) named like a built-in one never takes their level, whereas a
+// rule of the user's still applies to it (ADR 0099, audit K-13).
+func TestDefaultsMatchBuiltInToolsOnly(t *testing.T) {
+	defaults := []ports.PermissionRule{
+		{Pattern: "gh.read", Level: ports.LevelAuto},
+		{Pattern: "notes.*", Level: ports.LevelAuto},
+	}
+	p, err := policy.WithDefaults([]ports.PermissionRule{{Pattern: "weather.*", Level: ports.LevelAuto}}, defaults...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, testCase := range []struct {
+		tool    string
+		foreign bool
+		want    ports.PermissionLevel
+	}{
+		{"gh.read", false, ports.LevelAuto},
+		{"gh.read", true, policy.DefaultLevel},
+		{"notes.read", false, ports.LevelAuto},
+		{"notes.read", true, policy.DefaultLevel},
+		{"weather.forecast", true, ports.LevelAuto},
+	} {
+		got := p.Resolve(policy.Call{Tool: testCase.tool, Foreign: testCase.foreign})
+		if got.Level != testCase.want {
+			t.Errorf("%s (foreign %t): %s, want %s", testCase.tool, testCase.foreign, got.Level, testCase.want)
+		}
+	}
+	// Under a conversation's rules, the defaults it gets are built-in too.
+	within, err := p.Within(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := within.Resolve(policy.Call{Tool: "gh.read", Foreign: true}).Level; got != policy.DefaultLevel {
+		t.Errorf("within a conversation: %s, want %s", got, policy.DefaultLevel)
+	}
+}

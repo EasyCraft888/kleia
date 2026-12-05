@@ -212,7 +212,7 @@ func (h *permissionRequest) ask(ctx context.Context, args permissionArgs, raw js
 	// The calls the request is about: inside its constraints, or any call.
 	targets := targetsOf(constraints)
 	ceilingPolicy := c.Policy()
-	ceiling := ceilingPolicy.LevelOf(args.Tool, targets).Level
+	ceiling := ceilingPolicy.Resolve(policy.Call{Tool: args.Tool, Targets: targets, Foreign: target.effects.foreign()}).Level
 	if ceiling == ports.LevelForbidden {
 		return forbiddenAnswer(args.Tool), nil
 	}
@@ -228,7 +228,7 @@ func (h *permissionRequest) ask(ctx context.Context, args permissionArgs, raw js
 	}
 	now := p.Resolve(policy.Call{
 		Tool: args.Tool, SideEffect: target.effects.Impact == SideEffect, Contaminated: inv.Contaminated,
-		OnceOnly: target.spec.OnceOnly, Targets: targets,
+		OnceOnly: target.spec.OnceOnly, Targets: targets, Foreign: target.effects.foreign(),
 	})
 	// A rule bounded by constraints gives its level inside them only: an
 	// unbounded request is never already allowed by it.

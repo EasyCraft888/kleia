@@ -28,7 +28,7 @@ flowchart LR
 
   subgraph impl["Implementations"]
     adapters["internal/adapters<br/>wails · sqlite · keyring · yamlconfig<br/>mcpclient<br/>notesfs · attachmentfs · imageconv<br/>docrouter · docling · pandoc · execrun"]
-    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>subagent · providers (anthropic, openai)"]
+    modules["internal/modules<br/>todo · notes · files · email · websearch · memory<br/>cli (program profiles)<br/>subagent · providers (anthropic, openai)"]
   end
 
   domain --> ports
@@ -1881,11 +1881,20 @@ shutdown.
   is the server's `inputSchema`. A tool the core cannot wrap is skipped
   with `mcp.invalid_schema`, a duplicate name with `mcp.name_collision`;
   a server whose id is a module's prefix is refused and never touches it.
+  The ids of Kleia's own tools and modules, on or off, are reserved
+  (`ports.ReservedServerIDs`, [ADR 0099](../adr/0099-programs-back.md)):
+  the settings refuse one with `mcp.reserved_id`, and the loader drops a
+  server saved with one before, as a retired key (not started, the user told
+  once, the file rewritten without it). A test of `cmd/assistant` derives
+  every prefix of the built-in default rules, modules and program profiles
+  and checks each is reserved.
   A list change replaces the server's tools (`UnregisterPrefix` then
   `Register`); a call in flight keeps its Command.
 - Every MCP tool is `SideEffect` + `Untrusted`, with no default rule: it
   asks the user until a rule says otherwise, and its result taints the
-  conversation. The handler's context carries the Command's time limit and
+  conversation. The built-in default rules never apply to it, whatever its
+  name: the core resolves it as `policy.Call.Foreign` (its source is `mcp`),
+  and the policy skips the patterns that came from the defaults alone. The handler's context carries the Command's time limit and
   the user's stop; the SDK cancels the request on the server.
 - Output: the text contents joined, other contents summarised (`[image]`),
   the structured content as `Output.Data`; `isError` fails with the
@@ -3016,21 +3025,54 @@ that ended, `core.subagent_stop {name}` stops one.
   It is a settings action, not a tool: it does not go through the Command
   ([ADR 0063](../adr/0063-agent-profiles.md)).
 
-## External programs
+## CLI runner
 
-Kleia runs no program for the model
-([ADR 0086](../adr/0086-refocus.md)). The one program it runs for itself is
-the system `ffmpeg` of the transcription: `ports.BinaryLocator`
-(`execrun.Locator`: `PATH`, then the package managers' folders, the path
-remembered once found) finds it, and `ports.ProcessRunner`
-(`execrun.Runner`) runs it: `exec` without a shell, the exact environment of
-the request, its own process group (a job object on Windows) killed on
-cancellation and at the end of the call, each output capped.
+`internal/modules/cli` runs programs installed on the computer for the
+agent, through profiles ([ADR 0099](../adr/0099-programs-back.md),
+restating [ADR 0053](../adr/0053-allowlisted-cli-runner.md)). A
+`cli.Profile` names the binary, the variables of Kleia's environment it gets
+(nothing else), a timeout, an output cap, the subcommands allowed with their
+flags and their effect class (`read`, `write`, `destructive`), the
+subcommands forbidden, and an optional `Refine` hook for what the format
+cannot say. Each profile is a built-in module (`cmd/assistant/cli.go`,
+`cliProfiles`), disabled by default and flagged `Privileged` in its
+manifest; `Programs` lets the settings page say whether its binary is
+installed (`ProgramCatalog`, through the locator). No profile ships yet:
+the gh, pandoc and bash modules come back with their own tickets.
+
+Each effect class present in a profile is a tool: `<id>.read` (`ReadOnly`),
+`<id>.write` and `<id>.destructive` (`SideEffect`, `OnceOnly` for the
+latter), all `Untrusted` with the source `cli`. `cli.Defaults(profile)` makes
+a read automatic and the two others "to confirm", under the user's rules.
+The tool's arguments are `{args: [...], cwd?}`: an argv, never a command
+line.
+
+`Prepare` and `Run` both match the argv against the profile: the longest
+subcommand path, then every token a declared flag, its value or a positional
+argument; anything else is refused with a `cli.*` code
+(`cli.unknown_command`, `cli.forbidden_command`, `cli.flag_not_allowed`,
+`cli.flag_value`, `cli.too_many_arguments`, `cli.wrong_effect`) and
+`invalid_args`. The working folder and every path argument go through
+`fsguard` (write for an output) and reach the program absolute. `Prepare`
+gives the approval window the `command` view: `Details[explain.CommandDetail]`
+is the command line as it will run (`cli.Display`, quoted for reading only),
+which the light model may summarise (ADR 0070), with `folder` and `effect`.
+
+`Run` finds the binary through `ports.BinaryLocator` (`execrun.Locator`:
+`PATH`, then the package managers' folders, the path remembered once found;
+a missing one is `cli.binary_missing`) and runs it through
+`ports.ProcessRunner` (`execrun.Runner`): `exec` without a shell, the exact
+environment of the request, its own process group (a job object on
+Windows) killed on cancellation and at the end of the call, each output
+capped. The model reads `exit code: N`, then `stdout:` and `stderr:`, and
+a line when the output was cut; a non-zero exit is a successful call. The
+same locator and runner find and run the system `ffmpeg` of the
+transcription.
 
 A failed handler can wrap an `errcode.Error`: `command.Result.Error` keeps
 it, `agent.ToolCallFinished.Error` carries it, and the Wails tool event
-sends it instead of `tool.failed`, so the tool block shows the reason
-rather than a generic failure. A successful one can keep facts in the
+sends it instead of `tool.failed`, so the tool block shows "gh is not
+installed" rather than a generic failure. A successful one can keep facts in the
 journal besides its metadata (`Output.Journal`, kept in
 `JournalEntry.Facts`): the files an email carried, the level a permission
 request asked for.
@@ -3143,7 +3185,7 @@ key `errors.<code>` (`frontend/src/shared/errors`).
 | notes view: the note changed since the editor loaded it (`ports.ErrNoteConflict`) | `notes.conflict` | `id` |
 | MCP server down (status of the settings) | `mcp.start_failed`, `mcp.handshake_failed`, `mcp.crashed` | `id` |
 | MCP tool skipped (status of the settings) | `mcp.invalid_schema`, `mcp.name_collision`, `mcp.invalid_tool_name` | `tool` |
-| MCP servers section: invalid field, duplicate or unknown id, secret without value | `mcp.invalid_server`, `mcp.duplicate_server`, `mcp.unknown_server`, `mcp.missing_secret` | `field`, `id`, `name` |
+| MCP servers section: invalid field, duplicate or unknown id, secret without value | `mcp.invalid_server`, `mcp.duplicate_server`, `mcp.reserved_id`, `mcp.unknown_server`, `mcp.missing_secret` | `field`, `id`, `name` |
 | dictation: empty recording, or its sound cannot be decoded (`ports.ErrAudioUnreadable`) | `dictation.unreadable` | |
 | dictation: longer than the duration limit (`ports.ErrAudioTooLong`) or larger than the per-file limit | `dictation.too_long` | `limit` (minutes) |
 | anything else | `internal` | |
@@ -3413,6 +3455,6 @@ Each tool call reads in the thread as an action: a verb and its object,
 | `internal/command`, `internal/registry` | security core: Command and tool registry |
 | `internal/ports` | port interfaces |
 | `internal/adapters` | Wails, SQLite, keyring, YAML, MCP… |
-| `internal/modules` | modules (tasks, notes, files, emails…) and LLM providers |
+| `internal/modules` | modules (tasks, notes, files, emails, CLI profiles…) and LLM providers |
 | `frontend` | React interface |
 | `docs` | this site: guide, design and ADRs |

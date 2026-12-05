@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -344,6 +345,23 @@ func initConfig(sc *godog.ScenarioContext) {
 		stored := lightmodel.Stored(cfg.loaded.LightModel, lightmodel.Feature(feature))
 		if stored == nil || *stored != (value == "true") {
 			return fmt.Errorf("switch %s loaded as %v, want %s", feature, stored, value)
+		}
+		return nil
+	})
+	// Retired keys back (F16-2): the CLI modules and the source "cli".
+	step(sc, `^the loaded configuration holds the module "([^"]+)" (enabled|disabled)$`, func(id, state string) error {
+		loaded, ok := cfg.loaded.Modules[id]
+		if !ok {
+			return fmt.Errorf("the loaded configuration holds no module %s", id)
+		}
+		if want := state == "enabled"; loaded.Enabled != want {
+			return fmt.Errorf("module %s enabled: %t, want %t", id, loaded.Enabled, want)
+		}
+		return nil
+	})
+	step(sc, `^the loaded configuration no longer counts the source "([^"]+)" as tainting$`, func(source string) error {
+		if !slices.Contains(cfg.loaded.Contamination.Ignored, ports.TaintSource(source)) {
+			return fmt.Errorf("ignored sources %v, want %s in them", cfg.loaded.Contamination.Ignored, source)
 		}
 		return nil
 	})

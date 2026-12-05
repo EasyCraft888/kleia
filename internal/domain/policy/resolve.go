@@ -18,6 +18,10 @@ type Call struct {
 	// constraints, runs instead of asking a second question; a forbidden
 	// one is still refused.
 	UserApproved bool
+	// Foreign: the tool is not one of Kleia's own (an MCP server's). The
+	// built-in default rules never give it their level by its name
+	// (ADR 0099, audit K-13); the user's rules do.
+	Foreign bool
 }
 
 // Resolution is the effective level of a call.
@@ -48,7 +52,7 @@ type Resolution struct {
 // outside the thread is automatic where it would be confirmed
 // (Call.UserApproved).
 func (p *Policy) Resolve(c Call) Resolution {
-	match := p.LevelOf(c.Tool, c.Targets)
+	match := p.levelOf(c.Tool, c.Targets, c.Foreign)
 	approved := false
 	if c.UserApproved && match.Level == ports.LevelConfirm {
 		// The question is already answered: the viewer asked the user about

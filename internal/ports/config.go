@@ -563,6 +563,9 @@ const (
 	SourceCalendar TaintSource = "calendar"
 	// SourceContacts is what the contacts hold (E28-5, ADR 0081).
 	SourceContacts TaintSource = "contacts"
+	// SourceCLI is what an installed program prints (F16-2, ADR 0099
+	// restating ADR 0053).
+	SourceCLI TaintSource = "cli"
 	// SourceArtifact is an artifact read back that was written in a
 	// contaminated conversation or changed outside Kleia (ADR 0088). It is
 	// not in TaintSources: no setting ignores it and no exception spares it
@@ -575,6 +578,7 @@ func TaintSources() []TaintSource {
 	return []TaintSource{
 		SourceWebSearch, SourceWebPage, SourceMCP,
 		SourceEmail, SourceCalendar, SourceContacts, SourceKnowledge, SourceDownloadedFile, SourceImportedSkill,
+		SourceCLI,
 	}
 }
 

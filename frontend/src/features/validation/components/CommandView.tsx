@@ -1,8 +1,18 @@
 import { Sparkles } from 'lucide-react'
 import { useTranslation } from '@/shared/i18n'
 
+/** Details of a command shown beside it, in this order, when present. */
+const ROWS = ['folder', 'effect'] as const
+
+const EFFECTS = ['read', 'write', 'destructive'] as const
+type Effect = (typeof EFFECTS)[number]
+
+function isEffect(value: string): value is Effect {
+  return (EFFECTS as readonly string[]).includes(value)
+}
+
 export interface CommandViewProps {
-  /** What the backend prepared: the command or the script as it will run. */
+  /** What the backend prepared (ADR 0099): the command line as it will run, its folder… */
   details: Readonly<Record<string, string | undefined>>
   /** A model's summary of the command (ADR 0070), empty when there is none. */
   summary?: string
@@ -11,8 +21,9 @@ export interface CommandViewProps {
 }
 
 /**
- * A command the assistant wants to run: a model's summary of it when there
- * is one, then the exact command line, never editable.
+ * A program the assistant wants to run: a model's summary of it when there
+ * is one, the exact command line, never editable, then its folder and its
+ * effect.
  */
 export function CommandView({ details, summary = '', explaining = false }: CommandViewProps) {
   const { t } = useTranslation()
@@ -23,6 +34,23 @@ export function CommandView({ details, summary = '', explaining = false }: Comma
       <pre className="m-0 max-h-72 overflow-auto rounded-md border bg-background p-3 font-mono text-[12px] whitespace-pre-wrap break-all">
         {command}
       </pre>
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-[13px]">
+        {ROWS.filter((key) => (details[key] ?? '') !== '').map((key) => {
+          const value = details[key] ?? ''
+          return (
+            <div key={key} className="contents">
+              <dt className="text-muted-foreground">{t(`validation.command.${key}`)}</dt>
+              <dd className="m-0 min-w-0 break-all font-mono text-[12px]">
+                {key === 'effect' && isEffect(value) ? (
+                  <span className="font-sans text-[13px]">{t(`validation.command.effects.${value}`)}</span>
+                ) : (
+                  value
+                )}
+              </dd>
+            </div>
+          )
+        })}
+      </dl>
     </section>
   )
 }

@@ -1,5 +1,6 @@
-// Package execrun runs the external programs Kleia needs (ffmpeg for the
-// transcription): ports.ProcessRunner and ports.BinaryLocator over os/exec.
+// Package execrun runs external programs: those of the CLI tools (ADR 0099)
+// and the ffmpeg of the transcription. ports.ProcessRunner and
+// ports.BinaryLocator over os/exec.
 //
 // A program is started directly, never through a shell, with exactly the
 // environment of the request. It runs in its own process group (a job

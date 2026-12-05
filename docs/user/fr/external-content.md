@@ -32,7 +32,8 @@ Dans **Réglages › Contamination**, vous choisissez :
 
 - **les sources** qui signalent une conversation : recherche web, pages web,
   serveurs MCP, emails, agendas, contacts, recherche sémantique,
-  fichiers téléchargés et skills importés. Toutes sont activées par défaut ;
+  fichiers téléchargés, skills importés et programmes en ligne de commande.
+  Toutes sont activées par défaut ;
 - **les outils qui ne la signalent jamais**, par nom ou par motif, comme
   dans les permissions : `notion.*` couvre tous les outils du serveur MCP
   `notion` ;

@@ -129,3 +129,22 @@ Feature: MCP client
     Then the server "weather" is "disabled"
     And the assistant is not offered the tool "weather.forecast"
     And the server "github" was started once
+
+  @F16-2
+  Scenario Outline: a server cannot take the id of a built-in module (<id>)
+    The id of a server prefixes its tools. A server named after a built-in
+    module, whether the module is on or off, would own that module's tool
+    names and their automatic default levels (ADR 0099, audit K-13).
+    When the user saves the local server "<id>" running "npx"
+    Then the server is refused with "mcp.reserved_id" for the id "<id>"
+    And the settings hold no server "<id>"
+
+    Examples:
+      | id     |
+      | gh     |
+      | pandoc |
+      | bash   |
+      | email  |
+      | files  |
+      | local  |
+      | core   |

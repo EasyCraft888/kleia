@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/easycraft/kleia/internal/adapters/wails"
 	"github.com/easycraft/kleia/internal/errcode"
 	"github.com/easycraft/kleia/internal/modules/module"
 	"github.com/easycraft/kleia/internal/ports"
@@ -100,5 +101,36 @@ func TestModuleViewHidesHandWrittenSecrets(t *testing.T) {
 	config := string(service.Modules(ctx)[0].Config)
 	if strings.Contains(config, "hand-written") || !strings.Contains(config, "tcp://x") {
 		t.Errorf("module config sent to the webview: %s", config)
+	}
+}
+
+// programCatalog tells which programs are installed (ADR 0099).
+type programCatalog struct {
+	manifests
+	installed map[string]bool
+}
+
+func (catalog programCatalog) ProgramInstalled(name string) bool { return catalog.installed[name] }
+
+// TestModuleViewShowsThePrograms: a privileged module says so, and which of
+// its programs are installed; a plain one says nothing of programs.
+func TestModuleViewShowsThePrograms(t *testing.T) {
+	ctx := context.Background()
+	empty := json.RawMessage(`{"type":"object","properties":{}}`)
+	github := module.Manifest{ID: "gh", ConfigSchema: empty, Privileged: true, Programs: []string{"gh", "git"}}
+	plain := module.Manifest{ID: "memory", ConfigSchema: empty}
+	service, _, _, _ := newSettingsWith(t, programCatalog{manifests: manifests{github, plain}, installed: map[string]bool{"git": true}})
+	pages := service.Modules(ctx)
+	if len(pages) != 2 || !pages[0].Privileged || len(pages[0].Programs) != 2 ||
+		pages[0].Programs[0] != (wails.ProgramView{Name: "gh"}) || pages[0].Programs[1] != (wails.ProgramView{Name: "git", Installed: true}) {
+		t.Fatalf("privileged page %+v", pages)
+	}
+	if pages[1].Privileged || pages[1].Programs != nil {
+		t.Errorf("plain page %+v", pages[1])
+	}
+	// A catalog that cannot tell lists no program.
+	service, _, _, _ = newSettingsWith(t, manifests{github})
+	if pages := service.Modules(ctx); pages[0].Programs != nil || !pages[0].Privileged {
+		t.Errorf("page %+v", pages[0])
 	}
 }

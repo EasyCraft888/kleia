@@ -525,6 +525,7 @@ func initMCP(sc *godog.ScenarioContext) {
 	initMCPSettings(sc, func() *mcpWorld { return w })
 	initMCPCatalog(sc, func() *mcpWorld { return w })
 	initMCPOAuth(sc, func() *mcpWorld { return w })
+	initMCPReservedIDs(sc, func() *mcpWorld { return w })
 }
 
 func initMCPLifecycle(sc *godog.ScenarioContext, world func() *mcpWorld) {

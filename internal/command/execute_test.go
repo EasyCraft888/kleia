@@ -700,3 +700,26 @@ func TestJournalNeverRecordsViewData(t *testing.T) {
 		}
 	}
 }
+
+// An MCP server's tool never takes a built-in default level by its name:
+// gh.read is automatic by default for Kleia's own tool, never for a
+// server's tool of the same name (ADR 0099, audit K-13).
+func TestDefaultRulesSkipAnMCPTool(t *testing.T) {
+	e := newEnv(t, command.Deps{})
+	p, err := policy.WithDefaults(nil, ports.PermissionRule{Pattern: "gh.read", Level: ports.LevelAuto})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.core.SetPolicy(p)
+	own := e.handler("gh.read", command.ReadOnly, command.Untrusted)
+	own.Source = ports.SourceCLI
+	if res := execute(t, e.wrap(t, own), inv(), `{"path":"a"}`); res.Decision != ports.DecisionAuto {
+		t.Fatalf("built-in tool: decision %s, want auto", res.Decision)
+	}
+	foreign := e.handler("gh.read", command.ReadOnly, command.Untrusted)
+	foreign.Source = ports.SourceMCP
+	execute(t, e.wrap(t, foreign), inv(), `{"path":"a"}`)
+	if requests := e.approver.Requests(); len(requests) != 1 || requests[0].Tool != "gh.read" {
+		t.Fatalf("the MCP tool was not confirmed: %d requests", len(requests))
+	}
+}

@@ -8,9 +8,9 @@ import (
 // ProcessRunner runs an external program. It never goes through a shell:
 // the program receives Args as they are, so `;`, `|`, `$(…)`, backticks,
 // redirections and newlines are plain characters of an argument. It runs
-// the programs Kleia itself needs (ffmpeg for the transcription), never one
-// the model names; which program, which arguments and which folder are the
-// caller's, before Run.
+// the programs of the CLI tools (ADR 0099) and those Kleia itself needs
+// (ffmpeg for the transcription); which program, which arguments and which
+// folder are the caller's, before Run.
 type ProcessRunner interface {
 	// Run starts req.Path with req.Args, waits for it and returns what it
 	// wrote. A program that exits with a non-zero status is a result, not
@@ -52,7 +52,7 @@ type ProcessResult struct {
 	Truncated bool
 }
 
-// BinaryLocator finds an installed program by its name ("ffmpeg").
+// BinaryLocator finds an installed program by its name ("gh", "ffmpeg").
 type BinaryLocator interface {
 	// Locate returns the absolute path of the program, or ErrBinaryMissing.
 	// A program found is remembered: it is resolved once.

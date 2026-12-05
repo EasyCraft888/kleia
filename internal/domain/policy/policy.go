@@ -48,6 +48,9 @@ type Policy struct {
 	// defaults are the built-in rules WithDefaults was given: a
 	// conversation's rules get them too (Within).
 	defaults []ports.PermissionRule
+	// builtin are the patterns that come from defaults alone, no rule of
+	// the user's: they match built-in tools only (Call.Foreign, ADR 0099).
+	builtin map[string]bool
 	// conversation, set by Within, holds the rules of one conversation: the
 	// level of a tool is then the stricter of both sides (ADR 0069).
 	conversation *Policy
@@ -110,14 +113,20 @@ func (p *Policy) Level(tool string) Match {
 // then the stricter side wins. Nil targets are a call whose targets are not
 // known: the rules' levels.
 func (p *Policy) LevelOf(tool string, targets *ports.Targets) Match {
+	return p.levelOf(tool, targets, false)
+}
+
+// levelOf is LevelOf; a foreign tool (an MCP server's) skips the built-in
+// default rules, whatever its name (ADR 0099, audit K-13).
+func (p *Policy) levelOf(tool string, targets *ports.Targets, foreign bool) Match {
 	if p == nil {
 		return Match{Level: DefaultLevel}
 	}
-	own := p.lookup(tool, targets)
+	own := p.lookup(tool, targets, foreign)
 	if p.conversation == nil {
 		return own
 	}
-	conv := p.conversation.lookup(tool, targets)
+	conv := p.conversation.lookup(tool, targets, foreign)
 	switch {
 	case strictness(conv.Level) > strictness(own.Level):
 		return conv
@@ -131,11 +140,14 @@ func (p *Policy) LevelOf(tool string, targets *ports.Targets) Match {
 
 // lookup is the longest match of the policy's own rules, its constraints
 // applied to the targets.
-func (p *Policy) lookup(tool string, targets *ports.Targets) Match {
-	if r, ok := p.exact[tool]; ok {
+func (p *Policy) lookup(tool string, targets *ports.Targets, foreign bool) Match {
+	if r, ok := p.exact[tool]; ok && (!foreign || !p.builtin[tool]) {
 		return r.match(tool, targets)
 	}
 	for _, w := range p.wildcards {
+		if foreign && p.builtin[w.pattern] {
+			continue
+		}
 		if strings.HasPrefix(tool, w.prefix) {
 			return w.match(w.pattern, targets)
 		}
@@ -187,9 +199,11 @@ func WithDefaults(rules []ports.PermissionRule, defaults ...ports.PermissionRule
 		return nil, err
 	}
 	var extra []ports.PermissionRule
+	builtin := map[string]bool{}
 	for _, d := range defaults {
 		if user.Level(d.Pattern).Pattern == "" {
 			extra = append(extra, d)
+			builtin[d.Pattern] = true
 		}
 	}
 	p := user
@@ -199,5 +213,6 @@ func WithDefaults(rules []ports.PermissionRule, defaults ...ports.PermissionRule
 		}
 	}
 	p.defaults = slices.Clone(defaults)
+	p.builtin = builtin
 	return p, nil
 }

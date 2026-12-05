@@ -105,6 +105,11 @@ type Effects struct {
 	Source ports.TaintSource
 }
 
+// foreign tells a tool that is not one of Kleia's own: an MCP server's,
+// whose output is of the source "mcp". The built-in default rules never
+// apply to it (ADR 0099).
+func (e Effects) foreign() bool { return e.Source == ports.SourceMCP }
+
 func (e Effects) valid() bool {
 	return (e.Impact == ReadOnly || e.Impact == SideEffect) && (e.Output == Trusted || e.Output == Untrusted)
 }

@@ -498,6 +498,9 @@ const (
 	// MCPOAuthUnsupported: the server {id} does not let Kleia register
 	// itself; it needs a client ID of the user's.
 	MCPOAuthUnsupported Code = "mcp.oauth_unsupported"
+	// MCPReservedID: the id {id} is a built-in module's: its tools would
+	// take that module's names (F16-2, ADR 0099).
+	MCPReservedID Code = "mcp.reserved_id"
 	// AttachmentTooLarge: the file {name} is {size} bytes, over the limit of
 	// {limit} bytes per file.
 	AttachmentTooLarge Code = "attachment.too_large"
@@ -856,6 +859,28 @@ const (
 	// not loaded rather than truncated.
 	SkillsContextExceeded Code = "skills.context_exceeded"
 
+	// CLIBinaryMissing: the program {binary} is not installed (F16-2,
+	// ADR 0099 restating ADR 0053).
+	CLIBinaryMissing Code = "cli.binary_missing"
+	// CLIProcessFailed: the program {binary} is installed but could not
+	// start.
+	CLIProcessFailed Code = "cli.process_failed"
+	// CLIUnknownCommand: {command} is not a subcommand of the program's
+	// profile.
+	CLIUnknownCommand Code = "cli.unknown_command"
+	// CLIForbiddenCommand: {command} is a subcommand Kleia never runs.
+	CLIForbiddenCommand Code = "cli.forbidden_command"
+	// CLIFlagNotAllowed: the flag {flag} is not allowed for the subcommand.
+	CLIFlagNotAllowed Code = "cli.flag_not_allowed"
+	// CLIFlagValue: the value of the flag {flag} is missing, unexpected or
+	// not allowed.
+	CLIFlagValue Code = "cli.flag_value"
+	// CLITooManyArguments: the subcommand takes at most {max} arguments.
+	CLITooManyArguments Code = "cli.too_many_arguments"
+	// CLIWrongEffect: {command} belongs to another effect class: the call
+	// goes to the tool {tool}.
+	CLIWrongEffect Code = "cli.wrong_effect"
+
 	// DocumentAnalysisNotConfigured: nothing reads documents of the type
 	// {type} (pdf, image, office, ebook, other): the Kleia toolkit is not
 	// chosen, not consented to, or does not read the type (E38-4).
@@ -968,6 +993,10 @@ func Catalogue() []Code {
 		SkillsNotFound, SkillsDuplicate, SkillsInvalidName, SkillsMissingManifest, SkillsInvalidManifest,
 		SkillsInvalidFile, SkillsTooLarge, SkillsDisabled, SkillsUnknownResource,
 		SkillsContextExceeded,
+		// F16-2
+		CLIBinaryMissing, CLIProcessFailed, CLIUnknownCommand, CLIForbiddenCommand,
+		CLIFlagNotAllowed, CLIFlagValue, CLITooManyArguments, CLIWrongEffect,
+		MCPReservedID,
 		DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		// E45-3
 		SettingsProviderBusy, SettingsProviderTimeout,

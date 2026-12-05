@@ -176,7 +176,8 @@ func (service *MCPService) variables(ctx context.Context, id, kind string, varia
 // mcp/<id>/<env|header>/<name>, and the secret of the user's own OAuth
 // client under mcp/<id>/oauth/clientsecret, never to the settings file. An
 // OAuth server is added signed out: SignIn follows. Refusals:
-// mcp.invalid_server (field), mcp.duplicate_server, mcp.missing_secret,
+// mcp.invalid_server (field), mcp.reserved_id (a built-in module's id,
+// ADR 0099), mcp.duplicate_server, mcp.missing_secret,
 // settings.keychain_unavailable.
 func (service *MCPService) Add(ctx context.Context, draft MCPServerDraft) error {
 	config := ports.MCPServerConfig{
@@ -200,6 +201,9 @@ func (service *MCPService) Add(ctx context.Context, draft MCPServerDraft) error 
 	}
 	if field := config.Invalid(); field != "" {
 		return fail(errcode.New(errcode.MCPInvalidServer, "field", field))
+	}
+	if ports.ReservedServerID(config.ID) {
+		return fail(errcode.New(errcode.MCPReservedID, "id", config.ID))
 	}
 	settings := service.store.Current()
 	if slices.ContainsFunc(settings.MCPServers, func(server ports.MCPServerConfig) bool { return server.ID == config.ID }) {

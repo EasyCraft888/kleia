@@ -14,6 +14,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/artifact"
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/calendar"
+	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/coderun"
 	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/email"
@@ -60,7 +61,7 @@ func TestEveryBuiltinToolReadsAsAnAction(t *testing.T) {
 	tools := registry.New()
 	knowledgeSearch := knowledge.NewSearch(knowledge.SearchDeps{})
 	modules, err := builtinModules(env.Core, tools, func() ports.Settings { return ports.Settings{} }, emptyKeychain{}, nil, nil, nil,
-		email.Deps{}, knowledgeSearch, calendar.Deps{}, contacts.Deps{})
+		email.Deps{}, knowledgeSearch, calendar.Deps{}, contacts.Deps{}, cli.Deps{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -217,3 +217,54 @@ func TestDropRetiredWritesTheCommandSummariesSwitchOnly(t *testing.T) {
 		t.Fatalf("file %q, want the switch alone", text)
 	}
 }
+
+// A file written before the built-in ids were reserved (ADR 0099, K-13)
+// still loads, outside safe mode: the server with a reserved id is ignored,
+// the others are kept, the user is told once and the file is rewritten
+// without it.
+func TestLoadIgnoresAServerWithAReservedID(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	old := []byte(`version: 1
+mcp:
+  servers:
+    - id: gh
+      transport: stdio
+      command: npx
+    - id: weather
+      transport: stdio
+      command: npx
+`)
+	for _, name := range []string{path, path + ".approved"} {
+		if err := os.WriteFile(name, old, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := New(path)
+	settings, err := store.Load(context.Background())
+	if err != nil || settings.SafeMode {
+		t.Fatalf("Load = %+v, %v: a reserved id must not start safe mode", settings, err)
+	}
+	if len(settings.MCPServers) != 1 || settings.MCPServers[0].ID != "weather" {
+		t.Fatalf("servers %+v, want weather alone", settings.MCPServers)
+	}
+	retired, err := store.DropRetired()
+	if err != nil || !slices.Equal(retired, []string{"mcp.servers: gh"}) {
+		t.Fatalf("DropRetired = %v, %v", retired, err)
+	}
+	written, err := os.ReadFile(path)
+	if err != nil || strings.Contains(string(written), "id: gh") || !strings.Contains(string(written), "id: weather") {
+		t.Errorf("file %q, %v, want weather alone", written, err)
+	}
+	if again, err := store.DropRetired(); err != nil || again != nil {
+		t.Errorf("second DropRetired = %v, %v", again, err)
+	}
+}
+
+// The CLI settings came back (ADR 0099): they load and stay.
+func TestTheCLISettingsAreNotRetired(t *testing.T) {
+	settings, retired, problems := parse([]byte("modules:\n  gh:\n    enabled: true\ncontamination:\n  ignored_sources: [cli]\n"))
+	if len(problems) > 0 || len(retired) != 0 || !settings.Modules["gh"].Enabled ||
+		!slices.Equal(settings.Contamination.Ignored, []ports.TaintSource{ports.SourceCLI}) {
+		t.Errorf("settings %+v, retired %v, problems %v", settings, retired, problems)
+	}
+}

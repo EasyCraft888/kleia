@@ -21,7 +21,6 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/agentfiles"
 	"github.com/easycraft/kleia/internal/adapters/applog"
 	"github.com/easycraft/kleia/internal/adapters/attachmentfs"
-	"github.com/easycraft/kleia/internal/adapters/execrun"
 	"github.com/easycraft/kleia/internal/adapters/imageconv"
 	"github.com/easycraft/kleia/internal/adapters/keyring"
 	"github.com/easycraft/kleia/internal/adapters/mcpcatalog"
@@ -52,6 +51,7 @@ import (
 	"github.com/easycraft/kleia/internal/modules/askuser"
 	"github.com/easycraft/kleia/internal/modules/builtin"
 	"github.com/easycraft/kleia/internal/modules/calendar"
+	"github.com/easycraft/kleia/internal/modules/cli"
 	"github.com/easycraft/kleia/internal/modules/coderun"
 	"github.com/easycraft/kleia/internal/modules/contacts"
 	"github.com/easycraft/kleia/internal/modules/email"
@@ -485,12 +485,15 @@ func run() error {
 	// Built-in modules: their tools are wrapped once, and registered while
 	// the user's settings enable the module; the email accounts are reread
 	// on every call.
+	// The CLI runner (ADR 0099, restating ADR 0053): installed programs,
+	// through their profiles, each a privileged module the user enables.
+	cliDeps, programs := newCLIDeps(config.Current, dirs)
 	// The transcriber of the attachments and the dictation follows the
 	// transcription choice of the settings (E38-3), with the system ffmpeg:
 	// found once, run without a shell.
-	programs := execrun.NewLocator(nil)
-	transcriber := newFollowingTranscriber(config.Current, secrets, programs, execrun.New(), toolkit)
-	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cal, people)
+	transcriber := newFollowingTranscriber(config.Current, secrets, programs, cliDeps.Runner, toolkit)
+	modules, err := builtinModules(core, tools, config.Current, secrets, memories, incog, convs, mail, semantic.search(convs.Settings()), cal, people,
+		cliDeps)
 	if err != nil {
 		return err
 	}
@@ -605,6 +608,7 @@ func run() error {
 		available: map[string]func(string) bool{
 			email.ID: email.KindAvailable(mail), calendar.ID: calendar.KindAvailable(cal), contacts.ID: contacts.KindAvailable(people),
 		},
+		programs: programs,
 	}), models), standardAgents), userAgents, offeredTools, subagent.Forbidden()),
 		subagent.NewDrafter(models, tracker, offeredTools)), desktop.PickFolder), withPageFetchKinds(tools.TargetKinds, pages)),
 		// The tools a dedicated grant of contaminated conversations may
@@ -791,7 +795,7 @@ func (x manifestOf) Manifest() module.Manifest { return x.m }
 // core, in a catalog that registers them in tools.
 func builtinModules(core *command.Core, tools *registry.Registry, settings func() ports.Settings, secrets ports.Secrets,
 	memories ports.MemoryStore, incognito ports.Incognito, convs memory.Conversations, mail email.Deps, knowledgeSearch command.Handler,
-	cal calendar.Deps, people contacts.Deps,
+	cal calendar.Deps, people contacts.Deps, cliDeps cli.Deps,
 ) (*builtin.Catalog, error) {
 	// The provider is the one the module's settings name, read on every
 	// search.
@@ -840,14 +844,18 @@ func builtinModules(core *command.Core, tools *registry.Registry, settings func(
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", knowledge.SearchName, err)
 	}
-	return builtin.New(tools,
-		builtin.Module{Manifest: websearch.Manifest(), Commands: []*command.Command{search, fetch}},
-		builtin.Module{Manifest: memory.Manifest(), Commands: remember},
-		builtin.Module{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
-		builtin.Module{Manifest: email.Module{}.Manifest(), Commands: mailTools},
-		builtin.Module{Manifest: calendar.Module{}.Manifest(), Commands: calendarTools},
-		builtin.Module{Manifest: contacts.Module{}.Manifest(), Commands: contactsTools},
-	), nil
+	programs, err := cliModules(core, cliDeps, cliProfiles())
+	if err != nil {
+		return nil, err
+	}
+	return builtin.New(tools, append([]builtin.Module{
+		{Manifest: websearch.Manifest(), Commands: []*command.Command{search, fetch}},
+		{Manifest: memory.Manifest(), Commands: remember},
+		{Manifest: knowledge.Manifest(), Commands: []*command.Command{semantic}},
+		{Manifest: email.Module{}.Manifest(), Commands: mailTools},
+		{Manifest: calendar.Module{}.Manifest(), Commands: calendarTools},
+		{Manifest: contacts.Module{}.Manifest(), Commands: contactsTools},
+	}, programs...)...), nil
 }
 
 // filesDeps are the dependencies of the files module, shared by its tools and
@@ -935,6 +943,20 @@ func agentCatalogs(current func() ports.Settings, users subagent.UserAgents) (*s
 // dedicated grants of the user's defaults are the tools trusted even there
 // (ADR 0048, ADR 0079).
 func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationSettings, grants []ports.Grant) (*policy.Policy, error) {
+	p, err := policy.WithDefaults(rules, defaultRules()...)
+	if err != nil {
+		return nil, fmt.Errorf("policy: %w", err)
+	}
+	if p, err = p.WithContamination(contamination); err != nil {
+		return nil, fmt.Errorf("policy: %w", err)
+	}
+	return p.WithGrants(grants), nil
+}
+
+// defaultRules are the levels of the built-in tools no rule of the user
+// matches. They apply to built-in tools only: an MCP server's tool never
+// takes one by its name (ADR 0099).
+func defaultRules() []ports.PermissionRule {
 	defaults := append([]ports.PermissionRule{
 		{Pattern: askuser.Name, Level: ports.LevelAuto},
 		{Pattern: command.PermissionRequestName, Level: ports.LevelAuto},
@@ -953,14 +975,7 @@ func corePolicy(rules []ports.PermissionRule, contamination ports.ContaminationS
 	defaults = append(defaults, email.DefaultRules...)
 	defaults = append(defaults, calendar.DefaultRules...)
 	defaults = append(defaults, contacts.DefaultRules...)
-	p, err := policy.WithDefaults(rules, defaults...)
-	if err != nil {
-		return nil, fmt.Errorf("policy: %w", err)
-	}
-	if p, err = p.WithContamination(contamination); err != nil {
-		return nil, fmt.Errorf("policy: %w", err)
-	}
-	return p.WithGrants(grants), nil
+	return append(defaults, cliDefaults(cliProfiles())...)
 }
 
 // catalogue lists the built-in modules for the settings, with the
@@ -971,6 +986,17 @@ type catalogue struct {
 	connectors map[string]module.AccountConnector
 	checkers   map[string]module.AccountChecker
 	available  map[string]func(kind string) bool
+	programs   ports.BinaryLocator
+}
+
+// ProgramInstalled tells the settings whether a module's program is
+// installed (ADR 0099).
+func (c catalogue) ProgramInstalled(name string) bool {
+	if c.programs == nil {
+		return false
+	}
+	_, err := c.programs.Locate(name)
+	return err == nil
 }
 
 func (c catalogue) Tester(moduleID string) module.AccountTester {

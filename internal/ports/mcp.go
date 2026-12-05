@@ -3,6 +3,7 @@ package ports
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -36,6 +37,25 @@ const (
 	// MCPOAuthClientSecret is the secret of the user's own client.
 	MCPOAuthClientSecret = "clientsecret" //nolint:gosec // G101: a keychain entry name, not a credential
 )
+
+// reservedServerIDs are the prefixes of Kleia's own tools, whether their
+// module is on or off, and the ids its programs take (ADR 0099, audit
+// K-13): "core" (core.ask_user), "files", "email", "gh"… A server's id
+// prefixes its tools, so a server with one of them would own a built-in
+// tool's name. cmd/assistant's tests derive the prefixes of the built-in
+// tools, modules and program profiles and check each is here.
+var reservedServerIDs = []string{
+	"artifact", "bash", "calendar", "code", "contacts", "core", "email", "files", "gh", "help",
+	"knowledge", "local", "memory", "notes", "pandoc", "permissions", "scratchpad", "skills",
+	"tasks", "websearch",
+}
+
+// ReservedServerIDs lists the ids no MCP server may take, sorted.
+func ReservedServerIDs() []string { return slices.Clone(reservedServerIDs) }
+
+// ReservedServerID tells whether an MCP server may not take this id: a
+// built-in module's or a core tool's (errcode.MCPReservedID).
+func ReservedServerID(id string) bool { return slices.Contains(reservedServerIDs, id) }
 
 // MCPServerConfig is an MCP server declared by the user (E8-8). Its tools
 // are offered as "<ID>.<tool>". A secret variable keeps no value here: the

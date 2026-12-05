@@ -24,8 +24,11 @@ Feature: Settings Kleia no longer reads
     Then the user is told these settings were removed: "modules.websearch.config.provider: searxng, modules.websearch.config.searxng_url"
     And the configuration file does not contain the text "searxng"
 
-  @E47-7
-  Scenario: the settings of the bash, gh and pandoc tools are removed, and the user is told
+  @F16-2
+  Scenario: the settings of the bash, gh and pandoc tools load again and are kept
+    The CLI runner and its programs are back (ADR 0099): these settings are
+    no longer retired, so a configuration written before E47 loads with them
+    as it did then.
     Given an approved configuration file containing:
       """yaml
       version: 1
@@ -51,13 +54,16 @@ Feature: Settings Kleia no longer reads
       """
     When the application loads the configuration
     Then the configuration loads without a problem
+    And the loaded configuration holds the module "bash" enabled
+    And the loaded configuration holds the module "gh" enabled
+    And the loaded configuration holds the module "pandoc" disabled
+    And the loaded configuration no longer counts the source "cli" as tainting
     When the application removes the settings it no longer reads
-    Then the user is told these settings were removed: "modules.bash, modules.gh, modules.pandoc, contamination.ignored_sources: cli"
-    And the configuration file does not contain the text "bash"
-    And the configuration file does not contain the text "pandoc"
-    And the configuration file does not contain the text "acme/site"
-    And the configuration file does not contain the text "cli"
-    And the configuration file contains the text "web_search"
+    Then the user is told nothing
+    And the configuration file contains the text "unsandboxed: true"
+    And the configuration file contains the text "acme/site"
+    And the configuration file contains the text "pandoc"
+    And the configuration file contains the text "cli, web_search"
     And the configuration file contains the text "gh.*"
 
   Scenario: the user is told once

@@ -1,6 +1,8 @@
+import { ShieldAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toAppError } from '@/shared/errors'
 import { useTranslation } from '@/shared/i18n'
+import { Alert, AlertDescription } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { SchemaForm } from '@/shared/ui/form'
 import { Label } from '@/shared/ui/label'
@@ -42,6 +44,23 @@ export function ModulePage({ module, onSave, onAccountsChanged, children, editAc
         </div>
       </div>
       {module.description !== undefined && module.description !== '' && <p>{module.description}</p>}
+      {module.privileged === true && (
+        <Alert className="rounded-md border">
+          <ShieldAlert aria-hidden />
+          <AlertDescription>{t('settings.modules.privileged')}</AlertDescription>
+        </Alert>
+      )}
+      {(module.programs ?? []).length > 0 && (
+        <ul className="flex flex-col gap-1 text-[13px]" aria-label={t('settings.modules.programs')}>
+          {(module.programs ?? []).map((p) => (
+            <li key={p.name} className={p.installed ? 'text-muted-foreground' : 'text-primary'}>
+              {t(p.installed ? 'settings.modules.programInstalled' : 'settings.modules.programMissing', {
+                program: p.name,
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="text-[12px] text-muted-foreground">{t('settings.modules.generated')}</p>
       <SchemaForm
         schema={module.schema as unknown}

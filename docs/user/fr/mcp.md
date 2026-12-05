@@ -224,3 +224,10 @@ mcp:
       auth: oauth           # la session est dans le trousseau
       # oauthClientId: …    # seulement avec votre propre client OAuth
 ```
+
+L'identifiant d'un serveur préfixe ses outils (`github.search_issues`) : un
+serveur ne peut donc pas prendre le nom d'un des modules de Kleia, activé
+ou non : `files`, `notes`, `email`, `gh`, `bash`, `core`… L'ajout est
+refusé. Un serveur enregistré sous un tel identifiant par une version
+antérieure n'est pas démarré : Kleia vous le signale une fois et le retire
+du fichier ; ajoutez-le de nouveau sous un autre identifiant.
