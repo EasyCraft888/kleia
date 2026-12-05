@@ -74,6 +74,7 @@ func Marshal(settings ports.Settings) ([]byte, error) {
 	out.Incognito = incognitoToFile(settings.Incognito)
 	out.Contamination = contaminationToFile(settings.Contamination)
 	out.SubAgents = subAgentsToFile(settings.SubAgents)
+	out.LightModel = lightModelToFile(settings.LightModel)
 	data, err := yaml.Marshal(out)
 	if err != nil {
 		return nil, fmt.Errorf("yamlconfig: %w", err)

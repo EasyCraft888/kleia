@@ -43,6 +43,7 @@ import (
 	"github.com/easycraft/kleia/internal/domain/explain"
 	"github.com/easycraft/kleia/internal/domain/history"
 	"github.com/easycraft/kleia/internal/domain/incognito"
+	"github.com/easycraft/kleia/internal/domain/lightmodel"
 	"github.com/easycraft/kleia/internal/domain/policy"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/errcode"
@@ -333,6 +334,17 @@ func run() error {
 	// A model summarizes the command of a confirmation while the user reads
 	// it (ADR 0070); the switch is in Settings › General.
 	explainer := explain.New(models, tracker, func() bool { return config.Current().ExplainsCommands() }, preferences.ShownLanguage)
+	// The light model of the micro-features (ADR 0098): the user's choice,
+	// otherwise the toolkit's when it advertises one in Toolkit.Info, asked
+	// in the background at start and after the toolkit's address is saved.
+	// The micro-features reach it through lightModel alone; the toolkit's
+	// light model is not served yet (F15-3).
+	lightOffer := lightmodel.NewOffer(func(ctx context.Context, settings ports.ToolkitSettings) ([]ports.Capability, error) {
+		info, err := toolkit.Info(ctx, settings)
+		return info.Capabilities, err //nolint:wrapcheck // the offer reads the code only
+	})
+	go lightOffer.Refresh(ctx, config.Current().Toolkit)
+	lightModel := lightmodel.New(lightmodel.Deps{Settings: config.Current, Offer: lightOffer, Models: models, Usage: tracker})
 	core, err := command.NewCore(command.Deps{
 		Incognito: incog,
 		Policy:    rules,
@@ -697,9 +709,15 @@ func run() error {
 		// Its health is the gateway's grpc.health.v1, then whether it
 		// accepts the key the section writes to the keychain (E45-2).
 		Toolkit: wails.NewToolkitService(wails.ToolkitDeps{
-			Store: config, Applied: apply, Now: time.Now, Health: toolkit.Health,
+			Store: config, Applied: func(saved ports.Settings) {
+				apply(saved)
+				go lightOffer.Refresh(ctx, saved.Toolkit)
+			}, Now: time.Now, Health: toolkit.Health,
 			Info: toolkit.CheckRevision, CheckKey: toolkit.CheckKey, Secrets: semantic.watchKeys(secrets),
 		}),
+		// The light model of the micro-features and their switches: read
+		// by the helper at each call.
+		LightModel: wails.NewLightModelService(wails.LightModelDeps{Store: config, Offer: lightModel}),
 		// The setup wizard of the first launch: whether it opens, and that
 		// the user went through it; each choice is saved by its section.
 		Setup: wails.NewSetupService(wails.SetupDeps{Store: config, Now: time.Now}),

@@ -1,12 +1,16 @@
 import type { DocumentsView } from '../api/documents'
 import type { KnowledgeView } from '../api/knowledge'
+import type { LightModelView } from '../api/lightModel'
 import type { TranscriptionView } from '../api/transcription'
 
 /** The id of the Kleia toolkit in every capability (ADR 0065). */
 export const TOOLKIT = 'kleia_toolkit'
 
-/** The capabilities the setup wizard chooses a provider for (E38-15), in its order. */
-export const SETUP_CAPABILITIES = ['transcription', 'document_analysis', 'embedding'] as const
+/**
+ * The capabilities the setup wizard chooses a provider for (E38-15), in its
+ * order; the light model of the micro-features last (ADR 0098).
+ */
+export const SETUP_CAPABILITIES = ['transcription', 'document_analysis', 'embedding', 'light_model'] as const
 export type SetupCapability = (typeof SETUP_CAPABILITIES)[number]
 
 /** A choice of the wizard: a provider id ('' is none: skipped), and its model. */
@@ -21,11 +25,12 @@ export interface SetupOffer {
   remote: boolean
 }
 
-/** What the wizard reads of the three sections. */
+/** What the wizard reads of the sections. */
 export interface SetupSections {
   transcription: TranscriptionView
   knowledge: KnowledgeView
   documents: DocumentsView
+  lightModel: LightModelView
 }
 
 const NONE: SetupChoice = { provider: '', model: '' }
@@ -36,6 +41,7 @@ export function currentChoices(s: SetupSections): Record<SetupCapability, SetupC
     transcription: { provider: s.transcription.provider, model: s.transcription.model },
     document_analysis: { provider: s.documents.provider, model: '' },
     embedding: { provider: s.knowledge.embedder.provider, model: s.knowledge.embedder.model },
+    light_model: { provider: s.lightModel.provider, model: s.lightModel.model },
   }
 }
 
@@ -44,7 +50,8 @@ export function currentChoices(s: SetupSections): Record<SetupCapability, SetupC
  * offers it, then the providers already configured. Documents are read by
  * the toolkit alone (ADR 0086); a toolkit on another computer already
  * consented to for documents is no longer remote: its consent is not asked
- * again.
+ * again. The light model offers the toolkit when it advertises one, and
+ * asks no consent: switching a micro-feature on is the consent (ADR 0098).
  */
 export function offersOf(s: SetupSections): Record<SetupCapability, SetupOffer[]> {
   // A backend without the toolkit sends none: only the providers are offered.
@@ -59,6 +66,10 @@ export function offersOf(s: SetupSections): Record<SetupCapability, SetupOffer[]
     transcription: withToolkit(s.transcription.toolkit, s.transcription.providers),
     document_analysis: [{ id: TOOLKIT, remote: s.documents.remote && !s.documents.consented }],
     embedding: withToolkit(s.knowledge.toolkit, s.knowledge.providers),
+    light_model: [
+      ...(s.lightModel.toolkitAdvertises ? [{ id: TOOLKIT, remote: false }] : []),
+      ...(s.lightModel.providers ?? []).map((id) => ({ id, remote: false })),
+    ],
   }
 }
 
@@ -78,6 +89,20 @@ export function preselected(current: SetupChoice, offers: SetupOffer[], toolkitA
 export const changed = (current: SetupChoice, next: SetupChoice): boolean =>
   next.provider !== current.provider || (next.provider !== '' && next.model.trim() !== current.model)
 
-/** Whether the model of a choice is typed by the user: a third-party provider of transcription or embedding. */
+/**
+ * Whether the light model is left to follow the toolkit: the toolkit is
+ * chosen for it, nothing is saved for it yet, and another capability uses
+ * the toolkit — an unset light model then is the toolkit's (ADR 0098), so
+ * nothing is written.
+ */
+export const lightModelFollowsToolkit = (
+  current: Record<SetupCapability, SetupChoice>,
+  choices: Record<SetupCapability, SetupChoice>,
+): boolean =>
+  choices.light_model.provider === TOOLKIT &&
+  current.light_model.provider === '' &&
+  SETUP_CAPABILITIES.some((c) => c !== 'light_model' && choices[c].provider === TOOLKIT)
+
+/** Whether the model of a choice is typed by the user: a third-party provider of transcription, embedding or the light model. */
 export const takesModel = (capability: SetupCapability, provider: string): boolean =>
   capability !== 'document_analysis' && provider !== '' && provider !== TOOLKIT

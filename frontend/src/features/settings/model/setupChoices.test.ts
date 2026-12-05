@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { DocumentsView } from '../api/documents'
-import { changed, currentChoices, offersOf, preselected, takesModel, TOOLKIT, type SetupSections } from './setupChoices'
+import {
+  changed,
+  currentChoices,
+  lightModelFollowsToolkit,
+  offersOf,
+  preselected,
+  takesModel,
+  TOOLKIT,
+  type SetupChoice,
+  type SetupSections,
+} from './setupChoices'
 
 const documents = (view: Partial<DocumentsView>): DocumentsView => ({
   provider: '',
@@ -10,7 +20,7 @@ const documents = (view: Partial<DocumentsView>): DocumentsView => ({
   ...view,
 })
 
-const sections = (view: Partial<DocumentsView>): SetupSections =>
+const sections = (view: Partial<DocumentsView>, toolkitAdvertises = false): SetupSections =>
   ({
     transcription: { provider: 'openai', model: 'whisper-1', providers: null, toolkit: null },
     knowledge: {
@@ -19,6 +29,7 @@ const sections = (view: Partial<DocumentsView>): SetupSections =>
       toolkit: null,
     },
     documents: documents(view),
+    lightModel: { provider: '', model: '', providers: ['openai'], toolkitAdvertises },
   }) as unknown as SetupSections
 
 describe('setup choices', () => {
@@ -32,11 +43,38 @@ describe('setup choices', () => {
     expect(offers.transcription).toEqual([])
     expect(offers.embedding).toEqual([{ id: 'openai', remote: true }])
     expect(offers.document_analysis).toEqual([{ id: TOOLKIT, remote: false }])
+    expect(offers.light_model).toEqual([{ id: 'openai', remote: false }])
     // A toolkit on another computer asks the consent, once.
     expect(offersOf(sections({ remote: true })).document_analysis).toEqual([{ id: TOOLKIT, remote: true }])
     expect(offersOf(sections({ remote: true, consented: true })).document_analysis).toEqual([
       { id: TOOLKIT, remote: false },
     ])
+  })
+
+  it('offers the toolkit for the light model when it advertises one, never asking a consent', () => {
+    expect(offersOf(sections({}, true)).light_model).toEqual([
+      { id: TOOLKIT, remote: false },
+      { id: 'openai', remote: false },
+    ])
+    expect(currentChoices(sections({})).light_model).toEqual({ provider: '', model: '' })
+  })
+
+  it('leaves the light model to follow the toolkit another capability uses', () => {
+    const none: SetupChoice = { provider: '', model: '' }
+    const toolkit: SetupChoice = { provider: TOOLKIT, model: '' }
+    const current = { transcription: none, document_analysis: none, embedding: none, light_model: none }
+    expect(lightModelFollowsToolkit(current, { ...current, transcription: toolkit, light_model: toolkit })).toBe(true)
+    expect(lightModelFollowsToolkit(current, { ...current, light_model: toolkit })).toBe(false)
+    expect(
+      lightModelFollowsToolkit(
+        { ...current, light_model: { provider: 'openai', model: 'm' } },
+        {
+          ...current,
+          transcription: toolkit,
+          light_model: toolkit,
+        },
+      ),
+    ).toBe(false)
   })
 
   it('keeps what the settings hold over the toolkit', () => {

@@ -57,6 +57,8 @@ type Services struct {
 	Transcription *TranscriptionService
 	// Toolkit is the Kleia toolkit endpoint of the settings (E38-21).
 	Toolkit *ToolkitService
+	// LightModel is the light model of the micro-features (ADR 0098).
+	LightModel *LightModelService
 	// Setup tells whether the setup wizard of the first launch opens (E38-15).
 	Setup *SetupService
 	// ConversationSettings are the settings of one conversation (E26-3).
@@ -104,6 +106,7 @@ func (services Services) Bound() []application.Service {
 	list = appendBound(list, services.Dictation)
 	list = appendBound(list, services.Transcription)
 	list = appendBound(list, services.Toolkit)
+	list = appendBound(list, services.LightModel)
 	list = appendBound(list, services.Setup)
 	list = appendBound(list, services.ConversationSettings)
 	list = appendBound(list, services.Calendar)

@@ -342,6 +342,9 @@ func (service *ToolkitService) consent(settings *ports.Settings, users []ports.C
 			settings.Documents.ConsentedAt[ports.KleiaToolkit] = now
 		case ports.CapabilityVectorStore:
 			settings.Knowledge.Store.ConsentedAt = now
+		case ports.CapabilityLightModel:
+			// Not a toolkit user and no consent: switching a micro-feature
+			// on is the consent (ADR 0098).
 		}
 	}
 }

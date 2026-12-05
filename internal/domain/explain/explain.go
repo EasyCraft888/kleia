@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/easycraft/kleia/internal/domain/lightmodel"
 	"github.com/easycraft/kleia/internal/domain/session"
 	"github.com/easycraft/kleia/internal/ports"
 )
@@ -130,29 +131,11 @@ func (e *Explainer) complete(ctx context.Context, model session.Model, req ports
 	if err != nil {
 		return "", fmt.Errorf("explain: %w", err)
 	}
-	events, err := llm.Complete(ctx, req)
+	text, err := lightmodel.Call(ctx, llm, req, func(usage ports.Usage) { e.record(ctx, model, usage) })
 	if err != nil {
 		return "", fmt.Errorf("explain: %w", err)
 	}
-	var out strings.Builder
-	var failure error
-	for ev := range events {
-		switch ev := ev.(type) {
-		case ports.TextDelta:
-			out.WriteString(ev.Text)
-		case ports.Done:
-			e.record(ctx, model, ev.Usage)
-		case ports.Failure:
-			failure = ev.Err
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return "", fmt.Errorf("explain: %w", err)
-	}
-	if failure != nil {
-		return "", fmt.Errorf("explain: %w", failure)
-	}
-	return out.String(), nil
+	return text, nil
 }
 
 func (e *Explainer) record(ctx context.Context, model session.Model, u ports.Usage) {
@@ -164,12 +147,10 @@ func (e *Explainer) record(ctx context.Context, model session.Model, u ports.Usa
 	}
 }
 
-// clean keeps the summary plain and short: whitespace folded into single
-// spaces, code fences and backticks dropped, cut to MaxSummary.
+// clean keeps the summary plain and short: plain text (lightmodel.Plain),
+// cut to MaxSummary.
 func clean(text string) string {
-	text = strings.ReplaceAll(text, "```", "")
-	text = strings.ReplaceAll(text, "`", "")
-	text = strings.Join(strings.Fields(text), " ")
+	text = lightmodel.Plain(text)
 	if utf8.RuneCountInString(text) <= MaxSummary {
 		return text
 	}

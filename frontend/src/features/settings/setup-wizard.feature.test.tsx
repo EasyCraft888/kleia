@@ -8,7 +8,8 @@ import { SetupWizard } from './components/SetupWizard'
 
 // The setup wizard (E38-15), over fakes of the Wails services the settings
 // sections use (SettingsService, ModelService, ToolkitService,
-// TranscriptionService, KnowledgeService, DocumentsService) and of the
+// TranscriptionService, KnowledgeService, DocumentsService,
+// LightModelService) and of the
 // SetupService, as the Go scenarios of features/settings/setup.feature
 // drive them. Every call is recorded, in order.
 
@@ -21,6 +22,8 @@ const backend = vi.hoisted(() => {
   const state = {
     answers: true,
     documentsRemote: false,
+    // Whether the toolkit advertises a light model (ADR 0098).
+    lightAdvertises: false,
     transcriptionRefusal: undefined as Refusal | undefined,
     calls: [] as [string, unknown[]][],
     // The providers and default model of the settings: by default, the
@@ -98,6 +101,25 @@ const backend = vi.hoisted(() => {
       SetProvider: record('setDocumentProvider'),
       Consent: record('consent'),
     },
+    lightModel: {
+      View: () =>
+        Promise.resolve({
+          provider: '',
+          model: '',
+          providers: ['openai'],
+          toolkitAdvertises: state.lightAdvertises,
+          toolkitOffers: false,
+          effectiveProvider: '',
+          effectiveModel: '',
+          switches: {
+            suggestions: { on: false, explicit: false },
+            titles: { on: false, explicit: false },
+            commandSummaries: { on: false, explicit: false },
+          },
+        }),
+      SetChoice: record('setLightModel'),
+      SetSwitch: record('setLightModelSwitch'),
+    },
     settings: {
       Get: () =>
         Promise.resolve({
@@ -134,6 +156,7 @@ vi.mock(
 )
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/knowledgeservice', () => backend.knowledge)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/documentsservice', () => backend.documents)
+vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/lightmodelservice', () => backend.lightModel)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/settingsservice', () => backend.settings)
 vi.mock('@/bindings/github.com/easycraft/kleia/internal/adapters/wails/modelservice', () => backend.models)
 
@@ -142,7 +165,7 @@ const feature = await loadFeature('./setup-wizard.feature')
 const calls = (name: string) => backend.state.calls.filter(([n]) => n === name).map(([, args]) => args)
 const choiceCalls = () =>
   backend.state.calls.filter(([n]) =>
-    ['setProvider', 'setDocumentProvider', 'consent', 'setEmbedder', 'testEmbedder'].includes(n),
+    ['setProvider', 'setDocumentProvider', 'consent', 'setEmbedder', 'testEmbedder', 'setLightModel'].includes(n),
   )
 
 // What the wizard and the settings ask of the app, recorded (a vi.fn is
@@ -255,6 +278,7 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
     backend.state.calls = []
     backend.state.answers = true
     backend.state.documentsRemote = false
+    backend.state.lightAdvertises = false
     backend.state.transcriptionRefusal = undefined
     backend.state.providers = [
       { id: 'anthropic', kind: 'anthropic', local: false, models: [], configured: false, keyRequired: true },
@@ -386,6 +410,55 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       And('the setup is recorded as completed', completed)
     },
   )
+
+  Scenario(
+    'the light model follows the Kleia toolkit chosen for the other capabilities',
+    ({ Given, When, Then, And }) => {
+      Given('the Kleia toolkit answers on this computer', answers(true))
+      And('the Kleia toolkit advertises a light model', () => {
+        backend.state.lightAdvertises = true
+      })
+      When('the setup wizard opens and I click "Next"', async () => {
+        await openCapabilities()
+        await threeShow('Kleia toolkit')
+      })
+      Then('"Light model" shows "Kleia toolkit"', async () => {
+        await waitFor(() => {
+          const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Light model' })
+          expect(select.selectedOptions[0]).toHaveTextContent('Kleia toolkit')
+        })
+      })
+      When('I click "Finish"', click('Finish'))
+      Then('the setup is recorded as completed', completed)
+      And('no light model choice is saved', () => {
+        expect(calls('setLightModel')).toEqual([])
+      })
+    },
+  )
+
+  Scenario('without the toolkit, the light model takes a provider and its model', ({ Given, When, Then, And }) => {
+    Given('the Kleia toolkit does not answer', answers(false))
+    When('the setup wizard opens and I click "Next"', openCapabilities)
+    Then('"Light model" shows "Skip: not configured"', async () => {
+      await waitFor(() => {
+        const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Light model' })
+        expect(select.selectedOptions[0]).toHaveTextContent('Skip: not configured')
+      })
+    })
+    When('I choose "openai" for "Light model" with the model "gpt-4o-mini"', async () => {
+      await choose('openai', 'Light model', 'gpt-4o-mini')
+    })
+    And('I click "Finish"', click('Finish'))
+    Then('no dialog asks for a consent', () => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    And('the light model is saved with the provider "openai" and the model "gpt-4o-mini"', async () => {
+      await waitFor(() => {
+        expect(calls('setLightModel')).toEqual([[{ provider: 'openai', model: 'gpt-4o-mini' }]])
+      })
+    })
+    And('the setup is recorded as completed', completed)
+  })
 
   Scenario('a third-party provider shows its consent before anything is saved', ({ Given, When, Then, And }) => {
     Given('the Kleia toolkit answers on this computer', answers(true))

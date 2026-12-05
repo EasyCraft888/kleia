@@ -22,6 +22,7 @@ import {
   Sparkles,
   Users,
   Wand2,
+  Zap,
   type LucideIcon,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -38,6 +39,7 @@ import { FoldersSection } from './FoldersSection'
 import { GeneralSection } from './GeneralSection'
 import { IncognitoSection } from './IncognitoSection'
 import { KnowledgeSection } from './KnowledgeSection'
+import { LightModelSection } from './LightModelSection'
 import { McpSection } from './McpSection'
 import { ModulePage } from './ModulePage'
 import { NotificationsSection } from './NotificationsSection'
@@ -57,6 +59,7 @@ export const SECTIONS = [
   'transcription',
   'documents',
   'toolkit',
+  'lightmodel',
   'notifications',
   'incognito',
   'budget',
@@ -82,6 +85,7 @@ const SECTION_ICONS: Record<Section, LucideIcon> = {
   transcription: AudioLines,
   documents: FileText,
   toolkit: Boxes,
+  lightmodel: Zap,
   notifications: Bell,
   incognito: EyeOff,
   budget: CircleDollarSign,
@@ -230,6 +234,9 @@ export function SettingsView({
         break
       case 'toolkit':
         content = <ToolkitSection {...(onOpenGuide === undefined ? {} : { onOpenGuide })} />
+        break
+      case 'lightmodel':
+        content = <LightModelSection />
         break
       case 'notifications':
         content = (

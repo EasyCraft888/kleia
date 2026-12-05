@@ -1,8 +1,17 @@
 import { consentToToolkit, setDocumentProvider } from '../api/documents'
 import { setEmbedder, testEmbedder } from '../api/knowledge'
+import { setLightModelChoice } from '../api/lightModel'
 import { completeSetup } from '../api/setup'
 import { setTranscriptionProvider } from '../api/transcription'
-import { changed, offersOf, TOOLKIT, type SetupCapability, type SetupChoice, type SetupSections } from './setupChoices'
+import {
+  changed,
+  lightModelFollowsToolkit,
+  offersOf,
+  TOOLKIT,
+  type SetupCapability,
+  type SetupChoice,
+  type SetupSections,
+} from './setupChoices'
 
 /**
  * Saves the choices of the wizard that change the settings, each through
@@ -41,6 +50,14 @@ export async function saveSetup(
       const { dimensions } = await testEmbedder(asked)
       await setEmbedder({ ...asked, dimensions })
     }
+  }
+  const l = choices.light_model
+  if (changed(current.light_model, l) && !lightModelFollowsToolkit(current, choices)) {
+    await setLightModelChoice(
+      l.provider === '' || l.provider === TOOLKIT
+        ? { provider: l.provider, model: '' }
+        : { provider: l.provider, model: l.model.trim() },
+    )
   }
   await completeSetup()
 }

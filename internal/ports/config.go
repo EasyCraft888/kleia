@@ -78,6 +78,9 @@ type Settings struct {
 	// SubAgents is how many sub-agents work at once in a conversation
 	// (E37-3).
 	SubAgents SubAgentSettings
+	// LightModel is the light model of the micro-features and their
+	// switches (ADR 0098).
+	LightModel LightModelSettings
 	// SafeMode flags a fallback configuration: the file was
 	// invalid, nothing is enabled and everything needs confirmation.
 	SafeMode bool
@@ -151,6 +154,7 @@ func (s Settings) Clone() Settings {
 	}
 	out.Pricing = append([]PriceRule(nil), s.Pricing...)
 	out.SubAgents.Agents = maps.Clone(s.SubAgents.Agents)
+	out.LightModel = s.LightModel.Clone()
 	out.Knowledge.Scopes = cloneScopes(s.Knowledge.Scopes)
 	out.Knowledge.EmailAttachments.Types = slices.Clone(s.Knowledge.EmailAttachments.Types) // nil is the default
 	out.Documents = s.Documents.Clone()
@@ -664,4 +668,38 @@ func (t TranscriptionSettings) UploadLimitMiB() int {
 		return DefaultTranscriptionMaxUploadMiB
 	}
 	return t.MaxUploadMiB
+}
+
+// LightModelSettings is the light model of the core's micro-features (ADR
+// 0098): the choice of the light_model capability, and one switch per
+// micro-feature. An unset choice follows the situation: the Kleia toolkit
+// when it offers a light model, none otherwise. A nil switch is absent
+// from the file and follows the situation's default too; true or false is
+// the user's explicit choice, kept when the toolkit is added or removed.
+type LightModelSettings struct {
+	CapabilityChoice
+	// Suggestions is the switch of the suggestion of the next message.
+	Suggestions *bool
+	// Titles is the switch of the titles of the conversations.
+	Titles *bool
+	// CommandSummaries is the switch of the summary of a command to
+	// confirm (ADR 0070).
+	CommandSummaries *bool
+}
+
+// Clone returns a deep copy: the switches are pointers.
+func (l LightModelSettings) Clone() LightModelSettings {
+	out := l
+	out.Suggestions = cloneSwitch(l.Suggestions)
+	out.Titles = cloneSwitch(l.Titles)
+	out.CommandSummaries = cloneSwitch(l.CommandSummaries)
+	return out
+}
+
+func cloneSwitch(value *bool) *bool {
+	if value == nil {
+		return nil
+	}
+	copied := *value
+	return &copied
 }

@@ -612,6 +612,8 @@ nouvelles conversations (voir
 - **Boîte à outils Kleia** : l'adresse de la boîte à outils que vous faites
   tourner, si elle répond, et les capacités qui l'utilisent ; voir
   [Boîte à outils Kleia](#boite-a-outils-kleia).
+- **Modèle léger** : le modèle rapide et peu coûteux des petits plus, et
+  leurs interrupteurs ; voir [Modèle léger](#modele-leger).
 - **Modules** : une page par module, générée à partir de
   ce que le module déclare : une ligne par réglage avec son type (« nombre ·
   jours », « secret · trousseau »…). Les erreurs s'affichent sous le champ
@@ -643,6 +645,52 @@ activé par défaut. Pour le désactiver, utilisez l'interrupteur de
 ```yaml
 explain_commands: false   # supprimez la ligne pour le réactiver
 ```
+
+## Modèle léger
+
+Un modèle rapide et peu coûteux écrit les petits plus : la suggestion de
+votre prochain message, les titres de vos conversations et le résumé d'une
+commande à confirmer. Ils ne sont jamais nécessaires pour finir une tâche :
+quand le modèle léger ne répond pas à temps ou échoue, ils ne s'affichent
+simplement pas, et Kleia ne demande jamais à un autre modèle à sa place.
+
+**Réglages › Modèle léger** le choisit. **Fournisseur** propose la
+[boîte à outils Kleia](#boite-a-outils-kleia) quand elle fournit un modèle
+léger, et les fournisseurs de **Fournisseurs de modèles**, avec un
+**Modèle** à saisir (un petit : `qwen3-4b`, `gpt-4o-mini`…). Quand vous ne
+choisissez rien et qu'une capacité utilise déjà une boîte à outils qui
+fournit un modèle léger, c'est le sien qui sert ; sinon il n'y a pas de
+modèle léger, et les petits plus restent désactivés tant que vous n'en
+choisissez pas un.
+
+Chaque petit plus a son interrupteur, avec ce qu'il envoie au modèle léger :
+
+- **Suggérer mon prochain message** : le dernier message et la dernière
+  réponse de la conversation ;
+- **Donner un titre à mes conversations** : le premier message et la
+  première réponse d'une conversation ;
+- **Résumer les commandes à confirmer** : la commande à confirmer.
+
+Activer un petit plus vaut consentement à envoyer cela au modèle léger,
+même s'il est en ligne et que la conversation tourne sur un modèle local. Un
+interrupteur que vous n'avez jamais touché suit la situation : activé avec
+le modèle léger de la boîte à outils, désactivé sinon. Un interrupteur que
+vous avez réglé le reste quand la boîte à outils arrive ou s'en va. Chaque
+appel est court (environ 2 000 tokens en entrée, 150 en sortie) et son coût
+est compté avec vos autres coûts, hors de toute conversation.
+
+Le fichier ne garde que ce que vous avez choisi :
+
+```yaml
+light_model:
+  provider: lmstudio    # kleia_toolkit, ou un fournisseur de la section providers
+  model: qwen3-4b       # aucun pour la boîte à outils Kleia
+  suggestions: true     # un interrupteur n'est écrit que s'il diffère de la situation
+  titles: false
+```
+
+Un `provider` qui n'est ni la boîte à outils Kleia ni un fournisseur du
+fichier est signalé quand Kleia lit le fichier.
 
 ## Limites des pièces jointes
 

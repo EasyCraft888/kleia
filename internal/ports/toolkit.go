@@ -22,6 +22,11 @@ const DefaultToolkitURL = "http://127.0.0.1:8765"
 // (gateway.DefaultTranscriptionModel): the desktop never names one.
 const ToolkitEmbeddingModel = "granite-embedding-311m-multilingual-r2"
 
+// ToolkitLightModel is the model the toolkit's light model is recorded
+// under in the costs when the choice names the toolkit with no model: the
+// gateway serves its own (ADR 0098), the desktop never chooses it.
+const ToolkitLightModel = "qwen3-4b"
+
 // ToolkitSettings is the endpoint of the Kleia toolkit (ADR 0065): one base
 // URL that serves transcription, embeddings and document conversion. The
 // zero value is the self-hosted stack on DefaultToolkitURL. It holds

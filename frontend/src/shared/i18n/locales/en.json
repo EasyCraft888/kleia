@@ -1216,7 +1216,8 @@
       "toolkit": "Kleia toolkit",
       "skills": "Skills",
       "incognito": "Incognito",
-      "subagents": "Sub-agents"
+      "subagents": "Sub-agents",
+      "lightmodel": "Light model"
     },
     "general": {
       "language": "Interface language",
@@ -1766,6 +1767,26 @@
       "consent": "Send to this toolkit",
       "cancel": "Cancel"
     },
+    "lightModel": {
+      "description": "A fast and cheap model writes the small extras: the suggestion of your next message, the titles of your conversations and the summary of a command to confirm. They are never needed to finish a task: when the light model doesn’t answer, they simply don’t show.",
+      "choice": "Model",
+      "provider": "Provider",
+      "none": "None",
+      "toolkit": "Kleia toolkit",
+      "model": "Model",
+      "toolkitHint": "The Kleia toolkit serves its own light model.",
+      "save": "Save",
+      "switches": {
+        "title": "Extras",
+        "chooseFirst": "Choose a light model to turn these on.",
+        "suggestions": "Suggest my next message",
+        "suggestionsHint": "Sends the last message and the last reply of the conversation to the light model.",
+        "titles": "Title my conversations",
+        "titlesHint": "Sends the first message and the first reply of a conversation to the light model.",
+        "commandSummaries": "Summarize the commands to confirm",
+        "commandSummariesHint": "Sends the command to confirm to the light model."
+      }
+    },
     "accounts": {
       "title": "Accounts",
       "empty": "No account yet.",
@@ -1889,7 +1910,8 @@
         "capability": {
           "transcription": "Transcription",
           "document_analysis": "Documents",
-          "embedding": "Semantic search"
+          "embedding": "Semantic search",
+          "light_model": "Light model"
         },
         "vectorStore": "The semantic index stays on this computer: you can change it in Settings › Semantic search."
       },

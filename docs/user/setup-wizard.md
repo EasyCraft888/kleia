@@ -40,6 +40,11 @@ and semantic search), or **Skip: not configured**. A capability you skip
 stays off until you choose a provider for it in the settings: attaching a
 recording or searching by meaning then says that it is not configured.
 
+The step also offers the **Light model** of the small extras (see
+[Light model](configuration.md#light-model)): when the toolkit serves one and
+you keep the toolkit for another capability, the light model follows it and
+nothing more is saved; otherwise choose a provider and its model, or skip it.
+
 The semantic index itself stays on this computer; you can move it to the
 Kleia toolkit in **Settings › Semantic search**.
 

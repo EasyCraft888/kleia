@@ -1216,7 +1216,8 @@
       "toolkit": "Boîte à outils Kleia",
       "skills": "Skills",
       "incognito": "Incognito",
-      "subagents": "Sous-agents"
+      "subagents": "Sous-agents",
+      "lightmodel": "Modèle léger"
     },
     "general": {
       "language": "Langue de l'interface",
@@ -1766,6 +1767,26 @@
       "consent": "Envoyer à cette boîte à outils",
       "cancel": "Annuler"
     },
+    "lightModel": {
+      "description": "Un modèle rapide et peu coûteux écrit les petits plus : la suggestion de votre prochain message, les titres de vos conversations et le résumé d’une commande à confirmer. Ils ne sont jamais nécessaires pour finir une tâche : quand le modèle léger ne répond pas, ils ne s’affichent simplement pas.",
+      "choice": "Modèle",
+      "provider": "Fournisseur",
+      "none": "Aucun",
+      "toolkit": "Boîte à outils Kleia",
+      "model": "Modèle",
+      "toolkitHint": "La boîte à outils Kleia fournit son propre modèle léger.",
+      "save": "Enregistrer",
+      "switches": {
+        "title": "Petits plus",
+        "chooseFirst": "Choisissez un modèle léger pour les activer.",
+        "suggestions": "Suggérer mon prochain message",
+        "suggestionsHint": "Envoie au modèle léger le dernier message et la dernière réponse de la conversation.",
+        "titles": "Donner un titre à mes conversations",
+        "titlesHint": "Envoie au modèle léger le premier message et la première réponse d’une conversation.",
+        "commandSummaries": "Résumer les commandes à confirmer",
+        "commandSummariesHint": "Envoie au modèle léger la commande à confirmer."
+      }
+    },
     "accounts": {
       "title": "Comptes",
       "empty": "Aucun compte pour l’instant.",
@@ -1889,7 +1910,8 @@
         "capability": {
           "transcription": "Transcription",
           "document_analysis": "Documents",
-          "embedding": "Recherche sémantique"
+          "embedding": "Recherche sémantique",
+          "light_model": "Modèle léger"
         },
         "vectorStore": "L’index sémantique reste sur cet ordinateur : vous pouvez le changer dans Réglages › Recherche sémantique."
       },

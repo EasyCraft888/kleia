@@ -41,6 +41,12 @@ Une capacité passée reste désactivée tant que vous ne lui choisissez pas de
 fournisseur dans les réglages : joindre un enregistrement ou chercher par
 le sens indique alors qu'elle n'est pas configurée.
 
+L'étape propose aussi le **Modèle léger** des petits plus (voir
+[Modèle léger](configuration.md#modele-leger)) : quand la boîte à outils en
+fournit un et que vous la gardez pour une autre capacité, le modèle léger la
+suit et rien de plus n'est enregistré ; sinon, choisissez un fournisseur et
+son modèle, ou passez-le.
+
 L'index sémantique lui-même reste sur cet ordinateur ; vous pouvez le
 déplacer vers la boîte à outils Kleia dans **Réglages › Recherche sémantique**.
 

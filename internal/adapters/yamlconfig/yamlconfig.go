@@ -399,6 +399,7 @@ type file struct {
 	Incognito            *incognitoFile     `yaml:"incognito,omitempty"`
 	Contamination        *contaminationFile `yaml:"contamination,omitempty"`
 	SubAgents            *subAgentsFile     `yaml:"subagents,omitempty"`
+	LightModel           *lightModelFile    `yaml:"light_model,omitempty"`
 }
 
 type providerFile struct {
@@ -641,6 +642,7 @@ func (config *file) validate() (ports.Settings, []string) {
 	out.Incognito = config.Incognito.incognito()
 	out.Contamination = config.Contamination.settings(add)
 	out.SubAgents = config.SubAgents.settings(add)
+	out.LightModel = config.LightModel.settings(ids, add)
 	out.ExplainCommands = config.ExplainCommands
 	switch config.Language {
 	case "", "en", "fr":

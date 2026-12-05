@@ -29,6 +29,7 @@ import {
 } from '../model/setupChoices'
 import { useDocuments } from '../model/useDocuments'
 import { useKnowledge } from '../model/useKnowledge'
+import { useLightModel } from '../model/useLightModel'
 import { TOOLKIT_UPDATE_GUIDE, useToolkit, type ToolkitHealth } from '../model/useToolkit'
 import { useTranscription } from '../model/useTranscription'
 
@@ -36,6 +37,7 @@ const CAPABILITY_KEYS = {
   transcription: 'settings.setup.capabilities.capability.transcription',
   document_analysis: 'settings.setup.capabilities.capability.document_analysis',
   embedding: 'settings.setup.capabilities.capability.embedding',
+  light_model: 'settings.setup.capabilities.capability.light_model',
 } as const
 
 const HEALTH_KEYS: Record<
@@ -65,8 +67,8 @@ export interface SetupCapabilitiesProps {
 }
 
 /**
- * The toolkit step of the setup wizard: who transcribes, reads documents
- * and computes the embeddings. The Kleia toolkit is preselected when it
+ * The toolkit step of the setup wizard: who transcribes, reads documents,
+ * computes the embeddings and serves the light model of the micro-features. The Kleia toolkit is preselected when it
  * answers its health route; otherwise the step points to its user guide
  * page. Each capability may take a provider already configured, or be
  * skipped: it then stays not configured.
@@ -76,15 +78,27 @@ export function SetupCapabilities(props: SetupCapabilitiesProps) {
   const transcription = useTranscription()
   const knowledge = useKnowledge()
   const documents = useDocuments()
-  const failure = transcription.failure ?? knowledge.failure ?? documents.failure ?? toolkit.failure
-  if (transcription.view === undefined || knowledge.view === undefined || documents.view === undefined) {
+  const lightModel = useLightModel()
+  const failure =
+    transcription.failure ?? knowledge.failure ?? documents.failure ?? lightModel.failure ?? toolkit.failure
+  if (
+    transcription.view === undefined ||
+    knowledge.view === undefined ||
+    documents.view === undefined ||
+    lightModel.view === undefined
+  ) {
     return failure === undefined ? null : (
       <p className="text-primary">
         <ErrorMessage error={failure} />
       </p>
     )
   }
-  const sections = { transcription: transcription.view, knowledge: knowledge.view, documents: documents.view }
+  const sections = {
+    transcription: transcription.view,
+    knowledge: knowledge.view,
+    documents: documents.view,
+    lightModel: lightModel.view,
+  }
   return (
     <Choices
       {...props}
@@ -302,6 +316,9 @@ function Consent({ open, onOpenChange, remote, choices, ffmpeg, onConfirm }: Con
         return t('settings.documents.consent.description')
       case 'embedding':
         return t('settings.knowledge.embedder.remote', { provider })
+      case 'light_model':
+        // Never remote: switching a micro-feature on is the consent (ADR 0098).
+        return ''
     }
   }
   return (

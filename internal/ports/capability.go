@@ -19,4 +19,7 @@ const (
 	CapabilityDocumentAnalysis Capability = "document_analysis"
 	// CapabilityVectorStore is where the semantic index lives (E38-12).
 	CapabilityVectorStore Capability = "vector_store"
+	// CapabilityLightModel is the fast and cheap model of the core's
+	// micro-features: suggestions, titles, command summaries (ADR 0098).
+	CapabilityLightModel Capability = "light_model"
 )

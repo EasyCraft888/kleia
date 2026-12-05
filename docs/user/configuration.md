@@ -567,6 +567,8 @@ except a loosened permission, which applies to new conversations only (see
   [Documents](documents.md).
 - **Kleia toolkit**: the address of the toolkit you run, whether it answers,
   and which capabilities use it; see [Kleia toolkit](#kleia-toolkit).
+- **Light model**: the fast and cheap model of the small extras, and their
+  switches; see [Light model](#light-model).
 - **Modules**: one page per module, generated from
   what the module declares: a row per setting with its type ("number ·
   days", "secret · keychain"…). Mistakes are shown under the field as you
@@ -596,6 +598,50 @@ set it in the file:
 ```yaml
 explain_commands: false   # remove the line to turn it back on
 ```
+
+## Light model
+
+A fast and cheap model writes the small extras: the suggestion of your next
+message, the titles of your conversations and the summary of a command to
+confirm. They are never needed to finish a task: when the light model does
+not answer in time or fails, they simply do not show, and Kleia never asks
+another model in its place.
+
+**Settings › Light model** chooses it. **Provider** offers the
+[Kleia toolkit](#kleia-toolkit) when it serves a light model, and the
+providers of **Model providers**, with a **Model** to type (a small one:
+`qwen3-4b`, `gpt-4o-mini`…). When you choose nothing and a capability
+already uses a toolkit that serves a light model, the toolkit's is used;
+otherwise there is no light model, and the extras stay off until you choose
+one.
+
+Each extra has its switch, with what it sends to the light model:
+
+- **Suggest my next message**: the last message and the last reply of the
+  conversation;
+- **Title my conversations**: the first message and the first reply of a
+  conversation;
+- **Summarize the commands to confirm**: the command to confirm.
+
+Turning an extra on is your consent to send that to the light model, even
+when it is online and the conversation runs on a local model. A switch you
+never touched follows the situation: on with the toolkit's light model, off
+otherwise. A switch you set stays as you set it when the toolkit comes or
+goes. Each call is short (about 2,000 tokens in, 150 out) and its cost is
+counted with your other costs, outside any conversation.
+
+The file holds only what you chose:
+
+```yaml
+light_model:
+  provider: lmstudio    # kleia_toolkit, or a provider of the providers section
+  model: qwen3-4b       # none for the Kleia toolkit
+  suggestions: true     # a switch is written only when it differs from the situation
+  titles: false
+```
+
+A `provider` that is neither the Kleia toolkit nor a provider of the file is
+reported when Kleia reads the file.
 
 ## Attachment limits
 

@@ -69,6 +69,27 @@ Feature: The setup wizard
     And no embedder is saved
     And the setup is recorded as completed
 
+  @F15-2
+  Scenario: the light model follows the Kleia toolkit chosen for the other capabilities
+    Given the Kleia toolkit answers on this computer
+    And the Kleia toolkit advertises a light model
+    When the setup wizard opens and I click "Next"
+    Then "Light model" shows "Kleia toolkit"
+    When I click "Finish"
+    Then the setup is recorded as completed
+    And no light model choice is saved
+
+  @F15-2
+  Scenario: without the toolkit, the light model takes a provider and its model
+    Given the Kleia toolkit does not answer
+    When the setup wizard opens and I click "Next"
+    Then "Light model" shows "Skip: not configured"
+    When I choose "openai" for "Light model" with the model "gpt-4o-mini"
+    And I click "Finish"
+    Then no dialog asks for a consent
+    And the light model is saved with the provider "openai" and the model "gpt-4o-mini"
+    And the setup is recorded as completed
+
   Scenario: a third-party provider shows its consent before anything is saved
     Given the Kleia toolkit answers on this computer
     When the setup wizard opens and I click "Next"
