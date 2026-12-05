@@ -72,6 +72,7 @@ func New(toolkitGateway *gateway.Gateway, ids gateway.Identities, extra ...grpc.
 	toolkitpb.RegisterJobsServer(grpcServer, jobsService{gateway: toolkitGateway})
 	toolkitpb.RegisterDocumentsServer(grpcServer, documentsService{gateway: toolkitGateway})
 	toolkitpb.RegisterTranscriptionServer(grpcServer, transcriptionService{gateway: toolkitGateway})
+	toolkitpb.RegisterLightModelServer(grpcServer, lightModelService{gateway: toolkitGateway})
 	healthServer := health.NewServer()
 	healthServer.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(grpcServer, healthServer)
@@ -194,4 +195,18 @@ func (service embeddingsService) Model(ctx context.Context, _ *toolkitpb.ModelRe
 		return nil, failure(fmt.Errorf("server: %d dimensions: %w", model.Dimensions, ports.ErrEmbeddingMismatch))
 	}
 	return &toolkitpb.ModelResponse{Id: model.ID, Dimensions: int32(model.Dimensions)}, nil //nolint:gosec // bounded above
+}
+
+// lightModelService is kleia.toolkit.v1.LightModel (ADR 0098).
+type lightModelService struct {
+	toolkitpb.UnimplementedLightModelServer
+	gateway *gateway.Gateway
+}
+
+func (service lightModelService) Complete(ctx context.Context, request *toolkitpb.LightModelCompleteRequest) (*toolkitpb.LightModelCompleteResponse, error) {
+	answer, err := service.gateway.CompleteLight(ctx, wire.LightRequestFromProto(request))
+	if err != nil {
+		return nil, failure(err)
+	}
+	return wire.LightAnswerToProto(answer), nil
 }

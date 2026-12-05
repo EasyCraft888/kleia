@@ -766,7 +766,7 @@ start_stack() {
 		(cd "$install_dir" && docker compose build --pull caddy)
 	fi
 	log "Starting the toolkit (images pulled: $pull; the first start downloads the images and the models;" \
-		"follow it: cd $install_dir && docker compose logs -f embedding-model speaches)"
+		"follow it: cd $install_dir && docker compose logs -f embedding-model light-model-file speaches)"
 	(cd "$install_dir" && docker compose up -d --pull "$pull" --remove-orphans)
 	local attempt
 	for attempt in $(seq 1 60); do

@@ -25,6 +25,8 @@ enum Capability {
   CAPABILITY_DOCUMENT_ANALYSIS = 2;
   CAPABILITY_TRANSCRIPTION = 3;
   CAPABILITY_VECTOR_STORE = 4;
+  // The light model of the micro-features (ADR 0098).
+  CAPABILITY_LIGHT_MODEL = 5;
 }
 
 message InfoRequest {}

@@ -72,6 +72,13 @@ type Config struct {
 	// (KLEIA_TOOLKIT_TRANSCRIPTION_MODEL); empty is
 	// DefaultTranscriptionModel.
 	TranscriptionModel string
+	// LightModelURL is the light model's llama-server base URL, e.g.
+	// http://light-model:8080 (KLEIA_TOOLKIT_LIGHT_MODEL_URL, ADR 0098).
+	LightModelURL string
+	// LightModelRate is the light model calls one identity may make per
+	// minute (KLEIA_TOOLKIT_LIGHT_MODEL_RATE, default
+	// DefaultLightModelRate).
+	LightModelRate int
 	// RedisURL is the jobs' and uploads' store, redis:// or rediss://
 	// (KLEIA_TOOLKIT_REDIS_URL); cmd/toolkit-gateway requires it.
 	RedisURL string
@@ -125,6 +132,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if err := upstreamURL("KLEIA_TOOLKIT_QDRANT_URL", config.QdrantURL); err != nil {
 		problems = append(problems, err)
 	}
+	problems = append(problems, config.loadLightModel(getenv)...)
 	if !collectionName(config.QdrantCollection) {
 		problems = append(problems, fmt.Errorf("KLEIA_TOOLKIT_QDRANT_COLLECTION: letters, digits, _ and - only, at most %d characters", maxCollection))
 	}
@@ -133,6 +141,27 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("gateway: configuration: %w", err)
 	}
 	return config, nil
+}
+
+// maxLightModelRate bounds KLEIA_TOOLKIT_LIGHT_MODEL_RATE.
+const maxLightModelRate = 1 << 16
+
+// loadLightModel reads the light model's upstream and rate into config.
+func (config *Config) loadLightModel(getenv func(string) string) []error {
+	var problems []error
+	config.LightModelURL = strings.TrimRight(strings.TrimSpace(getenv("KLEIA_TOOLKIT_LIGHT_MODEL_URL")), "/")
+	if err := upstreamURL("KLEIA_TOOLKIT_LIGHT_MODEL_URL", config.LightModelURL); err != nil {
+		problems = append(problems, err)
+	}
+	rate, err := positive(getenv, "KLEIA_TOOLKIT_LIGHT_MODEL_RATE", maxLightModelRate)
+	if err != nil {
+		problems = append(problems, err)
+	}
+	config.LightModelRate = int(rate) //nolint:gosec // bounded by maxLightModelRate
+	if config.LightModelRate == 0 {
+		config.LightModelRate = DefaultLightModelRate
+	}
+	return problems
 }
 
 // upstreamURL checks an upstream's base URL: empty, or http(s) with a host.

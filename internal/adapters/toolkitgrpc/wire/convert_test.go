@@ -10,7 +10,7 @@ import (
 )
 
 func TestCapabilitiesRoundTrip(t *testing.T) {
-	all := []ports.Capability{ports.CapabilityEmbedding, ports.CapabilityDocumentAnalysis, ports.CapabilityTranscription, ports.CapabilityVectorStore}
+	all := []ports.Capability{ports.CapabilityEmbedding, ports.CapabilityDocumentAnalysis, ports.CapabilityTranscription, ports.CapabilityVectorStore, ports.CapabilityLightModel}
 	wireCapabilities := wire.CapabilitiesToProto(append(slices.Clone(all), "unknown"))
 	if len(wireCapabilities) != len(all) {
 		t.Fatalf("to proto %v", wireCapabilities)

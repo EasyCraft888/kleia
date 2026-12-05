@@ -1,0 +1,52 @@
+// The light model of the Kleia toolkit gateway (ADR 0098): a fast and
+// cheap model for the desktop's micro-features (suggestions, titles,
+// command summaries). The prompts live on the desktop; the gateway only
+// enforces the caps and the rate limit.
+syntax = "proto3";
+
+package kleia.toolkit.v1;
+
+option go_package = "github.com/easycraft/kleia/pkg/toolkitpb;toolkitpb";
+
+// LightModel completes a short text with the one light model the gateway
+// serves. No tools, no streaming.
+service LightModel {
+  // Complete answers the messages. An input over 2,000 tokens (the system
+  // prompt included, 4 bytes a token) is refused
+  // (light_model.input_too_long {limit}); the answer is capped at 150
+  // tokens whatever max_tokens asks; a caller over its rate is refused
+  // (light_model.rate_limited {retry_after}, in seconds). A gateway with
+  // no light model configured answers settings.provider_unsupported.
+  rpc Complete(LightModelCompleteRequest) returns (LightModelCompleteResponse);
+}
+
+// The author of a message. Mirrors ports.Role, text only.
+enum LightModelRole {
+  LIGHT_MODEL_ROLE_UNSPECIFIED = 0;
+  LIGHT_MODEL_ROLE_USER = 1;
+  LIGHT_MODEL_ROLE_ASSISTANT = 2;
+}
+
+message LightModelMessage {
+  LightModelRole role = 1;
+  string text = 2;
+}
+
+message LightModelCompleteRequest {
+  // system is the feature's prompt.
+  string system = 1;
+  // messages are the text the feature sends, oldest first; a message of
+  // an unspecified role is ignored.
+  repeated LightModelMessage messages = 2;
+  // max_tokens bounds the answer: 0 or more than the cap (150) is the cap.
+  int32 max_tokens = 3;
+}
+
+message LightModelCompleteResponse {
+  // text is the answer, plain, without the model's reasoning.
+  string text = 1;
+  // input_tokens and output_tokens are the upstream's counts, for the
+  // desktop's usage.
+  int32 input_tokens = 2;
+  int32 output_tokens = 3;
+}

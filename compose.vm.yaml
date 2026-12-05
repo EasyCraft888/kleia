@@ -23,6 +23,8 @@
 #                                 overrides it). Replicas share the GPU:
 #                                 each one loads its own models into VRAM.
 #   KLEIA_TOOLKIT_TRANSCRIPTION_MODEL  as in compose.yaml
+#   KLEIA_TOOLKIT_LIGHT_MODEL_RATE  the light model calls one key may make
+#                                 per minute (30 by default, ADR 0098)
 #   KLEIA_TOOLKIT_NETWORK_MTU     the containers' network MTU (1500 by
 #                                 default): the path's when it is lower, or
 #                                 large downloads stall. setup.sh writes it

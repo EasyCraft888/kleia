@@ -34,6 +34,8 @@ const (
 	Capability_CAPABILITY_DOCUMENT_ANALYSIS Capability = 2
 	Capability_CAPABILITY_TRANSCRIPTION     Capability = 3
 	Capability_CAPABILITY_VECTOR_STORE      Capability = 4
+	// The light model of the micro-features (ADR 0098).
+	Capability_CAPABILITY_LIGHT_MODEL Capability = 5
 )
 
 // Enum value maps for Capability.
@@ -44,6 +46,7 @@ var (
 		2: "CAPABILITY_DOCUMENT_ANALYSIS",
 		3: "CAPABILITY_TRANSCRIPTION",
 		4: "CAPABILITY_VECTOR_STORE",
+		5: "CAPABILITY_LIGHT_MODEL",
 	}
 	Capability_value = map[string]int32{
 		"CAPABILITY_UNSPECIFIED":       0,
@@ -51,6 +54,7 @@ var (
 		"CAPABILITY_DOCUMENT_ANALYSIS": 2,
 		"CAPABILITY_TRANSCRIPTION":     3,
 		"CAPABILITY_VECTOR_STORE":      4,
+		"CAPABILITY_LIGHT_MODEL":       5,
 	}
 )
 
@@ -263,14 +267,15 @@ const file_kleia_toolkit_v1_toolkit_proto_rawDesc = "" +
 	"\fapi_revision\x18\x02 \x01(\rR\vapiRevision\x12@\n" +
 	"\fcapabilities\x18\x03 \x03(\x0e2\x1c.kleia.toolkit.v1.CapabilityR\fcapabilities\"\x11\n" +
 	"\x0fCheckKeyRequest\"\x12\n" +
-	"\x10CheckKeyResponse*\x9f\x01\n" +
+	"\x10CheckKeyResponse*\xbb\x01\n" +
 	"\n" +
 	"Capability\x12\x1a\n" +
 	"\x16CAPABILITY_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14CAPABILITY_EMBEDDING\x10\x01\x12 \n" +
 	"\x1cCAPABILITY_DOCUMENT_ANALYSIS\x10\x02\x12\x1c\n" +
 	"\x18CAPABILITY_TRANSCRIPTION\x10\x03\x12\x1b\n" +
-	"\x17CAPABILITY_VECTOR_STORE\x10\x042\xa3\x01\n" +
+	"\x17CAPABILITY_VECTOR_STORE\x10\x04\x12\x1a\n" +
+	"\x16CAPABILITY_LIGHT_MODEL\x10\x052\xa3\x01\n" +
 	"\aToolkit\x12E\n" +
 	"\x04Info\x12\x1d.kleia.toolkit.v1.InfoRequest\x1a\x1e.kleia.toolkit.v1.InfoResponse\x12Q\n" +
 	"\bCheckKey\x12!.kleia.toolkit.v1.CheckKeyRequest\x1a\".kleia.toolkit.v1.CheckKeyResponseB4Z2github.com/easycraft/kleia/pkg/toolkitpb;toolkitpbb\x06proto3"

@@ -13,13 +13,14 @@ import (
 	"github.com/easycraft/kleia/internal/ports"
 )
 
-// The caps of a light model call (ADR 0098).
+// The caps of a light model call (ADR 0098), the ones the toolkit gateway
+// enforces too.
 const (
 	// MaxInputTokens bounds the input, the system prompt included: the
 	// oldest text is dropped beyond it.
-	MaxInputTokens = 2000
+	MaxInputTokens = ports.LightModelMaxInputTokens
 	// MaxAnswerTokens bounds the answer (the request's MaxTokens).
-	MaxAnswerTokens = 150
+	MaxAnswerTokens = ports.LightModelMaxAnswerTokens
 	// DefaultTimeout bounds a call whose context sets no shorter deadline.
 	DefaultTimeout = 15 * time.Second
 )
@@ -47,8 +48,8 @@ type Deps struct {
 	// Usage prices and records each call with no conversation; nil: not
 	// recorded.
 	Usage session.Usage
-	// Toolkit builds the toolkit's light model; nil: a choice of the
-	// toolkit is no light model (until the toolkit serves one, F15-3).
+	// Toolkit builds the toolkit's light model (the gateway client's
+	// LightModel, F15-3); nil: a choice of the toolkit is no light model.
 	Toolkit ToolkitFactory
 }
 

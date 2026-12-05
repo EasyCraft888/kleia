@@ -79,6 +79,12 @@ var sentinels = []sentinel{
 	{"transcription.language_unsupported", ports.ErrLanguageUnsupported, codes.InvalidArgument},
 	{"transcription.audio_too_long", ports.ErrAudioTooLong, codes.InvalidArgument},
 	{"toolkit.upload_purpose", gateway.ErrUploadPurpose, codes.FailedPrecondition},
+	// The light model's failures (F15-3, ADR 0098): its caps, its rate
+	// limit and its upstream's. ErrModelTimeout is an ErrModelUnreachable.
+	{"model.context_too_long", ports.ErrModelContextTooLong, codes.InvalidArgument},
+	{"model.rate_limited", ports.ErrModelRateLimited, codes.ResourceExhausted},
+	{"model.unreachable", ports.ErrModelUnreachable, codes.Unavailable},
+	{"model.not_found", ports.ErrModelNotFound, codes.FailedPrecondition},
 }
 
 // Registry is the sentinels' registry as the gateway's core asks it
@@ -108,6 +114,7 @@ var unavailable = map[ports.Capability]error{
 	ports.CapabilityEmbedding:     ports.ErrEmbeddingUnavailable,
 	ports.CapabilityVectorStore:   ports.ErrKnowledgeStoreUnreachable,
 	ports.CapabilityTranscription: ports.ErrTranscriberUnavailable,
+	ports.CapabilityLightModel:    ports.ErrModelUnreachable,
 }
 
 func sentinelOf(err error) (sentinel, bool) {

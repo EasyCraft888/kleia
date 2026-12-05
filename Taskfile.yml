@@ -179,13 +179,13 @@ tasks:
       - task: toolkit:gateway
 
   toolkit:services:
-    desc: Starts only the toolkit gateway's upstreams in Docker (Redis, Docling, Pandoc, Speaches, embeddings; Qdrant with its profile), published on loopback by compose.dev.yaml, and returns once they are healthy. PROFILES as for toolkit:up; task toolkit:down stops them
+    desc: Starts only the toolkit gateway's upstreams in Docker (Redis, Docling, Pandoc, Speaches, embeddings, the light model; Qdrant with its profile), published on loopback by compose.dev.yaml, and returns once they are healthy. PROFILES as for toolkit:up; task toolkit:down stops them
     cmds:
       - task: toolkit:env
       # The Docker gateway would hold 8765; the old stack's orphans too.
       - docker compose stop gateway
       - |
-        services="redis docling pandoc speaches speaches-model embeddings"
+        services="redis docling pandoc speaches speaches-model embeddings light-model"
         profiles=$(sed -n 's/^COMPOSE_PROFILES=//p' .env | tail -1)
         case ",$profiles," in *,qdrant,*) services="$services qdrant" ;; esac
         docker compose -f compose.yaml -f compose.dev.yaml up -d --wait --remove-orphans $services
@@ -210,6 +210,7 @@ tasks:
           KLEIA_TOOLKIT_HEALTH_LISTEN=127.0.0.1:8766 \
           KLEIA_TOOLKIT_REDIS_URL="redis://:$password@127.0.0.1:16379/0" \
           KLEIA_TOOLKIT_EMBEDDINGS_URL=http://127.0.0.1:18080 \
+          KLEIA_TOOLKIT_LIGHT_MODEL_URL=http://127.0.0.1:18081 \
           KLEIA_TOOLKIT_DOCLING_URL=http://127.0.0.1:15001 \
           KLEIA_TOOLKIT_PANDOC_URL=http://127.0.0.1:13030 \
           KLEIA_TOOLKIT_SPEACHES_URL=http://127.0.0.1:18000 \

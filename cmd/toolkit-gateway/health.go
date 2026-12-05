@@ -24,6 +24,7 @@ func upstreamProbes(config gateway.Config) []gateway.HealthProbe {
 		{"docling", config.DoclingURL, "/health"},
 		{"pandoc", config.PandocURL, "/version"},
 		{"speaches", config.SpeachesURL, "/health"},
+		{"light_model", config.LightModelURL, "/health"},
 	} {
 		if upstream.baseURL != "" {
 			probes = append(probes, gateway.HealthProbe{Name: upstream.name, Check: httpProbe(client, upstream.baseURL+upstream.path)})

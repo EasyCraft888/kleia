@@ -335,13 +335,15 @@ func run() error {
 	// otherwise the toolkit's when it advertises one in Toolkit.Info, asked
 	// in the background at start and after the toolkit's address is saved.
 	// The micro-features reach it through lightModel alone; the toolkit's
-	// light model is not served yet (F15-3).
+	// light model is the gateway's LightModel.Complete (F15-3).
 	lightOffer := lightmodel.NewOffer(func(ctx context.Context, settings ports.ToolkitSettings) ([]ports.Capability, error) {
 		info, err := toolkit.Info(ctx, settings)
 		return info.Capabilities, err //nolint:wrapcheck // the offer reads the code only
 	})
 	go lightOffer.Refresh(ctx, config.Current().Toolkit)
-	lightModel := lightmodel.New(lightmodel.Deps{Settings: config.Current, Offer: lightOffer, Models: models, Usage: tracker})
+	lightModel := lightmodel.New(lightmodel.Deps{
+		Settings: config.Current, Offer: lightOffer, Models: models, Usage: tracker, Toolkit: toolkit.LightModel,
+	})
 	// The light model summarizes the command of a confirmation while the
 	// user reads it (ADR 0070, ADR 0098), under its command_summaries switch.
 	explainer := explain.New(lightModel, preferences.ShownLanguage)

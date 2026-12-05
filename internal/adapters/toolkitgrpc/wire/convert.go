@@ -18,6 +18,7 @@ var capabilities = map[ports.Capability]toolkitpb.Capability{
 	ports.CapabilityDocumentAnalysis: toolkitpb.Capability_CAPABILITY_DOCUMENT_ANALYSIS,
 	ports.CapabilityTranscription:    toolkitpb.Capability_CAPABILITY_TRANSCRIPTION,
 	ports.CapabilityVectorStore:      toolkitpb.Capability_CAPABILITY_VECTOR_STORE,
+	ports.CapabilityLightModel:       toolkitpb.Capability_CAPABILITY_LIGHT_MODEL,
 }
 
 // CapabilitiesToProto converts capabilities; an unknown one is dropped.

@@ -1,5 +1,5 @@
 # The Kleia toolkit on a server with an NVIDIA GPU: only the delta from
-# compose.yaml, which swaps the three upstreams that can use the GPU for
+# compose.yaml, which swaps the four upstreams that can use the GPU for
 # their CUDA builds of the same versions, and gives them the GPU. Added
 # after compose.dokploy.yaml:
 #
@@ -36,6 +36,14 @@ services:
 
   # llama-server b12627, CUDA 12.8 build, every layer on the GPU.
   embeddings:
+    <<: *gpu
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda-b12627
+    environment:
+      LLAMA_ARG_N_GPU_LAYERS: "999"
+
+  # llama-server b12627, CUDA 12.8 build: the light model (ADR 0098),
+  # every layer on the GPU (about 3 GB of VRAM).
+  light-model:
     <<: *gpu
     image: ghcr.io/ggml-org/llama.cpp:server-cuda-b12627
     environment:

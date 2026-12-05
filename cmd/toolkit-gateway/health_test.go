@@ -23,6 +23,7 @@ func TestTheProbesFollowTheEnvironment(t *testing.T) {
 	probes := upstreamProbes(gateway.Config{
 		EmbeddingsURL: upstream.URL + "/embeddings", DoclingURL: upstream.URL + "/docling",
 		PandocURL: upstream.URL + "/pandoc", SpeachesURL: upstream.URL + "/speaches", QdrantURL: upstream.URL,
+		LightModelURL: upstream.URL + "/light",
 	})
 	var names, down []string
 	for _, probe := range probes {
@@ -31,13 +32,13 @@ func TestTheProbesFollowTheEnvironment(t *testing.T) {
 			down = append(down, probe.Name)
 		}
 	}
-	if !slices.Equal(names, []string{"embeddings", "docling", "pandoc", "speaches", "qdrant"}) {
+	if !slices.Equal(names, []string{"embeddings", "docling", "pandoc", "speaches", "light_model", "qdrant"}) {
 		t.Errorf("probes %v", names)
 	}
 	if !slices.Equal(down, []string{"speaches"}) {
 		t.Errorf("down %v", down)
 	}
-	if !slices.Equal(asked, []string{"/embeddings/health", "/docling/health", "/pandoc/version", "/speaches/health"}) {
+	if !slices.Equal(asked, []string{"/embeddings/health", "/docling/health", "/pandoc/version", "/speaches/health", "/light/health"}) {
 		t.Errorf("asked %v", asked)
 	}
 	if none := upstreamProbes(gateway.Config{}); len(none) != 0 {

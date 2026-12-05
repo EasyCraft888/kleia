@@ -5,26 +5,26 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/easycraft/kleia/internal/domain/attachment"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
 // Cut keeps of messages what fits in MaxInputTokens beside the system
-// prompt, estimated as the attachments' text is (attachment.TextTokens):
+// prompt, estimated per text with ports.TextTokens, the rule the toolkit
+// gateway checks the input with (so a cut input is never refused there):
 // the most recent text whole, the oldest dropped, and the message at the
 // limit cut to its end. Only the text of a message is sent; a message with
 // none is left out.
 func Cut(system string, messages []ports.Message) []ports.Message {
-	budget := MaxInputTokens - attachment.TextTokens(int64(len(system)))
+	budget := MaxInputTokens - ports.TextTokens(int64(len(system)))
 	var kept []ports.Message
 	for index := len(messages) - 1; index >= 0 && budget > 0; index-- {
 		text := textOf(messages[index])
 		if text == "" {
 			continue
 		}
-		tokens := attachment.TextTokens(int64(len(text)))
+		tokens := ports.TextTokens(int64(len(text)))
 		if tokens > budget {
-			text = tail(text, budget*attachment.CharsPerToken)
+			text = tail(text, budget*ports.CharsPerToken)
 			tokens = budget
 		}
 		budget -= tokens

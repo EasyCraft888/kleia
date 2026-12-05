@@ -26,8 +26,9 @@ const (
 )
 
 // CharsPerToken is the rough estimate of the text a token holds, in
-// bytes: every estimate of the tokens of a text uses it (E17-15).
-const CharsPerToken = 4
+// bytes: every estimate of the tokens of a text uses it (E17-15). It is
+// the ports' own, shared with the toolkit gateway (ADR 0098).
+const CharsPerToken = ports.CharsPerToken
 
 const charsPerToken = CharsPerToken
 

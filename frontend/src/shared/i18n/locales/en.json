@@ -82,6 +82,10 @@
     "costs": {
       "invalid_month": "The month “{{month}}” is not valid."
     },
+    "light_model": {
+      "input_too_long": "The text sent to the light model is over its {{limit}} tokens.",
+      "rate_limited": "The light model of the Kleia toolkit is limiting requests: try again in {{retry_after}} s."
+    },
     "conversation": {
       "not_found": "This conversation no longer exists.",
       "export_refused": "Your permission rules do not allow writing {{name}}.",

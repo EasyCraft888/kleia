@@ -181,6 +181,7 @@ func initScenario(sc *godog.ScenarioContext) {
 	initSetup(sc)
 	initLightModel(sc)
 	initCommandSummary(sc)
+	initToolkitLightModel(sc)
 }
 
 func TestFeatures(t *testing.T) {

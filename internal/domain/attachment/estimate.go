@@ -33,9 +33,10 @@ const (
 	areaPerToken = 750
 )
 
-// TextTokens estimates the tokens of a text of n bytes.
+// TextTokens estimates the tokens of a text of n bytes: ports.TextTokens,
+// the estimate the toolkit gateway shares (ADR 0098).
 func TextTokens(n int64) int {
-	return int((n + CharsPerToken - 1) / CharsPerToken)
+	return ports.TextTokens(n)
 }
 
 // ImageTokens estimates the tokens of a w×h image as it is sent, by the

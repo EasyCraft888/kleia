@@ -82,6 +82,10 @@
     "costs": {
       "invalid_month": "Le mois « {{month}} » n’est pas valide."
     },
+    "light_model": {
+      "input_too_long": "Le texte envoyé au modèle léger dépasse ses {{limit}} jetons.",
+      "rate_limited": "Le modèle léger de la boîte à outils Kleia limite les requêtes : réessayez dans {{retry_after}} s."
+    },
     "conversation": {
       "not_found": "Cette conversation n'existe plus.",
       "export_refused": "Vos règles d’autorisation ne permettent pas d’écrire {{name}}.",

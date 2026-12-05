@@ -63,6 +63,12 @@ type Upstreams struct {
 	// TranscriptionModel is the one model Transcriber serves; empty is
 	// DefaultTranscriptionModel.
 	TranscriptionModel string
+	// LightModel serves the light model of the micro-features
+	// (llama-server, ADR 0098): no tool, thinking off.
+	LightModel ports.LLM
+	// LightModelName is the one model LightModel serves; empty is
+	// ports.ToolkitLightModel.
+	LightModelName string
 }
 
 // Info describes the gateway (Toolkit.Info).
@@ -100,7 +106,11 @@ type Dependencies struct {
 	// Limits are the jobs' and uploads' limits; a zero field is its
 	// default (DefaultLimits).
 	Limits Limits
-	// Log receives the jobs' log lines; nil is slog.Default().
+	// LightModelRate is the light model calls one identity may make per
+	// minute; zero is DefaultLightModelRate.
+	LightModelRate int
+	// Log receives the jobs' and the light model's log lines; nil is
+	// slog.Default().
 	Log *slog.Logger
 }
 
@@ -120,6 +130,8 @@ type Gateway struct {
 	engine *jobEngine // nil: neither documents nor transcription
 
 	health *healthState
+
+	lightModel *lightModelState
 }
 
 // New returns the gateway over the dependencies' upstreams.
@@ -133,9 +145,13 @@ func New(dependencies Dependencies) *Gateway {
 	if dependencies.Upstreams.Collection == "" {
 		dependencies.Upstreams.Collection = DefaultCollection
 	}
+	if dependencies.Upstreams.LightModelName == "" {
+		dependencies.Upstreams.LightModelName = ports.ToolkitLightModel
+	}
 	return &Gateway{
 		upstreams: dependencies.Upstreams, version: dependencies.Version,
 		engine: newJobEngine(dependencies), health: newHealthState(dependencies),
+		lightModel: newLightModelState(dependencies),
 	}
 }
 
@@ -153,6 +169,9 @@ func (gateway *Gateway) Info() Info {
 	}
 	if gateway.upstreams.Index != nil {
 		capabilities = append(capabilities, ports.CapabilityVectorStore)
+	}
+	if gateway.upstreams.LightModel != nil {
+		capabilities = append(capabilities, ports.CapabilityLightModel)
 	}
 	return Info{Version: gateway.version, APIRevision: APIRevision, Capabilities: capabilities}
 }

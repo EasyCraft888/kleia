@@ -876,6 +876,15 @@ const (
 	// {capability} (document_analysis, transcription) within the cap; the
 	// interface words a recording's own way (E45-4).
 	SettingsProviderTimeout Code = "settings.provider_timeout"
+
+	// The light model on the toolkit gateway (F15-3, ADR 0098).
+
+	// LightModelInputTooLong: the input sent to the toolkit's light model
+	// is over its {limit} tokens.
+	LightModelInputTooLong Code = "light_model.input_too_long"
+	// LightModelRateLimited: the toolkit's light model takes no more calls
+	// for now; it asked to wait {retry_after} seconds.
+	LightModelRateLimited Code = "light_model.rate_limited"
 )
 
 // Catalogue returns every code, sorted.
@@ -962,6 +971,8 @@ func Catalogue() []Code {
 		DocumentAnalysisNotConfigured, DocumentAnalysisTooLarge, EmbeddingNotConfigured,
 		// E45-3
 		SettingsProviderBusy, SettingsProviderTimeout,
+		// F15-3
+		LightModelInputTooLong, LightModelRateLimited,
 	}
 	sort.Slice(codes, func(i, j int) bool { return codes[i] < codes[j] })
 	return codes

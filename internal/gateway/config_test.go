@@ -19,7 +19,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if config != (gateway.Config{Listen: ":8765", HealthListen: ":8766", EmbeddingModel: ports.ToolkitEmbeddingModel, QdrantCollection: gateway.DefaultCollection,
-		UploadDirectory: gateway.DefaultUploadDirectory}) {
+		UploadDirectory: gateway.DefaultUploadDirectory, LightModelRate: gateway.DefaultLightModelRate}) {
 		t.Errorf("defaults %+v", config)
 	}
 }
@@ -38,6 +38,7 @@ func TestLoadConfigReadsTheEnvironment(t *testing.T) {
 	}
 	want := gateway.Config{Listen: "127.0.0.1:9000", HealthListen: "127.0.0.1:9001", APIKey: key, EmbeddingsURL: "http://embeddings:8080", EmbeddingModel: "other"}
 	want.QdrantCollection, want.UploadDirectory = gateway.DefaultCollection, gateway.DefaultUploadDirectory
+	want.LightModelRate = gateway.DefaultLightModelRate
 	if config != want {
 		t.Errorf("config %+v, want %+v", config, want)
 	}
@@ -65,10 +66,14 @@ func TestLoadConfigTrimsTheKey(t *testing.T) {
 
 func TestLoadConfigRefuses(t *testing.T) {
 	for name, variables := range map[string]map[string]string{
-		"a short key":        {"KLEIA_TOOLKIT_API_KEY": strings.Repeat("a", gateway.MinKeyLength-1)},
-		"a non-http URL":     {"KLEIA_TOOLKIT_EMBEDDINGS_URL": "ftp://embeddings"},
-		"a URL with no host": {"KLEIA_TOOLKIT_EMBEDDINGS_URL": "http://"},
-		"an unparsable URL":  {"KLEIA_TOOLKIT_EMBEDDINGS_URL": "http://%zz"},
+		"a short key":                          {"KLEIA_TOOLKIT_API_KEY": strings.Repeat("a", gateway.MinKeyLength-1)},
+		"a non-http URL":                       {"KLEIA_TOOLKIT_EMBEDDINGS_URL": "ftp://embeddings"},
+		"a URL with no host":                   {"KLEIA_TOOLKIT_EMBEDDINGS_URL": "http://"},
+		"an unparsable URL":                    {"KLEIA_TOOLKIT_EMBEDDINGS_URL": "http://%zz"},
+		"a non-http light model URL":           {"KLEIA_TOOLKIT_LIGHT_MODEL_URL": "ftp://light-model"},
+		"a light model rate of 0":              {"KLEIA_TOOLKIT_LIGHT_MODEL_RATE": "0"},
+		"a negative light model rate":          {"KLEIA_TOOLKIT_LIGHT_MODEL_RATE": "-5"},
+		"a light model rate that is no number": {"KLEIA_TOOLKIT_LIGHT_MODEL_RATE": "fast"},
 	} {
 		if _, err := gateway.LoadConfig(environment(variables)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -147,5 +152,18 @@ func TestLoadConfigRefusesWrongJobs(t *testing.T) {
 		if _, err := gateway.LoadConfig(environment(variables)); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestLoadConfigReadsTheLightModel(t *testing.T) {
+	config, err := gateway.LoadConfig(environment(map[string]string{
+		"KLEIA_TOOLKIT_LIGHT_MODEL_URL":  " http://light-model:8080/ ",
+		"KLEIA_TOOLKIT_LIGHT_MODEL_RATE": " 12 ",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.LightModelURL != "http://light-model:8080" || config.LightModelRate != 12 {
+		t.Errorf("light model %q at %d a minute", config.LightModelURL, config.LightModelRate)
 	}
 }

@@ -27,6 +27,9 @@ services:
   embeddings:
     ports:
       - "127.0.0.1:18080:8080"
+  light-model:
+    ports:
+      - "127.0.0.1:18081:8080"
   qdrant:
     ports:
       - "127.0.0.1:16334:6334"

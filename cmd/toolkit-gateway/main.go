@@ -29,6 +29,7 @@ import (
 	"github.com/easycraft/kleia/internal/adapters/toolkithttp"
 	"github.com/easycraft/kleia/internal/adapters/uploaddir"
 	"github.com/easycraft/kleia/internal/gateway"
+	"github.com/easycraft/kleia/internal/modules/providers/openai"
 	"github.com/easycraft/kleia/internal/ports"
 )
 
@@ -37,6 +38,10 @@ var version = "dev"
 
 // stopGrace bounds the graceful stop: calls still running after it are cut.
 const stopGrace = 10 * time.Second
+
+// lightModelTimeout bounds one light model call when the caller set no
+// shorter deadline: a short answer of a model kept loaded.
+const lightModelTimeout = time.Minute
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
@@ -71,6 +76,7 @@ func run() error {
 	}
 	defer closeStores()
 	dependencies.Upstreams, dependencies.Version = upstreams, version
+	dependencies.LightModelRate = config.LightModelRate
 	dependencies.Probes = append(upstreamProbes(config), dependencies.Probes...)
 	toolkitGateway := gateway.New(dependencies)
 	grpcServer := server.New(toolkitGateway, gateway.SingleKey(config.APIKey))
@@ -158,7 +164,30 @@ func buildUpstreams(config gateway.Config) (gateway.Upstreams, error) {
 		}
 		upstreams.Transcriber, upstreams.TranscriptionModel = transcriber, config.TranscriptionModel
 	}
+	if config.LightModelURL != "" {
+		lightModel, err := lightModelUpstream(config)
+		if err != nil {
+			return upstreams, fmt.Errorf("light model upstream: %w", err)
+		}
+		upstreams.LightModel, upstreams.LightModelName = lightModel, ports.ToolkitLightModel
+	}
 	return upstreams, nil
+}
+
+// lightModelUpstream is the light model (ADR 0098): llama-server's
+// OpenAI-compatible chat API, through the OpenAI-compatible provider
+// adapter, with no key and no tool; the model is the alias llama-server
+// serves it under (ports.ToolkitLightModel, compose.yaml).
+func lightModelUpstream(config gateway.Config) (ports.LLM, error) {
+	capabilities := ports.Capabilities{ContextWindow: ports.LightModelMaxInputTokens + ports.LightModelMaxAnswerTokens}
+	adapter, err := openai.New(nil, openai.Config{
+		ProviderID: ports.KleiaToolkit, BaseURL: config.LightModelURL + "/v1", Model: ports.ToolkitLightModel,
+		Capabilities: &capabilities, HTTPClient: &http.Client{Timeout: lightModelTimeout},
+	})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // wrapped by buildUpstreams
+	}
+	return adapter, nil
 }
 
 // speaches is the transcription upstream: the remote transcriber on

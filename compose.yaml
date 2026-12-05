@@ -1,10 +1,10 @@
 # The self-hosted Kleia toolkit (ADR 0065, 0084): document conversion
 # (docling-serve), EPUB conversion (pandoc-server, ADR 0067), transcription
-# (speaches, faster-whisper), embeddings (llama-server) and, with the
-# qdrant profile, the semantic index (Qdrant), behind one gateway
+# (speaches, faster-whisper), embeddings (llama-server), the light model
+# of the micro-features (llama-server, ADR 0098) and, with the qdrant profile, the semantic index (Qdrant), behind one gateway
 # (cmd/toolkit-gateway) that Kleia reaches over gRPC. This file is the only
 # one that defines the services and pins their versions (compose.gpu.yaml
-# only swaps three of them for the CUDA build of the same version).
+# only swaps four of them for the CUDA build of the same version).
 #
 # On this computer: the gateway on http://127.0.0.1:8765
 # (ports.DefaultToolkitURL), with no key; nothing else is published.
@@ -38,6 +38,11 @@
 # (Kleia names none): KLEIA_TOOLKIT_TRANSCRIPTION_MODEL, by default
 # deepdml/faster-whisper-large-v3-turbo-ct2 (gateway.DefaultTranscriptionModel, keep
 # both equal), is the one speaches-model downloads and the gateway serves.
+# The light model is Qwen3 4B, Q4_K_M (Apache-2.0), served under the alias
+# qwen3-4b (ports.ToolkitLightModel), thinking off: a 2.5 GB download and
+# about 3 GB of memory (VRAM with compose.gpu.yaml), kept loaded.
+# KLEIA_TOOLKIT_LIGHT_MODEL_RATE (optional, 30 by default) is the light
+# model calls one key may make per minute.
 name: kleia-toolkit
 
 services:
@@ -85,10 +90,16 @@ services:
       KLEIA_TOOLKIT_TRANSCRIPTION_MODEL: "${KLEIA_TOOLKIT_TRANSCRIPTION_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}"
       KLEIA_TOOLKIT_AUDIO_MAX_BYTES: "${KLEIA_TOOLKIT_AUDIO_MAX_BYTES:-268435456}"
       KLEIA_TOOLKIT_SPEACHES_TIMEOUT: "${KLEIA_TOOLKIT_SPEACHES_TIMEOUT:-115m}"
+      # The light model of the micro-features (ADR 0098): inputs of 2,000
+      # tokens at most, answers of 150, a rate per key and per minute.
+      KLEIA_TOOLKIT_LIGHT_MODEL_URL: "http://light-model:8080"
+      KLEIA_TOOLKIT_LIGHT_MODEL_RATE: "${KLEIA_TOOLKIT_LIGHT_MODEL_RATE:-30}"
     volumes:
       - uploads:/var/lib/kleia-toolkit/uploads
     depends_on:
       embeddings:
+        condition: service_healthy
+      light-model:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -236,6 +247,65 @@ services:
       retries: 5
       start_period: 30s
 
+  # One-shot: downloads the pinned Qwen3 4B GGUF (Apache-2.0, 2.5 GB) into
+  # its volume and checks its SHA-256.
+  light-model-file:
+    image: curlimages/curl:8.23.0
+    user: "0:0"
+    environment:
+      MODEL_URL: "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf"
+      MODEL_SHA256: "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
+      MODEL_FILE: "/models/Qwen3-4B-Q4_K_M.gguf"
+    volumes:
+      - light-model-files:/models
+      - ./toolkit/fetch-model.sh:/fetch-model.sh:ro
+    entrypoint: ["/bin/sh", "/fetch-model.sh"]
+
+  # llama-server: POST /v1/chat/completions (OpenAI API), the gateway's
+  # light model upstream (ADR 0098), on the same build as embeddings.
+  # Kept loaded, 4 slots sharing one 8192-token cache (unified, so a call
+  # is never bounded by a quarter of it), quantized to q8_0 with flash
+  # attention. Thinking is off for every request (the template's
+  # enable_thinking, no reasoning budget); the gateway also asks /no_think
+  # and drops a leftover reasoning block.
+  light-model:
+    image: ghcr.io/ggml-org/llama.cpp:server-b12627
+    restart: unless-stopped
+    depends_on:
+      light-model-file:
+        condition: service_completed_successfully
+    volumes:
+      - light-model-files:/models:ro
+    command:
+      - "--model"
+      - "/models/Qwen3-4B-Q4_K_M.gguf"
+      - "--alias"
+      - "qwen3-4b"
+      - "--offline"
+      - "--no-webui"
+      - "--ctx-size"
+      - "8192"
+      - "--parallel"
+      - "4"
+      - "--kv-unified"
+      - "--jinja"
+      - "--chat-template-kwargs"
+      - '{"enable_thinking":false}'
+      - "--reasoning-budget"
+      - "0"
+      - "--flash-attn"
+      - "on"
+      - "--cache-type-k"
+      - "q8_0"
+      - "--cache-type-v"
+      - "q8_0"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
   # Optional on this computer, always on a server: the vector store of the
   # gateway's semantic index (E45-5), reached over its gRPC API (ADR 0083)
   # on the compose network only, never published. The gateway uses it when
@@ -289,6 +359,7 @@ services:
 volumes:
   speech-models:
   embedding-models:
+  light-model-files:
   qdrant-data:
   ollama-models:
   redis-data:
